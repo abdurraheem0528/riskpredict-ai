@@ -26,6 +26,33 @@ describe('fitting the risk page', () => {
     expect(at(569)).toEqual({ steps: 1, news: 1, fits: true });
     expect(at(522)).toEqual({ steps: 1, news: 1, fits: true });
   });
+  // Two-line steps and news items of a source line and a two-line headline (56 px), as on the
+  // live pages: a held-back news item leaves more room than a step takes.
+  const short = (steps: number[]): Partial<FitInput> => ({ steps, news: [56, 56] });
+  it('puts a step back into the room a held-back news item leaves', () => {
+    // one step and both news items need 400 + 36 + 120 + 28 = 584, 4 px over; with one news
+    // item they need 520, which leaves 60 px, and a second step takes 42 (36 and the gap)
+    const i = { ...base, ...short([36, 36, 72]), available: 580 };
+    expect(fitNeed(i, 1, 2)).toBe(584);
+    expect(fitNeed(i, 1, 1)).toBe(520);
+    expect(fitNeed(i, 2, 1)).toBe(562);
+    expect(fitNeed(i, 3, 1)).toBe(612); // the third step does not fit
+    expect(fitCounts(i)).toEqual({ steps: 2, news: 1, fits: true });
+  });
+  it('shows every step beside one news item when they fit, with no toggle counted', () => {
+    // all three steps and one news item need 576 with no toggle (604 with it), in 580
+    const i = { ...base, ...short([36, 36, 36]), available: 580 };
+    expect(fitNeed(i, 1, 2)).toBe(584);
+    expect(fitNeed(i, 3, 1)).toBe(576);
+    expect(fitCounts(i)).toEqual({ steps: 3, news: 1, fits: true });
+    expect(fitCounts({ ...i, available: 576 })).toEqual({ steps: 3, news: 1, fits: true }); // to the pixel
+    expect(fitCounts({ ...i, available: 575 })).toEqual({ steps: 2, news: 1, fits: true }); // 562
+  });
+  it('holds a news item back only when one step and every news item do not fit', () => {
+    // 584 fits one step and both news items: the news stays, though three steps and one news item (576) would fit too
+    expect(at(584, short([36, 36, 36]))).toEqual({ steps: 1, news: 2, fits: true });
+    expect(at(583, short([36, 36, 36]))).toEqual({ steps: 3, news: 1, fits: true });
+  });
   it('shows one step and one news item when even those do not fit, and says so', () => {
     expect(at(521)).toEqual({ steps: 1, news: 1, fits: false });
     expect(at(0)).toEqual({ steps: 1, news: 1, fits: false });

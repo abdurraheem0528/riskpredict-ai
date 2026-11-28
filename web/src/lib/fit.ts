@@ -33,18 +33,20 @@ export function fitNeed(i: FitInput, s: number, n: number): number {
 
 /**
  * Everything, when it fits. Otherwise steps are held back first, from the last (3 → 2 → 1),
- * then news items (2 → 1); never fewer than one of each that there is. When one step and one
- * news item still do not fit, those are shown and `fits` is false: the sheet scrolls.
+ * and a news item only once one step and every news item do not fit (2 → 1): the news shown is
+ * the most that fit beside one step. With the news settled, as many steps show as fit, so a step
+ * comes back into the room a held-back news item leaves (the toggle counted while any step is
+ * held back, not when every one shows). Never fewer than one of each that there is. When one
+ * step and one news item still do not fit, those are shown and `fits` is false: the sheet scrolls.
  */
 export function fitCounts(i: FitInput): Fit {
-  let s = i.steps.length;
+  const room = (s: number, n: number) => fitNeed(i, s, n) <= i.available;
+  const one = Math.min(1, i.steps.length);
   let n = i.news.length;
-  while (fitNeed(i, s, n) > i.available) {
-    if (s > 1) s--;
-    else if (n > 1) n--;
-    else break;
-  }
-  return { steps: s, news: n, fits: fitNeed(i, s, n) <= i.available };
+  while (n > 1 && !room(one, n)) n--;
+  let s = i.steps.length;
+  while (s > 1 && !room(s, n)) s--;
+  return { steps: s, news: n, fits: room(s, n) };
 }
 
 /** What `measureSheet` reads from the sheet body. Heights in CSS px. */
