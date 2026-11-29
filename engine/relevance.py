@@ -1,4 +1,4 @@
-"""Is a country what a news item is about? (risk-engine.md §5.10, engine 1.3.0–1.3.6). Pure functions.
+"""Is a country what a news item is about? (risk-engine.md §5.10, engine 1.3.0–1.3.7). Pure functions.
 
 The engine sees a news item's title, its tag (the model's reading of that same title) and,
 for GDELT file articles, ``countries``: every country GDELT located anywhere in the article
@@ -21,7 +21,10 @@ Since 1.3.6 the event must also be a supply-chain event of its kind: no history 
 (:func:`not_current`), no strike or protest of workers outside supply chains
 (:func:`outside_supply_chain`), fighting or an armed threat in or against the country for a conflict
 (:func:`fighting_in`), an incident rather than a conference or a warning for cyber
-(:func:`cyber_non_incident`), and a disruption for shipping (:func:`shipping_disruption`).
+(:func:`cyber_non_incident`), and a disruption for shipping (:func:`shipping_disruption`). 1.3.7
+narrows three of those rules where they also dropped real supply-chain news: H looks at who strikes
+or protests, not at the places named; I lets a war count in its own country first; D keeps an old
+law or dispute invoked now, and J counts a shortage.
 
 Everything here is vocabulary plus token windows, deterministic and cached per title.
 """
@@ -375,6 +378,7 @@ class TitleFacts:
     words: tuple[str, ...]  # normalised tokens
     mentions: tuple[Mention, ...]
     regions: tuple[Mention, ...] = ()  # 1.3.6: regions named, ``code`` is the region id
+    hyphens: frozenset[int] = frozenset()  # 1.3.7: token i was joined to token i + 1 by a hyphen ("Israel-Hamas")
 
     @property
     def countries(self) -> frozenset[str]:
@@ -414,7 +418,12 @@ def title_facts(title: str) -> TitleFacts:
             possessive = last_raw.casefold().endswith(("'s", "’s")) or text[end : end + 1] in ("'", "’")
             mentions.append(Mention(term.code, i, i + n, term.kind, possessive))
         i += n
-    return TitleFacts(words, tuple(mentions), tuple(regions))
+    # 1.3.7: tokens split at a hyphen (the text keeps its length when hyphens become spaces)
+    hyphens = frozenset(
+        k for k, (_, _, end) in enumerate(toks[:-1])
+        if text[end : end + 1] == "-" and text[end + 1 : end + 2].isalnum()
+    )
+    return TitleFacts(words, tuple(mentions), tuple(regions), hyphens)
 
 
 # A: the first place GDELT located stands for the article only when the article is about few places.
@@ -833,10 +842,32 @@ COMPARISON = frozenset({
     "worst", "first", "record", "biggest", "largest", "highest", "lowest", "strongest", "heaviest", "deadliest",
     "hottest", "coldest", "wettest", "driest", "longest", "most", "least", "best",
 })  # fmt: skip
+# 1.3.7 (D): an old law, treaty, act or dispute that is invoked or revived now is current news: "US revives
+# 18th-century law to impose tariffs on Chinese imports", "Centuries-old border dispute flares as Thai and
+# Cambodian troops clash". The era must qualify one of OLD_RULES (at most two words on: "18th-century law",
+# "centuries-old border dispute") in a clause with a word of REVIVED; a history piece about an old law
+# ("Historians revisit 17th-century trade dispute") still names no current use.
+OLD_RULES = frozenset({
+    "law", "laws", "treaty", "treaties", "act", "acts", "statute", "statutes", "dispute", "disputes",
+})  # fmt: skip
+REVIVED = _phrases("""
+    invoke, invokes, invoked, invoking, revive, revives, revived, reviving, resurrect, resurrects, resurrected,
+    resurrecting, cite, cites, cited, citing, use, uses, using, under, apply, applies, applying, enforce, enforces,
+    enforcing, turns to, turn to, taps, dusts off, flare, flares, flared, flaring, flare up, flares up, reignite,
+    reignites, reignited, erupts, erupted, escalates, escalated, resurfaces, resurfaced""")
+
+
+def _revived(w: Sequence[str], end: int) -> bool:
+    """The era that ends at token ``end`` qualifies an old law, treaty, act or dispute that its clause invokes or
+    revives now (D, 1.3.7)."""
+    start = max((j + 1 for j in range(end) if w[j] in BREAKS), default=0)
+    stop = next((j for j in range(end, len(w)) if w[j] in BREAKS), len(w))
+    return any(w[k] in OLD_RULES for k in range(end, min(end + 3, stop))) and _has_phrase(w[start:stop], REVIVED)
 
 
 def _past_era(w: Sequence[str]) -> bool:
-    """A decade or century before 1900 that is not a comparison (D, 1.3.6)."""
+    """A decade or century before 1900 that is not a comparison (D, 1.3.6), nor (1.3.7) an old law or dispute
+    invoked now."""
     for i, x in enumerate(w):
         decade = _PAST_DECADE.fullmatch(x) is not None
         m = _ORDINAL.fullmatch(x)
@@ -845,7 +876,7 @@ def _past_era(w: Sequence[str]) -> bool:
         if not (decade or century):
             continue
         start = max((j + 1 for j in range(i) if w[j] in BREAKS), default=0)
-        if not COMPARISON.intersection(w[start:i]):
+        if not COMPARISON.intersection(w[start:i]) and not _revived(w, i + (2 if century else 1)):
             return True
     return False
 
@@ -856,12 +887,14 @@ def not_current(title: str) -> bool:
     "recalls envoy" and product recalls are current news. Since 1.3.6 also a history piece: a decade
     or century before 1900 (not in a comparison: "worst flood since the 1890s" is news),
     "centuries-old" (not when it is damaged now), "centuries ago", archaeology, "prehistoric", "medieval",
-    "Bronze Age" …"""
+    "Bronze Age" … Since 1.3.7 not an old law, treaty, act or dispute invoked or revived now ("US revives
+    18th-century law …", "Centuries-old border dispute flares …")."""
     if _COURT_LISTING.search(title or ""):
         return True
     w = title_facts(title).words
     for s, e in _spans(w, HISTORY):
-        if not (w[s] == "centuries" and w[e - 1] == "old" and DAMAGE.intersection(w)):
+        old_thing = w[s] == "centuries" and w[e - 1] == "old"
+        if not (old_thing and (DAMAGE.intersection(w) or _revived(w, e))):
             return True
     if _past_era(w):
         return True
@@ -901,12 +934,23 @@ def _clauses(words: Sequence[str]) -> list[Sequence[str]]:
 # regular meals at nearly 1 in 3 schools", "Karnataka ASHA workers … continue indefinite strike"),
 # unless the headline also names supply-chain work (transport, power, ports, factories, mines …: "School
 # and rail workers strike") or the strike turns into unrest or a general strike.
-OUTSIDE_SUPPLY_CHAIN = _phrases("""
-    school, schools, schoolteachers, teacher, teachers, teaching, lecturers, professors, university staff,
-    academic staff, hospital, hospitals, doctor, doctors, junior doctors, resident doctors, nurse, nurses, nursing,
-    midwives, medics, paramedics, ambulance, clinic, clinics, health workers, healthcare workers, health staff,
-    asha workers, asha worker, anganwadi, care workers, social workers, actors, screenwriters, writers, musicians,
-    footballers, referees, journalists, lawyers, advocates""")
+# 1.3.7: the workers (OUTSIDE_WORKERS) and the places and services they work in (OUTSIDE_PLACES) are two
+# lists. A labour item still reads both, because the school-meals strike names no workers; a protest item
+# reads only the workers, in a clause with the protest or strike, because a place word is no protester
+# ("Kenyan protesters storm parliament; schools closed"). The labour list is the 1.3.6 list.
+OUTSIDE_WORKERS = _phrases("""
+    schoolteachers, teacher, teachers, teaching staff, lecturers, professors, university staff, academic staff,
+    school staff, school workers, doctor, doctors, junior doctors, resident doctors, nurse, nurses, nursing staff,
+    midwives, medics, paramedics, ambulance workers, ambulance staff, ambulance crews, ambulance drivers,
+    hospital staff, hospital workers, clinic staff, health workers, healthcare workers, health staff, asha workers,
+    asha worker, anganwadi workers, anganwadi worker, anganwadi staff, anganwadi helpers, care workers,
+    social workers, actors, screenwriters, writers, musicians, footballers, referees, journalists, lawyers,
+    advocates""")
+OUTSIDE_PLACES = _phrases("""
+    school, schools, teaching, hospital, hospitals, nursing, ambulance, clinic, clinics, anganwadi""")
+OUTSIDE_SUPPLY_CHAIN = OUTSIDE_WORKERS + OUTSIDE_PLACES
+# What the protesters do: a word of protest or of a strike ("teachers protest", "doctors' strike").
+PROTEST_ACTION = CATEGORY_CUES["protest"] + CATEGORY_CUES["labour_action"]
 SUPPLY_CHAIN_WORK = _phrases("""
     rail, railway, railways, railroad, train, trains, metro, transport, transit, bus, buses, truck, trucks,
     truckers, trucking, lorry, lorries, haulage, port, ports, dock, docks, dockworkers, dockers, longshoremen,
@@ -918,13 +962,39 @@ SUPPLY_CHAIN_WORK = _phrases("""
     metalworkers, engineering, industrial, customs, border""")
 UNREST = _phrases("""
     general strike, bandh, riot, riots, rioting, curfew, unrest, tear gas, violence, violent, clashes""")
+# 1.3.7: a broad strike or shutdown always counts, like unrest, whatever workers or places it names:
+# "Nationwide strike shuts schools and offices across Nigeria". "National" only as "national strike" or
+# "national shutdown" ("National Union of Teachers" is a union's name); a "school shutdown" or "hospital
+# shutdowns" is that place closing (BROAD_NOT_AFTER), not a shutdown called as a protest.
+BROAD_ACTION = _phrases("""
+    nationwide, nation wide, countrywide, country wide, national strike, national strikes, national shutdown,
+    general strikes, bandhs, shutdown, shutdowns""")
+BROAD_NOT_AFTER = frozenset(p[0] for p in OUTSIDE_PLACES)
+
+
+def _broad_action(w: Sequence[str]) -> bool:
+    """A nationwide, countrywide, national or general strike, a bandh or a shutdown (H, 1.3.7)."""
+    return any(
+        not (w[s] in ("shutdown", "shutdowns") and s > 0 and w[s - 1] in BROAD_NOT_AFTER)
+        for s, _ in _spans(w, BROAD_ACTION)
+    )
 
 
 @lru_cache(maxsize=16384)
-def outside_supply_chain(title: str) -> bool:
-    """A strike or protest of workers outside supply chains (H, 1.3.6), for labour and protest news."""
+def outside_supply_chain(title: str, tag_type: str = "labour_action") -> bool:
+    """A strike or protest of workers outside supply chains (H, 1.3.6), for labour and protest news.
+
+    Since 1.3.7 a ``protest`` item is judged by who protests: a clause that names such workers with a protest or
+    strike word ("Teachers protest pay cuts", "… tells protesting ASHA workers"); a place alone ("schools
+    closed") is no protester. A labour item still counts the places too ("Strike disrupts regular meals at nearly
+    1 in 3 schools"). Either way supply-chain work, unrest or (1.3.7) a broad strike or shutdown
+    ("nationwide", "countrywide", "national strike", "general strikes", bandh, "shutdown") makes it count."""
     w = title_facts(title).words
-    return _has_phrase(w, OUTSIDE_SUPPLY_CHAIN) and not _has_phrase(w, SUPPLY_CHAIN_WORK) and not _has_phrase(w, UNREST)
+    if tag_type == "protest":
+        named = any(_has_phrase(c, OUTSIDE_WORKERS) and _has_phrase(c, PROTEST_ACTION) for c in _clauses(w))
+    else:
+        named = _has_phrase(w, OUTSIDE_SUPPLY_CHAIN)
+    return named and not _has_phrase(w, SUPPLY_CHAIN_WORK) and not _has_phrase(w, UNREST) and not _broad_action(w)
 
 
 # --- I: fighting or an armed threat in or against the country (engine 1.3.6) -------------------------
@@ -967,6 +1037,14 @@ SPEAKERS = frozenset({
     "officials", "governor", "secretary", "formin", "eam", "envoy", "ambassador", "premier", "chancellor",
 })  # fmt: skip
 WAR_NOUNS = frozenset({"war", "wars", "conflict", "conflicts"})
+# 1.3.7: "Israel-Hamas war" places the war in Israel: a country joined by a hyphen to a group that is no
+# country. A participle or one of these after the hyphen says how the country takes part and names no
+# second party ("Saudi-led war in Yemen", "US-backed war", "Soviet-era war").
+HYPHEN_NOT_GROUP = frozenset({"era", "style", "type", "like", "wide", "free", "proof"})
+
+
+def _hyphen_group(word: str) -> bool:
+    return word.isalpha() and not word.endswith("ed") and word not in HYPHEN_NOT_GROUP
 
 
 def _speaker(words: Sequence[str]) -> bool:
@@ -983,11 +1061,16 @@ def _speaker(words: Sequence[str]) -> bool:
 
 def _war_places(facts: TitleFacts, s: int) -> frozenset[str] | None:
     """Where the war noun at ``s`` is placed: the countries or region right before it ("Ukraine war",
-    "Russia's war", "US-Iran war", "Middle East war") or after "in" ("war in Ukraine"); None when it is
-    not placed, or placed in a continent (no restriction)."""
+    "Russia's war", "US-Iran war", "Middle East war", 1.3.7: "Israel-Hamas war") and (1.3.7: also with a place
+    before it, "Russia's war in Ukraine") after "in" ("war in Ukraine"); None when it is not placed, or
+    placed in a continent (no restriction)."""
     places = [*facts.mentions, *facts.regions]
     found: list[Mention] = []
     j = s
+    # 1.3.7: "<country>-<group> war": step over the group to the country
+    if (j >= 2 and j - 2 in facts.hyphens and _hyphen_group(facts.words[j - 1])
+            and not any(p.end == j for p in places) and any(p.end == j - 1 for p in places)):
+        j -= 1
     while True:  # backwards over "<place> [and|,] <place> war"
         m = next((p for p in places if p.end == j), None)
         if m is None:
@@ -996,8 +1079,11 @@ def _war_places(facts: TitleFacts, s: int) -> frozenset[str] | None:
         j = m.start
         while j > 0 and facts.words[j - 1] in JOINS:
             j -= 1
-    if not found and s + 1 < len(facts.words) and facts.words[s + 1] == "in":
-        found = [p for p in places if p.start == s + 2]
+    if s + 1 < len(facts.words) and facts.words[s + 1] == "in":
+        after = [p for p in places if p.start == s + 2]
+        # 1.3.7: "Russia's war in Ukraine" is placed in both; a continent after a place ("Russia's war in
+        # Europe") lifts no restriction
+        found += [p for p in after if not found or p.kind != "region" or region_members().get(p.code)]
     if not found:
         return None
     out: set[str] = set()
@@ -1016,22 +1102,26 @@ def _war_places(facts: TitleFacts, s: int) -> frozenset[str] | None:
 def conflict_scope(title: str) -> frozenset[str] | None:
     """Which countries a conflict headline reports fighting in or against (I, 1.3.6): ``None`` for any
     central country, an empty set for none (a court case, budget, statement, speech or ceremony
-    without a word of armed force), else only the countries of the war it places elsewhere."""
+    without a word of armed force), else only the countries of the war it places elsewhere.
+
+    Since 1.3.7 the places of every war noun come first: a country the headline places a war in counts
+    whatever else the headline says ("Israel-Hamas war: ceasefire talks stall", "War in Sudan: aid convoys
+    can't reach El Fasher"); the court, budget, statement and speaker rules judge only the other countries."""
     facts = title_facts(title)
     w = facts.words
     if _has_phrase(w, ARMED):
         return None
-    if _has_phrase(w, NOT_FIGHTING) or _speaker(w):
-        return frozenset()
-    allowed: set[str] = set()
+    home: set[str] = set()  # 1.3.7: where the headline places a war
+    every_war_placed = True
     for s, e in _cue_spans(w, "conflict"):
-        if e - s != 1 or w[s] not in WAR_NOUNS:
-            return None
-        places = _war_places(facts, s)
+        places = _war_places(facts, s) if e - s == 1 and w[s] in WAR_NOUNS else None
         if places is None:
-            return None
-        allowed |= places
-    return frozenset(allowed) if allowed else None
+            every_war_placed = False
+        else:
+            home |= places
+    if _has_phrase(w, NOT_FIGHTING) or _speaker(w):
+        return frozenset(home)
+    return frozenset(home) if every_war_placed and home else None
 
 
 def fighting_in(title: str, code: str) -> bool:
@@ -1089,7 +1179,8 @@ def cyber_non_incident(title: str) -> bool:
 # cover for vessels crossing the Taiwan Strait"), so insurers count too. Business news with a shipping
 # noun is none: "K-Shipbuilding Shaken by China
 # Even in High Value-Added Vessels", "KCP Receives Approval for … Cargo Terminal …; Closes Arakkonam
-# Packaging Plant" (the closure is a packaging plant's, in another clause).
+# Packaging Plant" (the closure is a packaging plant's, in another clause). 1.3.7: a shortage is a
+# disruption ("Container shortage hits Indian exporters").
 DISRUPTION = _phrases("""
     attack, attacks, attacked, hijack, hijacked, hijacking, seize, seizes, seized, seizure, detain, detains, detained,
     detention, impound, impounded, closure, closures, close, closes, closed, closing, shut, shuts, shutdown, halt,
@@ -1101,7 +1192,7 @@ DISRUPTION = _phrases("""
     drone, drones, piracy, pirates, cancel, cancels, cancelled, canceled, cancellation, cancellations, impacted,
     affected, severed, damaged, stoppage, bottleneck, stops, stopped, ban, bans, banned, walk out, walks out,
     walked out, reopen, reopens, reopened, resume, resumes, resumed, typhoon, cyclone, hurricane, storm, flood,
-    flooding, fog, earthquake, quake, insurer, insurers, insurance, underwriters, war risk""")
+    flooding, fog, earthquake, quake, insurer, insurers, insurance, underwriters, war risk, shortage, shortages""")
 
 
 @lru_cache(maxsize=16384)
@@ -1114,9 +1205,9 @@ def shipping_disruption(title: str) -> bool:
 def supply_chain_event(title: str, tag_type: str) -> bool:
     """1.3.6: the per-headline checks of a news country match beyond the cue word: H for labour and
     protest news, E for cyber, J for port and shipping news. (I depends on the country:
-    :func:`fighting_in`.) ``title`` is the headline."""
+    :func:`fighting_in`.) ``title`` is the headline. (1.3.7: H reads a protest item by who protests.)"""
     if tag_type in ("labour_action", "protest"):
-        return not outside_supply_chain(title)
+        return not outside_supply_chain(title, tag_type)
     if tag_type == "cyber_incident":
         return not cyber_non_incident(title)
     if tag_type == "port_shipping_disruption":

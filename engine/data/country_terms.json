@@ -295,6 +295,22 @@
         "Astana"
       ]
     },
+    "KEN": {
+      "adjectives": [
+        "Kenyan"
+      ],
+      "capitals": [
+        "Nairobi"
+      ]
+    },
+    "KHM": {
+      "adjectives": [
+        "Cambodian"
+      ],
+      "capitals": [
+        "Phnom Penh"
+      ]
+    },
     "KOR": {
       "aliases": [
         "Republic of Korea",

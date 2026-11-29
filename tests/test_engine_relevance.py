@@ -4,7 +4,10 @@ entity's own HS heading (§5.3). Fixtures are constructed test data (tests/fixtu
 
 Engine 1.3.6 (§5.10 D, A, H, I, E, J): news that is no supply-chain event of its kind. Every row of the
 29 Nov brief is a case (tests/engine_nov29_headlines.py, real headlines); the near misses that must
-still pass are constructed probes, written for these tests."""
+still pass are constructed probes, written for these tests.
+
+Engine 1.3.7 (§5.10 "Engine 1.3.7"): H, I, D and J narrowed where 1.3.6 also dropped real supply-chain news.
+The must-count headlines (``CONSTRUCTED_1_3_7``) and their near misses are constructed, not live rows."""
 
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ pytest.importorskip("rapidfuzz")  # the repository-wide job does not install the
 
 from engine import assess, relevance as R  # noqa: E402
 from engine_fixtures import ent, news, snap, tag  # noqa: E402
+from engine_nov29_headlines import CONFIG as NOV29_CONFIG  # noqa: E402
 from engine_nov29_headlines import CONSTRUCTED as NOV29_CONSTRUCTED  # noqa: E402
 from engine_nov29_headlines import ROWS as NOV29, SUPPLIERS as NOV29_SUPPLIERS, TAGS as NOV29_TAGS  # noqa: E402
 from engine_nov29_headlines import item as nov29_item, links as nov29_links, reaches as nov29_reaches  # noqa: E402
@@ -328,7 +332,7 @@ def test_nov29_each_drop_is_the_named_rule(row):
     checks = {
         "D": lambda: R.not_current(head),
         "A": lambda: row.country not in R.central_countries(head, [], row.countries),
-        "H": lambda: R.outside_supply_chain(head),
+        "H": lambda: R.outside_supply_chain(head, NOV29_TAGS[row.category]),  # 1.3.7: read as its own tag
         "I": lambda: not R.fighting_in(head, row.country),
         "E": lambda: R.cyber_non_incident(head),
         "J": lambda: not R.shipping_disruption(head),
@@ -439,7 +443,11 @@ def test_rule_h_is_for_labour_and_protest_news_only():
     title = "Hospitals hit by floods across Kerala"
     assert R.outside_supply_chain(title)
     assert R.supply_chain_event(title, "natural_hazard")
-    assert not R.supply_chain_event(title, "labour_action") and not R.supply_chain_event(title, "protest")
+    assert not R.supply_chain_event(title, "labour_action")
+    # 1.3.7: a protest item is read by who protests, and a place is no protester (1.3.6 dropped this one as a
+    # protest too; it has no protest cue, so it never counted as one either way)
+    assert R.supply_chain_event(title, "protest")
+    assert not R.supply_chain_event("Doctors protest attack on colleague in Kerala", "protest")
 
 
 # --- I (1.3.6): fighting or an armed threat in or against the country --------------------------------
@@ -542,3 +550,125 @@ def test_the_1_3_6_checks_are_for_country_matches_only():
                    title="Acme Parts canteen staff join school workers strike")  # fmt: skip
     [a] = risks([sup], [company])
     assert a.evidence[0].match_type == "company_name"
+
+
+# --- engine 1.3.7: three 1.3.6 rules narrowed (H, I, D and J) -------------------------------------------
+# CONSTRUCTED: the brief's must-count headlines are written for these tests, not quotes of live news. Each is a
+# country match (the headline names the country; no GDELT countries, place, company or commodity) under the tag
+# a tagger gives it: a strike is labour, a protest is protest. All of them were dropped by 1.3.6.
+CONSTRUCTED_1_3_7 = [
+    # H: who strikes or protests, not the places named
+    ("protest", "KEN", "Kenyan protesters storm parliament; schools closed"),
+    ("protest", "BGD", "Schools shut as protests spread across Bangladesh"),
+    ("labour_action", "NGA", "Nationwide strike shuts schools and offices across Nigeria"),
+    ("labour_action", "ARG", "Nationwide strike closes schools and hospitals in Argentina"),
+    # I: a war counts in its own country first
+    ("conflict", "ISR", "Israel-Hamas war: ceasefire talks stall"),
+    ("conflict", "SDN", "War in Sudan: aid convoys can't reach El Fasher"),
+    ("conflict", "RUS", "Russia-Ukraine war: peace talks stall in Istanbul"),
+    ("conflict", "UKR", "Russia-Ukraine war: peace talks stall in Istanbul"),
+    # J: a shortage is a disruption
+    ("port_shipping_disruption", "IND", "Container shortage hits Indian exporters"),
+    # D: an old law or dispute invoked now is current news
+    ("trade_policy", "USA", "US revives 18th-century law to impose tariffs on Chinese imports"),
+    ("trade_policy", "CHN", "US revives 18th-century law to impose tariffs on Chinese imports"),
+    ("conflict", "THA", "Centuries-old border dispute flares as Thai and Cambodian troops clash"),
+    ("conflict", "KHM", "Centuries-old border dispute flares as Thai and Cambodian troops clash"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("tag_type, code, title", CONSTRUCTED_1_3_7, ids=lambda x: x if len(x) == 3 else x[:40])
+def test_1_3_7_must_count(tag_type, code, title):
+    sup = ent(f"c137-{code}", "supplier", name=f"Constructed supplier {code}", countries=[code])
+    out = assess([sup], snap([news("c1", tag(tag_type, 0.8), title=title)]), base_currency=None,
+                 config=NOV29_CONFIG)  # matching is tested, not the minimum score  # fmt: skip
+    assert {(e.match_type, e.match_value) for a in by_entity(out, sup) for e in a.evidence} == {("country", code)}
+
+
+def test_1_3_7_names_kenya_and_cambodia():
+    # "Kenyan" and "Cambodian" were missing from country_terms.json, so the KEN and KHM headlines named no country
+    assert R.title_facts("Kenyan protesters storm parliament; schools closed").countries == {"KEN"}
+    assert R.title_facts("Thai and Cambodian troops clash").countries == {"THA", "KHM"}
+    assert R.title_facts("Nairobi rejects talks").countries == {"KEN"}
+    assert R.title_facts("Phnom Penh protests ruling").countries == {"KHM"}
+
+
+@pytest.mark.parametrize("title, tag_type, outside", [
+    # the brief's must-count headlines: a place word is no protester, a broad strike always counts
+    ("Kenyan protesters storm parliament; schools closed", "protest", False),
+    ("Schools shut as protests spread across Bangladesh", "protest", False),
+    ("Nationwide strike shuts schools and offices across Nigeria", "labour_action", False),
+    ("Nationwide strike closes schools and hospitals in Argentina", "labour_action", False),
+    ("Countrywide strike shuts hospitals and schools", "labour_action", False),
+    ("Unions call national strike; schools shut", "labour_action", False),
+    ("Teachers join general strikes across the country", "labour_action", False),
+    ("Opposition calls shutdown; schools and hospitals closed", "protest", False),
+    # protesters who are workers outside supply chains still drop, as the 1.3.6 rows
+    ("Teachers protest pay cuts in Lagos", "protest", True),
+    ("You cannot blackmail govt: DK Shivakumar tells protesting ASHA workers", "protest", True),
+    ("Doctors' strike enters day 5: patients protest outside hospital", "protest", True),  # doctors strike
+    # near misses: workers in another clause are no protesters; the place still counts for labour
+    ("Kenyan protesters storm parliament; doctors treat dozens of injured", "protest", False),
+    ("Bread and milk: Strike disrupts regular meals at nearly 1 in 3 schools", "labour_action", True),
+    ("Teachers strike forces school shutdown in Ontario", "labour_action", True),  # the school's shutdown
+    ("National Union of Teachers calls strike", "labour_action", True),  # a union's name, no national strike
+])  # fmt: skip
+def test_1_3_7_who_strikes_or_protests(title, tag_type, outside):
+    assert R.outside_supply_chain(title, tag_type) is outside
+
+
+@pytest.mark.parametrize("title, code, fighting", [
+    # the brief's must-count headlines: a war counts in its own country, whatever else the headline says
+    ("Israel-Hamas war: ceasefire talks stall", "ISR", True),
+    ("War in Sudan: aid convoys can't reach El Fasher", "SDN", True),
+    ("Russia-Ukraine war: peace talks stall in Istanbul", "RUS", True),
+    ("Russia-Ukraine war: peace talks stall in Istanbul", "UKR", True),
+    # ... and only there: the statement rules still judge the other countries
+    ("Israel-Hamas war: Egypt hosts ceasefire talks", "EGY", False),
+    ("Russia-Ukraine war: peace talks stall in Istanbul", "TUR", False),
+    ("Ukraine war: India pushes for peace talks", "IND", False),
+    # the war's places: both places of "<country>'s war in <country>"; a participle names no second party
+    ("Russia's war in Ukraine: peace talks stall", "UKR", True),
+    ("Russia's war in Ukraine: peace talks stall", "RUS", True),
+    ("Saudi-led war in Yemen: peace talks resume", "YEM", True),
+    ("Saudi-led war in Yemen: peace talks resume", "SAU", False),
+    ("Russia's war in Europe: India pushes for peace", "IND", False),  # a continent after a place restricts
+    ("Hamas-Israel war: hostage talks resume", "ISR", True),
+    # a hyphenated war is a placed war, so it restricts like "Ukraine war India steps in" (1.3.6: unplaced, so True)
+    ("Israel-Hamas war hits Indian exporters", "IND", False),
+    ("Israel-Hamas war hits Indian exporters", "ISR", True),
+])  # fmt: skip
+def test_1_3_7_a_war_counts_in_its_own_country(title, code, fighting):
+    assert R.fighting_in(title, code) is fighting
+
+
+def test_1_3_7_hyphens():
+    assert R.title_facts("Israel-Hamas war").hyphens == {0}
+    assert R.title_facts("U.S.-China talks").hyphens == {0}
+    assert R.title_facts("Israel - Hamas war").hyphens == frozenset()  # a spaced dash joins nothing
+
+
+@pytest.mark.parametrize("title, old", [
+    ("US revives 18th-century law to impose tariffs on Chinese imports", False),
+    ("Centuries-old border dispute flares as Thai and Cambodian troops clash", False),
+    ("Trump invokes 18th-century wartime act to deport migrants", False),
+    ("Tariffs imposed under 1790s statute face court test", False),
+    # near misses: an old law or dispute that is no current use, or no law at all, is still history
+    ("Buried in Sand Since the 1630s, a 6-Meter Piece of a Dutch Merchant Ship Has Just Reappeared After a Storm",
+     True),
+    ("Historians revisit 17th-century trade dispute", True),
+    ("18th-century law books found in attic", True),
+    ("Storm uncovers centuries-old shipwreck", True),
+    ("17th-century shipwreck revives interest in Dutch trade", True),  # revived, but no law, treaty or dispute
+])  # fmt: skip
+def test_1_3_7_an_old_law_invoked_now_is_current(title, old):
+    assert R.not_current(title) is old
+
+
+@pytest.mark.parametrize("title, disruption", [
+    ("Container shortage hits Indian exporters", True),
+    ("Shipping lines warn of container shortages", True),
+    ("Shortage of truck drivers hits retailers", False),  # no shipping word
+])  # fmt: skip
+def test_1_3_7_a_shortage_is_a_shipping_disruption(title, disruption):
+    assert R.shipping_disruption(title) is disruption

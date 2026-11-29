@@ -112,6 +112,13 @@ incident, not a conference or a warning; for shipping, a disruption word in the 
 the shipping word ("Taiwan detains China-linked cargo ship"), not business news ("High
 Value-Added Vessels").
 
+Engine 1.3.7 narrows three of those rules (contract §5.10, "Engine 1.3.7"): a protest is judged by
+who protests, so a place word alone ("schools closed") no longer drops it, and a nationwide,
+national or general strike, a bandh or a shutdown always counts; a war counts in its own country
+whatever else the headline says ("Israel-Hamas war: ceasefire talks stall", "War in Sudan: aid
+convoys …"); an old law or dispute invoked now is current news ("US revives 18th-century law …");
+and a shortage is a shipping disruption.
+
 | Rule | Example | `c` |
 |---|---|---|
 | `geo_radius` | Earthquake M6.5 (R = 50 × 2^1.5 = 141 km) 15 km from *Osaka plant* | 1 − 15/141 = **0.892** |
