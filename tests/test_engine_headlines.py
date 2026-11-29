@@ -36,12 +36,13 @@ def test_must_still_count(row):
     assert reaches(row)
 
 
-# Either verdict is acceptable; these are the 1.3.4 and 1.3.5 results, recorded so a change shows.
+# Either verdict is acceptable; these are the 1.3.4–1.3.6 results, recorded so a change shows.
 # ("Carney courts Chinese investment" and "Japan Weighs Safety Duties" were here in 1.3.4, both
 # False; since 1.3.5 they are must-drop rows: "deals" and "duties" alone are no trade-policy word.)
 EITHER_RESULT = {
     "\"Terrorism knows no borders\"": True,  # India named, "terrorism" a conflict word, no anniversary word
-    "ForMin Neculaescu": True,  # "German" names Germany, "military" a conflict word
+    # True in 1.3.4–1.3.5; since 1.3.6 (I) a diplomatic request without fighting, as the 29 Nov brief drops it
+    "ForMin Neculaescu": False,
     "India seizes Nepal flood crisis": True,  # India named, "flood" a hazard word
     "Nvidia Chip Sellers Scramble": False,  # China named; "tightens … rules" is no trade-policy word
     "Investigation Reveals Nvidia Chips": False,  # "Chinese-Owned" names China; no trade-policy word
@@ -69,6 +70,8 @@ def test_each_drop_is_the_named_fix(row):
         "D": lambda: R.not_current(head),
         "E": lambda: not R.national_scale(head) and not R.sector_hit(head, frozenset({"module", "capacitor"})),
         "F": lambda: row.country not in R.sanction_targets(head),
+        "H": lambda: R.outside_supply_chain(head),  # 1.3.6
+        "I": lambda: not R.fighting_in(head, row.country),  # 1.3.6
     }
     for fix in (f.strip() for f in row.fixes.split(",")):
         assert checks[fix](), fix

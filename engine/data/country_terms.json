@@ -1,5 +1,5 @@
 {
-  "_about": "How a news title names a country (risk-engine.md §5.10, engine 1.3.0). The ISO 3166-1 English short, common and official names come from pycountry at run time; this file adds everyday aliases (as in jobs/analyse/data/countries.tsv), the adjective / demonym ('Chinese firms') and the capital used as a stand-in for the government ('Beijing protests'). Aliases written in capitals (US, UK, UAE) match only in capitals, so the word 'us' is not the United States. 'exclude' lists phrases that contain a country word but do not mean the country ('South China Sea', 'Indian Ocean'); they compete in the same longest-match-first pass, so 'Papua New Guinea' still names the country. Written for this project from general knowledge; codes and country names are factual data.",
+  "_about": "How a news title names a country (risk-engine.md §5.10, engine 1.3.0). The ISO 3166-1 English short, common and official names come from pycountry at run time; this file adds everyday aliases (as in jobs/analyse/data/countries.tsv), the adjective / demonym ('Chinese firms'), the capital used as a stand-in for the government ('Beijing protests') and (1.3.6) 'bodies': a security service or institution that stands for one country ('IRGC', 'FBI', 'Pentagon'). Aliases written in capitals (US, UK, UAE) match only in capitals, so the word 'us' is not the United States. 'exclude' lists phrases that contain a country word but do not mean the country ('South China Sea', 'Indian Ocean'); they compete in the same longest-match-first pass, so 'Papua New Guinea' still names the country. 'regions' (1.3.6) are the places a title can name that are no country ('Europe', 'the Middle East', 'the Gulf'; 'Gulf of' and 'Gulf Coast' are excluded): a headline that names one has no first place (§5.10 A), and 'countries' lists a region's members where a war placed there needs them (§5.10 I); an empty list (a continent) is no restriction. Written for this project from general knowledge; codes and country names are factual data.",
   "countries": {
     "ARE": {
       "aliases": [
@@ -99,6 +99,9 @@
       ],
       "capitals": [
         "Beijing"
+      ],
+      "bodies": [
+        "People's Liberation Army"
       ]
     },
     "COL": {
@@ -132,6 +135,10 @@
       ],
       "capitals": [
         "Berlin"
+      ],
+      "bodies": [
+        "Bundeswehr",
+        "Bundestag"
       ]
     },
     "DNK": {
@@ -190,7 +197,12 @@
       "adjectives": [
         "British"
       ],
-      "capitals": []
+      "capitals": [],
+      "bodies": [
+        "MI5",
+        "MI6",
+        "Downing Street"
+      ]
     },
     "GRC": {
       "adjectives": [
@@ -236,6 +248,11 @@
       ],
       "capitals": [
         "Tehran"
+      ],
+      "bodies": [
+        "IRGC",
+        "Revolutionary Guard",
+        "Revolutionary Guards"
       ]
     },
     "IRQ": {
@@ -250,7 +267,11 @@
       "adjectives": [
         "Israeli"
       ],
-      "capitals": []
+      "capitals": [],
+      "bodies": [
+        "IDF",
+        "Mossad"
+      ]
     },
     "ITA": {
       "adjectives": [
@@ -411,6 +432,9 @@
       "capitals": [
         "Moscow",
         "Kremlin"
+      ],
+      "bodies": [
+        "FSB"
       ]
     },
     "SAU": {
@@ -500,6 +524,12 @@
       ],
       "capitals": [
         "Washington"
+      ],
+      "bodies": [
+        "FBI",
+        "CIA",
+        "Pentagon",
+        "White House"
       ]
     },
     "VEN": {
@@ -544,18 +574,297 @@
     "China Sea",
     "Indian Ocean",
     "New Mexico",
-    "Latin America",
-    "Latin American",
-    "South America",
-    "South American",
-    "North America",
-    "North American",
-    "Central America",
-    "Central American",
     "Washington state",
     "Washington State",
     "New Guinea",
     "Dutch Harbor",
-    "British Columbia"
+    "British Columbia",
+    "Gulf of",
+    "Gulf Coast"
+  ],
+  "regions": [
+    {
+      "id": "europe",
+      "names": [
+        "Europe",
+        "European",
+        "EU",
+        "Eurozone"
+      ],
+      "countries": []
+    },
+    {
+      "id": "asia",
+      "names": [
+        "Asia",
+        "Asian",
+        "Asia Pacific",
+        "Asia-Pacific",
+        "Indo-Pacific",
+        "APAC"
+      ],
+      "countries": []
+    },
+    {
+      "id": "africa",
+      "names": [
+        "Africa",
+        "African",
+        "Sub-Saharan Africa"
+      ],
+      "countries": []
+    },
+    {
+      "id": "americas",
+      "names": [
+        "Americas",
+        "Latin America",
+        "Latin American",
+        "South America",
+        "South American",
+        "North America",
+        "North American",
+        "Central America",
+        "Central American",
+        "Caribbean"
+      ],
+      "countries": []
+    },
+    {
+      "id": "middle_east",
+      "names": [
+        "Middle East",
+        "Mideast",
+        "Middle Eastern",
+        "West Asia",
+        "West Asian"
+      ],
+      "countries": [
+        "ARE",
+        "BHR",
+        "CYP",
+        "EGY",
+        "IRN",
+        "IRQ",
+        "ISR",
+        "JOR",
+        "KWT",
+        "LBN",
+        "OMN",
+        "PSE",
+        "QAT",
+        "SAU",
+        "SYR",
+        "TUR",
+        "YEM"
+      ]
+    },
+    {
+      "id": "gulf",
+      "names": [
+        "Gulf",
+        "Persian Gulf",
+        "Arabian Gulf",
+        "GCC"
+      ],
+      "countries": [
+        "ARE",
+        "BHR",
+        "IRN",
+        "IRQ",
+        "KWT",
+        "OMN",
+        "QAT",
+        "SAU"
+      ]
+    },
+    {
+      "id": "southeast_asia",
+      "names": [
+        "Southeast Asia",
+        "South-East Asia",
+        "South East Asia",
+        "Southeast Asian",
+        "South-East Asian",
+        "ASEAN"
+      ],
+      "countries": [
+        "BRN",
+        "IDN",
+        "KHM",
+        "LAO",
+        "MMR",
+        "MYS",
+        "PHL",
+        "SGP",
+        "THA",
+        "TLS",
+        "VNM"
+      ]
+    },
+    {
+      "id": "south_asia",
+      "names": [
+        "South Asia",
+        "South Asian"
+      ],
+      "countries": [
+        "AFG",
+        "BGD",
+        "BTN",
+        "IND",
+        "LKA",
+        "MDV",
+        "NPL",
+        "PAK"
+      ]
+    },
+    {
+      "id": "east_asia",
+      "names": [
+        "East Asia",
+        "East Asian"
+      ],
+      "countries": [
+        "CHN",
+        "HKG",
+        "JPN",
+        "KOR",
+        "MAC",
+        "MNG",
+        "PRK",
+        "TWN"
+      ]
+    },
+    {
+      "id": "central_asia",
+      "names": [
+        "Central Asia",
+        "Central Asian"
+      ],
+      "countries": [
+        "KAZ",
+        "KGZ",
+        "TJK",
+        "TKM",
+        "UZB"
+      ]
+    },
+    {
+      "id": "levant",
+      "names": [
+        "Levant"
+      ],
+      "countries": [
+        "ISR",
+        "JOR",
+        "LBN",
+        "PSE",
+        "SYR"
+      ]
+    },
+    {
+      "id": "balkans",
+      "names": [
+        "Balkans",
+        "Balkan",
+        "Western Balkans"
+      ],
+      "countries": [
+        "ALB",
+        "BGR",
+        "BIH",
+        "GRC",
+        "HRV",
+        "MKD",
+        "MNE",
+        "ROU",
+        "SRB",
+        "SVN"
+      ]
+    },
+    {
+      "id": "baltics",
+      "names": [
+        "Baltics",
+        "Baltic states",
+        "Baltic nations",
+        "Baltic countries",
+        "Baltic region"
+      ],
+      "countries": [
+        "EST",
+        "LTU",
+        "LVA"
+      ]
+    },
+    {
+      "id": "nordics",
+      "names": [
+        "Scandinavia",
+        "Scandinavian",
+        "Nordic",
+        "Nordics"
+      ],
+      "countries": [
+        "DNK",
+        "FIN",
+        "ISL",
+        "NOR",
+        "SWE"
+      ]
+    },
+    {
+      "id": "caucasus",
+      "names": [
+        "Caucasus",
+        "South Caucasus"
+      ],
+      "countries": [
+        "ARM",
+        "AZE",
+        "GEO"
+      ]
+    },
+    {
+      "id": "north_africa",
+      "names": [
+        "North Africa",
+        "North African",
+        "Maghreb"
+      ],
+      "countries": [
+        "DZA",
+        "EGY",
+        "LBY",
+        "MAR",
+        "TUN"
+      ]
+    },
+    {
+      "id": "sahel",
+      "names": [
+        "Sahel"
+      ],
+      "countries": [
+        "BFA",
+        "MLI",
+        "MRT",
+        "NER",
+        "TCD"
+      ]
+    },
+    {
+      "id": "horn_of_africa",
+      "names": [
+        "Horn of Africa"
+      ],
+      "countries": [
+        "DJI",
+        "ERI",
+        "ETH",
+        "SOM"
+      ]
+    }
   ]
 }
