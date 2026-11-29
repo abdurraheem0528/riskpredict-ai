@@ -378,7 +378,7 @@ function useNarrow(): boolean {
 
 /** The toggle's space before it has been shown once: the gap above it (8) and the button (32, less its two −6 margins). */
 const TOGGLE_SPACE = 28;
-/** Fewer is lower: steps go first, then news items. */
+/** Fewer is lower: news items first, then steps (steps go first, and come back under fewer news items). */
 const rank = (f: Fit) => f.news * 1000 + f.steps;
 
 /**
@@ -421,7 +421,16 @@ function useSheetFit(body: RefObject<HTMLDivElement | null>, content: string, st
       newsGap: m.gaps.news ?? 0,
       toggle: c.toggle ?? TOGGLE_SPACE,
     });
-    // With the same heights to go on, the counts only go down: they never swing back and forth.
+    // With the same heights to go on, the rank only goes down: the counts never swing back and
+    // forth. Between two such measurements only `fixed` can differ (a button coming into a block's
+    // header can move it by under a pixel). fitCounts' rank, news first then steps, never rises
+    // as its room shrinks: the news is the most that fit beside one step, which can only fall,
+    // and with the news the same, so can the steps. A step put back into the room a held-back
+    // news item leaves raises the steps only under a lower news count, so it ranks lower than
+    // any result with that news item. So of two results, the lower rank was worked out with less
+    // room and fits in both, and keeping it settles in a few renders (there are few ranks). The
+    // result itself is taken as is: the first one after a change of heights, room or toggle
+    // height (a new `settled`), and any later one that ranks no higher.
     const settled = `${epoch}|${m.available}|${c.toggle}`;
     if (fit && c.settled === settled && rank(next) > rank(fit)) next = fit;
     c.settled = settled;

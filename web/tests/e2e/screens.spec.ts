@@ -50,6 +50,107 @@ async function showAllSteps(page: Page, total: number) {
 /** A news item's headline link, by its whole headline. */
 const headline = (page: Page, text: string) => page.getByRole('link', { name: `${text} (opens the source)` });
 
+/** Window heights at 1360 wide: the projects' 900, one between, and the owner's 776 (a 596 px sheet body). */
+const WINDOWS = [900, 860, 776] as const;
+
+/**
+ * What the risk page's fit guarantees, for the sheet as it stands at a window height, whatever it
+ * decided (how text wraps differs by a few px between machines, so no count is fixed here):
+ * - the sheet body does not scroll, unless one step and one news item alone are over it, and
+ *   then those two show;
+ * - no step held back would fit in the room left under the toggle: the next one's height and
+ *   the gap above it are more than that room (with the toggle's own room added to it when that
+ *   step is the last one waiting, as the toggle goes once every step shows);
+ * - with a news item held back, every step shows only where they fit.
+ * Logged as `sheet-body 1360×H` for the PR's numbers.
+ */
+async function fitHolds(page: Page, project: string, total: number, height: number) {
+  const body = page.locator('.sbody').first();
+  const at = `at 1360 × ${height}`;
+  const m = await body.evaluate((e) => {
+    const px = (v: string) => parseFloat(v) || 0;
+    const last = e.lastElementChild!.getBoundingClientRect();
+    const toggle = e.querySelector<HTMLElement>('.rsteps ~ button.more');
+    const all = Array.from(e.querySelectorAll('button.more'), (b) => /^All (\d+)$/.exec(b.textContent ?? '')).find(Boolean);
+    return {
+      available: e.clientHeight,
+      scroll: e.scrollHeight,
+      content: last.bottom - e.getBoundingClientRect().top + e.scrollTop + px(getComputedStyle(e).paddingBottom),
+      steps: e.querySelectorAll('.rsteps li').length,
+      news: e.querySelectorAll('.rnews .ni').length,
+      // every report there is, when some wait behind "All N"
+      reports: all ? Number(all[1]) : null,
+      stepGap: px(getComputedStyle(e.querySelector('.rsteps')!).rowGap),
+      // the toggle's room: its height, its margins and the gap above it (lib/fit.ts measureSheet)
+      toggle: toggle
+        ? toggle.getBoundingClientRect().height + px(getComputedStyle(toggle).marginTop) + px(getComputedStyle(toggle).marginBottom) + px(getComputedStyle(toggle.parentElement!).rowGap)
+        : 0,
+    };
+  });
+  await sheetBodyHeight(page, project, '.sbody', `sheet-body 1360×${height}`);
+  expect(m.steps, `advice steps shown ${at}`).toBeGreaterThanOrEqual(1);
+  expect(m.news, `news items shown ${at}`).toBeGreaterThanOrEqual(1);
+  // It scrolls only where one step and one news item alone are over the body (fitCounts'
+  // `fits: false`), and then those two show: at 776, the Cape's and the worst case's are.
+  if (m.scroll > m.available) expect([m.steps, m.news], `the sheet body scrolls ${at} (${m.scroll} px of content in ${m.available} px) with more than one step or news item shown`).toEqual([1, 1]);
+  const room = m.available - m.content;
+  const held = total - m.steps;
+  const newsHeld = (m.reports == null ? m.news : Math.min(2, m.reports)) - m.news;
+  if (newsHeld > 0 && m.steps === total) {
+    await expect(stepsToggle(page), `no toggle with every step shown ${at}`).toHaveCount(0);
+    expect(m.content, `with a news item held back, every step shows ${at} only where they fit`).toBeLessThanOrEqual(m.available);
+  }
+  if (!held) return;
+  // the next step held back: shown, measured at the width the fit measures (no scrollbar), hidden again
+  await expect(stepsToggle(page)).toHaveText(moreSteps(held));
+  await stepsToggle(page).click();
+  await expect(page.locator('.rsteps li')).toHaveCount(total);
+  const next = await body.evaluate((e, i) => {
+    const overflow = e.style.overflowY;
+    e.style.overflowY = 'hidden';
+    const h = e.querySelectorAll('.rsteps li')[i].getBoundingClientRect().height;
+    e.style.overflowY = overflow;
+    return h;
+  }, m.steps);
+  await stepsToggle(page).click();
+  await expect(page.locator('.rsteps li')).toHaveCount(m.steps);
+  const needs = next + m.stepGap - (held === 1 ? m.toggle : 0);
+  // within a pixel: the fit worked from heights read a render earlier, which can differ by a fraction of one
+  expect(needs, `step ${m.steps + 1} needs ${needs.toFixed(1)} px ${at}, and ${room.toFixed(1)} px are left: it would fit`).toBeGreaterThan(room - 1);
+}
+
+/**
+ * fitHolds with the risk sheet as each window height in WINDOWS has it. At 1360 wide only the
+ * sheet's height turns on the window's (it runs from 84 px below the top to 20 px above the
+ * bottom), so its bottom is raised by 900 − H px rather than the window resized: resizing redraws
+ * the globe in software on CI, which pushed this job past its 30 minutes. The body comes out at
+ * the height the window gives it (checked), and the risk page is also loaded in a real 1360 × 776
+ * window below. Back to 1360 × 900 after. The desktop project only: the tablet's and phone's
+ * sheets keep their sizes, and the dark theme fits the same.
+ */
+async function fitsEachWindow(page: Page, project: string, total: number) {
+  if (project !== 'desktop') return;
+  const body = page.locator('.sbody').first();
+  // the sheet's bottom: the stylesheet's (20 px) and `by` more; 0 gives it back to the stylesheet
+  const raise = (by: number) =>
+    body.evaluate((e, by) => {
+      const sheet = e.closest<HTMLElement>('.sheet')!;
+      sheet.style.bottom = '';
+      if (by) sheet.style.bottom = `${parseFloat(getComputedStyle(sheet).bottom) + by}px`;
+    }, by);
+  // the sheet body's ResizeObserver refits before the next frame is painted
+  const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const base = await body.evaluate((e) => e.clientHeight);
+  for (const height of WINDOWS) {
+    await raise(900 - height);
+    await frames();
+    expect(await body.evaluate((e) => e.clientHeight), `the sheet body as a 1360 × ${height} window has it`).toBe(base - (900 - height));
+    await fitHolds(page, project, total, height);
+  }
+  await raise(0);
+  await frames();
+}
+
 test.describe('signed out', () => {
   test.use({ signedIn: false });
   test('sign in', async ({ page }, info) => {
@@ -181,6 +282,7 @@ test.describe('active workspace', () => {
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
     await allSteps(page);
+    await fitsEachWindow(page, info.project.name, 3);
     // the numbers: one tap away, in place, above the action bar
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Show the working' }).click();
@@ -210,6 +312,21 @@ test.describe('active workspace', () => {
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
     await allSteps(page);
+    await fitsEachWindow(page, info.project.name, 3);
+  });
+
+  test('risk in a 1360 × 776 window', async ({ page }, info) => {
+    // The owner's window height, as a real window: the Netherlands page, where a step comes back
+    // beside one news item (2 steps and 1 news item, here and on CI). The dark theme only: it is
+    // the PR's screenshot, and fitsEachWindow checks every risk page at this height in the light one.
+    test.skip(info.project.name !== 'desktop-dark', 'one window, in the dark theme');
+    await page.setViewportSize({ width: 1360, height: 776 });
+    await page.goto(`/risks/${risks[1].id}`);
+    await expect(page.getByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeVisible();
+    await expect(page.getByText('What to do')).toBeVisible();
+    await mapSettled(page);
+    await shot(page, '6-risk-1360x776', info.project.name);
+    await fitHolds(page, info.project.name, 3, 776);
   });
 
   test('risk at the limits', async ({ page }, info) => {
@@ -217,10 +334,11 @@ test.describe('active workspace', () => {
     // a why-sentence on three long-named critical sites, a trend line, two three-line headlines
     // clamped to two, and three advice steps of 20 long words. With every step it needs far more
     // sheet body than 1360 × 900 has (over 800 px in 720), so where the sheet has a fixed height
-    // steps wait behind "N more steps", then a news item behind "All N" if the page needs it, and
-    // the page fits; the phone's bottom sheet scrolls and shows every step. How many of each show
-    // turns on a few px (6 px to spare in one run, a line short in another), so this checks what
-    // holds whatever the page decided, not the counts.
+    // steps wait behind "N more steps", then a news item behind "All N" if the page needs it (and
+    // a step comes back if one fits in the room it leaves), and the page fits; the phone's bottom
+    // sheet scrolls and shows every step. How many of each show turns on a few px (6 px to spare
+    // in one run, a line short in another), so this checks what holds whatever the page decided,
+    // not the counts, here and at the shorter windows of fitsEachWindow.
     const desktop = info.project.name.startsWith('desktop');
     const total = worstCase.advice!.text.split('\n').length;
     await page.goto(`/risks/${worstCase.id}`);
@@ -234,6 +352,7 @@ test.describe('active workspace', () => {
     await shot(page, '6-risk-worst-case', info.project.name);
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
+    await fitsEachWindow(page, info.project.name, total);
     if (info.project.name.startsWith('phone')) return allSteps(page);
     // desktop and tablet: at least one step and one news item, the rest behind their toggles
     const { shown, held } = await heldBack(page, total);
@@ -297,6 +416,7 @@ test.describe('active workspace', () => {
       await shot(page, `6-risk-${name}`, info.project.name);
       await sheetBodyHeight(page, info.project.name);
       await noSheetScroll(page, info.project.name, '.sbody');
+      await fitsEachWindow(page, info.project.name, total);
       if (info.project.name.startsWith('phone')) return allSteps(page);
       const { held } = await heldBack(page, total);
       if (held) {

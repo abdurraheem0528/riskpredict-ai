@@ -54,7 +54,8 @@ jobs:
   screenshots:
     runs-on: ubuntu-latest
     # Five projects (three widths, and 1360 and 375 again in the dark theme) on SwiftShader.
-    timeout-minutes: 30
+    # The e2e step alone takes about 26 minutes (PR #29), so 45 leaves room for retries.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
