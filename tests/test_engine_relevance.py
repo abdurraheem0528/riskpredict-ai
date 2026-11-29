@@ -1,6 +1,10 @@
 """Engine 1.3.0: a news country must be central to the article (risk-engine.md §5.10), sanctions and
 cyber need more than that, weak items add up less (§5.6), and commodity support is matched on the
-entity's own HS heading (§5.3). Fixtures are constructed test data (tests/fixtures/README.md)."""
+entity's own HS heading (§5.3). Fixtures are constructed test data (tests/fixtures/README.md).
+
+Engine 1.3.6 (§5.10 D, A, H, I, E, J): news that is no supply-chain event of its kind. Every row of the
+29 Nov brief is a case (tests/engine_nov29_headlines.py, real headlines); the near misses that must
+still pass are constructed probes, written for these tests."""
 
 from __future__ import annotations
 
@@ -10,6 +14,9 @@ pytest.importorskip("rapidfuzz")  # the repository-wide job does not install the
 
 from engine import assess, relevance as R  # noqa: E402
 from engine_fixtures import ent, news, snap, tag  # noqa: E402
+from engine_nov29_headlines import CONSTRUCTED as NOV29_CONSTRUCTED  # noqa: E402
+from engine_nov29_headlines import ROWS as NOV29, SUPPLIERS as NOV29_SUPPLIERS, TAGS as NOV29_TAGS  # noqa: E402
+from engine_nov29_headlines import item as nov29_item, links as nov29_links, reaches as nov29_reaches  # noqa: E402
 from engine_sample import LIVE_NOV27, run, summary  # noqa: E402
 
 
@@ -229,7 +236,9 @@ def test_a_two_digit_code_still_matches_on_its_chapter():
 # Pearl River PCB Works supplies (HS 8534)").
 KEPT = {  # (supplier, category) → the items that still reach it
     ("Pearl River PCB Works", "sanctions"): {"k-us-chinese", "k-pcb-blacklist", "k-china-hit"},
-    ("Pearl River PCB Works", "geopolitical"): {f"k-china-drills-{i}" for i in range(1, 8)},
+    # 1.3.6 (§5.10 I): "China summons envoy over remarks on maritime dispute" (k-china-drills-4) is a
+    # diplomatic act without fighting, so it no longer counts; the other six still do.
+    ("Pearl River PCB Works", "geopolitical"): {f"k-china-drills-{i}" for i in range(1, 8)} - {"k-china-drills-4"},
     ("Pearl River PCB Works", "logistics"): {"k-shenzhen-port"},
     ("Rhein Sensorik GmbH", "cyber"): {"k-de-rail", "k-sensor-maker"},
     ("Rhein Sensorik GmbH", "labour"): {"k-de-rail-strike"},
@@ -268,8 +277,268 @@ def test_live_sheet_after_numbers(live):
         "3 recent news reports describe sanctions aimed at China, and one mentions circuit board, which is in the "
         "same product group (HS 8534) as the printed circuit boards Pearl River PCB Works supplies."
     )
-    # seven central but weak conflict stories: no longer "79% likely" (1.2.0), but corroborated
-    [geo] = [a for a in out if a.category == "geopolitical" and len(a.evidence) == 7]
+    # seven (1.3.6: six) central but weak conflict stories: no longer "79% likely" (1.2.0), but corroborated
+    [geo] = [a for a in out if a.category == "geopolitical" and len(a.evidence) == 6]
     assert 0.3 < geo.likelihood < 0.4
     for a in out:
         assert "like those" not in a.explanation
+
+
+# --- engine 1.3.6: the 29 Nov table (tests/engine_nov29_headlines.py) ------------------------------
+
+NOV29_DROP = [r for r in NOV29 if r.expect == "drop"]
+NOV29_KEEP = [r for r in NOV29 if r.expect == "keep"]
+NOV29_EITHER = [r for r in NOV29 if r.expect == "either"]
+
+
+def _id29(r) -> str:
+    return f"{r.category}-{r.country}-{r.title[:40]}"
+
+
+@pytest.mark.parametrize("row", NOV29_DROP, ids=_id29)
+def test_nov29_must_no_longer_count(row):
+    assert not nov29_reaches(row)
+
+
+@pytest.mark.parametrize("row", NOV29_KEEP + list(NOV29_CONSTRUCTED), ids=_id29)
+def test_nov29_must_still_count(row):
+    assert nov29_reaches(row)
+
+
+# Either verdict is acceptable; these are the 1.3.6 results, recorded so a change shows (all four
+# counted on 1.3.5 too).
+NOV29_EITHER_RESULT = {
+    "In Manipur": True,  # "ambushes" is armed force in action (also a 27 Nov must-keep row)
+    "Fishers protest": True,  # fishers are no worker group outside supply chains (Vizhinjam is a port)
+    "China enlists builders": True,  # "wartime" is no war placed elsewhere, and no court, budget or speech
+    "Pro Consumidor sanctions": True,  # no rule tells a consumer agency's fines from sanctions on Chinese firms
+}
+
+
+@pytest.mark.parametrize("row", NOV29_EITHER, ids=_id29)
+def test_nov29_either_way_results(row):
+    [want] = [v for k, v in NOV29_EITHER_RESULT.items() if row.title.startswith(k)]
+    assert nov29_reaches(row) is want
+
+
+@pytest.mark.parametrize("row", NOV29_DROP, ids=_id29)
+def test_nov29_each_drop_is_the_named_rule(row):
+    """The 1.3.6 rule the table names for the row is one that rejects it."""
+    head = R.headline(row.title, row.url)
+    checks = {
+        "D": lambda: R.not_current(head),
+        "A": lambda: row.country not in R.central_countries(head, [], row.countries),
+        "H": lambda: R.outside_supply_chain(head),
+        "I": lambda: not R.fighting_in(head, row.country),
+        "E": lambda: R.cyber_non_incident(head),
+        "J": lambda: not R.shipping_disruption(head),
+    }
+    for rule in (f.strip() for f in row.fixes.split(",")):
+        assert checks[rule](), rule
+
+
+def test_nov29_rows_are_country_matches_except_the_chokepoint_rows():
+    for r in NOV29:
+        it = nov29_item(r)
+        assert it.tag.entities["companies"] == []
+        assert bool(it.tag.entities["places"]) is r.chokepoint
+        if r.expect == "drop" or (r.expect == "keep" and not r.chokepoint):
+            assert nov29_links(r) <= {"country"}  # the evidence (if any) is a country match
+
+
+@pytest.mark.parametrize("tag_type", sorted(set(NOV29_TAGS.values())))
+@pytest.mark.parametrize("row", [r for r in NOV29 if r.chokepoint], ids=_id29)
+def test_chokepoint_matches_stay_whatever_the_tag(row, tag_type):
+    # the 1.3.6 rules are for country matches: a chokepoint the tag names still counts, under any tag
+    are = NOV29_SUPPLIERS["ARE"]
+    it = news("cp", tag(tag_type, 0.8, places=[(row.place, 0.9)]), title=row.title)
+    out = risks([are], [it])
+    assert any(e.match_type == "chokepoint" for a in out for e in a.evidence)
+
+
+# --- D (1.3.6): history pieces ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("title, old", [
+    ("Buried in Sand Since the 1630s, a 6-Meter Piece of a Dutch Merchant Ship Has Just Reappeared After a Storm",
+     True),
+    ("Storm uncovers 17th-century shipwreck on Dutch beach", True),
+    ("Storm uncovers seventeenth century shipwreck", True),
+    ("Storm uncovers centuries-old shipwreck", True),
+    ("Archaeologists find Roman port under flooded field", True),
+    ("Medieval bridge reopens after flood repairs", True),
+    # near misses: current news
+    ("Worst flood since the 1890s hits Germany", False),  # a comparison with the past
+    ("Record heat since the 19th century grips Spain", False),
+    ("Germany Increases Military Spending to Historic Levels Amid Internal Criticism", False),  # "historic" is no era
+    ("Floods hit 1,900 homes in the Netherlands", False),  # a number, no decade
+    ("Typhoon hits Taiwan, worst in the 21st century", False),  # after 1900
+    ("Centuries-old church damaged in quake", False),  # an old building damaged now
+])  # fmt: skip
+def test_history_pieces_are_not_current(title, old):
+    assert R.not_current(title) is old
+
+
+# --- A (1.3.6): a region, or a body that stands for one country -------------------------------------
+
+
+@pytest.mark.parametrize("title, countries, central", [
+    ("VW's Showdown With Labor Unions In Europe Is Getting Messy", ("CHN", "DEU"), {}),
+    ("Strikes spread across the Middle East", ("ARE",), {}),
+    ("Gulf states brace for higher shipping costs", ("ARE",), {}),
+    ("IRGC, Army naval forces ready to powerfully respond to any aggression: IRGC chief", ("IND", "IRN", "ISR"),
+     {"IRN": "title"}),
+    ("FBI's former deputy cyber chief warns cyberattack and outages could become the 'new norm'", ("IND", "USA"),
+     {"USA": "title"}),
+    # near misses: no region, so the first place still stands
+    ("Unionized rail workers launch work-to-rule campaign, 4 train services canceled", ("KOR",),
+     {"KOR": "first_place"}),
+    ("Cargo ship seized in Gulf of Aden", ("YEM",), {"YEM": "first_place"}),  # "Gulf of …" is no region
+    ("Hurricane heads for Gulf Coast", ("USA",), {"USA": "first_place"}),
+    ("Union Pacific rail workers strike", ("USA",), {"USA": "first_place"}),
+])  # fmt: skip
+def test_regions_and_bodies_change_the_first_place(title, countries, central):
+    assert R.central_countries(title, [], countries) == central
+
+
+def test_region_vocabulary():
+    assert [m.code for m in R.title_facts("Middle East war: 9 UAE residents' updates").regions] == ["middle_east"]
+    assert [m.code for m in R.title_facts("EU fines carmaker").regions] == ["europe"]
+    assert R.title_facts("eu fines carmaker").regions == ()  # "EU" only in capitals
+    assert "ARE" in R.region_members()["middle_east"] and "ARE" in R.region_members()["gulf"]
+    assert R.region_members()["europe"] == frozenset()  # a continent: no restriction
+    assert R.title_facts("Pentagon orders review").countries == {"USA"}
+    assert R.title_facts("Kremlin rejects talks").countries == {"RUS"}
+
+
+# --- H (1.3.6): strikes and protests outside supply chains ------------------------------------------
+
+
+@pytest.mark.parametrize("title, outside", [
+    ("Bread and milk: Strike disrupts regular meals at nearly 1 in 3 schools", True),
+    ("Karnataka ASHA workers reject Rs 2000 honorarium hike, continue indefinite strike", True),
+    ("You cannot blackmail govt: DK Shivakumar tells protesting ASHA workers", True),
+    ("Junior doctors strike in England", True),
+    ("Teachers protest pay cuts in Lagos", True),
+    # near misses: supply-chain work, or unrest
+    ("Rail strike halts freight across Germany", False),
+    ("Port workers strike at Rotterdam", False),
+    ("Dockworkers walk out at Busan port", False),
+    ("School and rail workers strike, halting trains", False),
+    ("Hospital and power workers strike, causing blackouts", False),
+    ("Teachers' protest turns violent; curfew imposed", False),
+    ("Unions call general strike; schools and factories shut", False),
+    ("Students protest turns violent", False),  # students are not a workforce
+    ("German Union Ver.di Calls For Strike At Amazon Sites On Black Friday", False),
+])  # fmt: skip
+def test_workers_outside_supply_chains(title, outside):
+    assert R.outside_supply_chain(title) is outside
+
+
+def test_rule_h_is_for_labour_and_protest_news_only():
+    title = "Hospitals hit by floods across Kerala"
+    assert R.outside_supply_chain(title)
+    assert R.supply_chain_event(title, "natural_hazard")
+    assert not R.supply_chain_event(title, "labour_action") and not R.supply_chain_event(title, "protest")
+
+
+# --- I (1.3.6): fighting or an armed threat in or against the country --------------------------------
+
+
+@pytest.mark.parametrize("title, code, fighting", [
+    # near misses: armed force in action
+    ("Missile attack on Kyiv kills five", "UKR", True),
+    ("Troops clash on the border", "IND", True),
+    ("India condemns terror attack in Pahalgam", "IND", True),  # an attack, though "condemns" is a statement word
+    ("Chinese military patrols moving closer to Philippines, AFP says", "CHN", True),
+    ("Armed men hijack UAE-owned cargo ship off Somali coast heightening tensions", "ARE", True),
+    ("Israel strikes Gaza; war enters second year", "ISR", True),
+    ("Military coup in Niger", "NER", True),
+    ("China expands no-sail zone for naval exercise", "CHN", True),  # no court, budget or speech word
+    # a war placed in a region counts for its members, in a continent for everyone
+    ("Middle East war: 9 UAE residents' updates for November 26", "ARE", True),
+    ("Middle East war: 9 UAE residents' updates for November 26", "IND", False),
+    ("Fears of a European war grow", "DEU", True),
+    # a war placed elsewhere
+    ("Ukraine war India steps in - Daily Excelsior", "IND", False),
+    ("Ukraine war India steps in - Daily Excelsior", "UKR", True),
+    ("Indian refiners cut Russian oil amid Ukraine war", "IND", False),
+    ("Iran-Israel war: residents flee Tehran", "ISR", True),
+    ("War in Ukraine: grain prices climb in Egypt", "EGY", False),
+    # court, budget, diplomacy, politics, speech
+    ("Retired Navy petty officer sentenced to 6 years in China spying case", "CHN", False),
+    ("Germany Increases Military Spending to Historic Levels Amid Internal Criticism", "DEU", False),
+    ("Naval officers must uphold public trust and contribute to Viksit Bharat: President Droupadi Murmu", "IND", False),
+    ("ForMin Neculaescu: I have requested a consistent German presence in Romania, including military capabilities",
+     "DEU", False),
+    ("Budget boosts pay for troops", "IND", False),
+])  # fmt: skip
+def test_fighting_in(title, code, fighting):
+    assert R.fighting_in(title, code) is fighting
+
+
+def test_rule_i_is_for_conflict_news_only():
+    # a protest-tagged item is not judged by I; a conflict-tagged one is, per country
+    sensors = ent("s2", "supplier", name="Rhein Sensorik GmbH", countries=["DEU"])
+    spend = "Germany Increases Military Spending to Historic Levels Amid Internal Criticism"
+    assert risks([sensors], [news("i1", tag("conflict", 0.8), countries=["DEU"], title=spend)]) == []
+    rally = "Germany: protesters rally against military spending"
+    [a] = risks([sensors], [news("i2", tag("protest", 0.8), countries=["DEU"], title=rally)])
+    assert a.category == "geopolitical"
+
+
+# --- E (1.3.6): a cyber incident, not a conference or a warning --------------------------------------
+
+
+@pytest.mark.parametrize("title, not_incident", [
+    ("CBI Holds National Conference On Human Trafficking, Focuses On Cyber Slavery, Organised Networks And Victim "
+     "Rehabilitation", True),
+    ("FBI's former deputy cyber chief warns cyberattack and outages could become the 'new norm'", True),
+    ("Japan warns hackers could target elections", True),
+    # near misses: incidents
+    ("Ransomware hits national grid", False),
+    ("Ransomware attack hits national grid, officials warn more outages may follow", False),  # it happened
+    ("Government warns of ongoing cyberattack on ministries", False),  # no modal: a current incident
+    ("Cyber security summit hit by DDoS attack", False),  # a gathering with an incident
+    ("Taiwan weathers wave of cyberattacks ahead of Saturday's elections", False),
+])  # fmt: skip
+def test_cyber_conferences_and_warnings_are_no_incident(title, not_incident):
+    assert R.cyber_non_incident(title) is not_incident
+
+
+def test_a_national_grid_ransomware_attack_still_reaches_every_supplier():
+    sensors = ent("s3", "supplier", name="Rhein Sensorik GmbH", countries=["DEU"])
+    grid = news("e1", tag("cyber_incident", 0.9), countries=["DEU"], title="Ransomware hits national grid")
+    [a] = risks([sensors], [grid])
+    assert a.category == "cyber"
+
+
+# --- J (1.3.6): a shipping disruption, not a shipping noun -------------------------------------------
+
+
+@pytest.mark.parametrize("title, disruption", [
+    ("K-Shipbuilding Shaken by China Even in High Value-Added Vessels", False),
+    ("KCP Receives Approval for Gati Shakti Cargo Terminal at Muktyala Cement Plant; Closes Arakkonam Packaging Plant",
+     False),  # the closure is in another clause
+    ("Busan port records highest throughput", False),
+    # near misses: a disruption
+    ("Dockworkers walk out at Busan port", True),
+    ("Port congestion delays cargo", True),
+    ("Taiwan detains China-linked cargo ship over severed undersea cable", True),
+    ("Attacks on shipping, seafarers unacceptable: EAM", True),
+    ("136 Indian interest vessels impacted in troubled waters since March", True),
+    ("Shanghai port reopens after typhoon", True),
+    ("Taiwan warns China could impose a blockade", True),
+    ("Insurers review cover for vessels crossing the Taiwan Strait", True),  # war-risk cover (engine_sample_feeds)
+])  # fmt: skip
+def test_shipping_needs_a_disruption(title, disruption):
+    assert R.shipping_disruption(title) is disruption
+
+
+def test_the_1_3_6_checks_are_for_country_matches_only():
+    # a company named in a strike story by school workers still counts by name
+    sup = ent("acme2", "supplier", name="Acme Parts", countries=["KOR"])
+    company = news("j1", tag("labour_action", 0.9, companies=[("Acme Parts", 0.9)]), countries=["KOR"],
+                   title="Acme Parts canteen staff join school workers strike")  # fmt: skip
+    [a] = risks([sup], [company])
+    assert a.evidence[0].match_type == "company_name"

@@ -102,6 +102,16 @@ pieces ("26/11 … 18 Years Later") and court-record listings ("X vs Union Of In
 November, 2026") never count by country; a cyber crime bust ("Police arrest two …") is not
 national scale, and "fraud module" is no power module (contract §5.10, A–G).
 
+Since engine 1.3.6 a country match must also be a supply-chain event of its kind (contract §5.10,
+"Engine 1.3.6"): no history piece ("Since the 1630s", "17th-century", archaeology); no first place
+when the headline names a region ("Unions In Europe"), and a body names its country ("IRGC",
+"FBI"); no strike or protest of school, hospital or community-health workers unless supply-chain
+work is named too; for conflict, armed force in action, not a court case, budget, statement or
+speech, and not a war placed in another country ("Ukraine war India steps in"); for cyber, an
+incident, not a conference or a warning; for shipping, a disruption word in the same clause as
+the shipping word ("Taiwan detains China-linked cargo ship"), not business news ("High
+Value-Added Vessels").
+
 | Rule | Example | `c` |
 |---|---|---|
 | `geo_radius` | Earthquake M6.5 (R = 50 × 2^1.5 = 141 km) 15 km from *Osaka plant* | 1 − 15/141 = **0.892** |

@@ -293,7 +293,10 @@ Name matching is the only fuzzy match. Every other key is an exact code comparis
   HS 8534, and the sentence read "AI chips like those … supplies (HS 8534)".)
 * **Country names in titles** (`engine/data/country_terms.json`, 1.3.0): the ISO names
   from pycountry plus everyday aliases, adjectives ("Chinese") and capitals used for the
-  government ("Beijing"), and phrases that are not the country ("South China Sea"); §5.10.
+  government ("Beijing"), and phrases that are not the country ("South China Sea"); since
+  1.3.6 also bodies that stand for one country ("IRGC", "FBI", "Pentagon", "Bundeswehr") and
+  regions ("Europe", "the Middle East", "the Gulf"; "Gulf of …" and "Gulf Coast" are not the
+  Gulf), with their member countries where a rule needs them; §5.10.
 
 ### 5.4 Signal `s` (0–1) per evidence item
 
@@ -515,7 +518,7 @@ All of these constants live in `EngineConfig` (`engine/config.py`, the "anchorin
 block): `support_match_types`, `support_weight`, `market_event_prefix`,
 `market_only_score_cap`, `inferred_chokepoint_factor`.
 
-### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5)
+### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5, 1.3.6)
 
 The live test of 27 Nov (11 suppliers, 41 open stories) still let in loosely related
 articles that only mention a country somewhere in their text: "Sanctions news in China
@@ -685,6 +688,100 @@ Works. "Deal(s)" and "duties" alone stay out ("… Indonesia's Deals With China"
 Duties for AI Firms"). The 1.3.4 table keeps every verdict; the 1.3.5 rows count again or stay out
 as listed in `tests/engine_nov27_headlines.py`. The bump re-scores every live workspace on the
 worker's next run, as above.
+
+#### Engine 1.3.6: a supply-chain event of its kind (D, A, H, I, E, J)
+
+The live check of 29 Nov (engine 1.3.5) still found risks built on news that is no supplier
+event: the second story on Overview, "Natural hazard news in Netherlands affecting Atlas
+Eindhoven Assembly Plant" (score 27.6), stood on a history piece about a 1630s shipwreck that a
+storm uncovered. Every such item was a **country match** that passed A–F: a central country, a
+cue word of its category, a current event, and for cyber a national-scale word. The rules below
+apply to news matched on a country alone; port, chokepoint, radius, company-name and commodity
+matches are unchanged. They are vocabulary plus token windows like A–G, deterministic and cached
+per headline (`engine/relevance.py`). `tests/engine_nov29_headlines.py` has every row of that
+read-out (real headlines, sources and GDELT countries): 1.3.5 counted all 26 must-drop rows of
+the brief, 1.3.6 counts none of them and still counts all 29 must-keep rows (two of them
+chokepoint matches).
+
+* **D. History pieces are not current.** A headline about a past era never counts by country: a
+  decade or century before 1900 ("Buried in Sand Since the 1630s, a 6-Meter Piece of a Dutch
+  Merchant Ship Has Just Reappeared After a Storm", "17th-century", "seventeenth century"),
+  "centuries-old", "centuries ago", archaeology, "prehistoric", "medieval", "Bronze Age". A
+  comparison with the past is current news ("worst flood since the 1890s", "record heat since
+  the 19th century": a superlative or "record" earlier in the clause), and so is an old thing
+  damaged now ("Centuries-old church damaged in quake"). "Historic levels" names no era.
+* **A. Regions and bodies.** The first-place fallback (`countries[0]`) does not apply when the
+  headline names a region (Europe, the Middle East or "West Asia", the Gulf, Asia, Southeast
+  Asia, Africa, the Balkans, the Baltics …; `country_terms.json` `regions`): "VW's Showdown With
+  Labor Unions In Europe Is Getting Messy" is about Europe, not China, which GDELT located
+  first. A body that stands for one country names it like an alias (`bodies`: IRGC → Iran, FBI,
+  CIA, Pentagon, White House → the US, IDF, Mossad → Israel, Bundeswehr, Bundestag → Germany,
+  MI5, MI6, Downing Street → the UK, FSB → Russia, People's Liberation Army → China; the Kremlin
+  was a capital already), so "IRGC, Army naval forces ready to … respond …: IRGC chief" names
+  Iran and its first place, India, does not count. All-capital aliases also match in the
+  possessive ("FBI's", "UAE's"), which 1.3.5 missed.
+* **H. Workers outside supply chains.** A labour or protest item counts by country only when its
+  workers can touch a supply chain: a strike or protest of school, hospital, community-health
+  (ASHA, anganwadi), teaching, care, arts or legal workers ("Bread and milk: Strike disrupts
+  regular meals at nearly 1 in 3 schools", "Karnataka ASHA workers … continue indefinite strike")
+  reaches no supplier, unless the headline also names supply-chain work (rail, train, transport,
+  truck, port, dock, airport, airline, cargo, freight, logistics, power, energy, grid, oil, gas,
+  refinery, mine, factory, plant, manufacturing, steel, chip, textile, customs …: "School and rail
+  workers strike") or unrest ("general strike", "bandh", riot, curfew, unrest, clashes,
+  violence). Students are not a workforce, so a student protest is unchanged.
+* **I. Fighting or an armed threat in or against the country.** A conflict item counts by country
+  only when its headline has a word of armed force in action (attack, missile, drone, strike,
+  shelling, bomb, explosion, ambush, gunmen, armed, militants, clash, killed, invasion, hijack,
+  seized, coup, combat, "live fire", drills, exercises, patrols, deployed, mobilised, intercepted
+  …: "missile attack on …", "troops clash on the border", "Armed men hijack UAE-owned cargo ship",
+  "Chinese military patrols moving closer to Philippines"), or else, without one, when it is
+  neither (a) a court case, a budget, a diplomatic or political statement or a ceremony
+  (sentenced, trial, court, affidavits, spending, budget, aid, contract, peace, talks, summit,
+  envoy, condemn, criticism, requested, "push for", "calls for", election, party, speech,
+  uphold, tribute …: "Retired Navy petty officer sentenced to 6 years in China spying case",
+  "Germany Increases Military Spending to Historic Levels …", "India, EU push for Ukraine peace;
+  condemn cross-border terrorism …") nor a speech, a short segment with a speaker's title before
+  or after a colon ("Naval officers must uphold public trust …: President Droupadi Murmu",
+  "ForMin Neculaescu: I have requested …"); nor (b) about a war placed elsewhere: when every
+  conflict word is a war or conflict placed by the countries or region right before it ("Ukraine
+  war", "Iran War", "Russia war", "US-Iran war", "Middle East war") or after "in" ("war in
+  Ukraine"), only those countries count, and a region counts for its members ("Middle East war:
+  9 UAE residents' updates" reaches a UAE supplier; "Ukraine war India steps in" and "How The
+  Iran War Turned Russia Into India's And China's Biggest Oil Bet" reach no Indian or Chinese
+  one). A continent ("European war") restricts nothing, and an unplaced war word ("in wartime")
+  is unchanged.
+* **E. A cyber incident, not a conference or a warning.** Besides national scale or the sector,
+  a cyber item counts by country only when it is no gathering without an incident word (a
+  conference, summit, seminar, workshop, webinar, training, awareness drive, award: "CBI Holds
+  National Conference On Human Trafficking, Focuses On Cyber Slavery …" passed national scale on
+  "National") and no forecast (a warning word and a modal in one clause, with no incident word
+  before the warning: "FBI's former deputy cyber chief warns cyberattack and outages could become
+  the 'new norm'"). "Ransomware hits national grid", "Ransomware attack hits national grid,
+  officials warn more outages may follow" and "Government warns of ongoing cyberattack on
+  ministries" still count.
+* **J. A shipping disruption, not a shipping noun.** A port and shipping item counts by country
+  only when one clause of its headline has both a shipping cue word and a disruption word: an
+  attack, hijack, seizure, detention, closure, halt, suspension, block or blockade, delay,
+  diversion, disruption, congestion, strike or walkout, stranding, collision, sinking, fire,
+  explosion, piracy, cancellation, a ban, damage ("impacted", "severed"), a reopening after one,
+  weather (typhoon, storm, flood, fog), or war-risk insurance (insurers, underwriters, "war
+  risk"). "Taiwan detains China-linked cargo ship", "Attacks on shipping, seafarers
+  unacceptable", "Nvidia Halts Server Shipments To Malaysia" count; "K-Shipbuilding Shaken by
+  China Even in High Value-Added Vessels" and "KCP Receives Approval for Gati Shakti Cargo
+  Terminal …; Closes Arakkonam Packaging Plant" (the closure is in another clause) do not.
+
+Existing rows whose outcome changes: in `tests/engine_nov27_headlines.py` the Korean school-meal
+strike (H) and the spying case for China (I), must-keep in the 27 Nov brief, are must-drop rows
+as the 29 Nov brief lists them, and "ForMin Neculaescu: …" (either way) no longer counts (I). On
+the constructed 27 Nov live sheet (`engine_live_nov27_feeds.json`), "China summons envoy over
+remarks on maritime dispute" no longer reaches Pearl River PCB Works (I, a diplomatic act): its
+conflict risk has 6 items instead of 7 (likelihood 0.328 → 0.326). The 11-supplier sample and
+every other engine test are unchanged.
+
+What changes on the live platform: the bump re-scores every workspace with a live risk on the
+worker's next run (§9), which links only what 1.3.6 accepts and deletes the rows it rejects
+while their feed row exists (§13); a risk left with no evidence, or below the minimum score,
+resolves as `resolved_by_engine`.
 
 ### 5.11 Places: city positions and port names
 
@@ -947,7 +1044,8 @@ the inputs applied. It writes nothing; the API stores the result in `biz.scenari
   that memory is the rows of the latest run plus those whose feed row has gone.
 * The bump to 1.3.3 re-scores every workspace with a live risk on the worker's next run
   (§9), which prunes every live risk once: no migration was needed for the existing rows.
-  The bump to 1.3.4 does the same for the news §5.10 A–F now rejects.
+  The bump to 1.3.4 does the same for the news §5.10 A–F now rejects, and the bump to 1.3.6 for
+  what its rules (D, A, H, I, E, J) reject.
 * The evidence trim keeps the rows linked in this run first, then the highest
   contributions.
 * **What the API shows (1.3.3).** `Risk.evidence_count` counts the rows linked by the risk's

@@ -1,5 +1,7 @@
 """Real headlines from the live workspace on 27 Nov 2026, as test rows for engine 1.3.4 (§5.10 A–G)
-and 1.3.5 (§5.10 C: bans, restrictions, curbs; blockades).
+and 1.3.5 (§5.10 C: bans, restrictions, curbs; blockades). Two must-keep rows of the 27 Nov brief are
+must-drop since 1.3.6, as the 29 Nov brief lists them (tests/engine_nov29_headlines.py): the Korean
+school-meal strike (H) and the spying case for China (I).
 
 The headlines, tag categories and GDELT ``countries`` (first mention first) are those the live
 API returned as evidence on 27 Nov (engine 1.3.3). The 1.3.5 rows are real headlines of 26–27 Nov:
@@ -62,7 +64,7 @@ class Row:
     country: str  # the supplier tested
     countries: tuple[str, ...] | None  # GDELT countries, first mention first; None: not a GDELT file article
     title: str
-    fixes: str = ""  # the fix that drops it (A–F)
+    fixes: str = ""  # the fix that drops it (A–F; H, I since 1.3.6)
     url: str | None = None
 
 
@@ -156,12 +158,10 @@ ROWS: tuple[Row, ...] = tuple(Row(x[0], x[1], x[2], _c(x[3]), *x[4:]) for x in [
     ("drop", "sanctions", "IND", None,
      "COVID-19 and its Two-Folded Impact vis a vis India's Export Restriction on Drugs", "F"),
     # --- must still count ----------------------------------------------------------------------------
-    ("keep", "labour", "KOR", "KOR", "Bread and milk: Strike disrupts regular meals at nearly 1 in 3 schools"),
     ("keep", "labour", "KOR", "KOR", "Unionized rail workers launch work-to-rule campaign, 4 train services canceled"),
     ("keep", "labour", "DEU", "DEU", "German Union Ver.di Calls For Strike At Amazon Sites On Black Friday"),
     ("keep", "cyber", "TWN", None, "Taiwan weathers wave of cyberattacks ahead of Saturday's elections"),
     ("keep", "conflict", "CHN", "PHL,CHN,BRN,TTO", "Chinese military patrols moving closer to Philippines, AFP says"),
-    ("keep", "conflict", "CHN", "TWN,JPN,CHN,USA", "Retired Navy petty officer sentenced to 6 years in China spying case"),
     ("keep", "conflict", "IND", "IND",
      "In Manipur, a glass of drinking water comes at a price: Women trek through forests, villagers risk ambushes to "
      "repair pipelines amid conflict and drought"),
@@ -176,6 +176,10 @@ ROWS: tuple[Row, ...] = tuple(Row(x[0], x[1], x[2], _c(x[3]), *x[4:]) for x in [
     ("keep", "sanctions", "CHN", None,
      "Nvidia's Most Advanced AI Chips Reach Chinese Military Alumnus And Blacklisted Firm Via US Companies: Report"),
     ("keep", "sanctions", "USA", None, "China to blacklist US defence firms"),
+    # --- must-keep in 1.3.4 and 1.3.5, must-drop since 1.3.6 (the 29 Nov brief) -----------------------
+    ("drop", "labour", "KOR", "KOR", "Bread and milk: Strike disrupts regular meals at nearly 1 in 3 schools", "H"),
+    ("drop", "conflict", "CHN", "TWN,JPN,CHN,USA",
+     "Retired Navy petty officer sentenced to 6 years in China spying case", "I"),
     # --- either way is fine --------------------------------------------------------------------------
     ("either", "conflict", "IND", None,
      "\"Terrorism knows no borders\": Israel backs India's fight against terrorism on 26/11"),
