@@ -518,7 +518,7 @@ All of these constants live in `EngineConfig` (`engine/config.py`, the "anchorin
 block): `support_match_types`, `support_weight`, `market_event_prefix`,
 `market_only_score_cap`, `inferred_chokepoint_factor`.
 
-### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5, 1.3.6)
+### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5, 1.3.6, 1.3.7)
 
 The live test of 27 Nov (11 suppliers, 41 open stories) still let in loosely related
 articles that only mention a country somewhere in their text: "Sanctions news in China
@@ -783,6 +783,66 @@ worker's next run (§9), which links only what 1.3.6 accepts and deletes the row
 while their feed row exists (§13); a risk left with no evidence, or below the minimum score,
 resolves as `resolved_by_engine`.
 
+#### Engine 1.3.7: three 1.3.6 rules narrowed (H, I, D and J)
+
+A review of 1.3.6 found three rules that were wider than needed and would also drop real
+supply-chain news matched on a country. None of those cases was in the 29 Nov data, so this is a
+robustness fix: every row of `tests/engine_nov29_headlines.py`, `tests/engine_nov27_headlines.py`
+and the 11-supplier sample keeps its 1.3.6 outcome. The must-count headlines below were written
+for the tests (`tests/test_engine_relevance.py`, `CONSTRUCTED_1_3_7`), and 1.3.6 dropped every one.
+The rules are still vocabulary plus token windows, cached per headline.
+
+* **H. Who strikes or protests, not the places named.** The 1.3.6 list is now two lists: the
+  workers (teachers, doctors, nurses, ASHA or anganwadi workers, health workers, lawyers, actors …)
+  and the places and services they work in (school, hospital, clinic, teaching, nursing,
+  ambulance, anganwadi). A **protest** item drops only when one clause of its headline names such
+  workers together with a protest or strike word ("Teachers protest pay cuts", "… tells protesting
+  ASHA workers", "Doctors' strike enters day 5: patients protest …"). A place word on its own is no
+  protester, so "Kenyan protesters storm parliament; schools closed" and "Schools shut as protests
+  spread across Bangladesh" count. A **labour** item still reads both lists, because the school-meals
+  strike names no workers. For both, a broad strike or shutdown always counts, like unrest:
+  nationwide, countrywide, "national strike", "general strikes", bandhs, a shutdown ("Nationwide
+  strike shuts schools and offices across Nigeria"). "National" counts only as "national strike"
+  or "national shutdown" ("National Union of Teachers" is a union's name), and a shutdown right
+  after a place word is that place closing ("Teachers strike forces school shutdown").
+* **I. A war counts in its own country first.** 1.3.6 gave no country as soon as the headline
+  had a court, budget, statement or speaker word, before it looked at where a war was placed.
+  1.3.7 first collects the places of every war noun. A matched country that is one of them counts
+  whatever else the headline says, and the statement and speaker rules judge only the other
+  countries: "Israel-Hamas war: ceasefire talks stall" (Israel), "War in Sudan: aid convoys can't
+  reach El Fasher" (Sudan) and "Russia-Ukraine war: peace talks stall in Istanbul" (Russia and
+  Ukraine) count there, while "Ukraine war: India pushes for peace talks" still reaches no Indian
+  supplier. A country joined by a hyphen to a group that is no country places the war in that
+  country ("Israel-Hamas war"). A participle or "-era"/"-style" after the hyphen names no second
+  party, so "Saudi-led war in Yemen" is placed in Yemen only. A war placed before the noun and
+  after "in" is placed in both ("Russia's war in Ukraine"); a continent after a place lifts no
+  restriction ("Russia's war in Europe").
+* **D. An old law or dispute invoked now is current.** A past era (a decade or century before
+  1900, or "centuries-old") is current news when it qualifies a law, treaty, act, statute or
+  dispute, at most two words on, in a clause that invokes or revives it now (invokes, revives,
+  resurrects, cites, uses, under, applies, enforces, "turns to", taps, "dusts off", flares,
+  reignites, erupts, escalates, resurfaces). So "US revives 18th-century law to impose tariffs on
+  Chinese imports" and "Centuries-old border dispute flares as Thai and Cambodian troops clash"
+  count, while "Historians revisit 17th-century trade dispute" and the 1630s shipwreck stay out.
+* **J.** "shortage" and "shortages" are disruption words: "Container shortage hits Indian
+  exporters" counts.
+* **Country names.** `country_terms.json` gains Kenya ("Kenyan", "Nairobi") and Cambodia
+  ("Cambodian", "Phnom Penh"). Without them two of the must-count headlines named no country.
+
+One existing unit check changes and no fixture row does. Read as a protest, "Hospitals hit by
+floods across Kerala" now passes H (a place is no protester). It has no protest cue (C), so it
+never counted as a protest on either version.
+
+What 1.3.7 can reject that 1.3.6 accepted: two narrow cases, neither in any fixture. A hyphenated
+war is now a placed war, so it restricts the other countries as "Ukraine war India steps in" does
+("Israel-Hamas war hits Indian exporters" reaches Israel, no longer India, which 1.3.6 let through
+as an unplaced war). And a headline that names Kenya or Cambodia names a country, so GDELT's first
+place no longer stands in for it (A).
+
+What changes on the live platform: the bump re-scores every workspace with a live risk on the
+worker's next run (§9). That run links what 1.3.7 accepts, which is mostly news that 1.3.6 rejected
+(while its feed row is still in the news window), and deletes the rows of the two cases above.
+
 ### 5.11 Places: city positions and port names
 
 * **Position precedence** for an entity: the row's own `lat`/`lon`; else its **city**,
@@ -1045,7 +1105,9 @@ the inputs applied. It writes nothing; the API stores the result in `biz.scenari
 * The bump to 1.3.3 re-scores every workspace with a live risk on the worker's next run
   (§9), which prunes every live risk once: no migration was needed for the existing rows.
   The bump to 1.3.4 does the same for the news §5.10 A–F now rejects, and the bump to 1.3.6 for
-  what its rules (D, A, H, I, E, J) reject.
+  what its rules (D, A, H, I, E, J) reject. The bump to 1.3.7 narrows those rules: its run links
+  the news 1.3.6 rejected and 1.3.7 accepts while the feed row is still in the window (and prunes
+  the two narrow cases §5.10 "Engine 1.3.7" lists).
 * The evidence trim keeps the rows linked in this run first, then the highest
   contributions.
 * **What the API shows (1.3.3).** `Risk.evidence_count` counts the rows linked by the risk's

@@ -70,7 +70,7 @@ def test_each_drop_is_the_named_fix(row):
         "D": lambda: R.not_current(head),
         "E": lambda: not R.national_scale(head) and not R.sector_hit(head, frozenset({"module", "capacitor"})),
         "F": lambda: row.country not in R.sanction_targets(head),
-        "H": lambda: R.outside_supply_chain(head),  # 1.3.6
+        "H": lambda: R.outside_supply_chain(head, tag_type),  # 1.3.6 (1.3.7: read as its own tag)
         "I": lambda: not R.fighting_in(head, row.country),  # 1.3.6
     }
     for fix in (f.strip() for f in row.fixes.split(",")):
