@@ -1,4 +1,4 @@
-"""Is a country what a news item is about? (risk-engine.md §5.10, engine 1.3.0–1.3.7). Pure functions.
+"""Is a country what a news item is about? (risk-engine.md §5.10, engine 1.3.0–1.3.8). Pure functions.
 
 The engine sees a news item's title, its tag (the model's reading of that same title) and,
 for GDELT file articles, ``countries``: every country GDELT located anywhere in the article
@@ -24,7 +24,11 @@ Since 1.3.6 the event must also be a supply-chain event of its kind: no history 
 (:func:`cyber_non_incident`), and a disruption for shipping (:func:`shipping_disruption`). 1.3.7
 narrows three of those rules where they also dropped real supply-chain news: H looks at who strikes
 or protests, not at the places named; I lets a war count in its own country first; D keeps an old
-law or dispute invoked now, and J counts a shortage.
+law or dispute invoked now, and J counts a shortage. 1.3.8 drops seven kinds of off-topic story: no
+first place for an advice piece or a global tech company's story (:func:`no_first_place`, A); a cyber
+item needs an incident word, and the attackers' country is not the one hit (:func:`cyber_attackers`, E);
+two stories joined by ";" count only for their own country (:func:`other_story_countries`, C); a war
+named by a past year is history (D); and an outlet's tagline after its name is no headline (B).
 
 Everything here is vocabulary plus token windows, deterministic and cached per title.
 """
@@ -239,11 +243,8 @@ def _host_labels(url: str | None) -> tuple[str, ...]:
     return tuple(x for x in labels if len(x) >= 3 and x not in _HOST_NOISE)
 
 
-def _is_outlet(seg: str, pipe: bool, host: tuple[str, ...]) -> bool:
-    """Is ``seg`` (the text after the last separator) the outlet or a section, not headline?"""
-    words = _WORDS.findall(seg)
-    if not words or len(words) > 6:
-        return False
+def _is_host(words: Sequence[str], host: tuple[str, ...]) -> bool:
+    """Do ``words`` spell the URL's host name or its initials?"""
     folded = [w.casefold() for w in words]
     squash = "".join(folded)
     bare = "".join(folded[1:]) if folded[0] == "the" and len(folded) > 1 else squash
@@ -253,13 +254,38 @@ def _is_outlet(seg: str, pipe: bool, host: tuple[str, ...]) -> bool:
             return True
         if len(bare) >= 5 and len(label) >= 5 and (bare in label or label in bare):
             return True
-    if _DOMAIN.search(seg):
+    return False
+
+
+def _is_outlet(seg: str, pipe: bool, host: tuple[str, ...]) -> bool:
+    """Is ``seg`` (the text after the last separator) the outlet or a section, not headline?"""
+    words = _WORDS.findall(seg)
+    if not words or len(words) > 6:
+        return False
+    folded = [w.casefold() for w in words]
+    if _is_host(words, host) or _DOMAIN.search(seg):
         return True
     if not all(w[0].isupper() or w[0].isdigit() or f in CONNECTORS for w, f in zip(words, folded)):
         return False  # "… - last chance to see", "… - minister says": headline words, kept
     if folded[-1] in OUTLET_LAST or OUTLET_ANY.intersection(folded) or " ".join(folded) in SECTIONS:
         return True
     return pipe and len(words) <= 4  # "| Countercurrents": a pipe sets off the site's name
+
+
+# 1.3.8 (B): an outlet's name may be followed by its tagline ("… Despite Iran Unrest - Trak.in - Indian Business of
+# Tech, Mobile & Startups"). An earlier segment is the outlet only when it is a domain on its own ("Trak.in") or the
+# URL's host name: the capitals-and-outlet-word test of the last segment is not used there, because a segment in the
+# middle of a title is more often headline ("… - Unions Vow To Continue - …").
+_DOMAIN_SEG = re.compile(r"(?:www\.)?[^\W_][\w-]*(?:\.[\w-]+)*\.(?:com|org|net|co|in|uk|au|ca|ng|pk|info|io|news)",
+                         re.I)  # fmt: skip
+
+
+def _is_outlet_name(seg: str, host: tuple[str, ...]) -> bool:
+    """Is ``seg`` (a segment before the last) the outlet's own name: a domain, or the URL's host name (1.3.8)?"""
+    words = _WORDS.findall(seg)
+    if not words or len(words) > 6:
+        return False
+    return _DOMAIN_SEG.fullmatch(seg.strip()) is not None or _is_host(words, host)
 
 
 def _headline(title: str, host: tuple[str, ...]) -> str:
@@ -279,6 +305,14 @@ def _headline(title: str, host: tuple[str, ...]) -> str:
         if n_head < 3 or len(_WORDS.findall(seg)) >= n_head or not _is_outlet(seg, "|" in last.group(0), host):
             break
         t = head.rstrip()
+    # 1.3.8 (B): an earlier segment that is the outlet's own name goes, with everything after it (its tagline), on
+    # the same terms: what stays keeps at least three words and is longer than what goes
+    seps = list(_TAIL.finditer(t))
+    for k, sep in enumerate(seps[:-1]):  # the last segment was judged above
+        head, seg, rest = t[: sep.start()], t[sep.end() : seps[k + 1].start()], t[sep.end():]
+        n_head = len(_WORDS.findall(head))
+        if n_head >= 3 and len(_WORDS.findall(rest)) < n_head and _is_outlet_name(seg, host):
+            return head.rstrip()
     return t
 
 
@@ -293,7 +327,9 @@ def headline(title: str | None, url: str | None = None) -> str:
     "EXCLUSIVE-", "UPDATE 2-") dropped. ``url`` helps: a segment that is the URL's host name
     (moderntokyotimes.com) or its initials (wrp.org.uk) is the outlet. A segment is dropped only
     when it is shorter than what stays and that keeps at least three words, so a headline is
-    never cut to a stub."""
+    never cut to a stub. Since 1.3.8 an earlier segment that is the outlet's own name (a domain
+    such as "Trak.in", or the URL's host name) goes with everything after it, on the same terms:
+    "… Despite Iran Unrest - Trak.in - Indian Business of Tech, Mobile & Startups"."""
     if not isinstance(title, str):
         return ""
     return _headline_cached(title, _host_labels(url))
@@ -429,6 +465,54 @@ def title_facts(title: str) -> TitleFacts:
 # A: the first place GDELT located stands for the article only when the article is about few places.
 FIRST_PLACE_MAX_COUNTRIES = 3
 
+# 1.3.8 (A): two more kinds of headline have no first place. An advice or opinion piece addressed to the reader ("AI
+# Agents Are Accelerating Cyberattacks. Is Your Defense Ready?", GDELT: NLD) is about no place. A global tech or
+# cloud company works everywhere, so the first place GDELT finds in its story is not what the story is about
+# ("Microsoft declares "Code Red" after historic 24-hour cloud outage", GDELT: JPN, USA, AUS). "You" counts only in a
+# question ("are you", "do you" …): a quote is no address to the reader, and "You cannot blackmail govt: …" has none
+# of these phrases. A headline that names a country is unchanged ("AWS outage hits Japanese retailers").
+READER_ADDRESS: tuple[tuple[str, ...], ...] = tuple(tuple(t.split()) for t in (
+    "your", "yours", "yourself", "yourselves", "how to", "what you need to know", "are you", "do you", "should you",
+    "can you",
+))  # fmt: skip
+# The company's name in capitals ("Apple", not "apple growers" in a sentence-case headline).
+GLOBAL_COMPANIES = frozenset({
+    "microsoft", "google", "alphabet", "amazon", "aws", "apple", "meta", "facebook", "cloudflare", "crowdstrike",
+    "oracle", "ibm", "openai", "salesforce",
+})  # fmt: skip
+# The same word right before one of these is no company: "Amazon rainforest", "Apple growers", "Meta-analysis";
+# and "the Amazon" is the river or the forest, "the Big Apple" New York.
+NOT_COMPANY_AFTER: Mapping[str, frozenset[str]] = {
+    "amazon": frozenset({
+        "rainforest", "rainforests", "river", "basin", "forest", "forests", "jungle", "region", "delta", "tribe",
+        "tribes", "deforestation", "fire", "fires", "wildfire", "wildfires", "drought", "biome",
+    }),
+    "apple": frozenset({
+        "orchard", "orchards", "grower", "growers", "farmer", "farmers", "farm", "farms", "crop", "crops", "harvest",
+        "harvests", "cider", "juice", "tree", "trees", "orchardists",
+    }),
+    "meta": frozenset({"analysis", "analyses"}),
+}  # fmt: skip
+NOT_COMPANY_BEFORE = frozenset({"the", "big"})
+
+
+@lru_cache(maxsize=16384)
+def no_first_place(title: str) -> bool:
+    """1.3.8 (A): the headline addresses the reader, or is about a global tech or cloud company (Microsoft, Google,
+    Amazon / AWS, Apple, Meta, Cloudflare, CrowdStrike, Oracle, IBM, OpenAI, Salesforce …), so GDELT's first
+    place does not stand in for what it is about."""
+    toks = _token_matches(title or "")
+    w = [n for _, n, _ in toks]
+    if _has_phrase(w, READER_ADDRESS):
+        return True
+    for i, (raw, n, _) in enumerate(toks):
+        if n not in GLOBAL_COMPANIES or not raw[:1].isupper():
+            continue
+        if (i + 1 < len(w) and w[i + 1] in NOT_COMPANY_AFTER.get(n, ())) or (i > 0 and w[i - 1] in NOT_COMPANY_BEFORE):
+            continue
+        return True
+    return False
+
 
 def central_countries(title: str, tag_countries: Iterable[str], countries: Sequence[str],
                       first_place_max: int = FIRST_PLACE_MAX_COUNTRIES) -> dict[str, str]:  # fmt: skip
@@ -440,12 +524,15 @@ def central_countries(title: str, tag_countries: Iterable[str], countries: Seque
     Claims …" Germany, located first among ten countries, is a passing mention. Since 1.3.6 (A) a
     headline that names a region has no first place either: "VW's Showdown With Labor Unions In Europe"
     is about Europe, not China, which GDELT located first; a body that stands for a country ("IRGC",
-    "FBI") names that country, so the first place does not apply there either."""
+    "FBI") names that country, so the first place does not apply there either. Since 1.3.8 (A) nor
+    does an advice piece addressed to the reader ("Is Your Defense Ready?") or a global tech or cloud
+    company's story ("Microsoft declares "Code Red" …"): :func:`no_first_place`."""
     facts = title_facts(title)
     out: dict[str, str] = {}
     for c in [*sorted(facts.countries), *tag_countries]:
         out.setdefault(c, "title")
-    if not out and countries and len(set(countries)) <= first_place_max and not facts.regions:
+    if (not out and countries and len(set(countries)) <= first_place_max and not facts.regions
+            and not no_first_place(title)):
         out[countries[0]] = "first_place"
     return out
 
@@ -788,7 +875,11 @@ def category_cue(title: str, tag_type: str) -> bool:
     list (sanctions, cyber and other have their own checks)."""
     if tag_type not in CATEGORY_CUES:
         return True
-    w = title_facts(title).words
+    return _has_cue(title_facts(title).words, tag_type)
+
+
+def _has_cue(w: Sequence[str], tag_type: str) -> bool:
+    """A cue word of ``tag_type`` (a category with a cue list) in the words ``w``."""
     hits = _cue_spans(w, tag_type)
     if tag_type != "labour_action":
         return bool(hits)
@@ -801,6 +892,46 @@ def category_cue(title: str, tag_type: str) -> bool:
                 continue  # "new mass strike soon": labour only with a second labour word
         return True
     return False
+
+
+# --- C (1.3.8): two stories in one headline ------------------------------------------------------
+# Indian outlets often join two stories with ";": "Bangladesh deploys troops amid Hasina return unrest; Malaysian PM
+# delays visit" is unrest in Bangladesh and a postponed visit in Malaysia. For a category with cue words, a country
+# the headline names does not count when no ";" clause that names it has a cue word of the category, and another
+# clause has one and names a different country. Countries the headline does not name (the tag's, the first place)
+# are unaffected, and a cue clause that names no country leaves the rule off: in "Floods hit Kelantan; Malaysia
+# evacuates 10,000" the flood may be Malaysia's. For conflict a word of armed force in action (ARMED, rule I) marks
+# the conflict's clause too, as I reads it: in "Two Italians Killed in Kuwait; Iran Claims Hormuz Mine Strikes" the
+# mine strikes are Iran's ("strikes" is a labour cue, not a conflict one).
+
+
+@lru_cache(maxsize=16384)
+def other_story_countries(title: str, tag_type: str) -> frozenset[str]:
+    """Countries the headline names only in a ";" clause without a cue word of ``tag_type`` (for conflict, nor a
+    word of armed force), while another clause has one and names a different country (C, 1.3.8). Empty for a
+    category without cue words (sanctions, cyber)."""
+    if tag_type not in CATEGORY_CUES:
+        return frozenset()
+    facts = title_facts(title)
+    w = facts.words
+    if ";" not in w or not facts.mentions:
+        return frozenset()
+    bounds, start = [], 0
+    for i, x in enumerate([*w, ";"]):
+        if x == ";":
+            bounds.append((start, i))
+            start = i + 1
+
+    def cued(c: Sequence[str]) -> bool:
+        return _has_cue(c, tag_type) or (tag_type == "conflict" and _has_phrase(c, ARMED))
+
+    clauses = [({m.code for m in facts.mentions if a <= m.start < b}, cued(w[a:b])) for a, b in bounds]
+    if any(cue and not named for named, cue in clauses):
+        return frozenset()  # a cue clause that names no country: the event may be anywhere the headline names
+    in_cue_clause = {c for named, cue in clauses if cue for c in named}
+    if not in_cue_clause:
+        return frozenset()
+    return frozenset(c for named, cue in clauses if not cue for c in named if c not in in_cue_clause)
 
 
 # --- D: not a current event (engine 1.3.4) ------------------------------------------------------
@@ -865,18 +996,49 @@ def _revived(w: Sequence[str], end: int) -> bool:
     return any(w[k] in OLD_RULES for k in range(end, min(end + 3, stop))) and _has_phrase(w[start:stop], REVIVED)
 
 
+# 1.3.8 (D): a war named by a year of the 1900s is history, like a decade before 1900: "Sheikh Hasina Recalls 1971
+# War: Hails India's role in liberation". The year stands right before a war noun, at most two words on ("1971 war",
+# "1999 Kargil war", "1971 Liberation War", "1965 India-Pakistan war"; no preposition or article between, so "1950
+# killed in war" is a number), or after "war of", where any year before 2000 names the war ("War of 1812"). A
+# comparison is current news as for a decade ("Worst clashes since the 1971 war erupt on the border"), and "World War
+# II" names no year.
+_WAR_YEAR = re.compile(r"19\d\d")
+_WAR_OF_YEAR = re.compile(r"1\d\d\d")
+NOT_WAR_NAME = frozenset({
+    "in", "on", "at", "by", "of", "for", "from", "to", "into", "with", "after", "before", "during", "since", "over",
+    "amid", "against", "the", "a", "an", "and", "or",
+})  # fmt: skip
+
+
+def _war_year(w: Sequence[str], i: int) -> bool:
+    """Token ``i`` is a year that names a war (D, 1.3.8)."""
+    if i >= 2 and w[i - 1] == "of" and w[i - 2] in WAR_NOUNS and _WAR_OF_YEAR.fullmatch(w[i]):
+        return True
+    if not _WAR_YEAR.fullmatch(w[i]):
+        return False
+    for k in range(i + 1, min(i + 4, len(w))):
+        if w[k] in WAR_NOUNS:
+            return True
+        if not w[k].isalpha() or w[k] in NOT_WAR_NAME:
+            return False
+    return False
+
+
 def _past_era(w: Sequence[str]) -> bool:
     """A decade or century before 1900 that is not a comparison (D, 1.3.6), nor (1.3.7) an old law or dispute
-    invoked now."""
+    invoked now; or (1.3.8) a year that names a war, not in a comparison."""
     for i, x in enumerate(w):
         decade = _PAST_DECADE.fullmatch(x) is not None
         m = _ORDINAL.fullmatch(x)
         century = i + 1 < len(w) and w[i + 1] in CENTURY and (
             (m is not None and 1 <= int(m.group(1)) <= 19) or x in ORDINAL_WORDS)
-        if not (decade or century):
+        war = x.isdigit() and _war_year(w, i)
+        if not (decade or century or war):
             continue
         start = max((j + 1 for j in range(i) if w[j] in BREAKS), default=0)
-        if not COMPARISON.intersection(w[start:i]) and not _revived(w, i + (2 if century else 1)):
+        if COMPARISON.intersection(w[start:i]):
+            continue
+        if war or not _revived(w, i + (2 if century else 1)):
             return True
     return False
 
@@ -888,7 +1050,8 @@ def not_current(title: str) -> bool:
     or century before 1900 (not in a comparison: "worst flood since the 1890s" is news),
     "centuries-old" (not when it is damaged now), "centuries ago", archaeology, "prehistoric", "medieval",
     "Bronze Age" … Since 1.3.7 not an old law, treaty, act or dispute invoked or revived now ("US revives
-    18th-century law …", "Centuries-old border dispute flares …")."""
+    18th-century law …", "Centuries-old border dispute flares …"). Since 1.3.8 also a war named by a year
+    before 2000 ("Recalls 1971 War", "War of 1812"; not in a comparison: "Worst clashes since the 1971 war")."""
     if _COURT_LISTING.search(title or ""):
         return True
     w = title_facts(title).words
@@ -1134,15 +1297,18 @@ def fighting_in(title: str, code: str) -> bool:
 # "CBI Holds National Conference On Human Trafficking, Focuses On Cyber Slavery …" passed national scale
 # on "National"; "FBI's former deputy cyber chief warns cyberattack and outages could become the 'new
 # norm'" is a forecast. A gathering without an incident word, or a warning word and a modal in one
-# clause with no incident reported before the warning, is no incident.
+# clause with no incident reported before the warning, is no incident. 1.3.8: every cyber item needs an
+# incident word, not only a gathering: "Nvidia AI Chips Found in Chinese Data Center Tied to Alleged Spy Alice
+# Huang Were Smuggled from Malaysia" is a smuggling story (so the 1.3.6 list of gatherings is no longer needed).
+# Since the word is now required, the list also has "cyber incident" and "security incident" (as UK outlets name an
+# attack: "… hit by cyber incident") and the verbs of "theft" and "stolen" ("North Korean hackers steal …").
 CYBER_INCIDENT = _phrases("""
     attack, attacks, attacked, cyberattack, cyberattacks, cyber attack, cyber attacks, hack, hacks, hacked, hacking,
     hacker, hackers, breach, breaches, breached, ransomware, malware, spyware, wiper, ddos, outage, outages,
     disrupted, disruption, disruptions, leak, leaks, leaked, exposed, stolen, theft, intrusion, compromised,
-    defaced, shutdown, paralysed, paralyzed, crippled, offline, espionage""")
-GATHERING = _phrases("""
-    conference, conferences, conclave, summit, seminar, seminars, workshop, workshops, webinar, symposium, forum,
-    expo, exhibition, hackathon, awareness, training, course, courses, drill, drills, award, awards""")
+    defaced, shutdown, paralysed, paralyzed, crippled, offline, espionage, cyber incident, cyber incidents,
+    cybersecurity incident, cybersecurity incidents, security incident, security incidents, steal, steals, stole,
+    stealing""")
 WARNING_WORDS = frozenset({
     "warns", "warn", "warned", "warning", "warnings", "cautions", "predicts", "forecasts", "fears",
 })  # fmt: skip
@@ -1167,9 +1333,84 @@ def _forecast(w: Sequence[str]) -> bool:
 
 @lru_cache(maxsize=16384)
 def cyber_non_incident(title: str) -> bool:
-    """A cyber conference or training without an incident word, or a warning of what could happen (E, 1.3.6)."""
+    """A cyber conference or training without an incident word, or a warning of what could happen (E, 1.3.6);
+    since 1.3.8 any cyber headline without an incident word (attack, hack, breach, ransomware, outage, leak …)."""
     w = title_facts(title).words
-    return _forecast(w) or (_has_phrase(w, GATHERING) and not _has_phrase(w, CYBER_INCIDENT))
+    return _forecast(w) or not _has_phrase(w, CYBER_INCIDENT)
+
+
+# 1.3.8 (E): the attacker's country is not the country hit. A country named only as where the attackers come from does
+# not count: "<country> hackers / hacker / hacking group / group / gang / actors / threat actors / APT / spies", with
+# "state-backed", "state-sponsored", "-linked", "ransomware" … between ("Chinese state-sponsored hackers",
+# "China-linked group", "Russian ransomware gang"); "<country> in origin" ("… was Chinese in origin"), "blamed on
+# <country>", "attributed to <country>". It still counts when the headline also names it outside such a phrase, the
+# way F reads sanction targets: "China says US hackers attacked its time centre" counts for China, not the US. A
+# group the headline then says was hit ("Japanese group hit by ransomware", "… group confirms breach") is the victim.
+ATTACKER_NOUNS = frozenset({
+    "hackers", "hacker", "group", "groups", "gang", "gangs", "actors", "actor", "apt", "spies", "spy",
+})  # fmt: skip
+# Words between the country and the noun: "<country> state-backed hacking group", "<country>-linked threat actors".
+ATTACKER_QUALIFIERS = frozenset({
+    "state", "backed", "sponsored", "linked", "affiliated", "aligned", "nexus", "hacking", "threat", "ransomware",
+    "cyber", "cybercrime", "criminal", "espionage", "apt", "hacker",
+})  # fmt: skip
+ATTRIBUTION = (("blamed", "on"), ("attributed", "to"))
+# After the noun: the group is the one hit, not the attacker.
+VICTIM_AFTER = frozenset({
+    "by", "suffers", "suffered", "victim", "victims", "reports", "reported", "confirms", "confirmed", "discloses",
+    "disclosed", "admits", "restores", "restored",
+})  # fmt: skip
+
+
+@lru_cache(maxsize=16384)
+def cyber_attackers(title: str) -> frozenset[str]:
+    """Countries a cyber headline names only as the attackers' origin (E, 1.3.8): they are not the country hit."""
+    facts = title_facts(title)
+    w, ms = facts.words, facts.mentions
+    if not ms:
+        return frozenset()
+    by_start = {m.start: k for k, m in enumerate(ms)}
+    by_end = {m.end: k for k, m in enumerate(ms)}
+    found: set[int] = set()
+
+    def joined(k: int, back: bool) -> list[int]:
+        """``k`` and the countries joined to it by "and", "or" or a comma, before it (``back``) or after it."""
+        out = [k]
+        while True:
+            m = ms[out[-1]]
+            if back:
+                j = m.start
+                while j > 0 and w[j - 1] in JOINS:
+                    j -= 1
+                nxt = by_end.get(j) if j < m.start else None
+            else:
+                j = m.end
+                while j < len(w) and w[j] in JOINS:
+                    j += 1
+                nxt = by_start.get(j) if j > m.end else None
+            if nxt is None:
+                return out
+            out.append(nxt)
+
+    for i, x in enumerate(w):
+        if x in ATTACKER_NOUNS:  # <country> [qualifiers] hackers / group / gang …
+            j = i
+            while j > 0 and i - j < 3 and j not in by_end and w[j - 1] in ATTACKER_QUALIFIERS:
+                j -= 1
+            k = by_end.get(j)
+            after = w[i + 1 : i + 4]
+            stop = next((n for n, y in enumerate(after) if y in BREAKS), len(after))
+            if k is not None and VICTIM_AFTER.isdisjoint(after[:stop]):
+                found.update(joined(k, back=True))
+        elif tuple(w[i : i + 2]) in ATTRIBUTION:  # blamed on / attributed to [the] <country>
+            j = i + 3 if i + 2 < len(w) and w[i + 2] == "the" else i + 2
+            if j in by_start:
+                found.update(joined(by_start[j], back=False))
+    for k, m in enumerate(ms):  # <country> [in] origin
+        if w[m.end : m.end + 1] == ("origin",) or w[m.end : m.end + 2] == ("in", "origin"):
+            found.add(k)
+    named_elsewhere = {m.code for k, m in enumerate(ms) if k not in found}
+    return frozenset(ms[k].code for k in found if ms[k].code not in named_elsewhere)
 
 
 # --- J: a shipping disruption, not a shipping noun (engine 1.3.6) --------------------------------
