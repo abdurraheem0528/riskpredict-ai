@@ -518,7 +518,7 @@ All of these constants live in `EngineConfig` (`engine/config.py`, the "anchorin
 block): `support_match_types`, `support_weight`, `market_event_prefix`,
 `market_only_score_cap`, `inferred_chokepoint_factor`.
 
-### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5, 1.3.6, 1.3.7)
+### 5.10 A news country must be what the article is about (engine 1.3.0, 1.3.4, 1.3.5, 1.3.6, 1.3.7, 1.3.8)
 
 The live test of 27 Nov (11 suppliers, 41 open stories) still let in loosely related
 articles that only mention a country somewhere in their text: "Sanctions news in China
@@ -843,6 +843,90 @@ What changes on the live platform: the bump re-scores every workspace with a liv
 worker's next run (§9). That run links what 1.3.7 accepts, which is mostly news that 1.3.6 rejected
 (while its feed row is still in the news window), and deletes the rows of the two cases above.
 
+#### Engine 1.3.8: seven kinds of off-topic story (A, E, C, D, B)
+
+With 1.3.7 live (merged 1 Dec, worker run 17:03 UTC) the live check of 1 Dec read all 123 news rows
+matched on a country in the evidence of the 48 open risks. Most are real, but ten came from seven kinds
+of story that are no supply-chain event of the country they reach, and three of them led risks a demo
+shows: #2 on the Overview (score 32, both Atlas sites) stood on "AI Agents Are Accelerating
+Cyberattacks. Is Your Defense Ready?", an advice piece that reached the Netherlands only because GDELT
+located it first; "Cyber threats in China" (18) on "Greek agency says Chinese group may be behind
+cyberattack …", where China is the suspected attacker; "Conflict in Malaysia" (15) on "Unrest grips
+B'desh …; Malaysian PM visit put off", unrest in Bangladesh. `tests/engine_dec01_headlines.py` has all
+123 rows (real headlines, sources and GDELT countries): 1.3.7 counted all 10 must-drop rows; 1.3.8
+counts none of them and still counts all 96 must-keep rows, and the 17 either-way rows count on both.
+The rules apply to news matched on a country alone and are vocabulary plus token windows, cached per
+headline (`engine/relevance.py`); the near misses of the brief are `CONSTRUCTED_1_3_8` in that file.
+
+* **A. An advice piece or a global company's story has no first place.** The first-place fallback
+  (`countries[0]`, when the headline names no country) does not apply either when the headline
+  addresses the reader ("your", "yours", "yourself", "how to", "what you need to know", or "you" in a
+  question: "are you", "do you", "should you", "can you") or names a global tech or cloud company
+  (Microsoft, Google, Alphabet, Amazon, AWS, Apple, Meta, Facebook, Cloudflare, CrowdStrike, Oracle,
+  IBM, OpenAI, Salesforce; written with a capital, and not "the Amazon", "Amazon rainforest", "Apple
+  growers", "Big Apple" or "Meta-analysis"). Such a company works everywhere, so the first place
+  GDELT finds in its story is not what it is about: "Microsoft declares "Code Red" after historic
+  24-hour cloud outage" (GDELT: JPN, USA, AUS) no longer reaches Japan. A quote is no address to the
+  reader ("You cannot blackmail govt: …" has none of these phrases), and a headline that names a
+  country is unchanged ("AWS outage hits Japanese retailers" counts for Japan).
+* **E. A cyber incident, in the country that was hit.** A cyber item counts by country only when its
+  headline has an incident word (attack, cyberattack, hack, hackers, breach, ransomware, malware,
+  DDoS, outage, leak, stolen, theft, intrusion, compromised, crippled, offline, espionage …; since
+  1.3.8 also "cyber incident", "security incident" and steal / steals / stole), not only next to a
+  gathering as in 1.3.6: "Nvidia AI Chips Found in Chinese Data Center Tied to Alleged Spy … Were
+  Smuggled from Malaysia" is a smuggling story. And a country named only as the attackers' origin is
+  not the country hit: "<country> hackers / hacker / hacking group / group / gang / actors / threat
+  actors / APT / spies", with "state-backed", "state-sponsored", "-linked", "ransomware" … between
+  ("Chinese state-sponsored hacking group", "Russian ransomware gang hits German hospital"), "<country>
+  [in] origin" ("… was Chinese in origin"), "blamed on <country>", "attributed to <country>". The
+  country still counts when the headline also names it outside such a phrase, as F reads sanction
+  targets: "China says US hackers attacked its time centre" counts for China, not the US. A group the
+  headline says was hit is the victim ("Japanese group hit by ransomware", "… confirms cyberattack").
+* **C. Two stories in one headline count only for their own country.** Indian outlets often join two
+  stories with ";": "Bangladesh deploys troops amid Hasina return unrest; Malaysian PM delays visit".
+  For a category with cue words, a country the headline names does not count when no ";" clause that
+  names it has a cue word of the category, while another clause has one and names a different country.
+  For conflict a word of armed force (I) marks a clause too, so in "Two Italians Killed in Kuwait; Iran
+  Claims Hormuz Mine Strikes" Iran's mine strikes still count. Countries the headline does not name
+  (the tag's, the first place) are unaffected, and a cue clause that names no country leaves the rule
+  off: "Floods hit Kelantan; Malaysia evacuates 10,000" counts for Malaysia, "Kenyan protesters storm
+  parliament; schools closed" for Kenya (1.3.7).
+* **D. A war named by a past year is history.** Like a decade before 1900 (1.3.6), a year of the 1900s
+  is a past era when it names a war: right before a war noun, at most two words on, with no preposition
+  or article between ("1971 war", "1999 Kargil war", "1971 Liberation War"), so "Sheikh Hasina Recalls
+  1971 War: Hails India's role in liberation" is a history piece. After "war of" any year before 2000
+  names the war ("War of 1812"). A comparison stays current news ("Worst clashes since the 1971 war
+  erupt on the border"), and "World War II" names no year ("World War II-era bomb found in port;
+  operations halted" is current).
+* **B. The outlet's tagline after the outlet's name.** When a segment before the last is the outlet
+  itself, a domain on its own ("Trak.in") or the URL's host name, that segment goes with everything
+  after it, on the same terms as the last segment (what stays keeps at least three words and is longer
+  than what goes): "… Despite Iran Unrest - Trak.in - Indian Business of Tech, Mobile & Startups"
+  reached India only through the outlet's tagline. The capitals-and-outlet-word test of the last
+  segment is not used for an earlier one, so "Strike hits ports - unions vow to continue" and "… -
+  Unions Vow To Continue - Workers Rally" keep their segments.
+* **Country names.** `country_terms.json` gains "B'desh" and "Bdesh" for Bangladesh (shorthand in
+  Indian outlets); without it the first Malaysia row named no country in its cue clause.
+
+No row of `tests/engine_nov27_headlines.py`, `tests/engine_nov29_headlines.py`, the 11-supplier sample
+or the constructed 27 Nov live sheet changes its outcome, and no existing unit check changes. Every
+per-headline rule was also run on all 1,590 strings of `tests/` and its fixtures on 1.3.7 and 1.3.8;
+apart from the incident word (which matters only for cyber items), 15 differ and none changes a
+fixture outcome.
+
+What 1.3.8 can reject that 1.3.7 accepted, beyond the ten rows (none in a fixture): a local story
+whose headline names no country but names one of the companies above or addresses the reader loses
+its first place (a strike at an Amazon warehouse, "How to …" pieces); a cyber headline with no
+incident word ("China-linked threat actors hit Czech ministry": "hit" is no incident word); the
+attackers' country of a cyber story, which 1.3.7 counted when the headline was national scale; a
+second story's country even when that clause is a consequence of the first ("Thai port workers
+strike; Malaysian exporters face delays" reaches no Malaysian supplier, as labour or as shipping); and
+a current story about a war named by its year ("1971 war veterans protest pension cuts").
+
+What changes on the live platform: the bump re-scores every workspace with a live risk on the
+worker's next run (§9), which deletes the rows 1.3.8 rejects while their feed row exists (§13); a risk
+left with no evidence, or below the minimum score, resolves as `resolved_by_engine`.
+
 ### 5.11 Places: city positions and port names
 
 * **Position precedence** for an entity: the row's own `lat`/`lon`; else its **city**,
@@ -1107,7 +1191,8 @@ the inputs applied. It writes nothing; the API stores the result in `biz.scenari
   The bump to 1.3.4 does the same for the news §5.10 A–F now rejects, and the bump to 1.3.6 for
   what its rules (D, A, H, I, E, J) reject. The bump to 1.3.7 narrows those rules: its run links
   the news 1.3.6 rejected and 1.3.7 accepts while the feed row is still in the window (and prunes
-  the two narrow cases §5.10 "Engine 1.3.7" lists).
+  the two narrow cases §5.10 "Engine 1.3.7" lists). The bump to 1.3.8 prunes what its rules (A, E, C,
+  D, B) reject.
 * The evidence trim keeps the rows linked in this run first, then the highest
   contributions.
 * **What the API shows (1.3.3).** `Risk.evidence_count` counts the rows linked by the risk's

@@ -28,7 +28,7 @@ from engine.reference import (
     chokepoint_by_alias, chokepoint_id, chokepoints, hs_keywords, keyword_in, lane_for_country,
 )
 
-ENGINE_VERSION = "1.3.7"
+ENGINE_VERSION = "1.3.8"
 
 # §5.1: which keys each entity kind is matched on. Routes declare their chokepoints;
 # suppliers, sites and ports get them inferred from their port or position (§5.9).
@@ -383,7 +383,8 @@ class _Assessor:
         # or its tag, or (1.3.4) the first place located in an article about few places; never a
         # passing mention. Since 1.3.4 the item must also be a current event with a cue word of its
         # category in the headline (the title without outlet name or wire tag), and since 1.3.6 a
-        # supply-chain event of its kind (§5.10 H, E, J; I per country in _news_country_counts).
+        # supply-chain event of its kind (§5.10 H, E, J; I per country in _news_country_counts). Since 1.3.8 a
+        # country the headline names only in another story's ";" clause does not count (§5.10 C).
         head = rel.headline(ev.title, ev.url) if news else ""
         tag_type = ev.tag.event_type if news and ev.tag else ""
         if news:
@@ -393,6 +394,8 @@ class _Assessor:
                     and rel.supply_chain_event(head, tag_type)):
                 tagged = rel.headline_tag_countries(ev.title, head, tag_entities)
                 countries = rel.central_countries(head, tagged, ev.countries, cfg.first_place_max_countries)
+                other_story = rel.other_story_countries(head, tag_type)
+                countries = {c: why for c, why in countries.items() if c not in other_story}
             factor = cfg.news_country_factor
         else:
             countries, factor = dict.fromkeys(ev.countries, None), 1.0
@@ -414,11 +417,14 @@ class _Assessor:
     def _news_country_counts(self, head: str, cat: str, code: str, entity: Entity, tag_type: str = "") -> bool:
         """§5.10: a central country with a cue word of the category is enough (checked before), except
         for sanctions (the country must be what the measure is directed at), cyber (a
-        national-scale incident, or the entity's sector) and (1.3.6, I) conflict (fighting or an
-        armed threat in or against the country). ``head`` is the item's headline."""
+        national-scale incident, or the entity's sector; 1.3.8, E: not a country named only as the
+        attackers' origin) and (1.3.6, I) conflict (fighting or an armed threat in or against the
+        country). ``head`` is the item's headline."""
         if cat == "sanctions":
             return code in rel.sanction_targets(head, self.cfg.sanctions_target_window)
         if cat == "cyber":
+            if code in rel.cyber_attackers(head):
+                return False
             return rel.national_scale(head) or rel.sector_hit(head, self._sector_cues(entity))
         if tag_type == "conflict":
             return rel.fighting_in(head, code)

@@ -119,6 +119,16 @@ whatever else the headline says ("Israel-Hamas war: ceasefire talks stall", "War
 convoys …"); an old law or dispute invoked now is current news ("US revives 18th-century law …");
 and a shortage is a shipping disruption.
 
+Engine 1.3.8 drops seven kinds of off-topic story the live check of 1 Dec found (contract §5.10,
+"Engine 1.3.8"): GDELT's first place no longer stands in for an advice piece addressed to the reader
+("Is Your Defense Ready?") or a global tech company's story ("Microsoft declares "Code Red" …"); a
+cyber item needs an incident word, and a country named only as the attackers' origin ("Chinese group
+may be behind cyberattack …", "… was Chinese in origin") is not the country hit; in two stories joined
+by ";" a country counts only for its own clause ("… Hasina return unrest; Malaysian PM delays visit"
+reaches no Malaysian supplier); a war named by a past year is history ("Recalls 1971 War"); and the
+outlet's tagline after its name ("- Trak.in - Indian Business of Tech …") is no headline. "B'desh"
+names Bangladesh.
+
 | Rule | Example | `c` |
 |---|---|---|
 | `geo_radius` | Earthquake M6.5 (R = 50 × 2^1.5 = 141 km) 15 km from *Osaka plant* | 1 − 15/141 = **0.892** |
