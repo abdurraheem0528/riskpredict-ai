@@ -46,6 +46,7 @@ Run workflow*); nothing runs on your computer and nothing is paid.
   prints both URLs. Re-running it updates in place; generated secrets stay in the Vercel
   project's environment and are never overwritten.
 * **worker** runs by itself after every feeds run (no schedule of its own).
+* **switch** turns the timed jobs off and on ([below](#switching-the-platform-off-and-on)).
 * **destroy** (type `destroy` to confirm) deletes the Vercel project and the Pages
   project. It never touches the Neon data; dropping the app login is an option.
 * **db-roles** (optional) creates the `riskpredict_jobs` login for the feed jobs.
@@ -53,6 +54,34 @@ Run workflow*); nothing runs on your computer and nothing is paid.
 Secrets to add first, the order of the first run, and what each step does:
 [`infra/README.md`](infra/README.md#deploy--destroy). The only cron-job.org job is the one
 that starts `feeds.yml` every 30 minutes; no keep-awake ping is needed.
+
+## Switching the platform off and on
+
+Two timed jobs keep Neon awake: `feeds.yml` every 30 minutes and `worker.yml` after each
+feeds run. To save Neon's free compute while nobody is using the platform, switch them off:
+
+*Actions → switch → Run workflow →* **off** / **on** / **status** (default `status`).
+The run's summary says in one line whether the platform is on or off.
+
+* **off** disables `worker.yml`. Every later feeds run (its own schedule and the
+  cron-job.org call) checks the switch first and ends within seconds with a notice and a
+  green tick, without connecting to the database, so cron-job.org keeps seeing success and
+  never turns its job off. A run that had already started finishes first; Neon then
+  suspends itself after a few idle minutes.
+* **While it is off:** the dashboard and the API still open and show the last stored data
+  (opening the dashboard wakes Neon only for as long as the tab is open). Deploy, destroy,
+  db-roles and the other manual workflows still work, and so does running `worker` by hand.
+* **on** enables `worker.yml`, starts one feeds run at once and starts the worker after it,
+  so the data is fresh within minutes (one feeds run takes about 5–10 minutes) instead of
+  at the next half hour. From then on the 30-minute schedule carries on as before.
+
+**Why the worker's state is the switch:** `GITHUB_TOKEN` cannot write repository
+variables, and a personal access token would be a new secret that expires. The worker's
+enabled state needs no secret: the switch workflow changes it with `actions: write`,
+`feeds.yml` reads it with `actions: read`, and a disabled worker does not run at all.
+`feeds.yml` itself stays enabled, because a disabled workflow answers cron-job.org's call
+with an error (422). If GitHub's API fails during the check, feeds carries on as if the
+platform were on, so a GitHub hiccup never stops it silently.
 
 ## How the pieces fit together
 
@@ -281,8 +310,9 @@ container runs spike detection after every fetch. To include tagging, build with
 
 ### GitHub Actions
 
-* `feeds.yml` runs every 15 minutes (and on demand). It exits cleanly with a notice
-  until the `DATABASE_URL_FEEDS` repository secret is set. Its `analyse` job runs after
+* `feeds.yml` runs every 30 minutes (and on demand). It exits cleanly with a notice
+  until the `DATABASE_URL_FEEDS` repository secret is set, and while the platform is
+  switched off (see [Switching the platform off and on](#switching-the-platform-off-and-on)). Its `analyse` job runs after
   the fetch:
   * It installs CPU-only torch and restores the model from `actions/cache`.
   * It downloads the model from Hugging Face only on a cache miss.
@@ -295,8 +325,10 @@ container runs spike detection after every fetch. To include tagging, build with
   Composio and Groq replaced inside the tests) and builds the `api` and `worker` images
   (docker compose). Its `vercel-bundle` job builds the Vercel function as Deploy does and
   reports its size, the cold-import time and an ASGI smoke test; its `workflows` job lints
-  the deploy and worker workflows with actionlint.
+  the deploy, worker, feeds and switch workflows with actionlint.
 * `worker.yml` runs `python -m worker --once` after each `feeds.yml` run.
+* `switch.yml` (manual only) turns the platform off and on; see
+  [Switching the platform off and on](#switching-the-platform-off-and-on).
 * `deploy.yml`, `destroy.yml` and `db-roles.yml` (manual only): see
   [Deploy / Destroy](#deploy--destroy).
 

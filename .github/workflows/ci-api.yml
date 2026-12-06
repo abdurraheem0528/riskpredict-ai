@@ -119,7 +119,7 @@ jobs:
           SMOKE_DATABASE_URL="postgresql://smoke_app:${pw}@127.0.0.1:5432/bundle_smoke" \
             python infra/vercel/bundle.py check "$RUNNER_TEMP/bundle" --max-mb 400
 
-  # The deploy, destroy, worker and db-roles workflows (and this file): actionlint, which
+  # The deploy, destroy, worker, db-roles, feeds and switch workflows (and this file): actionlint, which
   # also runs shellcheck (preinstalled on the runner) on every run: block.
   workflows:
     runs-on: ubuntu-latest
@@ -141,4 +141,5 @@ jobs:
         run: >-
           ./actionlint -color
           .github/workflows/deploy.yml .github/workflows/destroy.yml .github/workflows/db-roles.yml
-          .github/workflows/worker.yml .github/workflows/ci-api.yml
+          .github/workflows/worker.yml .github/workflows/feeds.yml .github/workflows/switch.yml
+          .github/workflows/ci-api.yml
