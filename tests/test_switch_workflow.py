@@ -15,7 +15,10 @@ import textwrap
 from pathlib import Path
 
 import pytest
-import yaml
+
+# PyYAML comes with docs/contracts/requirements.txt, which the `ci` test job installs;
+# ci-engine runs the suite without it, so the module skips there.
+yaml = pytest.importorskip("yaml")
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github" / "workflows"
 
