@@ -1,6 +1,10 @@
-# Fetch and store the public feeds every 15 minutes, then analyse them
+# Fetch and store the public feeds every 30 minutes, then analyse them
 # (news tagging with GLiNER2 on CPU, spike detection on the stored series).
 # Skips cleanly (exit 0, with a notice) until the DATABASE_URL_FEEDS secret exists.
+# Its first job reads the power switch (switch.yml): while worker.yml is disabled the
+# platform is off, and the run ends in seconds with a notice and exit 0, before any step
+# that connects to the database. The workflow itself stays enabled so the cron-job.org
+# workflow_dispatch call keeps succeeding (a disabled workflow answers it with a 422).
 # This repository is public: the CLI prints only per-source / per-step status and
 # counts, never record contents or keys, and each secret is passed only to the steps
 # that need it.
@@ -41,7 +45,41 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # The power switch. worker.yml's enabled state is the flag (see switch.yml): "active"
+  # means on, any other state means off. If the API call fails, carry on as if on, so a
+  # GitHub hiccup never silently stops the platform.
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: read
+    outputs:
+      switched_on: ${{ steps.check.outputs.switched_on }}
+    steps:
+      - name: Is the platform switched on?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          state="$(gh api "repos/${REPO}/actions/workflows/worker.yml" --jq .state)" || state=""
+          if [ -z "${state}" ]; then
+            echo "::warning title=Switch check failed::Could not read the switch (worker.yml's state); carrying on as if the platform were on."
+            echo "switched_on=true" >> "$GITHUB_OUTPUT"
+          elif [ "${state}" = "active" ]; then
+            echo "The platform is switched on."
+            echo "switched_on=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice title=Platform off::The platform is switched off; nothing fetched. Turn it on with the Switch workflow."
+            echo "The platform is switched off (worker.yml is ${state}); nothing fetched. Turn it on with the Switch workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "switched_on=false" >> "$GITHUB_OUTPUT"
+          fi
+
   fetch:
+    needs: switch
+    # Runs unless the switch said off; if the switch job itself broke, its output is empty
+    # and the fetch carries on as before.
+    if: ${{ !cancelled() && needs.switch.outputs.switched_on != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -96,7 +134,7 @@ jobs:
           CURRENTS_API_KEY: ${{ secrets.CURRENTS_API_KEY }}
           SOURCES: ${{ inputs.sources || 'all' }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-        run: python -m jobs.run --sources "$SOURCES" $FORCE
+        run: python -m jobs.run --sources "$SOURCES" ${FORCE:+"$FORCE"}
 
       # Retention for Neon's 1 GB free tier; deletes at most once a day (see jobs/prune.py),
       # otherwise only prints the database size.
@@ -109,7 +147,8 @@ jobs:
   analyse:
     needs: fetch
     # Runs after a fetch attempt (even a failed one: stored data can still be
-    # analysed); skipped entirely when the secret is missing.
+    # analysed); skipped entirely when the secret is missing or the platform is off
+    # (the fetch job is then skipped and sets no output).
     if: ${{ !cancelled() && needs.fetch.outputs.configured == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -168,4 +207,4 @@ jobs:
           HF_HUB_OFFLINE: "1"
           ANALYSIS: ${{ inputs.analysis || 'all' }}
           FORCE: ${{ inputs.force && '--force' || '' }}
-        run: python -m jobs.run --analyse --analysis "$ANALYSIS" $FORCE
+        run: python -m jobs.run --analyse --analysis "$ANALYSIS" ${FORCE:+"$FORCE"}

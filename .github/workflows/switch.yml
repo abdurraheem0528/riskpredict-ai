@@ -1,0 +1,156 @@
+# The platform's power switch: Actions -> switch -> Run workflow -> off / on / status.
+#
+# Two jobs keep Neon awake on a timer: feeds.yml (every 30 minutes, from its own schedule and
+# from the cron-job.org workflow_dispatch) and worker.yml (after each feeds run). The API on
+# Vercel touches Neon only while someone has the dashboard open, so stopping those two jobs
+# stops nearly all compute use.
+#
+# The flag is worker.yml's own enabled state, so no new secret is needed:
+#   * GITHUB_TOKEN cannot write repository variables, and a personal access token would be a
+#     new secret that expires;
+#   * this workflow can enable and disable worker.yml with `actions: write`;
+#   * feeds.yml reads the state with `actions: read` as its first job, and when the worker is
+#     not "active" it ends at once with a notice and exit 0, before any database connection;
+#   * a disabled worker does not run at all.
+# feeds.yml itself stays enabled on purpose: the cron-job.org call would get a 422 from a
+# disabled workflow, and cron-job.org turns off a job that keeps failing.
+#
+#   off     disable worker.yml.
+#   on      enable worker.yml (and feeds.yml, if GitHub disabled it), start one feeds run now,
+#           wait for it, then make sure the worker follows it. A run started with GITHUB_TOKEN
+#           may not fire the worker's workflow_run trigger, so if no worker run appears within
+#           a minute this workflow dispatches worker.yml itself.
+#   status  print whether the platform is on or off.
+# Every run writes the result to the job summary. No secret is read or printed.
+name: switch
+
+on:
+  workflow_dispatch:
+    inputs:
+      state:
+        description: "off: stop feeds and the worker (Neon goes idle). on: start them again and refresh the data now. status: show which it is."
+        type: choice
+        options: [status, "off", "on"]
+        default: status
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  switch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      WANTED: ${{ inputs.state }}
+      DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      ON_LINE: "The platform is ON. Feeds run every 30 minutes and the worker follows each run. Run this workflow with 'off' to stop it."
+      OFF_LINE: "The platform is OFF. Feeds and the worker are not running; Neon is idle. Run this workflow with 'on' to start it again."
+    steps:
+      - name: Switch ${{ inputs.state }}
+        id: switch
+        run: |
+          set -euo pipefail
+          state_of() { gh api "repos/${REPO}/actions/workflows/$1" --jq .state; }
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+
+          case "${WANTED}" in
+            off)
+              gh workflow disable worker.yml --repo "${REPO}"
+              ;;
+            on)
+              gh workflow enable worker.yml --repo "${REPO}"
+              # GitHub disables a scheduled workflow after 60 days without repository activity.
+              if [ "$(state_of feeds.yml)" != "active" ]; then
+                gh workflow enable feeds.yml --repo "${REPO}"
+              fi
+              ;;
+          esac
+
+          worker="$(state_of worker.yml)"
+          echo "worker.yml: ${worker}; feeds.yml: $(state_of feeds.yml)"
+          if [ "${worker}" = "active" ]; then
+            say "${ON_LINE}"
+            echo "switched_on=true" >> "$GITHUB_OUTPUT"
+          else
+            say "${OFF_LINE}"
+            echo "switched_on=false" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "${WANTED}" = "off" ]; then
+            echo "A feeds or worker run that had already started finishes first; Neon suspends itself a few minutes later."
+          fi
+
+      - name: Refresh the data now (one feeds run, then the worker)
+        if: inputs.state == 'on' && steps.switch.outputs.switched_on == 'true'
+        run: |
+          set -euo pipefail
+          say() { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          later="The next scheduled feeds run (within 30 minutes) will refresh the data and start the worker."
+
+          since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          run_id="$(gh api -X POST "repos/${REPO}/actions/workflows/feeds.yml/dispatches" \
+            -f ref="${DEFAULT_BRANCH}" -F return_run_details=true --jq '.workflow_run_id // empty' || true)"
+          if [ -z "${run_id}" ]; then
+            # Older API behaviour (204, no body): find the run this dispatch created.
+            for _ in $(seq 1 12); do
+              sleep 5
+              run_id="$(gh api -X GET "repos/${REPO}/actions/workflows/feeds.yml/runs" \
+                -f event=workflow_dispatch -f created=">=${since}" -f per_page=5 \
+                --jq '.workflow_runs | sort_by(.created_at) | .[0].id // empty')"
+              [ -n "${run_id}" ] && break
+            done
+          fi
+          if [ -z "${run_id}" ]; then
+            say "Could not start or find a feeds run. ${later}"
+            exit 0
+          fi
+          echo "Started feeds run ${run_id}: https://github.com/${REPO}/actions/runs/${run_id}"
+
+          # Wait for it (fetch up to 20 min, analyse up to 15 min, plus any queue).
+          status=""
+          conclusion=""
+          for _ in $(seq 1 90); do
+            read -r status conclusion < <(gh api "repos/${REPO}/actions/runs/${run_id}" \
+              --jq '"\(.status) \(.conclusion // "none")"') || true
+            [ "${status}" = "completed" ] && break
+            if [ "$(gh api "repos/${REPO}/actions/workflows/worker.yml" --jq .state)" != "active" ]; then
+              say "The platform was switched off again while the feeds run was going; the worker was not started."
+              exit 0
+            fi
+            sleep 30
+          done
+          if [ "${status}" != "completed" ]; then
+            say "The feeds run is still going after 45 minutes. ${later}"
+            exit 0
+          fi
+          echo "Feeds run ${run_id} finished: ${conclusion}."
+          if [ "${conclusion}" = "cancelled" ]; then
+            # worker.yml skips cancelled feeds runs too (e.g. a newer queued run replaced this one).
+            say "The feeds run was cancelled. ${later}"
+            exit 0
+          fi
+          done_at="$(gh api "repos/${REPO}/actions/runs/${run_id}" --jq .updated_at)"
+
+          # Did workflow_run start the worker? Look for a worker run created after the feeds run ended.
+          worker_id=""
+          for _ in $(seq 1 6); do
+            sleep 10
+            worker_id="$(gh api -X GET "repos/${REPO}/actions/workflows/worker.yml/runs" -f per_page=10 \
+              | jq -r --arg t "${done_at}" \
+                '[.workflow_runs[] | select(.event == "workflow_run" and .created_at >= $t)] | .[0].id // empty')"
+            [ -n "${worker_id}" ] && break
+          done
+          if [ -n "${worker_id}" ]; then
+            say "Fresh data: feeds run ${run_id} finished (${conclusion}) and the worker followed it (run ${worker_id})."
+            exit 0
+          fi
+
+          # A run started with GITHUB_TOKEN does not fire workflow_run, so start the worker here.
+          if worker_id="$(gh api -X POST "repos/${REPO}/actions/workflows/worker.yml/dispatches" \
+            -f ref="${DEFAULT_BRANCH}" -F return_run_details=true --jq '.workflow_run_id // empty')"; then
+            say "Fresh data: feeds run ${run_id} finished (${conclusion}); the worker was started by this workflow (run ${worker_id:-just queued})."
+          else
+            say "Feeds run ${run_id} finished (${conclusion}), but the worker could not be started here. ${later}"
+          fi
