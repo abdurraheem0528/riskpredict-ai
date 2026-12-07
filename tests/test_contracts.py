@@ -56,7 +56,7 @@ def test_workspace_scoped_operations_take_the_header(spec):
     """Everything that touches biz data (except auth, workspaces, webhooks) needs X-Workspace-Id."""
     header = "#/components/parameters/WorkspaceHeader"
     scoped = ("/v1/connections", "/v1/sources", "/v1/entities", "/v1/risks", "/v1/scenarios", "/v1/alerts",
-              "/v1/map/entities", "/v1/map/risks", "/v1/events")  # fmt: skip
+              "/v1/map/entities", "/v1/map/risks", "/v1/events", "/v1/assistant")  # fmt: skip
     for path, item in spec["paths"].items():
         if not path.startswith(scoped) or path in ("/v1/connections/providers", "/v1/connections/google/callback"):
             continue

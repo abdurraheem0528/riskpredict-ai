@@ -43,19 +43,24 @@ def list_entities(
 ) -> dict:
     after = pagination.decode(cursor, 3)
     with ctx.tx() as conn:
-        rows = conn.execute(
-            ser.ENTITY_SELECT
-            + " WHERE (%(kind)s::text IS NULL OR e.kind = %(kind)s)"
-            " AND (%(country)s::text IS NULL OR e.countries @> ARRAY[%(country)s::text])"
-            " AND (%(source)s::uuid IS NULL OR e.source_id = %(source)s)"
-            " AND (%(q)s::text IS NULL OR e.name ILIKE %(q)s)"
-            " AND (%(ak)s::text IS NULL OR (e.kind, e.name, e.id) > (%(ak)s, %(an)s, %(ai)s::uuid))"
-            " ORDER BY e.kind, e.name, e.id LIMIT %(n)s",
-            {"kind": kind, "country": country, "source": source_id, "q": _like(q) if q else None,
-             "ak": after[0] if after else None, "an": after[1] if after else None, "ai": after[2] if after else None,
-             "n": limit + 1},
-        ).fetchall()  # fmt: skip
+        rows = entity_rows(conn, kind=kind, country=country, source_id=source_id, q=q, after=after, limit=limit + 1)
     return pagination.page(rows, limit, ["kind", "name", "id"], ser.entity)
+
+
+def entity_rows(conn, *, kind=None, country=None, source_id=None, q=None, after=None, limit: int = 50) -> list[dict]:
+    """``ENTITY_SELECT`` rows for GET /v1/entities' filters (and the assistant's find_entities)."""
+    return conn.execute(
+        ser.ENTITY_SELECT
+        + " WHERE (%(kind)s::text IS NULL OR e.kind = %(kind)s)"
+        " AND (%(country)s::text IS NULL OR e.countries @> ARRAY[%(country)s::text])"
+        " AND (%(source)s::uuid IS NULL OR e.source_id = %(source)s)"
+        " AND (%(q)s::text IS NULL OR e.name ILIKE %(q)s)"
+        " AND (%(ak)s::text IS NULL OR (e.kind, e.name, e.id) > (%(ak)s, %(an)s, %(ai)s::uuid))"
+        " ORDER BY e.kind, e.name, e.id LIMIT %(n)s",
+        {"kind": kind, "country": country, "source": source_id, "q": _like(q) if q else None,
+         "ak": after[0] if after else None, "an": after[1] if after else None, "ai": after[2] if after else None,
+         "n": limit},
+    ).fetchall()  # fmt: skip
 
 
 @router.get("/v1/entities/{entity_id}", tags=["entities"])
@@ -107,53 +112,83 @@ def list_risks(
 ) -> dict:
     statuses = csv_enum(status, ser.RISK_STATUSES, ser.OPEN_STATUSES, "status")
     categories = csv_enum(category, ser.CATEGORIES, ser.CATEGORIES, "category")
-    col = SORTS[sort]
     after = pagination.decode(cursor, 2)
-    where = (
-        " WHERE r.status = ANY(%(st)s) AND r.category = ANY(%(cat)s)"
-        " AND (%(min)s::real IS NULL OR r.score >= %(min)s)"
-        " AND (%(eid)s::uuid IS NULL OR r.entity_id = %(eid)s)"
-        " AND (%(ek)s::text IS NULL OR e.kind = %(ek)s)"
-        " AND (%(c)s::text IS NULL OR r.countries @> ARRAY[%(c)s::text])"
-        " AND (%(p)s::text IS NULL OR r.ports @> ARRAY[%(p)s::text])"
-        " AND (%(since)s::timestamptz IS NULL OR r.last_seen_at >= %(since)s)"
-    )
+    with ctx.tx() as conn:
+        rows = risk_rows(conn, statuses=statuses, categories=categories, min_score=min_score, entity_id=entity_id,
+                         entity_kind=entity_kind, country=country, port=port, since=since, sort=sort, group=group,
+                         after=after, limit=limit + 1)  # fmt: skip
+    return pagination.page(rows, limit, [SORTS[sort], "id"], ser.risk)
+
+
+# The filters of GET /v1/risks (and the assistant's list_risks tool, which adds a name filter).
+RISK_WHERE = (
+    " WHERE r.status = ANY(%(st)s) AND r.category = ANY(%(cat)s)"
+    " AND (%(min)s::real IS NULL OR r.score >= %(min)s)"
+    " AND (%(eid)s::uuid IS NULL OR r.entity_id = %(eid)s)"
+    " AND (%(ek)s::text IS NULL OR e.kind = %(ek)s)"
+    " AND (%(c)s::text IS NULL OR r.countries @> ARRAY[%(c)s::text])"
+    " AND (%(p)s::text IS NULL OR r.ports @> ARRAY[%(p)s::text])"
+    " AND (%(since)s::timestamptz IS NULL OR r.last_seen_at >= %(since)s)"
+    " AND (%(en)s::text IS NULL OR e.name ILIKE %(en)s)"
+)
+# One row per story (a category at a place, serialize.place_key_sql): its highest-scored risk
+# among those that match the filters.
+STORY_SQL = ("SELECT * FROM (SELECT q.*, row_number() OVER (PARTITION BY q.place_key ORDER BY q.score DESC, q.id DESC)"
+             f" AS story_rank FROM ({ser.RISK_SELECT}{RISK_WHERE}) q) x WHERE x.story_rank = 1")  # fmt: skip
+
+
+def _risk_params(statuses, categories, min_score, entity_id, entity_kind, country, port, since, entity_name) -> dict:
+    return {"st": list(statuses), "cat": list(categories), "min": min_score, "eid": entity_id, "ek": entity_kind,
+            "c": country, "p": port, "since": since, "en": _like(entity_name) if entity_name else None}  # fmt: skip
+
+
+def risk_rows(conn, *, statuses=ser.OPEN_STATUSES, categories=ser.CATEGORIES, min_score=None, entity_id=None,
+              entity_kind=None, country=None, port=None, since=None, entity_name=None, sort="-score", group=None,
+              after=None, limit: int = 50) -> list[dict]:  # fmt: skip
+    """``RISK_SELECT`` rows for these filters, sorted by ``sort`` (desc, then id), one per story with
+    ``group="story"``, after a ``(value, id)`` cursor: what GET /v1/risks lists."""
+    col = SORTS[sort]
     page_sql = (
         f" (%(av)s::text IS NULL OR (x.{col}, x.id) < (%(av)s::{CASTS[col]}, %(ai)s::uuid))"
         f" ORDER BY x.{col} DESC, x.id DESC LIMIT %(n)s"
     )
     if group == "story":
-        # One row per story (a category at a place, serialize.place_key_sql): its highest-scored
-        # risk among those that match the filters.
-        sql = (
-            "SELECT * FROM (SELECT q.*, row_number() OVER (PARTITION BY q.place_key ORDER BY q.score DESC, q.id DESC)"
-            f" AS story_rank FROM ({ser.RISK_SELECT}{where}) q) x WHERE x.story_rank = 1 AND" + page_sql
-        )
+        sql = STORY_SQL + " AND" + page_sql
     else:
-        sql = f"SELECT * FROM ({ser.RISK_SELECT}{where}) x WHERE" + page_sql
-    with ctx.tx() as conn:
-        rows = conn.execute(
-            sql,
-            {"st": statuses, "cat": categories, "min": min_score, "eid": entity_id, "ek": entity_kind,
-             "c": country, "p": port, "since": since, "av": str(after[0]) if after else None,
-             "ai": after[1] if after else None, "n": limit + 1},
-        ).fetchall()  # fmt: skip
-    return pagination.page(rows, limit, [col, "id"], ser.risk)
+        sql = f"SELECT * FROM ({ser.RISK_SELECT}{RISK_WHERE}) x WHERE" + page_sql
+    params = _risk_params(statuses, categories, min_score, entity_id, entity_kind, country, port, since, entity_name)
+    params.update(av=str(after[0]) if after else None, ai=after[1] if after else None, n=limit)
+    return conn.execute(sql, params).fetchall()
+
+
+def story_counts(conn, *, statuses=ser.OPEN_STATUSES, categories=ser.CATEGORIES, min_score=None, entity_kind=None,
+                 country=None, port=None, since=None, entity_name=None) -> dict[str, int]:  # fmt: skip
+    """How many stories ``risk_rows(group="story")`` would list for these filters, by category."""
+    rows = conn.execute(
+        f"SELECT x.category, count(*) AS n FROM ({STORY_SQL}) x GROUP BY x.category",
+        _risk_params(statuses, categories, min_score, None, entity_kind, country, port, since, entity_name),
+    ).fetchall()
+    return {r["category"]: int(r["n"]) for r in rows}
 
 
 ENTITY_JOIN = "JOIN biz.entities e ON e.workspace_id = r.workspace_id AND e.id = r.entity_id"
 MAX_STORY_SCORES = 500
 
 
+def story_scores(conn) -> list[dict]:
+    """Every open story: ``{category, key, score}`` (one per category and place,
+    serialize.place_key_sql, with its highest score), highest first."""
+    return conn.execute(
+        f"SELECT r.category, {ser.STORY_KEY} AS key, max(r.score) AS score FROM biz.risks r {ENTITY_JOIN}"
+        " WHERE r.status IN ('open', 'acknowledged', 'mitigating') GROUP BY 1, 2 ORDER BY 3 DESC, 2"
+    ).fetchall()
+
+
 @router.get("/v1/risks/summary", tags=["risks"])
 def risk_summary(ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
         counts = conn.execute("SELECT category, status, count(*) AS n FROM biz.risks GROUP BY category, status").fetchall()
-        # Stories: one per category and place (serialize.place_key_sql), each with its highest score.
-        stories = conn.execute(
-            f"SELECT r.category, {ser.STORY_KEY} AS key, max(r.score) AS score FROM biz.risks r {ENTITY_JOIN}"
-            " WHERE r.status IN ('open', 'acknowledged', 'mitigating') GROUP BY 1, 2 ORDER BY 3 DESC, 2"
-        ).fetchall()
+        stories = story_scores(conn)
         top = conn.execute(
             ser.RISK_SELECT + " WHERE r.status IN ('open', 'acknowledged', 'mitigating') ORDER BY r.score DESC, r.id LIMIT 5"
         ).fetchall()

@@ -17,7 +17,8 @@
 # JWT_SIGNING_KEY, TOKEN_ENCRYPTION_KEYS (the last two are never overwritten). The worker
 # job (worker.yml) reads what it needs from there with the same VERCEL_TOKEN.
 # Optional repository variables: VERCEL_TEAM_ID (only for a team other than the token's
-# default one), GROQ_MAPPING_MODEL, GROQ_ADVICE_MODEL.
+# default one), GROQ_MAPPING_MODEL, GROQ_ADVICE_MODEL, GROQ_CHAT_MODEL (the assistant's model;
+# "off" switches the assistant off).
 # This repository is public: no step prints a secret, and nothing is uploaded.
 name: deploy
 
@@ -115,6 +116,7 @@ jobs:
           COMPOSIO_TRIGGER_SLUGS: ${{ secrets.COMPOSIO_TRIGGER_SLUGS }}
           GROQ_MAPPING_MODEL: ${{ vars.GROQ_MAPPING_MODEL }}
           GROQ_ADVICE_MODEL: ${{ vars.GROQ_ADVICE_MODEL }}
+          GROQ_CHAT_MODEL: ${{ vars.GROQ_CHAT_MODEL }}
           WEB_ORIGIN: ${{ steps.pages.outputs.pages_url }}
           ROTATE: ${{ inputs.rotate_app_password }}
           REGION: ${{ inputs.vercel_region || 'auto' }}

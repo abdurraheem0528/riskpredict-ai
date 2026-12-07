@@ -106,12 +106,19 @@ def list_scenarios(
 
 @router.post("/v1/scenarios", status_code=201)
 def run_scenario(body: NewScenario, ctx: WsCtx) -> dict:
-    inputs = body.inputs.model_dump(mode="json", exclude_none=True)
+    return ser.scenario(execute(ctx, body.name, body.description, body.inputs))
+
+
+def execute(ctx, name: str, description: str | None, inputs_model: ScenarioInputs) -> dict:
+    """Store a ``biz.scenarios`` row, run ``engine.run_scenario`` on the workspace and record the
+    result: the stored row. Shared by ``POST /v1/scenarios`` and the assistant's ``run_scenario``
+    tool (editor role). Inputs the engine rejects raise ``422`` and keep no row."""
+    inputs = inputs_model.model_dump(mode="json", exclude_none=True)
     with ctx.tx("editor") as conn:
         row = conn.execute(
             "INSERT INTO biz.scenarios (workspace_id, name, description, inputs, created_by)"
             " VALUES (%s, %s, %s, %s, %s) RETURNING id",
-            (ctx.workspace_id, body.name, body.description, Jsonb(inputs), ctx.user_id),
+            (ctx.workspace_id, name, description, Jsonb(inputs), ctx.user_id),
         ).fetchone()
     sid = row["id"]
     eng = engine_iface.load()
@@ -136,13 +143,12 @@ def run_scenario(body: NewScenario, ctx: WsCtx) -> dict:
             error = "the scenario could not be run"
             results = None
     with ctx.tx("editor") as conn:
-        out = conn.execute(
+        return conn.execute(
             "UPDATE biz.scenarios SET status = %s, results = %s, error = %s, engine_version = %s, completed_at = now()"
             " WHERE id = %s RETURNING *",
             ("completed" if results is not None else "failed", Jsonb(results) if results is not None else None,
              error, version, sid),
         ).fetchone()  # fmt: skip
-    return ser.scenario(out)
 
 
 @router.get("/v1/scenarios/{scenario_id}")

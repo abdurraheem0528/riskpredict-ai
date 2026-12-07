@@ -40,6 +40,7 @@ APP_LOGIN, FEEDS_LOGIN = "test_rp_app_login", "test_rp_feeds_login"
 WORKSPACE_TABLES = [
     "workspaces", "memberships", "connections", "sources", "column_mappings", "entities", "risks",
     "risk_evidence", "risk_history", "scenarios", "alerts", "audit_log", "webhook_events", "events", "worker_state",
+    "chats", "chat_messages", "briefings",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions"])  # what rp_app can reach (under RLS)
 DEFINER_ONLY = ["rate_limits"]  # rp_app has no privilege at all; only biz.rate_hit() touches it
@@ -106,7 +107,7 @@ def count(conn, table: str) -> int:
 
 
 def make_workspace(app_dsn: str, label: str) -> dict:
-    ids = {k: uuid.uuid4() for k in ("ws", "user", "conn", "source", "mapping", "entity", "risk")}
+    ids = {k: uuid.uuid4() for k in ("ws", "user", "conn", "source", "mapping", "entity", "risk", "chat")}
     ws, user = ids["ws"], ids["user"]
     with tx(app_dsn, user=user) as c:
         c.execute(
@@ -177,6 +178,12 @@ def make_workspace(app_dsn: str, label: str) -> dict:
         )
         c.execute("INSERT INTO biz.events (workspace_id, event, data) VALUES (%s, 'source.synced', '{}')", (ws,))
         c.execute("INSERT INTO biz.worker_state (workspace_id, score_pending) VALUES (%s, true)", (ws,))
+        c.execute("INSERT INTO biz.chats (id, workspace_id, user_id, title) VALUES (%s, %s, %s, 'Why?')",
+                  (ids["chat"], ws, user))  # fmt: skip
+        c.execute("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text) VALUES (%s, %s, 'user', 'Why?')",
+                  (ws, ids["chat"]))  # fmt: skip
+        c.execute("INSERT INTO biz.briefings (workspace_id, stamp, payload, source) VALUES (%s, 's', '{}', 'template')",
+                  (ws,))  # fmt: skip
     return ids
 
 
@@ -527,3 +534,81 @@ def test_connection_and_key_constraints(two):
         c.execute("UPDATE biz.entities SET ports = '{NLRTM}', software = '{pkg:pypi/requests@2.32.3,cpe:2.3:a:x:y:*}'")
         c.execute("INSERT INTO biz.connections (workspace_id, provider, composio_connected_account_id, status)"
                   " VALUES (%s, 'composio:airtable', 'ca_123', 'active')", (a["ws"],))  # fmt: skip
+
+
+# --- the assistant (070) -----------------------------------------------------------------
+
+
+def test_chats_are_private_to_their_user_and_only_stale_ones_can_be_pruned(two):
+    logins, a, b = two
+    app = logins["app"]
+    other = uuid.uuid4()  # a second member of workspace A
+    with tx(app, user=other) as c:
+        c.execute("INSERT INTO biz.users (id, email, password_hash) VALUES (%s, 'o@example.test', %s)",
+                  (other, "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"))  # fmt: skip
+    with tx(app, workspace=a["ws"], user=a["user"]) as c:
+        c.execute("INSERT INTO biz.memberships (workspace_id, user_id, role) VALUES (%s, %s, 'viewer')", (a["ws"], other))
+    # The other member of A sees none of the owner's chats or messages, and cannot write into them.
+    with tx(app, workspace=a["ws"], user=other) as c:
+        assert count(c, "chats") == 0 and count(c, "chat_messages") == 0
+        assert count(c, "briefings") == 1  # the briefing is the workspace's
+        assert c.execute("DELETE FROM biz.chats WHERE id = %s", (a["chat"],)).rowcount == 0
+    with pytest.raises(errors.InsufficientPrivilege):
+        with tx(app, workspace=a["ws"], user=other) as c:
+            c.execute("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text) VALUES (%s, %s, 'user', 'x')",
+                      (a["ws"], a["chat"]))  # fmt: skip
+    with pytest.raises(errors.InsufficientPrivilege):  # a chat in someone else's name
+        with tx(app, workspace=a["ws"], user=other) as c:
+            c.execute("INSERT INTO biz.chats (workspace_id, user_id, title) VALUES (%s, %s, 't')", (a["ws"], a["user"]))
+    # The worker's housekeeping (a workspace, no user) reads nothing and deletes only stale chats.
+    with tx(app, workspace=a["ws"]) as c:
+        assert count(c, "chats") == 0 and count(c, "chat_messages") == 0
+        assert c.execute("DELETE FROM biz.chats").rowcount == 0  # updated just now: kept
+    with psycopg.connect(DSN, autocommit=True) as c:  # the owner ages A's chat (test arrangement)
+        c.execute("UPDATE biz.chats SET updated_at = now() - interval '91 days' WHERE id = %s", (a["chat"],))
+    with tx(app, workspace=a["ws"]) as c:
+        assert c.execute("DELETE FROM biz.chats").rowcount == 1
+    with psycopg.connect(DSN) as c:
+        assert c.execute("SELECT count(*) FROM biz.chat_messages WHERE workspace_id = %s", (a["ws"],)).fetchone()[0] == 0
+        assert c.execute("SELECT count(*) FROM biz.chats WHERE workspace_id = %s", (b["ws"],)).fetchone()[0] == 1
+
+
+def test_interests_are_null_or_a_non_empty_subset_of_the_categories(two):
+    logins, a, _ = two
+    with tx(logins["app"], workspace=a["ws"], user=a["user"]) as c:
+        assert c.execute("SELECT interests FROM biz.workspaces").fetchone() == (None,)
+        c.execute("UPDATE biz.workspaces SET interests = '{cyber}'")
+    for bad in ("{}", "{shipping}", "{cyber,NULL}"):
+        with pytest.raises(errors.CheckViolation):
+            with tx(logins["app"], workspace=a["ws"], user=a["user"]) as c:
+                c.execute("UPDATE biz.workspaces SET interests = %s::text[]", (bad,))
+
+
+def test_070_applies_on_the_current_schema(fresh, tmp_path):
+    """A database at 060 with a workspace in it: 070 applies, and the workspace follows everything."""
+    reset_database(DSN)
+    src = tmp_path / "migrations"
+    src.mkdir()
+    for p in migrate.migration_files():
+        if p.stem < "070":
+            shutil.copy(p, src / p.name)
+    migrate.apply(DSN, directory=src)
+    ws = make_workspace_before_070(fresh["app"])
+    assert migrate.apply(DSN) == ["070_assistant"]
+    with psycopg.connect(DSN) as conn:
+        assert conn.execute("SELECT interests FROM biz.workspaces WHERE id = %s", (ws,)).fetchone() == (None,)
+        forced = conn.execute(
+            "SELECT relname FROM pg_class WHERE relnamespace = 'biz'::regnamespace AND relforcerowsecurity"
+            " AND relname IN ('chats', 'chat_messages', 'briefings') ORDER BY 1"
+        ).fetchall()
+        assert forced == [("briefings",), ("chat_messages",), ("chats",)]
+
+
+def make_workspace_before_070(app_dsn: str) -> uuid.UUID:
+    ws, user = uuid.uuid4(), uuid.uuid4()
+    with tx(app_dsn, user=user) as c:
+        c.execute("INSERT INTO biz.users (id, email, password_hash) VALUES (%s, 'p@example.test', %s)",
+                  (user, "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"))  # fmt: skip
+    with tx(app_dsn, workspace=ws, user=user) as c:
+        c.execute("INSERT INTO biz.workspaces (id, name) VALUES (%s, 'Before')", (ws,))
+    return ws

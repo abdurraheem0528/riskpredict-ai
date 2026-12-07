@@ -59,9 +59,31 @@ def parse_pairs(value: str) -> dict[str, str]:
 
 
 # Groq's free-plan models (Llama was retired for free accounts). Used when the variables
-# are unset; set GROQ_MAPPING_MODEL / GROQ_ADVICE_MODEL to override.
+# are unset; set GROQ_MAPPING_MODEL / GROQ_ADVICE_MODEL / GROQ_CHAT_MODEL to override.
 DEFAULT_GROQ_MAPPING_MODEL = "openai/gpt-oss-120b"
 DEFAULT_GROQ_ADVICE_MODEL = "openai/gpt-oss-20b"
+# The assistant (api/assistant). Checked on Groq's docs, 7 Dec 2026: the free plan's text
+# models (openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b) all have the same limits,
+# 30 requests/min, 1,000 requests/day, 8,000 tokens/min and 200,000 tokens/day, and all three
+# support local tool calls (the gpt-oss models one call at a time). With no tokens-per-minute
+# to gain, the largest model wins: gpt-oss-120b is the one most likely to call the tools with
+# valid arguments and to keep to the numbers it was given. It is the mapping model's default
+# too, so the assistant leaves the last ASSISTANT_DAY_RESERVE requests of each day to mapping
+# (api/core/groq.py). Set GROQ_CHAT_MODEL to another model, e.g. qwen/qwen3.8-27b (its own
+# per-model budget), to keep the two apart; set it to `off` (or unset GROQ_API_KEY) to switch
+# the assistant off.
+DEFAULT_GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
+
+
+CHAT_OFF = ("off", "none", "disabled")
+
+
+def chat_model(value: str) -> str:
+    """``GROQ_CHAT_MODEL``: unset or empty → the default; ``off`` → no model (the assistant is
+    switched off: the briefing uses its template and messages answer 503)."""
+    if value.casefold() in CHAT_OFF:
+        return ""
+    return value or DEFAULT_GROQ_CHAT_MODEL
 
 
 def _env(name: str, default: str = "") -> str:
@@ -100,8 +122,9 @@ class Settings:
     groq_api_key: str = ""
     groq_mapping_model: str = ""
     groq_advice_model: str = ""
+    groq_chat_model: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
-    expected_schema_version: str = "060_advice_version"
+    expected_schema_version: str = "070_assistant"
     db_max_connections: int = 5
     db_max_idle_seconds: int = 60
     # work done inside a request (serverless: no background loop); Vercel stops at 300 s
@@ -142,7 +165,8 @@ class Settings:
             groq_api_key=_env("GROQ_API_KEY"),
             groq_mapping_model=_env("GROQ_MAPPING_MODEL") or DEFAULT_GROQ_MAPPING_MODEL,
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
-            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "060_advice_version"),
+            groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
+            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "070_assistant"),
             db_max_connections=_int("DB_MAX_CONNECTIONS", 5),
             inline_budget_seconds=_int("INLINE_BUDGET_SECONDS", 240),
             webhook_budget_seconds=_int("WEBHOOK_BUDGET_SECONDS", 20),
@@ -177,4 +201,9 @@ class Settings:
             "composio": self.composio_enabled,
             "groq_mapping": bool(self.groq_api_key and self.groq_mapping_model),
             "groq_advice": bool(self.groq_api_key and self.groq_advice_model),
+            "groq_chat": self.assistant_enabled,
         }
+
+    @property
+    def assistant_enabled(self) -> bool:
+        return bool(self.groq_api_key and self.groq_chat_model)

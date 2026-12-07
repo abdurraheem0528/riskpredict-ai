@@ -81,6 +81,8 @@ def workspace(row: dict) -> dict:
         "base_currency": row["base_currency"],
         "alert_min_score": r1(row["alert_min_score"]),
         "share_watch_terms": row["share_watch_terms"],
+        # The categories the workspace follows (the briefing and the assistant); null = all.
+        "interests": list(row["interests"]) if row.get("interests") is not None else None,
         "created_at": ts(row["created_at"]),
     }
 

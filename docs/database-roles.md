@@ -176,6 +176,25 @@ and returns only what is listed.
 | `biz.worker_state` | `workspace_id`, forced RLS | SELECT, INSERT, UPDATE | `feeds_seen_at`, `score_pending`, `events_pruned_through`, `lease_until` |
 | `biz.rate_limits` | none (forced RLS, a policy for `rp_definer` only) | nothing | fixed-window counters, reached only through `biz.rate_hit` |
 
+## Tables added for the assistant (`070_assistant.sql`)
+
+| Table | Scoped by | `rp_app` | Holds |
+|---|---|---|---|
+| `biz.chats` | `workspace_id` **and** `user_id`, forced RLS (policy `owner`) | SELECT, INSERT, UPDATE, DELETE | one row per chat; private to the user who started it, not to the whole workspace |
+| `biz.chat_messages` | `workspace_id`, and the chat must belong to `app.user_id` (policy `owner`) | SELECT, INSERT, DELETE | questions and replies (text, cards, focus, model, `source` groq/template); deleted with their chat |
+| `biz.briefings` | `workspace_id`, forced RLS (policy `tenant`) | SELECT, INSERT, UPDATE | the cached opening briefing, one row per workspace |
+
+The same migration adds `biz.workspaces.interests` (`text[]`, `NULL` = every category; else
+1–9 distinct risk categories, a CHECK constraint).
+
+**Pruning without reading.** The worker runs with `app.workspace_id` set and no
+`app.user_id`, so the `owner` policy shows it no chat. A second policy on `biz.chats`,
+`prune` (`FOR DELETE` only), lets such a connection delete the chats of its workspace whose
+`updated_at` is more than 90 days old, and nothing else: the worker's
+`DELETE FROM biz.chats` (no `WHERE`) removes exactly the stale chats, their messages go with
+them (`ON DELETE CASCADE`), and the worker never reads a chat's contents. A connection with
+`app.user_id` set (the API) cannot use `prune`.
+
 ## Rules for later migrations
 
 * Number new files from the next free number. `jobs.migrate` applies any file it

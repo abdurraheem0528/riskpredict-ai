@@ -22,6 +22,7 @@ uvicorn api.main:app --port 8000 --no-access-log
 | `ratelimit.py` | Rate limits shared by every instance, through `biz.rate_hit` (keys HMAC-hashed) |
 | `work.py` | Work done inside a request: sync and score after a confirm or "sync now", webhooks for ~20 s under a lease (uses `worker/passes.py`) |
 | `routes/` | One module per area of the contract |
+| `assistant/` | The AI assistant behind `routes/assistant.py`: snapshot, tools, cards, grounding check, the chat turn and the briefing (see below) |
 | `core/` | Shared with the worker, no FastAPI: config, DB pool, AES-GCM, Google / Composio / Groq clients, column mapping, row readers, serialisers, the engine door |
 
 ## How the decisions in `docs/contracts/README.md` are met
@@ -60,9 +61,10 @@ uvicorn api.main:app --port 8000 --no-access-log
   `webhook_events`, then process it in the same request for about 20 s under the
   workspace's lease (`work.after_webhook`), and answer `200`. A duplicate delivery does no
   work. Unknown channels, wrong tokens and unknown accounts also get `200`.
-* **Groq (9).** Only the column-mapping suggestion (headers + ≤ 5 samples per column) and
-  the advice wording (in the worker). If Groq is down or out of quota, mapping falls back
-  to header heuristics (`model` = `heuristic`) and advice to the engine's template.
+* **Groq (9).** Only the column-mapping suggestion (headers + ≤ 5 samples per column), the
+  advice wording (in the worker) and the assistant's wording (below). If Groq is down or out
+  of quota, mapping falls back to header heuristics (`model` = `heuristic`), advice to the
+  engine's template, the briefing to its template, and chat messages answer `503`.
 * **Serverless, Neon (10).** Nothing in memory is relied on across requests. The pool
   (`min_size=0`, idle connections closed after 60 s, each checked before use) opens on
   first use; the schema check runs on an instance's first connection and answers `503`
@@ -72,6 +74,40 @@ uvicorn api.main:app --port 8000 --no-access-log
   `POST /v1/sources` answers (no background task outlives a serverless response).
 * **Logs (12).** Method, route template, status and time only. Uvicorn's access log is off
   because URLs can carry the OAuth code and state.
+
+## The assistant
+
+| Route | What |
+|---|---|
+| `GET /v1/assistant/briefing` | The opening briefing: a fixed headline ("3 risks touch Atlas. All are Low."), two or three sentences, the top three stories as a `risks` card, suggestions, interests, sources and map focus. Cached in `biz.briefings` until the open stories, the interests or the name change. Never fails because of Groq. |
+| `POST /v1/assistant/messages` | Ask a question (`text`, optional `chat_id`); answers the user's message and the assistant's reply with cards, focus and suggestions (`201`). |
+| `GET /v1/assistant/chats` | The caller's own chats, newest first (paged). |
+| `GET /v1/assistant/chats/{id}` | One chat with its last 200 messages. |
+| `DELETE /v1/assistant/chats/{id}` | Delete a chat and its messages (`204`). |
+
+A turn (`assistant/turn.py`): the system prompt carries a snapshot of the workspace's open
+stories (≤ ~1,000 tokens, `assistant/stories.py`); the model may call the five read-only tools
+in `assistant/tools.py` for at most three rounds (one `run_scenario` per question, which is
+`routes/scenarios.execute`, the same code as `POST /v1/scenarios`); each tool result is cut
+to ≤ ~1,200 tokens; the last six chat messages are resent; replies are capped at 900 tokens.
+The final text must pass `assistant/grounding.py` (every number, date and id from the turn's
+inputs: the snapshot, this turn's tool results, the question, and the earlier messages of the
+same chat with the stored cards of earlier replies, so a follow-up may repeat an earlier
+answer's numbers; the stored cards are for the check only and are not resent); on a miss the model is asked once more, then a template built from the cards replaces
+the text. Cards come from tool results only.
+
+Budget on Groq's free plan (per model: 30 requests/min, 1,000/day, 8,000 tokens/min): a Groq
+call waits at most 20 s for the minute's tokens; the whole turn ends within 45 s (the reply
+is then built from the cards found so far); 100 of the day's requests are kept for column
+mapping. Limits: 6 questions a minute and 80 a day per user, 300 a day per workspace (`429`);
+the briefing is regenerated at most once a minute per workspace.
+
+`503 assistant_unavailable` (with `Retry-After` when Groq says when) when the assistant is
+switched off, out of today's allowance or Groq is down; the briefing then uses its template.
+**Switching it off:** set the repository variable `GROQ_CHAT_MODEL` to `off` and run Deploy
+(or remove `GROQ_API_KEY`, which also stops mapping and advice). Unset, `GROQ_CHAT_MODEL`
+means `openai/gpt-oss-120b`. Logs carry counts only (tool calls, cards, grounding misses),
+never a question, prompt or reply.
 
 ## Tests
 

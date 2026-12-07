@@ -103,6 +103,7 @@ def settings(app_dsn):
         groq_api_key="test-groq-key",
         groq_mapping_model="test-mapping-model",
         groq_advice_model="test-advice-model",
+        groq_chat_model="test-chat-model",
     )
 
 

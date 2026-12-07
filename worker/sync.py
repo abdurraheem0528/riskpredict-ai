@@ -156,11 +156,18 @@ def _drive_changes(ctx: Ctx, ws: UUID, row: dict) -> None:
         )
 
 
+CHAT_RETENTION_DAYS = 90  # the same interval is in the prune policy on biz.chats (migration 070)
+
+
 def housekeeping(ctx: Ctx, ws: UUID) -> None:
     """Prune handled webhook rows after 30 days, Google sign-ins never finished after a day,
-    and live-update events after 24 hours."""
+    live-update events after 24 hours, and assistant chats not updated for 90 days."""
     with ctx.db.workspace_tx(ws) as conn:
         events.prune(conn, ws)
+        # No WHERE on purpose: chats are private to their user, so this transaction (a workspace,
+        # no user) can read none of them. Its only policy on biz.chats, `prune` (070), lets it
+        # delete exactly the chats nobody wrote to for 90 days; their messages cascade.
+        conn.execute("DELETE FROM biz.chats")
         conn.execute("DELETE FROM biz.webhook_events WHERE status <> 'received' AND received_at < now() - interval '30 days'")
         conn.execute(
             "DELETE FROM biz.connections WHERE provider = 'google_sheets' AND status = 'pending'"

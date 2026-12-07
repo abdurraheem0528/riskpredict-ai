@@ -24,11 +24,15 @@ class RateLimiter:
     def key_hash(self, key: str) -> bytes:
         return hmac.new(self._key, key.encode(), hashlib.sha256).digest()
 
-    def hit(self, key: str, limit: int, window: float) -> None:
-        """Count one hit; raise ``429 rate_limited`` when over ``limit`` per ``window`` seconds."""
+    def wait(self, key: str, limit: int, window: float) -> int:
+        """Count one hit: 0 when it is within ``limit`` per ``window`` seconds, else the seconds to wait."""
         with self.db.tx() as conn:
-            retry = conn.execute(
+            return int(conn.execute(
                 "SELECT biz.rate_hit(%s, %s, %s) AS retry", (self.key_hash(key), int(limit), max(1, int(window)))
-            ).fetchone()["retry"]
+            ).fetchone()["retry"])  # fmt: skip
+
+    def hit(self, key: str, limit: int, window: float, detail: str = "too many attempts; try again later") -> None:
+        """Count one hit; raise ``429 rate_limited`` when over ``limit`` per ``window`` seconds."""
+        retry = self.wait(key, limit, window)
         if retry:
-            raise Problem(429, "rate_limited", "too many attempts; try again later", headers={"Retry-After": str(retry)})
+            raise Problem(429, "rate_limited", detail, headers={"Retry-After": str(retry)})

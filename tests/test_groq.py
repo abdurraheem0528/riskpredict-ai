@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from api.core import groq, http, mapping
-from api.core.config import DEFAULT_GROQ_ADVICE_MODEL, DEFAULT_GROQ_MAPPING_MODEL, Settings
+from api.core.config import DEFAULT_GROQ_ADVICE_MODEL, DEFAULT_GROQ_CHAT_MODEL, DEFAULT_GROQ_MAPPING_MODEL, Settings
 
 KEY = "gsk_test_not_a_real_key"
 COLUMNS = [{"name": n, "samples": s} for n, s in [
@@ -178,3 +178,106 @@ def test_pacing_follows_groqs_rate_limit_headers(fake, settings, monkeypatch):
 def test_reset_durations(value, seconds):
     got = groq._seconds(value)
     assert got == pytest.approx(seconds) if seconds is not None else got is None
+
+
+# --- the assistant (chat_tools) ------------------------------------------------------------
+
+
+def test_the_chat_model_defaults_to_gpt_oss_120b_and_off_switches_the_assistant_off(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", KEY)
+    monkeypatch.delenv("GROQ_CHAT_MODEL", raising=False)
+    s = Settings.from_env()
+    assert s.groq_chat_model == DEFAULT_GROQ_CHAT_MODEL == "openai/gpt-oss-120b" and s.assistant_enabled
+    assert s.describe()["groq_chat"] is True
+    for off in ("off", "OFF", " none ", "disabled"):
+        monkeypatch.setenv("GROQ_CHAT_MODEL", off)
+        s = Settings.from_env()
+        assert s.groq_chat_model == "" and not s.assistant_enabled and s.describe()["groq_chat"] is False
+    monkeypatch.setenv("GROQ_CHAT_MODEL", "qwen/qwen3.8-27b")
+    assert Settings.from_env().groq_chat_model == "qwen/qwen3.8-27b"
+    monkeypatch.setenv("GROQ_API_KEY", "")
+    monkeypatch.delenv("GROQ_CHAT_MODEL", raising=False)
+    assert not Settings.from_env().assistant_enabled  # no key, no assistant
+
+
+TOOLS = [{"type": "function", "function": {"name": "list_risks", "description": "d",
+                                           "parameters": {"type": "object", "properties": {}}}}]  # fmt: skip
+
+
+def tool_reply(calls, content=None, headers=None):
+    body = {"choices": [{"index": 0, "finish_reason": "tool_calls" if calls else "stop",
+                         "message": {"role": "assistant", "content": content, "tool_calls": calls}}]}  # fmt: skip
+    return httpx.Response(200, json=body, headers=headers or {})
+
+
+def test_chat_tools_sends_the_tools_and_returns_checked_calls(fake, settings):
+    sent, replies = fake
+    replies.append(tool_reply([
+        {"id": "call_1", "type": "function", "function": {"name": "list_risks", "arguments": '{"limit": 3}'}},
+        {"id": "call_2", "type": "function", "function": {"name": "get_risk", "arguments": {"risk_id": "x"}}},
+        {"id": "bad id with spaces", "type": "function", "function": {"name": "list_risks", "arguments": "{}"}},
+        {"id": "call_3", "type": "function", "function": {"name": "Drop Table", "arguments": "{}"}},
+        "not a call",
+    ]))  # fmt: skip
+    msg = groq.chat_tools(settings, "openai/gpt-oss-120b", [{"role": "user", "content": "q"}], TOOLS)
+    body = sent[0]
+    assert body["tools"] == TOOLS and body["tool_choice"] == "auto"
+    assert body["max_completion_tokens"] == groq.CHAT_MAX_TOKENS and body["reasoning_effort"] == "low"
+    assert msg["content"] is None
+    assert [(c["id"], c["function"]["name"], c["function"]["arguments"]) for c in msg["tool_calls"]] == [
+        ("call_1", "list_risks", '{"limit": 3}'), ("call_2", "get_risk", '{"risk_id": "x"}')]  # fmt: skip
+    # a final answer, with tool_choice none
+    replies.append(tool_reply(None, content="Three risks touch Atlas."))
+    msg = groq.chat_tools(settings, "openai/gpt-oss-120b", [{"role": "user", "content": "q"}], TOOLS, tool_choice="none")
+    assert sent[1]["tool_choice"] == "none" and msg == {"role": "assistant", "content": "Three risks touch Atlas.",
+                                                        "tool_calls": []}  # fmt: skip
+    # neither text nor a usable call
+    replies.append(tool_reply(None, content="  "))
+    with pytest.raises(groq.GroqUnavailable, match="empty reply"):
+        groq.chat_tools(settings, "openai/gpt-oss-120b", [{"role": "user", "content": "q"}], TOOLS)
+
+
+def test_chat_keeps_the_days_reserve_for_mapping_and_waits_at_most_20_seconds(fake, settings, monkeypatch):
+    _, replies = fake
+    slept: list[float] = []
+    monkeypatch.setattr(groq.time, "sleep", lambda s: slept.append(s))
+    model = "openai/gpt-oss-120b"
+    replies.append(tool_reply(None, content="ok", headers={"x-ratelimit-remaining-requests": "99",
+                                                           "x-ratelimit-reset-requests": "2h0m0s"}))  # fmt: skip
+    groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)
+    with pytest.raises(groq.GroqUnavailable) as exc:
+        groq.check_day_budget(model, "chat")
+    assert exc.value.day_budget and 7100 < exc.value.retry_after <= 7200
+    with pytest.raises(groq.GroqUnavailable, match="daily request budget"):
+        groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)
+    replies.append(gpt_oss("{}"))
+    assert groq.chat_json(settings, model, [{"role": "user", "content": "x"}]) == {}  # mapping still runs
+    groq.check_day_budget(model, "mapping")  # no reserve for mapping itself
+
+    # the per-minute tokens: a chat waits up to 20 s, never longer
+    groq.reset_limits()
+    replies.append(tool_reply(None, content="ok", headers={"x-ratelimit-remaining-tokens": "100",
+                                                           "x-ratelimit-reset-tokens": "15s"}))  # fmt: skip
+    groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)
+    replies.append(tool_reply(None, content="after the wait", headers={"x-ratelimit-remaining-tokens": "8000"}))
+    assert groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)["content"] == "after the wait"
+    assert len(slept) == 1 and 14 < slept[0] <= 15
+    replies.append(tool_reply(None, content="ok", headers={"x-ratelimit-remaining-tokens": "100",
+                                                           "x-ratelimit-reset-tokens": "45s"}))  # fmt: skip
+    groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)
+    with pytest.raises(groq.GroqUnavailable, match="per-minute token budget") as exc:
+        groq.chat_tools(settings, model, [{"role": "user", "content": "q"}], TOOLS)
+    assert 44 < exc.value.retry_after <= 45 and not exc.value.day_budget and len(slept) == 1
+
+
+def test_a_429_carries_retry_after_and_says_when_the_day_is_spent(fake, settings):
+    _, replies = fake
+    replies.append(httpx.Response(429, headers={"retry-after": "12", "x-ratelimit-remaining-requests": "0"}))
+    with pytest.raises(groq.GroqUnavailable) as exc:
+        groq.chat_tools(settings, "openai/gpt-oss-120b", [{"role": "user", "content": "q"}], TOOLS)
+    assert exc.value.retry_after == 12 and exc.value.day_budget
+    groq.reset_limits()
+    replies.append(httpx.Response(429, headers={"retry-after": "3", "x-ratelimit-remaining-requests": "500"}))
+    with pytest.raises(groq.GroqUnavailable) as exc:
+        groq.chat_tools(settings, "openai/gpt-oss-120b", [{"role": "user", "content": "q"}], TOOLS)
+    assert exc.value.retry_after == 3 and not exc.value.day_budget

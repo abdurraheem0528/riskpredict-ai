@@ -1,11 +1,14 @@
-"""Groq for exactly two jobs (contracts decision 9):
+"""Groq for exactly three jobs (contracts decision 9):
 
-1. suggesting a column mapping, which the user then confirms, and
-2. wording the advice text for a risk.
+1. suggesting a column mapping, which the user then confirms,
+2. wording the advice text for a risk, and
+3. wording the assistant's replies and briefing (``chat_tools``; ``api/assistant``), whose
+   numbers come only from the database and the engine and are checked in code.
 
 Groq never produces a number that is stored as a score. Model ids come from
-``GROQ_MAPPING_MODEL`` / ``GROQ_ADVICE_MODEL`` (defaults: ``openai/gpt-oss-120b`` and
-``openai/gpt-oss-20b``, the models on Groq's free plan). When Groq is not configured,
+``GROQ_MAPPING_MODEL`` / ``GROQ_ADVICE_MODEL`` / ``GROQ_CHAT_MODEL`` (defaults:
+``openai/gpt-oss-120b``, ``openai/gpt-oss-20b`` and ``openai/gpt-oss-120b``, models on Groq's
+free plan). When Groq is not configured,
 down, rate-limited or out of quota, callers get ``GroqUnavailable`` and fall back
 (heuristic mapping, template advice).
 
@@ -22,7 +25,9 @@ remaining per-minute tokens and per-day requests in response headers; ``chat`` r
 them and, when a call that may wait (the worker's advice) would go over the minute's
 tokens, waits for the reset (at most ``MAX_WAIT_SECONDS``). Advice stops for the rest
 of the process once fewer than ``ADVICE_DAY_RESERVE`` of the model's requests are left
-today, so mapping suggestions keep working when both use one model.
+today, so mapping suggestions keep working when both use one model; the assistant does the
+same with ``ASSISTANT_DAY_RESERVE``, and waits at most ``CHAT_MAX_WAIT_SECONDS`` for the
+minute's tokens (it answers a person who is waiting).
 
 Logs and exception texts carry a short reason or code only: never the prompt, the
 reply or the key.
@@ -47,6 +52,12 @@ MAPPING_MAX_TOKENS = 3000
 ADVICE_MAX_TOKENS = 1000
 MAX_WAIT_SECONDS = 30.0
 ADVICE_DAY_RESERVE = 100
+# The assistant (purpose "chat"): one call's completion budget leaves room for low reasoning
+# and a reply of a few short paragraphs; it waits at most 20 s for the minute's tokens.
+CHAT_MAX_TOKENS = 900
+CHAT_MAX_WAIT_SECONDS = 20.0
+ASSISTANT_DAY_RESERVE = 100
+DAY_RESERVES = {"advice": ADVICE_DAY_RESERVE, "chat": ASSISTANT_DAY_RESERVE}
 
 # Per process and model (Groq's limits are per model): what its last response said is left
 # (x-ratelimit-* headers).
@@ -54,7 +65,14 @@ _LIMITS: dict[str, dict[str, float | None]] = {}
 
 
 class GroqUnavailable(Exception):
-    """Safe to log: a short reason, never the prompt or the reply."""
+    """Safe to log: a short reason, never the prompt or the reply. ``retry_after`` (seconds)
+    when Groq or the remembered limits say when it is worth trying again; ``day_budget`` when
+    the reason is the day's request budget (kept for mapping, or used up)."""
+
+    def __init__(self, reason: str, *, retry_after: float | None = None, day_budget: bool = False):
+        super().__init__(reason)
+        self.retry_after = retry_after
+        self.day_budget = day_budget
 
 
 def is_reasoning_model(model: str) -> bool:
@@ -80,7 +98,8 @@ def _int(value: str | None) -> int | None:
 
 
 def _limits(model: str) -> dict[str, float | None]:
-    return _LIMITS.setdefault(model, {"tokens_left": None, "tokens_reset_at": None, "requests_left": None})
+    return _LIMITS.setdefault(model, {"tokens_left": None, "tokens_reset_at": None, "requests_left": None,
+                                      "requests_reset_at": None})  # fmt: skip
 
 
 def _note_limits(model: str, resp: httpx.Response) -> None:
@@ -93,6 +112,8 @@ def _note_limits(model: str, resp: httpx.Response) -> None:
     requests = _int(h.get("x-ratelimit-remaining-requests"))
     if requests is not None:
         lim["requests_left"] = requests
+        reset = _seconds(h.get("x-ratelimit-reset-requests"))
+        lim["requests_reset_at"] = time.monotonic() + reset if reset is not None else None
 
 
 def _estimate(messages: list[dict], max_tokens: int) -> int:
@@ -100,18 +121,29 @@ def _estimate(messages: list[dict], max_tokens: int) -> int:
     return chars // 3 + max_tokens  # ~3–4 characters per token; the completion budget in full
 
 
-def _pace(model: str, need: int, *, may_wait: bool, purpose: str) -> None:
+def _until(at: float | None) -> float | None:
+    return None if at is None else max(0.0, at - time.monotonic())
+
+
+def check_day_budget(model: str, purpose: str) -> None:
+    """Raise when ``purpose`` must leave the rest of today's requests to mapping."""
+    lim, reserve = _limits(model), DAY_RESERVES.get(purpose)
+    if reserve is not None and lim["requests_left"] is not None and lim["requests_left"] < reserve:
+        raise GroqUnavailable("daily request budget kept for mapping", retry_after=_until(lim["requests_reset_at"]),
+                              day_budget=True)  # fmt: skip
+
+
+def _pace(model: str, need: int, *, may_wait: bool, purpose: str, max_wait: float = MAX_WAIT_SECONDS) -> None:
     lim = _limits(model)
     left, reset_at = lim["tokens_left"], lim["tokens_reset_at"]
-    if purpose == "advice" and lim["requests_left"] is not None and lim["requests_left"] < ADVICE_DAY_RESERVE:
-        raise GroqUnavailable("daily request budget kept for mapping")
+    check_day_budget(model, purpose)
     if left is None or left >= need or reset_at is None:
         return
     wait = reset_at - time.monotonic()
     if wait <= 0:
         return
-    if not may_wait or wait > MAX_WAIT_SECONDS:
-        raise GroqUnavailable("over the per-minute token budget")
+    if not may_wait or wait > max_wait:
+        raise GroqUnavailable("over the per-minute token budget", retry_after=wait)
     time.sleep(wait)
 
 
@@ -120,19 +152,18 @@ def reset_limits() -> None:
     _LIMITS.clear()
 
 
-def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: bool = False, max_tokens: int = ADVICE_MAX_TOKENS,
-         purpose: str = "advice", may_wait: bool = False) -> str:  # fmt: skip
-    if not settings.groq_api_key or not model:
-        raise GroqUnavailable("not configured")
-    _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose)
+def _body(model: str, messages: list[dict], max_tokens: int) -> dict[str, Any]:
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "max_completion_tokens": max_tokens}
     if is_reasoning_model(model):
         body["reasoning_effort"] = "low"
         body["include_reasoning"] = False
-    if json_mode:
-        body["response_format"] = {"type": "json_object"}
+    return body
+
+
+def _post(settings: Settings, model: str, body: dict, timeout: float) -> tuple[dict, Any]:
+    """One chat completion: ``(message, finish_reason)``. Raises ``GroqUnavailable``."""
     try:
-        with http.client(timeout=30) as c:
+        with http.client(timeout=timeout) as c:
             resp = c.post(
                 f"{settings.groq_base_url}/chat/completions",
                 headers={"Authorization": f"Bearer {settings.groq_api_key}"},
@@ -142,7 +173,9 @@ def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: boo
         raise GroqUnavailable("unreachable") from None
     _note_limits(model, resp)
     if resp.status_code == 429:
-        raise GroqUnavailable("rate limited or out of quota")
+        retry = _seconds(resp.headers.get("retry-after") + "s") if resp.headers.get("retry-after") else None
+        left = _limits(model)["requests_left"]
+        raise GroqUnavailable("rate limited or out of quota", retry_after=retry, day_budget=left is not None and left <= 0)
     if resp.status_code >= 400:
         code = None
         try:
@@ -155,14 +188,74 @@ def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: boo
         raise GroqUnavailable(f"status {resp.status_code}" + (f" ({safe})" if safe else ""))
     try:
         choice = resp.json()["choices"][0]
-        content = choice["message"].get("content")
+        message = choice["message"]
         finish = choice.get("finish_reason")
+        if not isinstance(message, dict):
+            raise TypeError
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise GroqUnavailable("unexpected response") from None
+    return message, finish
+
+
+def _empty(finish: Any) -> GroqUnavailable:
+    why = finish if isinstance(finish, str) and re.fullmatch(r"[a-z_]{1,30}", finish) else "unknown"
+    return GroqUnavailable(f"empty reply (finish_reason={why})")
+
+
+def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: bool = False, max_tokens: int = ADVICE_MAX_TOKENS,
+         purpose: str = "advice", may_wait: bool = False, max_wait: float = MAX_WAIT_SECONDS,
+         timeout: float = 30) -> str:  # fmt: skip
+    if not settings.groq_api_key or not model:
+        raise GroqUnavailable("not configured")
+    _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose, max_wait=max_wait)
+    body = _body(model, messages, max_tokens)
+    if json_mode:
+        body["response_format"] = {"type": "json_object"}
+    message, finish = _post(settings, model, body, timeout)
+    content = message.get("content")
     if not isinstance(content, str) or not content.strip():
-        why = finish if isinstance(finish, str) and re.fullmatch(r"[a-z_]{1,30}", finish) else "unknown"
-        raise GroqUnavailable(f"empty reply (finish_reason={why})")
+        raise _empty(finish)
     return content
+
+
+_CALL_ID = re.compile(r"[A-Za-z0-9_.:-]{1,80}")
+_TOOL_NAME = re.compile(r"[a-z_]{1,40}")
+
+
+def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list[dict], *,
+               tool_choice: str = "auto", max_tokens: int = CHAT_MAX_TOKENS, may_wait: bool = True,
+               max_wait: float = CHAT_MAX_WAIT_SECONDS, timeout: float = 30) -> dict:  # fmt: skip
+    """One assistant step with OpenAI-style ``tools`` (``tool_choice`` ``auto`` or ``none``).
+
+    Returns ``{"role": "assistant", "content": str | None, "tool_calls": [...]}``: the calls
+    with ``id``, ``function.name`` and ``function.arguments`` (a JSON string), checked for
+    shape only (the caller validates the arguments). Paces against the per-minute tokens
+    (waiting at most ``max_wait``) and keeps the day's reserve for mapping (purpose ``chat``).
+    A reply with neither text nor a call raises ``GroqUnavailable``."""
+    if not settings.groq_api_key or not model:
+        raise GroqUnavailable("not configured")
+    _pace(model, len(json.dumps(messages)) // 3 + len(json.dumps(tools)) // 3 + max_tokens, may_wait=may_wait,
+          purpose="chat", max_wait=max_wait)  # fmt: skip
+    body = _body(model, messages, max_tokens)
+    if tools:
+        body["tools"] = tools
+        body["tool_choice"] = tool_choice
+    message, finish = _post(settings, model, body, timeout)
+    calls = []
+    for call in message.get("tool_calls") or []:
+        fn = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(fn, dict):
+            continue
+        cid, name, args = call.get("id"), fn.get("name"), fn.get("arguments")
+        if not (isinstance(cid, str) and _CALL_ID.fullmatch(cid) and isinstance(name, str) and _TOOL_NAME.fullmatch(name)):
+            continue
+        calls.append({"id": cid, "type": "function",
+                      "function": {"name": name, "arguments": args if isinstance(args, str) else json.dumps(args or {})}})  # fmt: skip
+    content = message.get("content")
+    content = content if isinstance(content, str) and content.strip() else None
+    if content is None and not calls:
+        raise _empty(finish)
+    return {"role": "assistant", "content": content, "tool_calls": calls}
 
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
