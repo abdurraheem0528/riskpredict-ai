@@ -100,7 +100,7 @@ def post_message(body: NewMessage, ctx: WsCtx) -> dict:
             if conn.execute("SELECT id FROM biz.chats WHERE id = %s", (body.chat_id,)).fetchone() is None:
                 raise not_found("chat not found")
             history = conn.execute(
-                "SELECT * FROM (SELECT role, text, created_at, id FROM biz.chat_messages WHERE chat_id = %s"
+                "SELECT * FROM (SELECT role, text, cards, created_at, id FROM biz.chat_messages WHERE chat_id = %s"
                 " ORDER BY created_at DESC, id DESC LIMIT %s) m ORDER BY created_at, id",
                 (body.chat_id, HISTORY_READ),
             ).fetchall()

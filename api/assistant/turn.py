@@ -12,9 +12,13 @@ the conversation):
 * the whole turn finishes within ``TURN_BUDGET_SECONDS`` (no streaming, decision 10): when the
   time runs out, the reply is built from the cards found so far.
 
-The model's final text must pass ``grounding.check`` against the snapshot, the tool results and
-the user's message. On a miss it is asked once more, told which numbers had no source; if it
-still misses, the text is replaced by ``cards.template_text`` and ``source`` says "template".
+The model's final text must pass ``grounding.check`` against the snapshot, this turn's tool
+results, the user's message and the earlier messages of the same chat (their text, and the
+stored cards of earlier replies: each of those already passed the check or was built from the
+engine's cards, so a follow-up may repeat their numbers and ids). The stored cards are used for
+the check only; they are not sent to the model. On a miss it is asked once more, told which
+numbers had no source; if it still misses, the text is replaced by ``cards.template_text`` and
+``source`` says "template".
 Logs carry counts only: never the question, a prompt or a reply.
 """
 
@@ -45,8 +49,8 @@ found for one business (the workspace in SNAPSHOT) and answer questions about th
 How you work:
 - The risk engine finds and scores every risk. You never create, score, estimate or change a risk.
 - Every number you write (a score, a count, a share, money, a date) must appear in SNAPSHOT, in a \
-tool result of this turn or in the user's message. Never calculate, extrapolate or guess one; if \
-you don't have a number, say so. Scores are 0-100: Low < 40 <= Medium < 60 <= High < 80 <= Critical.
+tool result of this turn, in the user's message or in an earlier answer in this chat. Never \
+calculate, extrapolate or guess one; if you don't have a number, say so. Scores are 0-100: Low < 40 <= Medium < 60 <= High < 80 <= Critical.
 - SNAPSHOT may already answer the question. Otherwise call a tool: list_risks for lists, get_risk \
 to explain one risk (why its score, are we affected, what to do: use its explanation and advice), \
 find_entities for the business's suppliers and sites, get_sources for connected sheets and feeds, \
@@ -118,6 +122,11 @@ class Turn:
                      + json.dumps(snap, separators=(",", ":"), ensure_ascii=False)}]  # fmt: skip
         for m in history[-HISTORY_MESSAGES:]:
             messages.append({"role": m["role"], "content": stories.short(m["text"], HISTORY_CHARS)})
+            # Grounding sources only (not sent): the user's earlier words, and earlier replies with
+            # their stored cards, which already passed the check or came from the engine's cards.
+            self.inputs.append(m["text"])
+            if m["role"] == "assistant":
+                self.inputs.append(m.get("cards") or [])
         messages.append({"role": "user", "content": question})
         notes: list[str] = []
 
@@ -172,13 +181,13 @@ class Turn:
         ids = ", ".join(chk.unknown_ids[:5])
         problem = []
         if missing:
-            problem.append(f"these numbers or dates have no source in this turn's data: {missing}")
+            problem.append(f"these numbers or dates have no source in this chat's data: {missing}")
         if ids:
-            problem.append(f"these ids were not returned by a tool: {ids}")
+            problem.append(f"these ids were not returned by a tool or an earlier answer: {ids}")
         retry = [*messages, {"role": "assistant", "content": text},
                  {"role": "user", "content": "Check failed: " + "; ".join(problem) + ". Rewrite your answer using "
-                  "only numbers from SNAPSHOT, the tool results or my message, and leave out any you cannot "
-                  "source. Reply with the answer only."}]  # fmt: skip
+                  "only numbers from SNAPSHOT, the tool results, my messages or your earlier answers, and leave "
+                  "out any you cannot source. Reply with the answer only."}]  # fmt: skip
         try:
             msg = self._call(retry, "none")
         except groq.GroqUnavailable:

@@ -1,17 +1,20 @@
-"""The grounding check: every number and id in a reply must come from this turn's inputs.
+"""The grounding check: every number and id in a reply must come from the data it was given.
 
 After the model's final text and before anything is saved, ``check(text, sources)`` pulls out
 every number in the reply (integers, decimals, percentages, money such as "$4.2M", dates and
 times) and every id (a UUID), and looks each one up in ``sources``: the numbers, dates and ids
-found anywhere in this turn's inputs (the snapshot, the tool results and the user's own
-message, ``Sources.of``).
+found anywhere in the turn's inputs (``Sources.of``): the snapshot, this turn's tool
+results, the user's own message, and the earlier messages of the same chat (their text, and the
+stored cards of earlier replies, so a follow-up may repeat an earlier answer's numbers and ids).
+Another chat's messages are never a source.
 
 * Rounding is allowed: a reply number with *d* decimals matches a source within half a unit
   of its last digit (15.22 ↔ 15.2 ↔ 15 ↔ $15.2M; 4,213,000 ↔ $4.2M ↔ $4M). A percentage also
   matches the share (87% ↔ 0.87), and money also matches its mantissa (15.22 ↔ $15.2M).
 * Not checked: numbers inside a quoted headline ("…", “…”, ‘…’), CVE and GHSA ids, list
   numbering at the start of a line, and words with letters before digits (COVID-19, G7,
-  M6.5: names, not quantities). A unit after a number ("40km", "3x") does not hide it. Ordinals ("2nd") may also be a rank in a list of the inputs.
+  M6.5: names, not quantities). A unit after a number ("40km", "3x") does not hide it.
+  Ordinals ("2nd") may also be a rank in a list of the inputs.
 * Always allowed: the score scale and its level bands (0, 40, 60, 80, 100).
 
 Nothing here logs the text; callers log only the counts (``Check.summary``).

@@ -301,6 +301,57 @@ def test_what_if_bab_el_mandeb_runs_the_engine_and_the_card_shows_its_result(cli
 # --- the grounding check --------------------------------------------------------------------------
 
 
+BAB_CLOSURE = {"name": "Bab el-Mandeb closes", "shocks": [
+    {"type": "event", "category": "logistics", "severity": 1, "chokepoints": ["bab_el_mandeb"],
+     "label": "Bab el-Mandeb closed"}]}  # fmt: skip
+
+
+def test_a_follow_up_may_repeat_numbers_and_ids_from_an_earlier_answer_in_the_same_chat_only(client, atlas, fake_http):
+    def first(body):
+        res = tool_results(body)[0]
+        return f"The risk index goes from {fmt(res['index']['before'])} to {fmt(res['index']['after'])}."
+
+    groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(first))
+    r = ask(client, atlas, "What if Bab el-Mandeb closes?")
+    assert r.status_code == 201, r.text
+    chat_id = r.json()["chat_id"]
+    [card] = r.json()["assistant_message"]["cards"]
+    hit = max(card["top_changes"], key=lambda c: c["after"])
+    assert hit["entity_name"] == "Formosa Microcircuits"
+    # Every number and the id come from the first answer's text and stored card, none from this turn.
+    follow_up = (f"{hit['entity_name']} gets hit hardest: {fmt(hit['before'])} to {fmt(hit['after'])} (risk "
+                 f"{hit['risk_id']}), while the index goes from {fmt(card['index']['before'])} to "
+                 f"{fmt(card['index']['after'])}.")  # fmt: skip
+
+    # 1. The same chat, no tool call this turn: the reply is kept as worded.
+    groq.add(say(follow_up))
+    r = ask(client, atlas, "Which supplier gets hit hardest?", chat_id)
+    assert r.status_code == 201, r.text
+    reply = r.json()["assistant_message"]
+    assert reply["source"] == "groq" and reply["text"] == follow_up and reply["cards"] == []
+    sent = groq.bodies[-1]
+    assert not tool_results(sent) and len(groq.bodies) == 3  # no tool call and no retry
+    assert [m["role"] for m in sent["messages"][1:]] == ["user", "assistant", "user"]
+    assert card["scenario_id"] not in json.dumps(sent)  # the stored cards are for the check only, not resent
+
+    # 2. The same words in a new chat: the first chat's answer is not a source there.
+    groq.add(say(follow_up), say(follow_up))
+    r = ask(client, atlas, "Which supplier gets hit hardest?")
+    assert r.status_code == 201, r.text
+    other = r.json()
+    assert other["chat_id"] != chat_id
+    assert other["assistant_message"]["source"] == "template" and hit["risk_id"] not in other["assistant_message"]["text"]
+    assert groq.bodies[-1]["messages"][-1]["content"].startswith("Check failed")
+
+    # 3. A follow-up in the first chat that invents a number still falls back.
+    invented = f"{hit['entity_name']} would lose 37 days of supply."
+    groq.add(say(invented), say(invented))
+    reply = ask(client, atlas, "How long would we be short?", chat_id).json()["assistant_message"]
+    assert reply["source"] == "template" and "37" not in reply["text"]
+
+
+
+
 def test_a_made_up_number_is_retried_once_then_replaced_by_the_template(client, atlas, fake_http):
     groq = ScriptedGroq(fake_http, calls(("list_risks", {"category": "logistics"})),
                         say("Closing it adds 12 extra days at sea and $4.2M in costs."),

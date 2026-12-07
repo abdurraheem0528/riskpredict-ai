@@ -91,7 +91,9 @@ in `assistant/tools.py` for at most three rounds (one `run_scenario` per questio
 `routes/scenarios.execute`, the same code as `POST /v1/scenarios`); each tool result is cut
 to ≤ ~1,200 tokens; the last six chat messages are resent; replies are capped at 900 tokens.
 The final text must pass `assistant/grounding.py` (every number, date and id from the turn's
-inputs); on a miss the model is asked once more, then a template built from the cards replaces
+inputs: the snapshot, this turn's tool results, the question, and the earlier messages of the
+same chat with the stored cards of earlier replies, so a follow-up may repeat an earlier
+answer's numbers; the stored cards are for the check only and are not resent); on a miss the model is asked once more, then a template built from the cards replaces
 the text. Cards come from tool results only.
 
 Budget on Groq's free plan (per model: 30 requests/min, 1,000/day, 8,000 tokens/min): a Groq

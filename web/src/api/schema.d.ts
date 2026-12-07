@@ -864,8 +864,9 @@ export interface paths {
          *     role). The tools run inside the caller's request context, under RLS.
          *
          *     **Grounding.** Every number in the reply (score, count, share, money, date) must appear in
-         *     the snapshot, a tool result of this turn or the question; every id must be one a tool
-         *     returned. On a miss the model is asked once more; if it misses again, the text is
+         *     the snapshot, a tool result of this turn, the question, or an earlier message of the same
+         *     chat (its text or an earlier reply's stored cards); every id must be one a tool returned
+         *     in this turn or one in an earlier reply's cards. Another chat never counts. On a miss the model is asked once more; if it misses again, the text is
          *     replaced by a template built from the cards and `source` is `template`. The `cards` are
          *     built by the server from tool results, never from the model's text: draw numbers from
          *     them. `focus` is derived from the cards.

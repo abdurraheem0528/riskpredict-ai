@@ -121,8 +121,9 @@ briefing are backed by `api/assistant/` and `api/routes/assistant.py`.
   Cards (`risks`, `risk`, `scenario`, `sources`) and the map `focus` are built by the server
   from tool results, never from the model's text.
 * **Grounding rule.** Every number, date and id in a reply must appear in that turn's
-  snapshot, a tool result or the user's own message (rounding allowed: 15.22 ↔ 15.2 ↔
-  $15.2M; 0.87 ↔ 87%). `api/assistant/grounding.py` checks it in code; on a miss the model
+  snapshot, a tool result of that turn, the user's own message, or an earlier message of the
+  same chat (its text, or the stored cards of an earlier reply; another chat never counts)
+  (rounding allowed: 15.22 ↔ 15.2 ↔ $15.2M; 0.87 ↔ 87%). `api/assistant/grounding.py` checks it in code; on a miss the model
   is asked once more, then the reply is replaced by a template built from the cards
   (`source: "template"`). Quoted headlines and CVE ids are not checked as numbers. The
   engine models a what-if as an event (e.g. a closure at severity 1), with no duration.
