@@ -50,6 +50,7 @@ info:
     | **Confirm** (review the AI's column mapping on the map) | `GET /v1/sources/{id}` (columns + samples), `POST /v1/sources/{id}/mapping/suggest`, `GET /v1/sources/{id}/mapping`, `POST /v1/sources/{id}/mapping/preview` (GeoJSON of would-be entities + row problems), `POST /v1/sources/{id}/mapping/confirm`; events `mapping.suggested`, `source.synced` |
     | **Main** (full-screen map with risks, sheet of top risks) | `GET /v1/map/entities`, `GET /v1/map/risks`, `GET /v1/map/events`, `GET /v1/map/disruptions`, `GET /v1/risks/summary`, `GET /v1/risks?sort=-score`, `GET /v1/alerts?unread=true`; events `risk.*`, `alert.created`, `feeds.updated` |
     | **Risk** (one risk with evidence and advice) | `GET /v1/risks/{id}` (evidence, factors, history, advice), `GET /v1/feeds/series` (chart for anomaly evidence), `PATCH /v1/risks/{id}` |
+    | **Assistant** (chat beside the globe) | `GET /v1/assistant/briefing` (speaks first), `POST /v1/assistant/messages` (cards and `focus` for the globe), `GET /v1/assistant/chats`, `GET /v1/assistant/chats/{id}`, `DELETE /v1/assistant/chats/{id}`; `PATCH /v1/workspaces/{id}` (`interests`) |
     | **Scenario** (what-if) | `POST /v1/scenarios`, `GET /v1/scenarios`, `GET /v1/scenarios/{id}`, `GET /v1/entities` (to pick overrides) |
 servers:
   - url: http://localhost:8000
@@ -77,6 +78,8 @@ tags:
     description: "What-if runs of the risk engine"
   - name: alerts
     description: "In-app alerts"
+  - name: assistant
+    description: "The AI assistant: the opening briefing, chat messages and chat history. The engine decides; the assistant explains"
   - name: events
     description: "Live updates, polled"
   - name: webhooks
@@ -90,7 +93,7 @@ paths:
       tags: [system]
       operationId: getHealth
       summary: Liveness, plus the latest applied migration (read once at startup)
-      description: Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `050_serverless_state`) is not applied, requests that use the database answer `503`.
+      description: Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `070_assistant`) is not applied, requests that use the database answer `503`.
       security: []
       responses:
         "200":
@@ -1266,6 +1269,132 @@ paths:
         "204": {description: Deleted}
         "401": {$ref: "#/components/responses/Unauthorized"}
 
+  # --- assistant -----------------------------------------------------------------------
+  /v1/assistant/briefing:
+    get:
+      tags: [assistant]
+      operationId: getAssistantBriefing
+      summary: What the assistant says first when the dashboard opens
+      description: |
+        A deterministic `headline` ("31 risks touch Atlas. All are Low.": open stories in the
+        categories the workspace follows, by level; an empty workspace gets "Connect a sheet and
+        I'll tell you what touches it."), two or three sentences of `text` worded by Groq from the
+        top stories (≤ 60 words, every number checked against the data; `source` = `template`
+        when Groq is off, out of quota or down, or its text failed the check), one `risks` card
+        with the top three stories, deterministic `suggestions`, and `focus` for the globe.
+
+        Cached per workspace (`biz.briefings`) under a hash of the open stories' keys and scores,
+        the interests and the name, so Groq is called once per data change, not per page load.
+        A regenerate is limited to once a minute per workspace; within that minute a change is
+        answered with the template (not stored). This never answers `503` because of Groq.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantBriefing"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/assistant/messages:
+    post:
+      tags: [assistant]
+      operationId: sendAssistantMessage
+      summary: Ask the assistant; no `chat_id` starts a new chat
+      description: |
+        One turn, answered whole (no streaming) within 45 s: Groq (`GROQ_CHAT_MODEL`) reads a
+        compact snapshot of the workspace and may call read-only tools at most three times
+        (`list_risks`, `get_risk`, `find_entities`, `get_sources`, and `run_scenario` at most once,
+        which runs `engine.run_scenario` exactly as `POST /v1/scenarios` does and needs the editor
+        role). The tools run inside the caller's request context, under RLS.
+
+        **Grounding.** Every number in the reply (score, count, share, money, date) must appear in
+        the snapshot, a tool result of this turn or the question; every id must be one a tool
+        returned. On a miss the model is asked once more; if it misses again, the text is
+        replaced by a template built from the cards and `source` is `template`. The `cards` are
+        built by the server from tool results, never from the model's text: draw numbers from
+        them. `focus` is derived from the cards.
+
+        Limits: 6 messages a minute and 80 a day per user, 300 a day per workspace (`429`).
+        Groq not configured, out of today's allowance (the last 100 of the model's daily requests
+        are kept for mapping suggestions) or down: `503 assistant_unavailable` with a `detail`
+        that is safe to show and `Retry-After` when known. Nothing is saved then. Chat text is
+        sent to Groq.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                chat_id: {type: string, format: uuid, description: "Continue this chat (yours); omit to start one"}
+                text: {type: string, minLength: 1, maxLength: 1000}
+      responses:
+        "201":
+          description: The saved question and the reply
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantTurn"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/AssistantUnavailable"}
+
+  /v1/assistant/chats:
+    get:
+      tags: [assistant]
+      operationId: listAssistantChats
+      summary: The caller's chats in this workspace, most recently used first
+      description: Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {$ref: "#/components/parameters/Limit"}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: Page of chats
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Page"}
+                  - type: object
+                    required: [items]
+                    properties:
+                      items:
+                        type: array
+                        items: {$ref: "#/components/schemas/AssistantChat"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+
+  /v1/assistant/chats/{chat_id}:
+    parameters:
+      - {$ref: "#/components/parameters/WorkspaceHeader"}
+      - {name: chat_id, in: path, required: true, schema: {type: string, format: uuid}}
+    get:
+      tags: [assistant]
+      operationId: getAssistantChat
+      summary: One of the caller's chats with its messages (the last 200, oldest first)
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantChatDetail"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      tags: [assistant]
+      operationId: deleteAssistantChat
+      summary: Delete one of the caller's chats and its messages
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   # --- alerts --------------------------------------------------------------------------
   /v1/alerts:
     get:
@@ -1553,6 +1682,15 @@ components:
       content:
         application/problem+json:
           schema: {$ref: "#/components/schemas/Problem"}
+    AssistantUnavailable:
+      description: "`assistant_unavailable`: Groq is not configured, has used today's free allowance, or is down. `detail` is safe to show, e.g. \"The assistant has used today's free allowance. The dashboard still works.\""
+      headers:
+        Retry-After:
+          description: Seconds, when known
+          schema: {type: integer}
+      content:
+        application/problem+json:
+          schema: {$ref: "#/components/schemas/Problem"}
 
   schemas:
     # --- shared ---------------------------------------------------------------------------
@@ -1583,6 +1721,7 @@ components:
             - validation_failed
             - rate_limited
             - ai_unavailable
+            - assistant_unavailable
             - upstream_unavailable
             - internal
         detail: {type: string}
@@ -1645,7 +1784,7 @@ components:
         created_at: {type: string, format: date-time}
     Workspace:
       type: object
-      required: [id, name, base_currency, alert_min_score, share_watch_terms, created_at]
+      required: [id, name, base_currency, alert_min_score, share_watch_terms, interests, created_at]
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
@@ -1653,6 +1792,7 @@ components:
           oneOf: [{$ref: "#/components/schemas/Currency"}, {type: "null"}]
         alert_min_score: {type: number, minimum: 0, maximum: 100}
         share_watch_terms: {type: boolean, description: "Opt-in: let the worker add package names and critical supplier names to the public feed queries (OSV, GDELT)"}
+        interests: {$ref: "#/components/schemas/Interests"}
         created_at: {type: string, format: date-time}
     WorkspaceInput:
       type: object
@@ -1662,6 +1802,19 @@ components:
           oneOf: [{$ref: "#/components/schemas/Currency"}, {type: "null"}]
         alert_min_score: {type: number, minimum: 0, maximum: 100}
         share_watch_terms: {type: boolean}
+        interests: {$ref: "#/components/schemas/Interests"}
+    Interests:
+      description: |
+        The risk categories the workspace follows: what the briefing and the assistant bring up
+        by default. `null` (the default) follows everything; otherwise a non-empty list, each
+        category once (an empty list is `422`; the API stores them in the `RiskCategory` order).
+        `GET /v1/risks` and the engine are unaffected: every category is still scored.
+      oneOf:
+        - type: array
+          minItems: 1
+          maxItems: 9
+          items: {$ref: "#/components/schemas/RiskCategory"}
+        - type: "null"
     Member:
       type: object
       required: [user, role, created_at]
@@ -2637,6 +2790,296 @@ components:
             results:
               oneOf: [{$ref: "#/components/schemas/ScenarioResults"}, {type: "null"}]
             error: {type: [string, "null"]}
+
+    # --- assistant --------------------------------------------------------------------------
+    AssistantLevel:
+      type: string
+      enum: [low, medium, high, critical]
+      description: "The dashboard's bands: Low < 40 ≤ Medium < 60 ≤ High < 80 ≤ Critical"
+    AssistantStory:
+      type: object
+      description: One open story (its highest-scored risk), as `list_risks` returns it. Numbers come from the engine.
+      required: [id, title, category, category_name, score, level, place, where, countries, ports, chokepoint, entity,
+                 entity_count, signal_count, first_seen_at, last_seen_at]
+      properties:
+        id: {type: string, format: uuid, description: The story's top risk}
+        title: {type: string}
+        category: {$ref: "#/components/schemas/RiskCategory"}
+        category_name: {type: string, examples: ["shipping and logistics"], description: The name people see}
+        score: {type: number, minimum: 0, maximum: 100}
+        level: {$ref: "#/components/schemas/AssistantLevel"}
+        place: {type: [string, "null"], description: "`where.label`, else `Risk.place`"}
+        where: {$ref: "#/components/schemas/Risk/properties/where"}
+        countries: {type: array, items: {$ref: "#/components/schemas/Country"}}
+        ports: {type: array, items: {$ref: "#/components/schemas/Locode"}}
+        chokepoint: {type: [string, "null"], description: "The chokepoint id when the story is at one"}
+        entity:
+          type: object
+          required: [id, name, kind]
+          properties:
+            id: {type: string, format: uuid}
+            name: {type: string}
+            kind: {$ref: "#/components/schemas/EntityKind"}
+        entity_count: {type: integer, description: Entities the story reaches}
+        signal_count: {type: integer, description: "Evidence items of the latest scoring (`Risk.evidence_count`)"}
+        first_seen_at: {type: string, format: date-time}
+        last_seen_at: {type: string, format: date-time}
+    AssistantRisksCard:
+      type: object
+      required: [kind, items, total, left_out, left_out_by_category]
+      properties:
+        kind: {type: string, enum: [risks]}
+        items: {type: array, maxItems: 10, items: {$ref: "#/components/schemas/AssistantStory"}}
+        total: {type: integer, description: "Stories matching, in the categories shown"}
+        left_out: {type: integer, description: Stories matching in categories the workspace does not follow}
+        left_out_by_category:
+          type: array
+          items:
+            type: object
+            required: [category, name, count]
+            properties:
+              category: {$ref: "#/components/schemas/RiskCategory"}
+              name: {type: string}
+              count: {type: integer}
+    AssistantRiskCard:
+      type: object
+      required: [kind, risk]
+      properties:
+        kind: {type: string, enum: [risk]}
+        risk:
+          allOf:
+            - {$ref: "#/components/schemas/AssistantStory"}
+            - type: object
+              required: [likelihood, impact, status, explanation, advice, evidence, entity]
+              properties:
+                likelihood: {type: number, minimum: 0, maximum: 1}
+                impact: {type: number, minimum: 0, maximum: 1}
+                status: {$ref: "#/components/schemas/RiskStatus"}
+                explanation: {type: [string, "null"], description: "The engine's explanation (cut short)"}
+                advice: {type: [string, "null"]}
+                entity:
+                  type: object
+                  required: [annual_spend, spend_currency, criticality]
+                  properties:
+                    annual_spend: {type: [string, "null"], description: Decimal as a string}
+                    spend_currency: {type: [string, "null"]}
+                    criticality:
+                      oneOf: [{$ref: "#/components/schemas/Criticality"}, {type: "null"}]
+                evidence:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [headline, source, published_at, url, still_in_feeds]
+                    properties:
+                      headline: {type: string}
+                      source: {type: [string, "null"]}
+                      published_at: {type: [string, "null"]}
+                      url: {type: [string, "null"]}
+                      still_in_feeds: {type: boolean}
+    AssistantScenarioCard:
+      type: object
+      description: |
+        A what-if as `engine.run_scenario` returned it (stored as the `scenario_id` scenario, so the
+        dashboard can open it). Only what the engine returns: it has no duration input and no
+        extra days at sea, so there are no such fields.
+      required: [kind, scenario_id, name, status, error, shocks, index, stories, risks, changed_risks, entities_worse,
+                 entities_worse_by_kind, top_changes, engine_version]
+      properties:
+        kind: {type: string, enum: [scenario]}
+        scenario_id: {type: string, format: uuid}
+        name: {type: string}
+        status: {type: string, enum: [completed, failed]}
+        error: {type: [string, "null"]}
+        shocks: {$ref: "#/components/schemas/ScenarioInputs/properties/shocks"}
+        index:
+          type: object
+          required: [before, after]
+          description: "`ScenarioSide.portfolio_score`, baseline and scenario"
+          properties:
+            before: {type: [number, "null"]}
+            after: {type: [number, "null"]}
+        stories:
+          type: object
+          required: [before, after]
+          properties:
+            before: {type: [integer, "null"]}
+            after: {type: [integer, "null"]}
+        risks:
+          type: object
+          required: [before, after]
+          properties:
+            before: {type: [integer, "null"]}
+            after: {type: [integer, "null"]}
+        changed_risks: {type: integer}
+        entities_worse: {type: integer, description: Entities with at least one risk scored higher}
+        entities_worse_by_kind:
+          type: object
+          additionalProperties: {type: integer}
+          examples: [{route: 2, supplier: 1}]
+        top_changes:
+          type: array
+          maxItems: 5
+          items:
+            type: object
+            required: [risk_id, entity_id, title, entity_name, category, category_name, before, after, delta, countries]
+            properties:
+              risk_id: {type: [string, "null"], format: uuid}
+              entity_id: {type: string, format: uuid}
+              title: {type: string}
+              entity_name: {type: string}
+              category: {$ref: "#/components/schemas/RiskCategory"}
+              category_name: {type: string}
+              before: {type: [number, "null"]}
+              after: {type: [number, "null"]}
+              delta: {type: number}
+              countries: {type: array, items: {$ref: "#/components/schemas/Country"}}
+        engine_version: {type: [string, "null"]}
+    AssistantSourcesCard:
+      type: object
+      required: [kind, sources, feeds]
+      properties:
+        kind: {type: string, enum: [sources]}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, name, kind, status, entity_count, last_synced_at]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              kind: {type: string}
+              status: {type: string}
+              entity_count: {type: integer}
+              last_synced_at: {type: [string, "null"], format: date-time}
+        feeds:
+          type: object
+          required: [live, total, line]
+          properties:
+            live: {type: integer}
+            total: {type: integer}
+            line: {type: string, examples: ["9 of 10 feeds live"]}
+    AssistantCard:
+      description: Built by the server from tool results. The dashboard draws its numbers from these, never from the text.
+      oneOf:
+        - {$ref: "#/components/schemas/AssistantRisksCard"}
+        - {$ref: "#/components/schemas/AssistantRiskCard"}
+        - {$ref: "#/components/schemas/AssistantScenarioCard"}
+        - {$ref: "#/components/schemas/AssistantSourcesCard"}
+      discriminator:
+        propertyName: kind
+        mapping:
+          risks: "#/components/schemas/AssistantRisksCard"
+          risk: "#/components/schemas/AssistantRiskCard"
+          scenario: "#/components/schemas/AssistantScenarioCard"
+          sources: "#/components/schemas/AssistantSourcesCard"
+    AssistantFocus:
+      type: object
+      description: What the globe should ring, derived from the cards (each list at most 25)
+      required: [countries, ports, chokepoints, entity_ids, risk_ids]
+      properties:
+        countries: {type: array, items: {$ref: "#/components/schemas/Country"}}
+        ports: {type: array, items: {$ref: "#/components/schemas/Locode"}}
+        chokepoints: {type: array, items: {type: string}, description: "Chokepoint ids (`GET /v1/map/disruptions`)"}
+        entity_ids: {type: array, items: {type: string, format: uuid}}
+        risk_ids: {type: array, items: {type: string, format: uuid}}
+    AssistantInterests:
+      type: object
+      required: [all, categories]
+      properties:
+        all: {type: boolean, description: "The workspace follows everything (`interests` is null)"}
+        categories:
+          type: array
+          items:
+            type: object
+            required: [category, name]
+            properties:
+              category: {$ref: "#/components/schemas/RiskCategory"}
+              name: {type: string, examples: ["shipping and logistics"]}
+    AssistantBriefing:
+      type: object
+      required: [headline, text, counts, cards, suggestions, interests, sources, focus, source, model, generated_at]
+      properties:
+        headline: {type: string, examples: ["31 risks touch Atlas. All are Low."]}
+        text: {type: string, description: "2–3 sentences, ≤ 60 words"}
+        counts:
+          type: object
+          description: Open stories in the followed categories, by level
+          required: [total, low, medium, high, critical]
+          properties:
+            total: {type: integer}
+            low: {type: integer}
+            medium: {type: integer}
+            high: {type: integer}
+            critical: {type: integer}
+        cards:
+          type: array
+          maxItems: 1
+          description: One `risks` card with the top three stories (none for an empty workspace)
+          items: {$ref: "#/components/schemas/AssistantCard"}
+        suggestions: {type: array, maxItems: 3, items: {type: string}, examples: [["What if Bab el-Mandeb closes?", "Why is Taiwan at 26?", "What changed this week?"]]}
+        interests: {$ref: "#/components/schemas/AssistantInterests"}
+        sources:
+          type: object
+          description: 'What the top stories come from: "From 3 news reports and your Suppliers and Shipping routes sheets"'
+          required: [reports, signals, sheets]
+          properties:
+            reports: {type: integer, description: Distinct news and other event reports}
+            signals: {type: integer, description: Market anomalies}
+            sheets:
+              type: array
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
+        focus: {$ref: "#/components/schemas/AssistantFocus"}
+        source: {type: string, enum: [groq, template]}
+        model: {type: [string, "null"]}
+        generated_at: {type: string, format: date-time}
+    AssistantMessage:
+      type: object
+      description: "A saved message. Assistant messages also carry `cards`, `focus`, `source` and `model`."
+      required: [id, role, text, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        role: {type: string, enum: [user, assistant]}
+        text: {type: string, maxLength: 4000}
+        cards: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantCard"}}
+        focus:
+          oneOf: [{$ref: "#/components/schemas/AssistantFocus"}, {type: "null"}]
+        source: {type: string, enum: [groq, template], description: "`template`: the model's text failed the grounding check (or the turn ran out of time), so the text was built from the cards"}
+        model: {type: [string, "null"]}
+        created_at: {type: string, format: date-time}
+    AssistantTurn:
+      type: object
+      required: [chat_id, user_message, assistant_message]
+      properties:
+        chat_id: {type: string, format: uuid}
+        user_message: {$ref: "#/components/schemas/AssistantMessage"}
+        assistant_message:
+          allOf:
+            - {$ref: "#/components/schemas/AssistantMessage"}
+            - type: object
+              required: [cards, focus, source, model, suggestions]
+              properties:
+                suggestions: {type: array, maxItems: 3, items: {type: string}, description: "Deterministic follow-ups (not stored)"}
+    AssistantChat:
+      type: object
+      required: [id, title, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string, maxLength: 120, description: "The first question, cut short"}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AssistantChatDetail:
+      allOf:
+        - {$ref: "#/components/schemas/AssistantChat"}
+        - type: object
+          required: [messages]
+          properties:
+            messages: {type: array, items: {$ref: "#/components/schemas/AssistantMessage"}}
 
     # --- alerts --------------------------------------------------------------------------------
     Alert:

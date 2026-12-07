@@ -14,7 +14,7 @@ const H = 3600_000;
 const D = 24 * H;
 
 export const user: S['User'] = { id: '7d1f3c2a-0000-4000-8000-0000000000aa', email: 'mira.okafor@kestrel.test', display_name: 'Mira Okafor', created_at: iso(30 * D) };
-export const workspace: S['Workspace'] = { id: WS, name: 'Kestrel Components', base_currency: 'EUR', alert_min_score: 60, share_watch_terms: false, created_at: iso(30 * D) };
+export const workspace: S['Workspace'] = { id: WS, name: 'Kestrel Components', base_currency: 'EUR', alert_min_score: 60, share_watch_terms: false, interests: null, created_at: iso(30 * D) };
 
 export const tokens = (): S['Tokens'] => ({
   token_type: 'Bearer',

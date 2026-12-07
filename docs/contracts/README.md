@@ -52,9 +52,12 @@ Redocly, generates TypeScript types with `openapi-typescript`, and type-checks t
    (`biz.worker_state.lease_until`), so a burst of notifications runs the pass once.
    What the budget leaves stays `received` for the next worker run.
 9. **Scoring is deterministic:** `score = 100 × L × I` is a generated column. Groq
-   (`openai/gpt-oss-120b` for mapping, `openai/gpt-oss-20b` for advice by default; the
-   free plan's models) does two things only: suggest column mappings (the user confirms
-   them) and word the advice text. It never produces a number that is stored as a score.
+   (`openai/gpt-oss-120b` for mapping and the assistant, `openai/gpt-oss-20b` for advice
+   by default; the free plan's models: `GROQ_MAPPING_MODEL`, `GROQ_ADVICE_MODEL`,
+   `GROQ_CHAT_MODEL`) does three things only: suggest column mappings (the user confirms
+   them), word the advice text, and word the assistant's replies from the engine's results
+   (see "The assistant" below). It never produces a number that is stored as a score, and
+   every number the assistant writes is checked in code against the data it was given.
    A commodity, HS-chapter or currency match alone never creates a risk; it only
    strengthens a match on a place, port, chokepoint, company or sanctions name
    (`risk-engine.md` §5.9). Every open risk of one category at one place (what the strongest
@@ -105,6 +108,39 @@ same 0–100 scale as a risk score, so the dashboard's level (Low < 40 ≤ Mediu
 High < 80 ≤ Critical) names the index it shows. The old formula,
 `100 × (1 − Π(1 − score_i/100))` over every risk, gave 100 for 77 risks whose highest
 score was 64. Details and tests: `risk-engine.md` §12, `tests/test_engine_sample.py`.
+
+## The assistant (`/v1/assistant/*`, migration `070_assistant`)
+
+The engine decides; the assistant explains. The dashboard's AI chat and its opening
+briefing are backed by `api/assistant/` and `api/routes/assistant.py`.
+
+* **Tools, not knowledge.** Groq (`GROQ_CHAT_MODEL`, default `openai/gpt-oss-120b`) gets a
+  compact snapshot of the workspace's open stories and five read-only tools: `list_risks`,
+  `get_risk`, `find_entities`, `run_scenario` (the same code as `POST /v1/scenarios`: the
+  engine runs the what-if and the scenario is saved like any other) and `get_sources`.
+  Cards (`risks`, `risk`, `scenario`, `sources`) and the map `focus` are built by the server
+  from tool results, never from the model's text.
+* **Grounding rule.** Every number, date and id in a reply must appear in that turn's
+  snapshot, a tool result or the user's own message (rounding allowed: 15.22 ↔ 15.2 ↔
+  $15.2M; 0.87 ↔ 87%). `api/assistant/grounding.py` checks it in code; on a miss the model
+  is asked once more, then the reply is replaced by a template built from the cards
+  (`source: "template"`). Quoted headlines and CVE ids are not checked as numbers. The
+  engine models a what-if as an event (e.g. a closure at severity 1), with no duration.
+* **Interests.** `Workspace.interests` (the risk categories a workspace follows, or `null`
+  for all) filters the briefing and the assistant only; the dashboard still shows every
+  risk. Asked about a category it doesn't follow, the assistant says so with the count from
+  `list_risks`.
+* **Privacy.** Chats are private to the user who started them (RLS on `app.workspace_id`
+  *and* `app.user_id`) and are deleted 90 days after their last message. Questions and the
+  workspace's risk data are sent to Groq to word the answer. Logs carry counts only, never a
+  question, prompt or reply.
+* **Budget and limits.** Groq's free plan (per model: 30 requests a minute, 1,000 a day,
+  8,000 tokens a minute). A turn has at most three tool rounds and one what-if, waits at most
+  20 s for Groq's minute and ends within 45 s; 100 of the day's requests are kept for column
+  mapping. Per user 6 questions a minute and 80 a day, per workspace 300 a day; the briefing
+  is cached until the stories change and regenerated at most once a minute per workspace.
+  When Groq is off, out of quota or down, messages answer `503 assistant_unavailable` and the
+  briefing uses its template. `GROQ_CHAT_MODEL=off` switches the assistant off.
 
 ## Environment variables
 

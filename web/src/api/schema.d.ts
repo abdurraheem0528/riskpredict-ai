@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Liveness, plus the latest applied migration (read once at startup)
-         * @description Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `050_serverless_state`) is not applied, requests that use the database answer `503`.
+         * @description Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `070_assistant`) is not applied, requests that use the database answer `503`.
          */
         get: operations["getHealth"];
         put?: never;
@@ -816,6 +816,116 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What the assistant says first when the dashboard opens
+         * @description A deterministic `headline` ("31 risks touch Atlas. All are Low.": open stories in the
+         *     categories the workspace follows, by level; an empty workspace gets "Connect a sheet and
+         *     I'll tell you what touches it."), two or three sentences of `text` worded by Groq from the
+         *     top stories (≤ 60 words, every number checked against the data; `source` = `template`
+         *     when Groq is off, out of quota or down, or its text failed the check), one `risks` card
+         *     with the top three stories, deterministic `suggestions`, and `focus` for the globe.
+         *
+         *     Cached per workspace (`biz.briefings`) under a hash of the open stories' keys and scores,
+         *     the interests and the name, so Groq is called once per data change, not per page load.
+         *     A regenerate is limited to once a minute per workspace; within that minute a change is
+         *     answered with the template (not stored). This never answers `503` because of Groq.
+         */
+        get: operations["getAssistantBriefing"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant; no `chat_id` starts a new chat
+         * @description One turn, answered whole (no streaming) within 45 s: Groq (`GROQ_CHAT_MODEL`) reads a
+         *     compact snapshot of the workspace and may call read-only tools at most three times
+         *     (`list_risks`, `get_risk`, `find_entities`, `get_sources`, and `run_scenario` at most once,
+         *     which runs `engine.run_scenario` exactly as `POST /v1/scenarios` does and needs the editor
+         *     role). The tools run inside the caller's request context, under RLS.
+         *
+         *     **Grounding.** Every number in the reply (score, count, share, money, date) must appear in
+         *     the snapshot, a tool result of this turn or the question; every id must be one a tool
+         *     returned. On a miss the model is asked once more; if it misses again, the text is
+         *     replaced by a template built from the cards and `source` is `template`. The `cards` are
+         *     built by the server from tool results, never from the model's text: draw numbers from
+         *     them. `focus` is derived from the cards.
+         *
+         *     Limits: 6 messages a minute and 80 a day per user, 300 a day per workspace (`429`).
+         *     Groq not configured, out of today's allowance (the last 100 of the model's daily requests
+         *     are kept for mapping suggestions) or down: `503 assistant_unavailable` with a `detail`
+         *     that is safe to show and `Retry-After` when known. Nothing is saved then. Chat text is
+         *     sent to Groq.
+         */
+        post: operations["sendAssistantMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/chats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's chats in this workspace, most recently used first
+         * @description Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker.
+         */
+        get: operations["listAssistantChats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/chats/{chat_id}": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        /** One of the caller's chats with its messages (the last 200, oldest first) */
+        get: operations["getAssistantChat"];
+        put?: never;
+        post?: never;
+        /** Delete one of the caller's chats and its messages */
+        delete: operations["deleteAssistantChat"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts": {
         parameters: {
             query?: never;
@@ -989,7 +1099,7 @@ export interface components {
             title: string;
             status: number;
             /** @enum {string} */
-            code: "bad_request" | "workspace_required" | "unauthenticated" | "invalid_credentials" | "account_locked" | "token_expired" | "refresh_reused" | "forbidden" | "not_found" | "conflict" | "email_taken" | "last_owner" | "connection_not_active" | "validation_failed" | "rate_limited" | "ai_unavailable" | "upstream_unavailable" | "internal";
+            code: "bad_request" | "workspace_required" | "unauthenticated" | "invalid_credentials" | "account_locked" | "token_expired" | "refresh_reused" | "forbidden" | "not_found" | "conflict" | "email_taken" | "last_owner" | "connection_not_active" | "validation_failed" | "rate_limited" | "ai_unavailable" | "assistant_unavailable" | "upstream_unavailable" | "internal";
             detail?: string;
             instance?: string;
             /** @description Field errors for `validation_failed` */
@@ -1046,6 +1156,7 @@ export interface components {
             alert_min_score: number;
             /** @description Opt-in: let the worker add package names and critical supplier names to the public feed queries (OSV, GDELT) */
             share_watch_terms: boolean;
+            interests: components["schemas"]["Interests"];
             /** Format: date-time */
             created_at: string;
         };
@@ -1054,7 +1165,15 @@ export interface components {
             base_currency?: components["schemas"]["Currency"] | null;
             alert_min_score?: number;
             share_watch_terms?: boolean;
+            interests?: components["schemas"]["Interests"];
         };
+        /**
+         * @description The risk categories the workspace follows: what the briefing and the assistant bring up
+         *     by default. `null` (the default) follows everything; otherwise a non-empty list, each
+         *     category once (an empty list is `422`; the API stores them in the `RiskCategory` order).
+         *     `GET /v1/risks` and the engine are unaffected: every category is still scored.
+         */
+        Interests: components["schemas"]["RiskCategory"][] | null;
         Member: {
             user: components["schemas"]["User"];
             role: components["schemas"]["Role"];
@@ -1888,6 +2007,279 @@ export interface components {
             results: components["schemas"]["ScenarioResults"] | null;
             error: string | null;
         };
+        /**
+         * @description The dashboard's bands: Low < 40 ≤ Medium < 60 ≤ High < 80 ≤ Critical
+         * @enum {string}
+         */
+        AssistantLevel: "low" | "medium" | "high" | "critical";
+        /** @description One open story (its highest-scored risk), as `list_risks` returns it. Numbers come from the engine. */
+        AssistantStory: {
+            /**
+             * Format: uuid
+             * @description The story's top risk
+             */
+            id: string;
+            title: string;
+            category: components["schemas"]["RiskCategory"];
+            /**
+             * @description The name people see
+             * @example shipping and logistics
+             */
+            category_name: string;
+            score: number;
+            level: components["schemas"]["AssistantLevel"];
+            /** @description `where.label`, else `Risk.place` */
+            place: string | null;
+            where: components["schemas"]["Risk"]["where"];
+            countries: components["schemas"]["Country"][];
+            ports: components["schemas"]["Locode"][];
+            /** @description The chokepoint id when the story is at one */
+            chokepoint: string | null;
+            entity: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                kind: components["schemas"]["EntityKind"];
+            };
+            /** @description Entities the story reaches */
+            entity_count: number;
+            /** @description Evidence items of the latest scoring (`Risk.evidence_count`) */
+            signal_count: number;
+            /** Format: date-time */
+            first_seen_at: string;
+            /** Format: date-time */
+            last_seen_at: string;
+        };
+        AssistantRisksCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "risks";
+            items: components["schemas"]["AssistantStory"][];
+            /** @description Stories matching, in the categories shown */
+            total: number;
+            /** @description Stories matching in categories the workspace does not follow */
+            left_out: number;
+            left_out_by_category: {
+                category: components["schemas"]["RiskCategory"];
+                name: string;
+                count: number;
+            }[];
+        };
+        AssistantRiskCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "risk";
+            risk: components["schemas"]["AssistantStory"] & {
+                likelihood: number;
+                impact: number;
+                status: components["schemas"]["RiskStatus"];
+                /** @description The engine's explanation (cut short) */
+                explanation: string | null;
+                advice: string | null;
+                entity: {
+                    /** @description Decimal as a string */
+                    annual_spend: string | null;
+                    spend_currency: string | null;
+                    criticality: components["schemas"]["Criticality"] | null;
+                };
+                evidence: {
+                    headline: string;
+                    source: string | null;
+                    published_at: string | null;
+                    url: string | null;
+                    still_in_feeds: boolean;
+                }[];
+            };
+        };
+        /**
+         * @description A what-if as `engine.run_scenario` returned it (stored as the `scenario_id` scenario, so the
+         *     dashboard can open it). Only what the engine returns: it has no duration input and no
+         *     extra days at sea, so there are no such fields.
+         */
+        AssistantScenarioCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "scenario";
+            /** Format: uuid */
+            scenario_id: string;
+            name: string;
+            /** @enum {string} */
+            status: "completed" | "failed";
+            error: string | null;
+            shocks: components["schemas"]["ScenarioInputs"]["shocks"];
+            /** @description `ScenarioSide.portfolio_score`, baseline and scenario */
+            index: {
+                before: number | null;
+                after: number | null;
+            };
+            stories: {
+                before: number | null;
+                after: number | null;
+            };
+            risks: {
+                before: number | null;
+                after: number | null;
+            };
+            changed_risks: number;
+            /** @description Entities with at least one risk scored higher */
+            entities_worse: number;
+            /**
+             * @example {
+             *       "route": 2,
+             *       "supplier": 1
+             *     }
+             */
+            entities_worse_by_kind: {
+                [key: string]: number;
+            };
+            top_changes: {
+                /** Format: uuid */
+                risk_id: string | null;
+                /** Format: uuid */
+                entity_id: string;
+                title: string;
+                entity_name: string;
+                category: components["schemas"]["RiskCategory"];
+                category_name: string;
+                before: number | null;
+                after: number | null;
+                delta: number;
+                countries: components["schemas"]["Country"][];
+            }[];
+            engine_version: string | null;
+        };
+        AssistantSourcesCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "sources";
+            sources: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                kind: string;
+                status: string;
+                entity_count: number;
+                /** Format: date-time */
+                last_synced_at: string | null;
+            }[];
+            feeds: {
+                live: number;
+                total: number;
+                /** @example 9 of 10 feeds live */
+                line: string;
+            };
+        };
+        /** @description Built by the server from tool results. The dashboard draws its numbers from these, never from the text. */
+        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"];
+        /** @description What the globe should ring, derived from the cards (each list at most 25) */
+        AssistantFocus: {
+            countries: components["schemas"]["Country"][];
+            ports: components["schemas"]["Locode"][];
+            /** @description Chokepoint ids (`GET /v1/map/disruptions`) */
+            chokepoints: string[];
+            entity_ids: string[];
+            risk_ids: string[];
+        };
+        AssistantInterests: {
+            /** @description The workspace follows everything (`interests` is null) */
+            all: boolean;
+            categories: {
+                category: components["schemas"]["RiskCategory"];
+                /** @example shipping and logistics */
+                name: string;
+            }[];
+        };
+        AssistantBriefing: {
+            /** @example 31 risks touch Atlas. All are Low. */
+            headline: string;
+            /** @description 2–3 sentences, ≤ 60 words */
+            text: string;
+            /** @description Open stories in the followed categories, by level */
+            counts: {
+                total: number;
+                low: number;
+                medium: number;
+                high: number;
+                critical: number;
+            };
+            /** @description One `risks` card with the top three stories (none for an empty workspace) */
+            cards: components["schemas"]["AssistantCard"][];
+            /**
+             * @example [
+             *       "What if Bab el-Mandeb closes?",
+             *       "Why is Taiwan at 26?",
+             *       "What changed this week?"
+             *     ]
+             */
+            suggestions: string[];
+            interests: components["schemas"]["AssistantInterests"];
+            /** @description What the top stories come from: "From 3 news reports and your Suppliers and Shipping routes sheets" */
+            sources: {
+                /** @description Distinct news and other event reports */
+                reports: number;
+                /** @description Market anomalies */
+                signals: number;
+                sheets: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                }[];
+            };
+            focus: components["schemas"]["AssistantFocus"];
+            /** @enum {string} */
+            source: "groq" | "template";
+            model: string | null;
+            /** Format: date-time */
+            generated_at: string;
+        };
+        /** @description A saved message. Assistant messages also carry `cards`, `focus`, `source` and `model`. */
+        AssistantMessage: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+            cards?: components["schemas"]["AssistantCard"][];
+            focus?: components["schemas"]["AssistantFocus"] | null;
+            /**
+             * @description `template`: the model's text failed the grounding check (or the turn ran out of time), so the text was built from the cards
+             * @enum {string}
+             */
+            source?: "groq" | "template";
+            model?: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AssistantTurn: {
+            /** Format: uuid */
+            chat_id: string;
+            user_message: components["schemas"]["AssistantMessage"];
+            assistant_message: components["schemas"]["AssistantMessage"] & {
+                /** @description Deterministic follow-ups (not stored) */
+                suggestions: string[];
+            };
+        };
+        AssistantChat: {
+            /** Format: uuid */
+            id: string;
+            /** @description The first question, cut short */
+            title: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AssistantChatDetail: components["schemas"]["AssistantChat"] & {
+            messages: components["schemas"]["AssistantMessage"][];
+        };
         Alert: {
             /** Format: uuid */
             id: string;
@@ -2037,6 +2429,17 @@ export interface components {
         /** @description An upstream service (Groq, Google, Composio) is unavailable */
         Unavailable: {
             headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
+        /** @description `assistant_unavailable`: Groq is not configured, has used today's free allowance, or is down. `detail` is safe to show, e.g. "The assistant has used today's free allowance. The dashboard still works." */
+        AssistantUnavailable: {
+            headers: {
+                /** @description Seconds, when known */
+                "Retry-After"?: number;
                 [name: string]: unknown;
             };
             content: {
@@ -3650,6 +4053,150 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAssistantBriefing: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantBriefing"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    sendAssistantMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uuid
+                     * @description Continue this chat (yours); omit to start one
+                     */
+                    chat_id?: string;
+                    text: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The saved question and the reply */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTurn"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["AssistantUnavailable"];
+        };
+    };
+    listAssistantChats: {
+        parameters: {
+            query?: {
+                limit?: components["parameters"]["Limit"];
+                /** @description Opaque; from the previous page's `next_cursor` */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Page of chats */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"] & {
+                        items: components["schemas"]["AssistantChat"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAssistantChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantChatDetail"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAssistantChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["NotFound"];
         };
     };
     listAlerts: {

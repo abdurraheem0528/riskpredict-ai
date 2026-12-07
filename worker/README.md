@@ -51,7 +51,9 @@ still due, `biz.worker_state.score_pending`) and the next worker run finishes it
      `watch_renew_after` (expiry − 24 h) passes; the old channel is stopped.
    * **Housekeeping.** Handled webhook rows after 30 days, unfinished Google sign-ins after
      a day, and live-update events after 24 hours (the highest id removed is kept in
-     `biz.worker_state.events_pruned_through`, so an older cursor gets `resync`).
+     `biz.worker_state.events_pruned_through`, so an older cursor gets `resync`). Assistant
+     chats not updated for 90 days are deleted with their messages, through the `prune`
+     policy of `biz.chats`: the worker never reads a chat (`docs/database-roles.md`).
    * **Sources** with a confirmed mapping and `last_change_at > last_synced_at` are read,
      mapped and normalised (`api/core/mapping.py`, the rules of `jobs/codes.py`). Only rows
      whose hash or mapping changed are written; rows that disappeared are deleted with

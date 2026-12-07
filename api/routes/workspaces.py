@@ -9,6 +9,7 @@ from fastapi import APIRouter, Response
 from pydantic import BaseModel, Field, field_validator
 
 from api.context import ROLE_RANK, PathWsCtx, UserCtx, audit
+from api.assistant.names import CategoryCode, ordered_interests
 from api.core import serialize as ser
 from api.core.db import set_workspace
 from api.core.errors import conflict, forbidden, not_found
@@ -24,6 +25,13 @@ class WorkspaceInput(BaseModel):
     base_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     alert_min_score: float | None = Field(default=None, ge=0, le=100)
     share_watch_terms: bool | None = None
+    # The categories the briefing and the assistant bring up; null = all of them. Never empty.
+    interests: list[CategoryCode] | None = Field(default=None, min_length=1, max_length=9)
+
+    @field_validator("interests")
+    @classmethod
+    def _interests(cls, v: list[str] | None) -> list[str] | None:
+        return ordered_interests(v)
 
     @field_validator("base_currency")
     @classmethod
@@ -65,9 +73,9 @@ def create_workspace(body: NewWorkspace, ctx: UserCtx) -> dict:
     with ctx.user_tx() as conn:
         set_workspace(conn, ws)
         row = conn.execute(
-            "INSERT INTO biz.workspaces (id, name, base_currency, alert_min_score, share_watch_terms)"
-            " VALUES (%s, %s, %s, coalesce(%s, 60), coalesce(%s, false)) RETURNING *",
-            (ws, body.name.strip(), body.base_currency, body.alert_min_score, body.share_watch_terms),
+            "INSERT INTO biz.workspaces (id, name, base_currency, alert_min_score, share_watch_terms, interests)"
+            " VALUES (%s, %s, %s, coalesce(%s, 60), coalesce(%s, false), %s) RETURNING *",
+            (ws, body.name.strip(), body.base_currency, body.alert_min_score, body.share_watch_terms, body.interests),
         ).fetchone()
         conn.execute("INSERT INTO biz.memberships (workspace_id, user_id, role) VALUES (%s, %s, 'owner')", (ws, ctx.user_id))
         audit(conn, ws, ctx.user_id, "workspace.created", "workspace", str(ws))
@@ -90,17 +98,21 @@ def update_workspace(body: WorkspaceInput, ctx: PathWsCtx) -> dict:
             " base_currency = CASE WHEN %(set_ccy)s THEN %(ccy)s ELSE base_currency END,"
             " alert_min_score = CASE WHEN %(set_min)s THEN %(min)s ELSE alert_min_score END,"
             " share_watch_terms = CASE WHEN %(set_share)s THEN %(share)s ELSE share_watch_terms END,"
+            " interests = CASE WHEN %(set_int)s THEN %(int)s::text[] ELSE interests END,"
             " updated_at = now() WHERE id = %(id)s RETURNING *",
             {
                 "set_name": "name" in fields and body.name is not None, "name": (body.name or "").strip(),
                 "set_ccy": "base_currency" in fields, "ccy": body.base_currency,
                 "set_min": "alert_min_score" in fields and body.alert_min_score is not None, "min": body.alert_min_score,
                 "set_share": "share_watch_terms" in fields and body.share_watch_terms is not None,
-                "share": body.share_watch_terms, "id": ctx.workspace_id,
+                "share": body.share_watch_terms, "set_int": "interests" in fields, "int": body.interests,
+                "id": ctx.workspace_id,
             },
         ).fetchone()  # fmt: skip
-        audit(conn, ctx.workspace_id, ctx.user_id, "workspace.updated", "workspace", str(ctx.workspace_id),
-              {"fields": sorted(fields)})  # fmt: skip
+        details: dict = {"fields": sorted(fields)}
+        if "interests" in fields:  # category codes, not row contents
+            details["interests"] = body.interests
+        audit(conn, ctx.workspace_id, ctx.user_id, "workspace.updated", "workspace", str(ctx.workspace_id), details)
     return ser.workspace(row)
 
 
