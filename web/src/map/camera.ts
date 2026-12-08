@@ -24,7 +24,8 @@ export function sheetPadding(side: 'left' | 'right' | 'none' = 'left', width = 3
   const h = typeof window !== 'undefined' ? window.innerHeight : 900;
   if (w <= 760) {
     const sheet = typeof document !== 'undefined' ? document.querySelector('.sheet, .chat') : null;
-    const top = sheet?.getBoundingClientRect().top;
+    // the chat sheet grows to full height while typing: fit to its half height, where it returns
+    const top = sheet?.classList.contains('full') ? Math.round(h * 0.5) - 8 : sheet?.getBoundingClientRect().top;
     const bottom = top && top > 0 && top < h ? h - top + 16 : Math.round(h * 0.6) + 24;
     return { top: 80, bottom: Math.min(bottom, h - 200), left: 24, right: 24 };
   }
