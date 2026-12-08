@@ -15,6 +15,7 @@ import { useNow } from '../live/LiveDot';
 import { CardView } from './cards';
 import { MAX_TEXT, ask, deleteChat, getChat, useBriefing, useChats, type Briefing, type Focus, type Message, type ScenarioCard } from './api';
 import { openInterests } from './interests';
+import { ReplyText } from './text';
 
 /** What a message asks the globe to show; a scenario card turns on the what-if map state. */
 export type Applied = { focus: Focus; scenario: ScenarioCard | null };
@@ -238,7 +239,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
               <div key={e.id} className="cuser"><p>{e.text}</p></div>
             ) : e.k === 'bot' ? (
               <div key={e.id} className="cbot">
-                {e.msg.text && <p className="cbody">{e.msg.text}</p>}
+                {e.msg.text && <ReplyText text={e.msg.text} />}
                 {(e.msg.cards ?? []).map((c, i) => <CardView key={i} card={c} />)}
               </div>
             ) : (
@@ -369,7 +370,7 @@ function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean 
           </button>
         </p>
       )}
-      <p className="cbody">{b.text}</p>
+      <ReplyText text={b.text} />
       {risks && <CardView card={risks} limit={3} />}
       {tokens.length > 0 && (
         <p className="ctok" aria-label="From">

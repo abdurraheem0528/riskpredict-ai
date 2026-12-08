@@ -9,7 +9,8 @@ results, never from the model's text. Groq only words the text (``api.core.groq.
 * ``stories``   open stories, levels and the workspace snapshot, from the existing risk queries
 * ``tools``     the five read-only tools (``run_scenario`` writes only its own scenario row)
 * ``cards``     cards, focus and suggestions, built from tool results
-* ``grounding`` the number and id check
+* ``grounding`` the number, id and level-word check
+* ``plain``     removes Markdown from the model's text
 * ``turn``      one chat turn: the Groq loop under the budget
 * ``briefing``  the opening briefing and its cache
 """

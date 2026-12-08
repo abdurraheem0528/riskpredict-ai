@@ -9,6 +9,7 @@ import { server } from '../setup';
 import { App, makeQueryClient } from '../../src/App';
 import { __resetAuth } from '../../src/api/auth';
 import { CardView } from '../../src/assistant/cards';
+import { plainText, textBlocks } from '../../src/assistant/text';
 import { ChatPanel, messageApplied, sourceTokens, splitHeadline, type Applied } from '../../src/assistant/ChatPanel';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider, useAuthStatus } from '../../src/app/Session';
@@ -200,6 +201,27 @@ describe('the chat panel', () => {
     server.events.removeAllListeners();
   });
 
+  it('an old saved reply with Markdown shows plain words, and "- " lines as a list', async () => {
+    const old = {
+      ...chats[1],
+      messages: chats[1].messages.map((m) =>
+        m.role === 'assistant'
+          ? { ...m, text: '## What changes\nThe overall risk index would jump from **20.4 to 35.7**. … **Penang Semicon → Rotterdam** climbs from *19.0* to `59.4`.\n* Suez\n• Hormuz' }
+          : m,
+      ),
+    };
+    server.use(http.get(`${API}/v1/assistant/chats/${chats[1].id}`, () => HttpResponse.json(old)));
+    boot();
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^What if Bab el-Mandeb closes for a month\?/ }));
+    const text = await within(log()).findByText(/The overall risk index would jump from 20\.4 to 35\.7\./);
+    expect(text).toHaveTextContent('The overall risk index would jump from 20.4 to 35.7. … Penang Semicon → Rotterdam climbs from 19.0 to 59.4.');
+    expect(text.textContent).toMatch(/^What changes\nThe overall/);
+    const items = text.closest('.cbody')!.querySelectorAll('ul li');
+    expect([...items].map((li) => li.textContent)).toEqual(['Suez', 'Hormuz']);
+    expect(log().textContent).not.toMatch(/[*#`•]/);
+  });
+
   it('history: delete waits 5 s for Undo before it is sent', async () => {
     server.use(...handlers('active')); // its own list of chats
     const deletes: string[] = [];
@@ -338,5 +360,21 @@ describe('focus: what a reply hands the globe', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Back to briefing' }));
     expect(onApply).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('reply text: plain words, display only', () => {
+  it('strips bold, italic, headings and backticks, keeps ids and plain text as written', () => {
+    expect(plainText('The index would jump from **20.4 to 35.7**.')).toBe('The index would jump from 20.4 to 35.7.');
+    expect(plainText('# Head\n* one __two__ _three_ `bab_el_mandeb`')).toBe('Head\n- one two three bab_el_mandeb');
+    expect(plainText('bab_el_mandeb, 2*3*4, a * b, C#, 35.7 (Low)')).toBe('bab_el_mandeb, 2*3*4, a * b, C#, 35.7 (Low)');
+  });
+
+  it('groups "- " lines into one list between paragraphs', () => {
+    expect(textBlocks("Here's what I found:\n- A: 34, Low\n- B: 20, Low\nThat's all.")).toEqual([
+      { k: 'p', text: "Here's what I found:" },
+      { k: 'list', items: ['A: 34, Low', 'B: 20, Low'] },
+      { k: 'p', text: "That's all." },
+    ]);
   });
 });

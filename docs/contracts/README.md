@@ -125,7 +125,10 @@ briefing are backed by `api/assistant/` and `api/routes/assistant.py`.
   same chat (its text, or the stored cards of an earlier reply; another chat never counts)
   (rounding allowed: 15.22 ↔ 15.2 ↔ $15.2M; 0.87 ↔ 87%). `api/assistant/grounding.py` checks it in code; on a miss the model
   is asked once more, then the reply is replaced by a template built from the cards
-  (`source: "template"`). Quoted headlines and CVE ids are not checked as numbers. The
+  (`source: "template"`). Quoted headlines and CVE ids are not checked as numbers. A level
+  word that describes risk ("high-risk", "medium range", "(Low)", "is High") must sit in a
+  sentence with a sourced score of that level; tool results give the model each score's
+  `level`. Replies are plain text: Markdown markers are removed before the check. The
   engine models a what-if as an event (e.g. a closure at severity 1), with no duration.
 * **Interests.** `Workspace.interests` (the risk categories a workspace follows, or `null`
   for all) filters the briefing and the assistant only; the dashboard still shows every
