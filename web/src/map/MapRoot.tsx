@@ -8,10 +8,11 @@ import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { D2, reducedMotion } from '../lib/motion';
 import { onThemeChange, palette } from '../lib/theme';
-import { loadGazetteer } from './geo';
-import { addLabelImages, loadMapFonts } from './labels';
+import { allCentroids, loadGazetteer } from './geo';
+import { FONT, addLabelImages, loadMapFonts } from './labels';
 import { SLOTS, slotId } from './slots';
-import { basePaint, graticule, skyFor, splitBorders } from './basemap';
+import { IMAGERY_CREDIT, IMAGERY_LABEL_PAINT, basePaint, countryLabelPoints, graticule, imageryBase, skyFor, splitBorders } from './basemap';
+import type { ImageryState } from './imagery';
 import { getProjection, projectionSpec, subscribeProjection, type Projection } from './projection';
 import { WORLD, fullDisc, getRamps, markLoaded, noteInput, projectionApplied, setSwitching, subscribeRamps, updateRamps } from './camera';
 
@@ -36,6 +37,9 @@ function style(proj: Projection): StyleSpecification {
       grat: { type: 'geojson', data: graticule() },
       borders: { type: 'geojson', data: EMPTY },
       coast: { type: 'geojson', data: EMPTY },
+      // Country names over the satellite imagery. The imagery's credit rides on this source, so
+      // the attribution shows it exactly while the imagery (and so this layer) is shown.
+      clabels: { type: 'geojson', data: EMPTY, attribution: IMAGERY_CREDIT },
     },
     layers: [
       { id: 'sea', type: 'background', paint: { 'background-color': P.sea } },
@@ -47,6 +51,14 @@ function style(proj: Projection): StyleSpecification {
       { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': P.land, 'fill-antialias': true } },
       { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': P.border, 'line-width': 0.5 } },
       { id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': P.coast, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 1] } },
+      {
+        id: 'clabels', type: 'symbol', source: 'clabels', minzoom: 1.6,
+        layout: {
+          visibility: 'none', 'text-field': ['get', 'name'], 'text-font': [FONT], 'text-max-width': 7, 'text-padding': 8,
+          'text-size': ['interpolate', ['linear'], ['zoom'], 1.6, 10, 4, 12, 6, 14],
+        },
+        paint: IMAGERY_LABEL_PAINT,
+      },
       // Empty marker layers that order everything added later (see SLOTS in ./slots).
       ...SLOTS.map((s) => ({ id: slotId(s), type: 'background' as const, layout: { visibility: 'none' as const } })),
     ],
@@ -78,6 +90,18 @@ function softwareGl(): boolean {
     const name = gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
     gl?.getExtension('WEBGL_lose_context')?.loseContext();
     return /swiftshader|llvmpipe|softpipe|software/i.test(name);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The satellite imagery is drawn unless turned off for a test (`rp.imagery` = `off` in
+ * localStorage, or `?imagery=off`): the vector globe then stays, as without WebGL2.
+ */
+function imageryOff(): boolean {
+  try {
+    return localStorage.getItem('rp.imagery') === 'off' || new URLSearchParams(window.location.search).get('imagery') === 'off';
   } catch {
     return false;
   }
@@ -140,7 +164,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
             ...(start ? { center: start.center, zoom: start.zoom } : { bounds: WORLD, fitBoundsOptions: { padding: 0 } }),
             minZoom: 0.4,
             maxZoom: 11,
-            attributionControl: false,
+            attributionControl: { compact: false },
             dragRotate: false,
             pitchWithRotate: false,
             touchPitch: false,
@@ -178,7 +202,46 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
           updateRamps(m);
           zoomClasses();
           setCtx({ map: m, lib, status: 'ready' });
+          startImagery();
         }, () => undefined);
+
+        // Satellite imagery: its module and textures load once the vector globe has painted
+        // (the first idle, or 1.5 s if the map is moving), so the first load is unchanged.
+        let imagery: ImageryState | 'off' = imageryOff() ? 'off' : 'loading';
+        el.setAttribute('data-imagery', imagery);
+        const applyBase = () => {
+          const on = imagery === 'on';
+          for (const [layer, kind, prop, value] of imageryBase(on, palette(), have === 'globe')) {
+            if (!m.getLayer(layer)) continue;
+            if (kind === 'paint') m.setPaintProperty(layer, prop, value);
+            else m.setLayoutProperty(layer, prop, value);
+          }
+        };
+        const startImagery = () => {
+          if (imagery === 'off') return;
+          let started = false;
+          const go = () => {
+            if (started || cancelled) return;
+            started = true;
+            import('./imagery').then(({ createImagery }) => {
+              if (cancelled) return;
+              const im = createImagery(m, (s) => {
+                imagery = s;
+                el.setAttribute('data-imagery', s);
+                if (s !== 'on') return;
+                const c = allCentroids();
+                if (c) (m.getSource('clabels') as GeoJSONSource | undefined)?.setData(countryLabelPoints(c));
+                applyBase();
+              });
+              m.addLayer(im.layer, m.getLayer('borders') ? 'borders' : undefined);
+            }, () => {
+              imagery = 'failed';
+              el.setAttribute('data-imagery', 'failed');
+            });
+          };
+          m.once('idle', go);
+          setTimeout(go, 1500);
+        };
         m.on('idle', () => el.setAttribute('data-map', 'idle'));
         // Idle rotation moves every frame and never lets the map idle: it does not count as moving.
         m.on('movestart', (e) => {
@@ -208,6 +271,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
         offs.push(onThemeChange(() => {
           const P = palette();
           for (const [layer, prop, value] of basePaint(P)) if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
+          if (imagery === 'on') applyBase();
           m.setSky(skyFor(P));
           addLabelImages(m, true);
         }));
@@ -244,7 +308,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
               }
               if (cancelled) return;
               m.setProjection(projectionSpec(next));
-              if (m.getLayer('grat')) m.setLayoutProperty('grat', 'visibility', next === 'globe' ? 'visible' : 'none');
+              if (m.getLayer('grat')) m.setLayoutProperty('grat', 'visibility', next === 'globe' && imagery !== 'on' ? 'visible' : 'none');
               have = next;
               updateRamps(m, next);
               projectionApplied(next);

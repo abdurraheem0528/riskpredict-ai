@@ -349,6 +349,8 @@ export type Lanes = {
   routes: Map<string, Feature<LineString, { id: string }>>;
   /** Chokepoint id → the number of drawn routes passing it ("Bab el-Mandeb · 8 lanes"). */
   counts: Record<string, number>;
+  /** Each drawn route's chokepoints, in the order its lane passes them (entity id → ids). */
+  passes: Map<string, string[]>;
   /** Shared edges walked in the opposite direction by a later route (drawn once, the first way). */
   conflicts: number;
 };
@@ -356,6 +358,7 @@ export type Lanes = {
 export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: ChokepointPlaces): Lanes {
   const routes = new Map<string, Feature<LineString, { id: string }>>();
   const counts: Record<string, number> = {};
+  const passes = new Map<string, string[]>();
   const forward = new Map<number, boolean>(); // edge → walked A → B
   const users = new Map<number, number>();
   const legs = new Map<string, LonLat[]>();
@@ -364,6 +367,7 @@ export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: 
     const p = routePath(net, r.origin, r.chokepoints, r.dest, extra);
     if (!p || p.coords.length < 2) continue;
     routes.set(r.id, { type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: p.coords } });
+    passes.set(r.id, p.passes);
     for (const id of p.passes) counts[id] = (counts[id] ?? 0) + 1;
     for (const s of p.steps) {
       const fwd = s.from === net.edgeA[s.edge];
@@ -377,7 +381,45 @@ export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: 
       if (leg && key && !legs.has(key)) legs.set(key, leg);
     }
   }
-  return { network: chains(net, forward, users, [...legs.values()]), routes, counts, conflicts };
+  return { network: chains(net, forward, users, [...legs.values()]), routes, counts, passes, conflicts };
+}
+
+// --- a lane with chokepoints closed ---------------------------------------------------------
+
+const blockedNets = new WeakMap<Network, Map<string, Network>>();
+
+/** The network with the gates of `closed` chokepoints cut out (their nodes cannot be crossed). */
+function withoutGates(net: Network, closed: readonly string[], extra?: ChokepointPlaces): Network {
+  const key = [...closed].sort().join(',');
+  let byKey = blockedNets.get(net);
+  if (!byKey) blockedNets.set(net, (byKey = new Map()));
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const blocked = new Set(closed.flatMap((id) => {
+    const g = gateFor(net, id, extra);
+    return g ? [g.node] : [];
+  }));
+  const weight = net.weight.slice();
+  for (let u = 0; u < net.x.length; u++) {
+    for (let a = net.start[u]; a < net.start[u + 1]; a++) if (blocked.has(u) || blocked.has(net.to[a])) weight[a] = Infinity;
+  }
+  const out: Network = { ...net, weight, trees: new Map(), legs: new Map() };
+  byKey.set(key, out);
+  return out;
+}
+
+/**
+ * The lane a route would take with `closed` chokepoints shut: the same shortest-path routing,
+ * with their gates cut out of the network. The route's declared waypoints are dropped too: they
+ * describe the way it goes today (Suez and Bab el-Mandeb come as a pair), and forcing the rest of
+ * them would send a ship round the Cape and back up to Suez. Null when the network has no other
+ * way.
+ */
+export function reroute(net: Network, r: RouteInput, closed: ReadonlySet<string>, extra?: ChokepointPlaces): RoutePath | null {
+  if (!closed.size) return null;
+  const list = [...closed];
+  const p = routePath(withoutGates(net, list, extra), r.origin, [], r.dest, extra);
+  return p && !p.passes.some((c) => closed.has(c)) ? p : null;
 }
 
 /** The chosen directed edges merged into as few lines as possible (each edge once). */

@@ -54,11 +54,13 @@ the same headers, so Playwright runs every screen under the production policy. S
 src/
   api/        openapi-fetch client, auth (tokens), live-update polling, React Query hooks, generated types
   app/        session (user, workspace, role), top row (capsules and menus), Jump to, toast
+  assistant/  the chat panel beside the globe, its cards, history, What I watch
   lib/        formatting, router, theme (Light/Dark/System), motion (the one animation loop)
   live/       the live sequence: what a poll plays, map effects, count-ups, list motion, live dot
-  map/        the one MapLibre map (globe or flat), layers as components, camera, sea lanes,
-              placing features, static lookups
-  screens/    SignIn, Empty, Connect, Confirm, Main (Overview and the Risks list), RiskView, Scenario
+  map/        the one MapLibre map (globe or flat), the satellite imagery, layers as components,
+              camera, sea lanes, strait circles, placing features, static lookups
+  screens/    SignIn, Empty, Connect, Confirm, Home (the assistant and the globe, on /), Main (the
+              Risks list), RiskView, Scenario
   ui/         icons (copied from System-Icons), shared parts, the score scale, risk rows
   styles.css  tokens (light and night) and parts; map/map.css and live/live.css beside their code
 ```
@@ -108,8 +110,8 @@ coast; the tint of countries with open stories; sea lanes; the risk heatmap; ent
 score (Low grey, Medium and up coloured), with feature-state tweens for hover, selection
 and dimming; labels; short-lived effects.
 
-Each story on screen (the Overview's three rows, the Risks list's first five, and a hovered
-or selected one) shows a glass pill at the place the trouble is (`map/StoryPills.tsx`): at the
+Each story on screen in the Risks list (its first five, and a hovered or selected one) shows a
+glass pill at the place the trouble is (`map/StoryPills.tsx`): at the
 chokepoint for a chokepoint match ("34 Bab el-Mandeb", whose plain label then hides), else at
 the entity it reaches, by its city ("30 Eindhoven"). The ports and route ends a story reaches
 only through a chokepoint get no pill; a pill keeps clear of the other pills and of the
@@ -119,7 +121,8 @@ the globe turns them away; everything else (city labels, cluster counts on Conne
 Confirm) is MapLibre symbols drawn from the self-hosted Inter with TinySDF, placed only
 where they stay inside the open map (`map/labels.ts`).
 
-**Sea lanes** are drawn only for declared routes: the shortest path through a simplified
+**Sea lanes** (on the Risks list; the home screen draws them only on request, below) are drawn
+only for declared routes: the shortest path through a simplified
 Eurostat MARNET network (`public/map/lanes.json`, EUPL-1.2) from the route's first port,
 through its declared chokepoints in order, to its last port. Shared stretches are drawn
 once, with a dash flow toward the destination; the selected route is drawn on top.
@@ -127,6 +130,55 @@ Chokepoints under watch say how many drawn lanes pass them. `npm run map-data --
 rebuilds the network and fails if a chokepoint's gate lies outside its radius, is not on a
 lane through it, or has an edge over 1,000 km, or if any edge is over 4,000 km (a segment
 across ±180° read as flat lon/lat; the longest real one is 3,611 km).
+
+**Imagery.** Under the vector globe sits NASA's satellite Earth (`map/imagery.ts`, a MapLibre
+custom layer in the bottom band, under the borders): Blue Marble Next Generation (December
+2004, topography and bathymetry) by day, Black Marble 2016 by night, and a water mask for the
+sun's glint on the sea, built from the Natural Earth land in `countries.geojson`. It draws a
+128 × 64 sphere through MapLibre's own projection (`shaderData`, `projectTile`), so it follows
+the globe, the flat map and the switch between them. Day and night are chosen per pixel from
+the sun's position (`lib/sun.ts`, recomputed at most once a minute when the map repaints; the
+layer has no animation loop of its own), with a soft terminator, a thin limb haze on the lit
+side and a darker edge; no glow. The seam at ±180° is sampled with `textureGrad` so mipmaps
+stay sharp there; anisotropic filtering is used when the GPU has it.
+
+The vector globe paints first. The layer's module and textures load after the first idle,
+then the day texture fades in over 300 ms (at once under reduced motion). With the imagery on,
+the land and sea fills go, the borders turn white at about 0.26, coastlines and the graticule
+hide, and country labels turn white with a soft dark halo, the same in the light and dark
+themes. Without WebGL 2, or when a texture fails, the vector globe simply stays (no error);
+`?imagery=off` or `localStorage['rp.imagery'] = 'off'` keeps it off (the screenshots' fallback
+check). The map box says which (`data-imagery`: `loading`, `on`, `off`, `failed`,
+`unsupported`).
+
+| File (`public/globe/`) | Source | Size |
+|---|---|---:|
+| `day.jpg` | NASA Earth Observatory, Blue Marble NG, December 2004, topo + bathy, 4096 × 2048, q 0.82 | 1,012 KiB |
+| `night.jpg` | NASA Earth Observatory, Black Marble 2016 (3600 × 1800), to 4096 × 2048 | 416 KiB |
+| `water.png` | Natural Earth land from `public/map/countries.geojson`, 1-bit, 4096 × 2048 | 37 KiB |
+
+`npm run globe-data` downloads the two NASA images (retrying, never from a copy), resizes them
+in Chromium and builds the mask, and fails if a file is over its limit (1.6 MB, 0.8 MB,
+150 KB). They are cached for a week (`_headers`). Credits: `public/globe/ATTRIBUTION.md`,
+and "Imagery: NASA Earth Observatory (Blue Marble, Black Marble)" in the map's attribution.
+
+**Strait circles** (home screen, `map/straits.ts`, `map/StraitCircles.tsx`): one per
+chokepoint a drawn route passes, in place of its diamond. Its area is in proportion to the
+yearly supplier spend through it: a supplier's `annual_spend` counts for a route when the
+route's first port is the supplier's first port, a circle adds each such supplier once, and
+amounts are only added within one currency. When no supplier matches, a spend is missing its
+currency, or the suppliers use more than one currency, every circle is sized by its number of
+routes instead ("8 routes"); currencies are never converted. Radius 10–34 px, the largest at
+34. A white disc at 0.20 with a 1 px ring at 0.55, red where an open story sits, and a label
+chip ("Suez Canal · $15.4M/yr") that makes way for a bigger circle's. In a what-if that shuts
+a strait it turns red with a bar and "Closed"; the routes the lane logic sends round the Cape
+instead are drawn orange, and the Cape's circle takes their spend.
+
+**Routes on hover** (home screen, `map/RouteDraw.tsx`): no sea lane is drawn at rest.
+Hovering (or tapping) a supplier draws its routes over 750 ms (2 px, white, round caps; orange
+in a what-if) and dims the other entities to 35 %; hovering a circle draws every route through
+it and shows a tip with them and the spend. A red pulse every 2 s marks where an open story
+sits (a still ring under reduced motion), and the home site has a white house pin.
 
 **Site labels** make way for each other: where two would overlap, the more critical site
 (then the first by name) keeps its label and the other hides until the map zooms in far
@@ -146,19 +198,67 @@ of type `country`/`port` are joined on `place_key` the same way.
 The 1:50m set is used (not 1:110m) because 1:110m has no Singapore, Hong Kong, Bahrain or
 Malta. `ports.json` and `centroids.json` load once, in parallel with MapLibre.
 
+## The assistant
+
+The home screen (`/`) is the assistant beside the satellite globe (`screens/Home.tsx`,
+`assistant/`), against the assistant API of PR #34 (`docs/contracts/openapi.yaml`). The engine
+decides, the assistant explains: **every number on screen comes from the briefing's fields and
+the cards the server builds, never from the reply's text**, which is shown as plain prose.
+
+- **Panel.** A glass panel at the left (16 px in, 80 from the top, 424 wide, 28 px corners,
+  the `--mat` material the top-row capsules share). On phones it is a bottom sheet at half
+  height that grows to full height while typing.
+- **Briefing** (`GET /v1/assistant/briefing`): the headline split after its first sentence,
+  the text, the top three stories as rows (score ring, place, what it reaches; each opens
+  `/risks/:id`), and the sources as tokens. "Live · updated 2 min ago" is the briefing's
+  `generated_at`. It is fetched again when risks change, but only while it is on screen with
+  nothing asked: past messages are never rewritten.
+- **Asking** (`POST /v1/assistant/messages`): the question shows at once, then "Checking your
+  data…" (and after 10 s "This can take up to a minute on the free plan."). No streaming, no
+  typing effect, no retry of its own; a new chat cancels the request. A 503 or 429 shows the
+  API's `detail` as an assistant line and keeps the question in the composer; with
+  `Retry-After`, send waits out a countdown. Enter sends, Shift+Enter is a new line, 1,000
+  characters at most (a counter after 900). Viewers can ask.
+- **Cards**, drawn from the card data: `risks` (rows, and "N more in categories you don't
+  follow" to the filtered list), `risk` (likelihood and impact in words, the explanation, up
+  to three steps, up to three reports with their source and age), `scenario` (Now → If, the
+  stories before → after, what gets worse, the top three changes, "Open what-if"; a failed run
+  shows its error), `sources` (each source and the feeds line).
+- **Focus.** A reply's `focus` fits the globe to its places (left of the panel), rings them
+  and keeps the entities it names bright. A scenario card turns on the what-if state: the
+  strait it shuts drawn closed, and the lanes that go round the Cape instead. A new chat or
+  "Back to briefing" clears it.
+- **History** (the clock): your chats, newest first, in pages; opening one continues it.
+  Delete from a chat's menu, with 5 s to Undo before the `DELETE` is sent. Only you see them.
+- **What I watch** (the panel's More menu and the account menu): the nine risk categories
+  with the API's names and an "Everything" switch (`interests: null`); the last category
+  cannot be turned off. Admins save it with `PATCH /v1/workspaces/{id}` and the briefing is
+  fetched again; others see it read-only. Until it is set, the briefing says "Showing every
+  kind of risk. Choose what to watch." (dismissed per workspace in `localStorage`).
+
+The privacy page has a section on it: questions and the risk data needed to answer them go to
+Groq to word the reply, and chats are deleted after 90 days without use.
+
 ## Bundle
 
 From `npm run check:bundle` on the production build:
 
 | Chunk | Raw | gzip | When |
 |---|---:|---:|---|
-| App (React, React Query, openapi-fetch, screens) | 438 KiB | 139 KiB | first load |
+| App (React, React Query, openapi-fetch, screens, the assistant) | 484 KiB | 156 KiB | first load |
 | MapLibre GL JS | 1,030 KiB | 278 KiB | loaded in parallel, after the shell paints; cached separately |
-| CSS (app + MapLibre) | 113 KiB | 19 KiB | first load |
+| CSS (app + MapLibre) | 131 KiB | 22 KiB | first load |
 | Inter (variable, optical sizes), Latin subset | 71 KiB | 71 KiB | first load; other subsets only if the page needs them |
-| Map data (`public/map/`) | 433 KiB | 162 KiB | first map |
+| Map data (`public/map/`) | 434 KiB | 163 KiB | first map |
+| Imagery layer (`imagery-*.js`) | 9 KiB | 4 KiB | after the first idle |
+| Imagery (`public/globe/`) | 1,465 KiB | 1,415 KiB | after the first idle; JPEG and PNG do not compress further |
 
-A first visit downloads about 600 KiB compressed, more than half of it MapLibre.
+A first visit downloads about 610 KiB compressed before the map's first idle, more than half
+of it MapLibre; the imagery follows.
+
+With the assistant and the satellite globe (this table's first-load rows, before → after):
+app JavaScript 451 → 484 KiB raw, 145 → 156 KiB gzip; app CSS 50 → 62 KiB raw, 9.8 → 12.0 KiB
+gzip; 13 KiB gzip more on first load in all.
 
 ## Tests
 
@@ -166,12 +266,26 @@ A first visit downloads about 600 KiB compressed, more than half of it MapLibre.
   single rotation for concurrent callers, reuse → signed out, retry after 401, headers),
   the stream (ticket per connection, reconnect with a new ticket, refetch after
   reconnect), placement, formatting, and each screen against the fixtures, including
-  their empty and error states.
+  their empty and error states. The sun's position against two dates (±1°,
+  `sun.test.ts`); strait sizing (matched by port, no currency mixing, the route-count
+  fallback, area-proportional and clamped radii) and the Cape reroute (`straits.test.ts`);
+  the assistant (`assistant.test.tsx`): each card kind from its data alone, numbers in a
+  reply's text ignored, 503 and 429 with `Retry-After`, a network error, history (open,
+  continue, delete with Undo), What I watch (Everything, the last category, read-only for
+  non-admins), and the focus a reply applies and a new chat clears.
 - **Playwright** (`tests/e2e/`): every screen at 1360×900, 900 and 375 wide, and at 1360
   and 375 again in the dark theme (`desktop-dark`, `phone-dark`), against the same MSW
   handlers routed with `@msw/playwright`, with reduced motion so the pictures are stable.
   CI uploads them as the `web-screenshots` artifact. `live.spec.ts` turns motion on and
-  checks the live sequence for a mocked `risk.created`. WebGL runs on SwiftShader.
+  checks the live sequence for a mocked `risk.created`. WebGL runs on SwiftShader. The
+  assistant's screens: the briefing, a "why" answer with a risk card, a what-if answer
+  with the scenario card and the closed strait, hover on a strait and on a supplier, the
+  history list, What I watch, and a 503. The screenshots use the vector globe
+  (`rp.imagery=off`, set by `tests/e2e/fixtures.ts`): with the imagery on, every frame costs
+  SwiftShader about 200 ms more and the job ran out of time. `globe.spec.ts` turns it on and
+  checks the imagery layer and its three textures load, the vector fallback
+  (`?imagery=off`), and logs the frame times of a minute of idle rotation (`rotation · …` in
+  the log).
 - Fixtures (`tests/fixtures/`) describe an invented company. They are never imported by
   `src/`, and `check:bundle` fails if any of their names reach `dist/`.
 
@@ -228,22 +342,18 @@ The risk cards were redesigned for plain reading (approved on the owner's design
 27 Nov 2026). One element carries the system: the **score scale**, 0–100 in four bands sized
 to the levels (Low 0–39, Medium 40–59, High 60–79, Critical 80–100: 4 : 2 : 2 : 2 with 2 px
 gaps), a dot marking the score (`ui/ScoreScale.tsx`): large on the risk page, mini under each
-row's number, as ticks on the Overview, and a 48 × 4 copy in the map legend ("Score out of
+row's number, and a 48 × 4 copy in the map legend ("Score out of
 100"). Every row is one **story**, a category at a place (`Risk.story`), in three lines: a
 place phrase ("Shipping through Bab el-Mandeb", `placePhrase` in `lib/format.ts`), the real
 headline of its strongest report (`Risk.lead`), and what it reaches ("8 routes and 7
 suppliers ship through it", `lib/story.ts`).
 
-**Main (Overview)**
-- A sentence title ("18 risks touch your business"), then the levels ("All are Low", "2 are
-  High, 16 Low") and when the scores were last checked, beside the live dot.
-- Every open story as a tick on the scale (`RiskSummary.story_scores`), the highest written
-  above it. The API has no portfolio index history, so there is no 30-day sparkline.
-- The top three stories; the selected one opens in place with the receipt (Likely, Impact,
-  each with its reason) and "Open risk" / "What if".
+**Home** (`/`, which replaced the Overview)
+- The assistant's briefing beside the satellite globe: see [The assistant](#the-assistant).
+  The top three stories are its risks card; each opens the risk page.
 - The legend says "N of M feeds live" from feed health, or names a broken source with Fix.
 
-**Risks** (the tab, at `/register` and `/risks`; `/overview` is `/`)
+**Risks** (the tab, at `/register` and `/risks`, also as `/risks?category=…`; `/overview` is `/`)
 - The phone design's list, used at every width: "Highest first" / "Newest first" in a menu,
   category chips with counts on one scrolling row, and "Show more" paging.
 

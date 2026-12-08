@@ -23,8 +23,9 @@ export function sheetPadding(side: 'left' | 'right' | 'none' = 'left', width = 3
   const w = typeof window !== 'undefined' ? window.innerWidth : 1360;
   const h = typeof window !== 'undefined' ? window.innerHeight : 900;
   if (w <= 760) {
-    const sheet = typeof document !== 'undefined' ? document.querySelector('.sheet') : null;
-    const top = sheet?.getBoundingClientRect().top;
+    const sheet = typeof document !== 'undefined' ? document.querySelector('.sheet, .chat') : null;
+    // the chat sheet grows to full height while typing: fit to its half height, where it returns
+    const top = sheet?.classList.contains('full') ? Math.round(h * 0.5) - 8 : sheet?.getBoundingClientRect().top;
     const bottom = top && top > 0 && top < h ? h - top + 16 : Math.round(h * 0.6) + 24;
     return { top: 80, bottom: Math.min(bottom, h - 200), left: 24, right: 24 };
   }
@@ -243,14 +244,15 @@ function cameraFor(map: MlMap, b: Box, pad: Pad, maxZoom: number) {
 }
 
 /** Where the overview sits: every placed entity (flat), or the densest group (globe). */
-export function overviewCamera(map: MlMap, pts: readonly LonLat[], pad: Pad, proj: Projection = getProjection()) {
+/** `all`: frame every point (the home view); otherwise the densest group. */
+export function overviewCamera(map: MlMap, pts: readonly LonLat[], pad: Pad, proj: Projection = getProjection(), all = false) {
   if (!pts.length) return null;
   if (proj === 'flat') {
     const b = boxOfPoints(pts);
     return b ? cameraFor(map, b, pad, 5) : null;
   }
   const c = map.getContainer();
-  return globeFraming(densestGroup(pts), c.clientWidth, c.clientHeight, pad, isPhone());
+  return globeFraming(all ? [...pts] : densestGroup(pts), c.clientWidth, c.clientHeight, pad, isPhone());
 }
 
 // --- moves ---------------------------------------------------------------------------------------
@@ -283,8 +285,8 @@ export function fitTo(map: MlMap, b: Box, padding: Pad = sheetPadding(), maxZoom
 }
 
 /** Ease to the overview of these points. */
-export function toOverview(map: MlMap, pts: readonly LonLat[], pad: Pad = sheetPadding(), duration = 800) {
-  const cam = overviewCamera(map, pts, pad);
+export function toOverview(map: MlMap, pts: readonly LonLat[], pad: Pad = sheetPadding(), duration = 800, all = false) {
+  const cam = overviewCamera(map, pts, pad, getProjection(), all);
   if (!cam) return;
   overviewZoom = cam.zoom ?? null;
   if (reducedMotion() || duration <= 0) map.jumpTo({ ...cam, padding: pad });
@@ -303,7 +305,7 @@ export const __resetOpening = () => {
  * 400 ms more, ease over 1400 ms to the overview. Later calls (a new `key`, or coming back
  * to the screen) ease to the overview in 800 ms. Any input cancels it.
  */
-export function useOpeningMove(map: MlMap | null, pts: readonly LonLat[] | null, key: string, pad: () => Pad = () => sheetPadding()) {
+export function useOpeningMove(map: MlMap | null, pts: readonly LonLat[] | null, key: string, pad: () => Pad = () => sheetPadding(), all = false) {
   const done = useRef<string | null>(null);
   const ptsRef = useRef(pts);
   const padRef = useRef(pad);
@@ -331,7 +333,7 @@ export function useOpeningMove(map: MlMap | null, pts: readonly LonLat[] | null,
       opened = true;
       if (switching) return;
       moving = duration > 0;
-      toOverview(map, points, p, duration);
+      toOverview(map, points, p, duration, all);
       if (moving) map.once('moveend', () => (moving = false));
     };
     if (opened || hadInput() || reducedMotion()) {
@@ -344,7 +346,7 @@ export function useOpeningMove(map: MlMap | null, pts: readonly LonLat[] | null,
     // The same framing in the other projection, at once (the crossfade covers the jump).
     const offProj = onProjectionApplied(() => {
       cancelTimer?.();
-      if (!getFocus().selected) toOverview(map, ptsRef.current ?? points, padRef.current(), 0);
+      if (!getFocus().selected) toOverview(map, ptsRef.current ?? points, padRef.current(), 0, all);
     });
     return () => {
       off();
@@ -352,6 +354,7 @@ export function useOpeningMove(map: MlMap | null, pts: readonly LonLat[] | null,
       cancelTimer?.();
       if (!started) done.current = null; // unmounted (or StrictMode) before it ran: run again
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `all` is fixed per screen
   }, [map, ready, key]);
 }
 

@@ -76,41 +76,27 @@ describe('screens', () => {
     expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
   });
 
-  it('Overview: how many risks and their levels, the score strip, and the top story open in place', async () => {
+  it('Home: the briefing beside the globe, the top three stories, and a blue send button', async () => {
     boot('/');
-    expect(await screen.findByRole('heading', { name: '18 risks touch your business' })).toBeInTheDocument();
-    expect(screen.getByText(/^All are Low\. Checked 4 min ago\.$/)).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: '18 scores out of 100, from 7 to 34' })).toBeInTheDocument();
-    // one row per story, listed once by place, with the real headline and what it reaches
-    const first = await screen.findByRole('button', { name: /^Shipping through Bab el-Mandeb/ });
-    expect(first).toHaveAttribute('aria-expanded', 'true');
-    expect(within(first).getByText('Houthis Strike Saudi Ports on Red Sea')).toBeInTheDocument();
-    expect(within(first).getByText('8 routes and 7 suppliers ship through it')).toBeInTheDocument();
-    expect(within(first).getByText('34')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: /^(Shipping|Trade policy|Sanctions) / })).toHaveLength(3);
-    // the open row: the receipt (likely × impact = score) and its two buttons
-    expect(await screen.findByText('68%')).toBeInTheDocument();
-    expect(screen.getByText('50%')).toBeInTheDocument();
-    expect(screen.getByText('Shipping, on a route you rated high')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Open risk' })).toHaveAttribute('href', `/risks/${risks[0].id}`);
-    expect(screen.getByRole('link', { name: 'What if' })).toHaveAttribute('href', `/scenarios?risk=${risks[0].id}`);
-    expect(screen.getByRole('link', { name: /All 18 risks/ })).toHaveAttribute('href', '/register');
-    expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
+    expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
+    expect(screen.getByText('All are Low.')).toBeInTheDocument();
+    const top = screen.getByRole('list', { name: 'Risks' });
+    const rows = within(top).getAllByRole('link');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
+    expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
+    expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
     // no internal words
     expect(document.body.textContent).not.toMatch(/signals matched|open stories|same country|noisy-OR/);
-    // another row opens in its place
-    await userEvent.click(screen.getByRole('button', { name: /^Trade policy in the Netherlands/ }));
-    expect(screen.getByRole('button', { name: /^Trade policy in the Netherlands/ })).toHaveAttribute('aria-expanded', 'true');
-    expect(await screen.findByText('Trade policy, at a site you rated critical')).toBeInTheDocument();
   });
 
-  it('Overview: names the levels when they differ; the Risks tab counts stories', async () => {
+  it('Risks tab: counts stories', async () => {
     server.use(http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ ...summary, story_count: 41, open_count: 66, story_scores: [72, 61, ...Array(39).fill(12)] })));
-    boot('/');
-    expect(await screen.findByRole('heading', { name: '41 risks touch your business' })).toBeInTheDocument();
-    expect(screen.getByText(/^2 are High, 39 Low\./)).toBeInTheDocument();
+    boot('/register');
+    expect(await screen.findByRole('heading', { name: 'Risks' })).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByTitle('41 risks')).toHaveTextContent('41');
+    expect(await within(nav).findByTitle('41 risks')).toHaveTextContent('41');
     expect(within(nav).getByRole('link', { name: /^Risks/ })).toHaveAttribute('href', '/register');
   });
 
@@ -149,10 +135,10 @@ describe('screens', () => {
     expect(await screen.findByText('Shipping through Bab el-Mandeb')).toBeInTheDocument();
   });
 
-  it('Overview: /overview opens the Overview', async () => {
+  it('Home: /overview opens the briefing', async () => {
     // (a typed or bookmarked /overview is replaced by / before the first render: tests/e2e)
     boot('/overview');
-    expect(await screen.findByRole('heading', { name: '18 risks touch your business' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
   });
 
   it('Risks: filtered to one entity, it names the entity', async () => {
@@ -168,13 +154,13 @@ describe('screens', () => {
       http.get(`${API}/v1/risks`, () => HttpResponse.json({ items: [], next_cursor: null })),
       http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ open_count: 0, by_category: {}, by_status: {}, max_score: null, top: [], last_scored_at: null, feeds_as_of: null })),
     );
-    boot('/');
+    boot('/register');
     expect(await screen.findByText('No risks touch you yet')).toBeInTheDocument();
   });
 
   it('Main: a failed load offers a retry', async () => {
     server.use(http.get(`${API}/v1/risks`, () => HttpResponse.json({ code: 'internal', status: 500, title: 'x', type: 'about:blank' }, { status: 500 })));
-    boot('/');
+    boot('/register');
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 

@@ -1,0 +1,46 @@
+// Risk spots: a red pulse (one ring every 2 s) where an open story sits; a still ring under
+// reduced motion and in a hidden tab. With `ring`, a still white ring instead: the places an
+// answer is about (its `focus`). Marks only, not in the tab order: the chat lists the same
+// things as rows (map.css .mspot, .mring).
+import { useEffect, useRef } from 'react';
+import type { Marker } from 'maplibre-gl';
+import { useMap } from './MapRoot';
+import type { LonLat } from './geo';
+
+export type RiskSpot = { id: string; at: LonLat };
+
+export function RiskSpots({ spots, ring = false }: { spots: readonly RiskSpot[]; ring?: boolean }) {
+  const { map, lib } = useMap();
+  const recs = useRef(new Map<string, Marker>());
+  useEffect(() => {
+    if (!map || !lib) return;
+    const live = new Set(spots.map((s) => s.id));
+    for (const [id, m] of recs.current) if (!live.has(id)) {
+      m.remove();
+      recs.current.delete(id);
+    }
+    for (const s of spots) {
+      const old = recs.current.get(s.id);
+      if (old) {
+        old.setLngLat(s.at);
+        continue;
+      }
+      const root = document.createElement('div');
+      root.className = 'mk';
+      root.setAttribute('aria-hidden', 'true');
+      const el = document.createElement('span');
+      el.className = ring ? 'mring' : 'mspot';
+      el.append(document.createElement('i'), document.createElement('i'));
+      root.append(el);
+      recs.current.set(s.id, new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0' }).setLngLat(s.at).addTo(map));
+    }
+  }, [map, lib, spots, ring]);
+  useEffect(() => {
+    const rs = recs.current;
+    return () => {
+      for (const m of rs.values()) m.remove();
+      rs.clear();
+    };
+  }, []);
+  return null;
+}

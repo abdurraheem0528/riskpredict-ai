@@ -3,11 +3,17 @@ import { defineNetworkFixture, type NetworkFixture } from '@msw/playwright';
 import { handlers, type FixtureState } from '../fixtures/handlers';
 import { WS } from '../fixtures/data';
 
-type Fx = { state: FixtureState; signedIn: boolean; network: NetworkFixture };
+type Fx = { state: FixtureState; signedIn: boolean; allowConsole: RegExp[]; imagery: boolean; network: NetworkFixture };
 
 export const test = base.extend<Fx>({
   state: ['active', { option: true }],
   signedIn: [true, { option: true }],
+  // console errors a test expects (a response the browser itself logs, such as a 503)
+  allowConsole: [[], { option: true }],
+  // The satellite imagery costs every frame a lot in software WebGL (SwiftShader): with it on,
+  // CI's screens took 43 of the job's 45 minutes and maps did not settle. The screenshots use
+  // the vector globe (rp.imagery=off); globe.spec.ts turns it on to check the layer itself.
+  imagery: [false, { option: true }],
   network: [
     async ({ context, state }, use) => {
       const network = defineNetworkFixture({ context, handlers: handlers(state), onUnhandledRequest: 'bypass' });
@@ -17,15 +23,16 @@ export const test = base.extend<Fx>({
     },
     { auto: true },
   ],
-  page: async ({ page, signedIn }, use) => {
+  page: async ({ page, signedIn, allowConsole, imagery }, use) => {
     await page.addInitScript(
-      ([ws, signed]) => {
+      ([ws, signed, sat]) => {
+        if (!sat) localStorage.setItem('rp.imagery', 'off');
         if (signed) {
           localStorage.setItem('rp.refresh', 'test-refresh-token-0000000000000000000000000');
           localStorage.setItem('rp.workspace', ws as string);
         }
       },
-      [WS, signedIn],
+      [WS, signedIn, imagery] as const,
     );
     // Every screen runs under the Content-Security-Policy of dist/_headers (vite preview
     // serves those headers, see vite.config.ts): any violation, console error or uncaught
@@ -37,7 +44,7 @@ export const test = base.extend<Fx>({
       });
     });
     page.on('console', (m) => {
-      if (m.type() === 'error') problems.push(`console: ${m.text()}`);
+      if (m.type() === 'error' && !allowConsole.some((re) => re.test(m.text()))) problems.push(`console: ${m.text()}`);
     });
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
     await use(page);

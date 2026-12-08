@@ -89,6 +89,11 @@ export const disruptions: S['DisruptionFeatureCollection'] = {
     { type: 'Feature', id: 'chokepoint:suez', geometry: { type: 'Point', coordinates: [32.35, 30.6] }, properties: { kind: 'chokepoint', name: 'Suez Canal', status: 'watch', severity: 0.4, radius_km: 120, ports: [], countries: ['EGY'], event_ids: [], since: iso(5 * D) } },
     { type: 'Feature', id: 'chokepoint:malacca', geometry: { type: 'Point', coordinates: [101.0, 2.5] }, properties: { kind: 'chokepoint', name: 'Strait of Malacca', status: 'normal', severity: null, radius_km: 200, ports: [], countries: ['MYS', 'IDN', 'SGP'], event_ids: [], since: null } },
     { type: 'Feature', id: 'chokepoint:taiwan_strait', geometry: { type: 'Point', coordinates: [119.5, 24.0] }, properties: { kind: 'chokepoint', name: 'Taiwan Strait', status: 'watch', severity: 0.5, radius_km: 180, ports: [], countries: ['TWN', 'CHN'], event_ids: [], since: iso(3 * D) } },
+    { type: 'Feature', id: 'chokepoint:singapore', geometry: { type: 'Point', coordinates: [103.85, 1.2] }, properties: { kind: 'chokepoint', name: 'Singapore Strait', status: 'normal', severity: null, radius_km: 50, ports: [], countries: ['SGP', 'IDN'], event_ids: [], since: null } },
+    { type: 'Feature', id: 'chokepoint:gibraltar', geometry: { type: 'Point', coordinates: [-5.5, 35.97] }, properties: { kind: 'chokepoint', name: 'Strait of Gibraltar', status: 'normal', severity: null, radius_km: 75, ports: [], countries: ['ESP', 'MAR'], event_ids: [], since: null } },
+    { type: 'Feature', id: 'chokepoint:dover', geometry: { type: 'Point', coordinates: [1.45, 51.0] }, properties: { kind: 'chokepoint', name: 'Strait of Dover', status: 'normal', severity: null, radius_km: 50, ports: [], countries: ['GBR', 'FRA'], event_ids: [], since: null } },
+    { type: 'Feature', id: 'chokepoint:hormuz', geometry: { type: 'Point', coordinates: [56.25, 26.57] }, properties: { kind: 'chokepoint', name: 'Strait of Hormuz', status: 'normal', severity: null, radius_km: 150, ports: [], countries: ['IRN', 'OMN'], event_ids: [], since: null } },
+    { type: 'Feature', id: 'chokepoint:cape_of_good_hope', geometry: { type: 'Point', coordinates: [18.47, -34.36] }, properties: { kind: 'chokepoint', name: 'Cape of Good Hope', status: 'normal', severity: null, radius_km: 200, ports: [], countries: ['ZAF'], event_ids: [], since: null } },
   ],
 };
 
@@ -110,21 +115,26 @@ const ent = (kind: S['EntityKind'], name: string, extra: Partial<E> = {}, critic
     open_risk_count: 0, max_score: null, ...extra,
   };
 };
-const supplier = (name: string, country: string, port: string, city: string, lat: number, lon: number, crit: S['Criticality'], ccy: string) =>
-  ent('supplier', name, { countries: [country], ports: [port], city, lat, lon, currencies: [ccy] }, crit);
+// Yearly spend as the sheet's "Annual spend (USD)" column gives it (one currency, so the
+// strait circles add it up); Rhein Sensorik, on no sea route, has none.
+const supplier = (name: string, country: string, port: string, city: string, lat: number, lon: number, crit: S['Criticality'], ccy: string, spend: string | null = null) => {
+  const e = ent('supplier', name, { countries: [country], ports: [port], city, lat, lon, currencies: [ccy] }, crit);
+  if (spend) e.exposure = { ...e.exposure, annual_spend: spend, spend_currency: 'USD' };
+  return e;
+};
 const VIA = ['malacca', 'bab_el_mandeb', 'suez'];
 const route = (name: string, from: string, to: string, countries: string[], via = VIA) =>
   ent('route', name, { countries, ports: [from, to], attrs: { chokepoints: via } }, 'high');
 export const entities: E[] = [
   ent('site', 'Atlas Eindhoven Assembly Plant', { countries: ['NLD'], city: 'Eindhoven', lat: 51.44, lon: 5.47 }, 'critical'),
   ent('site', 'Atlas Rotterdam Distribution Centre', { countries: ['NLD'], ports: ['NLRTM'], city: 'Rotterdam', lat: 51.92, lon: 4.48 }, null),
-  supplier('Formosa Microcircuits', 'TWN', 'TWKHH', 'Hsinchu', 24.8, 120.97, 'high', 'TWD'),
-  supplier('Pearl River PCB Works', 'CHN', 'CNYTN', 'Shenzhen', 22.54, 114.06, 'critical', 'CNY'),
-  supplier('Penang Semicon Assembly', 'MYS', 'MYPEN', 'Penang', 5.3, 100.27, 'high', 'MYR'),
-  supplier('Hanbit Display', 'KOR', 'KRPUS', 'Gumi', 36.12, 128.34, 'high', 'KRW'),
-  supplier('Kansai Precision Capacitors', 'JPN', 'JPOSA', 'Osaka', 34.69, 135.5, 'medium', 'JPY'),
-  supplier('Haiphong Cable & Harness', 'VNM', 'VNHPH', 'Haiphong', 20.86, 106.68, 'medium', 'VND'),
-  supplier('Chennai Connector Works', 'IND', 'INMAA', 'Chennai', 13.08, 80.27, 'medium', 'INR'),
+  supplier('Formosa Microcircuits', 'TWN', 'TWKHH', 'Hsinchu', 24.8, 120.97, 'high', 'TWD', '4200000.00'),
+  supplier('Pearl River PCB Works', 'CHN', 'CNYTN', 'Shenzhen', 22.54, 114.06, 'critical', 'CNY', '3100000.00'),
+  supplier('Penang Semicon Assembly', 'MYS', 'MYPEN', 'Penang', 5.3, 100.27, 'high', 'MYR', '2600000.00'),
+  supplier('Hanbit Display', 'KOR', 'KRPUS', 'Gumi', 36.12, 128.34, 'high', 'KRW', '1900000.00'),
+  supplier('Kansai Precision Capacitors', 'JPN', 'JPOSA', 'Osaka', 34.69, 135.5, 'medium', 'JPY', '1400000.00'),
+  supplier('Haiphong Cable & Harness', 'VNM', 'VNHPH', 'Haiphong', 20.86, 106.68, 'medium', 'VND', '900000.00'),
+  supplier('Chennai Connector Works', 'IND', 'INMAA', 'Chennai', 13.08, 80.27, 'medium', 'INR', '1300000.00'),
   supplier('Rhein Sensorik GmbH', 'DEU', 'DEHAM', 'Dortmund', 51.51, 7.47, 'high', 'EUR'),
   route('Busan to Rotterdam', 'KRPUS', 'NLRTM', ['KOR', 'NLD']),
   route('Kaohsiung to Rotterdam', 'TWKHH', 'NLRTM', ['TWN', 'NLD']),

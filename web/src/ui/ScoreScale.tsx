@@ -64,28 +64,3 @@ export function ScoreScale({ score, size = 'large', style }: { score: number; si
     </span>
   );
 }
-
-/** Every open story as a 2 × 14 tick on the scale, the highest written above its tick. */
-export function ScoreStrip({ scores }: { scores: readonly number[] }) {
-  const sorted = [...scores].sort((a, b) => b - a);
-  const top = sorted[0];
-  const label = sorted.length
-    ? `${sorted.length} scores out of 100, from ${scoreText(sorted[sorted.length - 1])} to ${scoreText(top)}`
-    : 'No open scores';
-  return (
-    <span className="sstrip" role="img" aria-label={label}>
-      <span className="sticks">
-        {top != null && (
-          <b className="stop" style={{ left: scalePlace(top).left }}>
-            {scoreText(top)}
-          </b>
-        )}
-        {sorted.map((s, i) => (
-          <i key={i} className={`stk ${levelOf(s)}`} style={{ left: scalePlace(s).left }} />
-        ))}
-      </span>
-      <ScoreBands height={4} />
-      <Names on={top != null ? levelOf(top) : null} />
-    </span>
-  );
-}

@@ -212,25 +212,138 @@ test.describe('active workspace', () => {
     await shot(page, '3-confirm', info.project.name);
   });
 
-  test('overview', async ({ page }, info) => {
+  test('assistant: the briefing, a why answer and a what-if answer', async ({ page }, info) => {
+    const phone = info.project.name.startsWith('phone');
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '18 risks touch your business' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Shipping through Bab el-Mandeb/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open risk' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await expect(page.getByText('All are Low.')).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
+    await expect(page.getByText(/^Live · updated \d+ min ago$/)).toBeVisible();
     await mapSettled(page);
-    // one pill for the story, at the chokepoint, with no plain label beside it
-    if (!info.project.name.startsWith('phone')) {
-      await expect(page.locator('.mpill.show', { hasText: 'Bab el-Mandeb' })).toHaveCount(1);
-      await expect(page.locator('.mpill.show', { hasText: /Busan|Kaohsiung/ })).toHaveCount(0);
-      await expect(page.locator('.clab', { hasText: 'Bab el-Mandeb' })).toHaveCount(0);
+    // the vector globe: the imagery is off for screenshots (tests/e2e/fixtures.ts); globe.spec.ts checks it
+    await expect(page.locator('.mapbox[data-imagery="off"]')).toBeAttached();
+    // a circle per strait a drawn route passes, sized and labelled by the spend through it
+    await expect(page.locator('.mstrait', { hasText: 'Bab el-Mandeb · $15.4M/yr' })).toBeAttached();
+    await expect(page.locator('.mstrait.red', { hasText: 'Bab el-Mandeb' })).toBeAttached();
+    // no sea lanes at rest; the home site's house pin
+    await expect(page.locator('.mapbox[data-hover-routes], .mapbox[data-whatif-routes]')).toHaveCount(0);
+    await expect(page.locator('.msite.home')).toHaveCount(1);
+    if (!phone) {
+      // the panel: left 16, top 80, bottom 16, 424 wide, 28 round
+      const box = await page.locator('aside.chat').evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        return { left: r.left, top: r.top, bottom: innerHeight - r.bottom, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius };
+      });
+      expect(box).toEqual({ left: 16, top: 80, bottom: 16, width: 424, radius: '28px' });
     }
-    await shot(page, '4-overview', info.project.name);
-    await noSheetScroll(page, info.project.name, 'aside.sheet');
+    await shot(page, '4-briefing', info.project.name);
+
+    await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
+    const log = page.getByRole('log');
+    await expect(log.locator('.cuser', { hasText: 'Why is Bab el-Mandeb at 34?' })).toBeVisible();
+    await expect(log.locator('.cbot .acard').getByText('Very likely')).toBeVisible();
+    await expect(page.locator('.mring')).not.toHaveCount(0);
+    await mapSettled(page);
+    await shot(page, '4-why', info.project.name);
+
+    await page.getByRole('textbox', { name: 'Your question' }).fill('What if Bab el-Mandeb closes for a month?');
+    await page.keyboard.press('Enter');
+    await expect(log.getByRole('link', { name: 'Open what-if' })).toBeVisible();
+    await expect(log.getByText('2 routes and 1 supplier get worse')).toBeVisible();
+    // the closed strait, and the lanes that go round the Cape instead, orange
+    await expect(page.locator('.mstrait.closed', { hasText: 'Bab el-Mandeb · Closed' })).toBeAttached();
+    await expect(page.locator('.mapbox[data-whatif-routes]')).toBeAttached();
+    await expect(page.locator('.mstrait', { hasText: /^Cape of Good Hope · / })).toBeAttached();
+    await mapSettled(page);
+    if (phone) await page.getByRole('textbox', { name: 'Your question' }).blur();
+    await shot(page, '4-what-if', info.project.name);
+
+    // a new chat clears it
+    await page.getByRole('button', { name: 'New chat' }).first().click();
+    await expect(page.locator('.mstrait.closed')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+  });
+
+  test('assistant: routes on hover, for a supplier and for a strait', async ({ page }, info) => {
+    test.skip(info.project.name.startsWith('phone'), 'no hover on a phone (a tap on a circle is the same toggle)');
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await mapSettled(page);
+    // a strait: its routes drawn, the other circles dimmed, a tip with the routes and the spend
+    const bab = page.locator('.mstrait', { hasText: 'Bab el-Mandeb ·' });
+    await bab.locator('.disc').hover();
+    await expect(bab).toHaveClass(/\blit\b/);
+    await expect(bab.locator('.stip')).toBeVisible();
+    await expect(bab.locator('.stip')).toContainText('Busan to Rotterdam');
+    await expect(bab.locator('.stip')).toContainText('$15.4M/yr');
+    await expect(page.locator('.mstrait.dim')).not.toHaveCount(0);
+    await expect(page.locator('.mapbox[data-hover-routes="8"]')).toBeAttached();
+    await page.waitForTimeout(900); // the 750 ms draw (at once under reduced motion)
+    await shot(page, '4-hover-strait', info.project.name);
+    await page.mouse.move(5, 300);
+    await expect(page.locator('.mapbox[data-hover-routes]')).toHaveCount(0);
+    await expect(page.locator('.mstrait.dim')).toHaveCount(0);
+
+    // a supplier (under a red story spot): its route drawn
+    let found = false;
+    for (const spot of await page.locator('.mspot').all()) {
+      const b = await spot.boundingBox();
+      if (!b || b.x < 460) continue;
+      await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      if (await page.locator('.mapbox[data-hover-routes]').count()) {
+        found = true;
+        break;
+      }
+    }
+    expect(found, 'a supplier under a story spot draws its route on hover').toBe(true);
+    await page.waitForTimeout(900);
+    await shot(page, '4-hover-supplier', info.project.name);
+  });
+
+  test('assistant: the history of chats and What I watch', async ({ page }, info) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await page.getByRole('button', { name: 'Chat history' }).click();
+    const list = page.getByRole('list', { name: 'Your chats' });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    await expect(page.getByText('Only you can see your chats.')).toBeVisible();
+    await mapSettled(page);
+    await shot(page, '4-history', info.project.name);
+    await page.getByRole('button', { name: 'Back to briefing' }).click();
+
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'What I watch' }).click();
+    const sheet = page.getByRole('dialog', { name: 'What I watch' });
+    await expect(sheet.getByRole('switch')).toHaveCount(10);
+    await sheet.getByRole('switch', { name: 'Everything' }).click({ force: true });
+    await sheet.getByRole('switch', { name: 'Cyber' }).click({ force: true });
+    await expect(sheet.getByRole('button', { name: 'Save' })).toBeEnabled();
+    await shot(page, '4-interests', info.project.name);
+  });
+
+  test.describe(() => {
+    // the browser logs the 503 response itself; nothing else may be logged
+    test.use({ allowConsole: [/Failed to load resource: the server responded with a status of 503/] });
+    test('assistant: the assistant is busy (503)', async ({ page, network }, info) => {
+      network.use(
+        http.post(`${API}/v1/assistant/messages`, () =>
+          HttpResponse.json({ type: 'about:blank', title: 'Unavailable', status: 503, code: 'assistant_unavailable', detail: 'The assistant is busy right now. Try again in a minute.' }, { status: 503 }),
+        ),
+      );
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+      await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
+      await expect(page.getByRole('log').getByText('The assistant is busy right now. Try again in a minute.')).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('Why is Bab el-Mandeb at 34?');
+      await mapSettled(page);
+      await page.getByRole('textbox', { name: 'Your question' }).blur();
+      await shot(page, '4-busy', info.project.name);
+    });
   });
 
   test('overview is at /', async ({ page }) => {
     await page.goto('/overview');
-    await expect(page.getByRole('heading', { name: '18 risks touch your business' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
     await expect(page).toHaveURL(/\/$/);
   });
 
@@ -448,8 +561,8 @@ test.describe('active workspace', () => {
     // a long title stays on one line, cut with an ellipsis, with no sideways scroll
     const long = `${risks[0].title}: a long headline from the feed that runs well past the width of the palette`;
     network.use(http.get(`${API}/v1/risks`, () => HttpResponse.json({ items: [{ ...risks[0], title: long }, ...risks.slice(1)], next_cursor: null })));
-    await page.goto('/');
-    await expect(page.getByRole('link', { name: 'Open risk' })).toBeVisible();
+    await page.goto('/risks');
+    await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+k');
     const dialog = page.getByRole('dialog', { name: 'Jump to' });
     await expect(dialog).toBeVisible();

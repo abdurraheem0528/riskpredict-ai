@@ -40,6 +40,8 @@ export function loadGazetteer(): Promise<void> {
   return loading;
 }
 export const gazetteerReady = () => centroids !== null && ports !== null;
+/** Every country label point, `[lon, lat, name]` by code (null until loaded). */
+export const allCentroids = () => centroids;
 
 /** For tests. */
 export function __setGazetteer(c: Centroids, p: Ports) {

@@ -62,6 +62,54 @@
 .mcp.cp-hi .clab { color: var(--high-text); }
 .mapbox:not(.zp) .mcp .clab { opacity: 0; }
 
+/* the home site: a white house pin */
+.msite.home { width: 14px; height: 14px; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+.msite.home i { border-radius: 0; background: #fff; box-shadow: none; clip-path: polygon(50% 0, 100% 46%, 86% 46%, 86% 100%, 14% 100%, 14% 46%, 0 46%); }
+.msite.home .slab { top: 17px; }
+
+/* strait circles: area in proportion to the spend (or routes) through them */
+.mstrait { position: relative; display: block; width: 0; height: 0; pointer-events: none; transition: opacity var(--d2) var(--ease); }
+.mstrait .disc {
+  position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); box-sizing: border-box;
+  border-radius: 50%; background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.55); pointer-events: auto; cursor: pointer;
+  transition: background-color var(--d2) var(--ease), box-shadow var(--d2) var(--ease);
+}
+.mstrait.red .disc, .mstrait.closed .disc { background: color-mix(in srgb, var(--red) 28%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--red) 75%, transparent); }
+.mstrait.lit .disc { box-shadow: inset 0 0 0 1.5px #fff; }
+.mstrait.dim { opacity: 0.35; }
+.mstrait .bar { position: absolute; left: calc(var(--r) * -0.72); top: -1px; width: calc(var(--r) * 1.44); height: 2px; border-radius: 1px; background: var(--red); transform: rotate(-45deg); pointer-events: none; }
+.mstrait .schip {
+  position: absolute; left: calc(var(--r) + 6px); top: 0; transform: translateY(-50%);
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; box-sizing: border-box;
+  background: var(--mat); -webkit-backdrop-filter: var(--mat-blur); backdrop-filter: var(--mat-blur); box-shadow: var(--mat-line), var(--sh-sm);
+  font: 600 12px/16px var(--font); color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; pointer-events: none;
+  transition: opacity var(--d2) var(--ease);
+}
+.mstrait .schip.left { left: auto; right: calc(var(--r) + 6px); }
+.mstrait .schip.hid { opacity: 0; }
+.mstrait.lit .schip { opacity: 1; }
+.mstrait.closed .schip { color: var(--crit-text); }
+.mapbox:not(.zd) .mstrait .schip { opacity: 0; }
+.mstrait .stip {
+  position: absolute; left: calc(var(--r) + 6px); top: 16px; display: none; flex-direction: column; gap: 2px; width: max-content; max-width: 260px;
+  padding: 8px 12px; border-radius: 12px; background: var(--tip); color: var(--tip-tx); font: 500 12px/16px var(--font); box-shadow: var(--sh-sm); pointer-events: none;
+}
+.mstrait .stip b { font-weight: 600; }
+.mstrait .stip .sv { opacity: 0.7; font-variant-numeric: tabular-nums; }
+.mstrait.lit .stip { display: flex; }
+.mstrait.lit { z-index: 3; }
+
+/* risk spots: a red ring every 2 s where an open story sits */
+.mspot { position: relative; display: block; width: 0; height: 0; }
+.mspot i { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--red); }
+.mspot i + i { animation: rp-spot 2s var(--ease) infinite; }
+@keyframes rp-spot { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(3.2); opacity: 0; } }
+.rp-hidden .mspot i + i { animation-play-state: paused; }
+/* the places an answer is about: a still white ring */
+.mring { position: relative; display: block; width: 0; height: 0; }
+.mring i { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
+.mring i + i { display: none; }
+
 /* --- map controls: one capsule at the bottom right --- */
 .mctl {
   position: absolute; right: 20px; bottom: 20px; z-index: 3; display: flex; align-items: center; gap: 2px;
@@ -88,6 +136,7 @@
 .mlegend .sw.lane { width: 16px; height: 2px; border-radius: 1px; background: var(--lane); opacity: 0.7; }
 .mlegend .sw.choke { width: 6px; height: 6px; margin: 0 1px; border-radius: 1px; background: var(--signal); transform: rotate(45deg); }
 .mlegend .sw.site { width: 8px; height: 8px; border-radius: 2px; background: var(--ink); }
+.mlegend .sw.strait { width: 10px; height: 10px; border-radius: 50%; background: color-mix(in srgb, var(--ink) 14%, transparent); box-shadow: inset 0 0 0 1px var(--tx2); }
 .mlegend .sw.sig { width: 6px; height: 6px; border-radius: 3px; background: var(--signal); }
 .mlegend .sw.shock { width: 10px; height: 10px; border-radius: 5px; background: var(--high-fill); box-shadow: 0 0 0 1.5px var(--dot-stroke); }
 .mlegend > .fill, .mlegend > .feedst { min-width: 0; }
@@ -97,6 +146,8 @@
 @media (max-width: 760px) { .mctl, .legend.mlegend { display: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
+  .mspot i + i { animation: none; display: none; }
+  .mstrait, .mstrait .disc, .mstrait .schip { transition: none; }
   .mcp .ring { animation: none; display: none; }
   .mpill, .mcp, .msite .slab { transition: none; }
 }
