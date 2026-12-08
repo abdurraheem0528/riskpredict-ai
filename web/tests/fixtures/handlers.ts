@@ -2,6 +2,7 @@
 // workspace: 'new' has no connections (Empty), 'active' has a connected sheet and risks.
 import { http, HttpResponse, delay } from 'msw';
 import * as F from './data';
+import { assistantHandlers } from './assistant';
 
 export type FixtureState = 'new' | 'active';
 const u = (p: string) => `${F.API}${p}`;
@@ -9,12 +10,14 @@ const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json({ type: 'about:blank', title: detail, status, code, detail }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 
-export function handlers(state: FixtureState = 'active', opts: { slow?: boolean } = {}) {
+export function handlers(state: FixtureState = 'active', opts: { slow?: boolean; role?: 'owner' | 'admin' | 'editor' | 'viewer'; chats?: boolean } = {}) {
   const active = state === 'active';
   const wait = async () => {
     if (opts.slow) await delay(60_000);
   };
   return [
+    // first: the assistant, and /v1/me as it saves interests (not for the slow sign-in tests)
+    ...(opts.slow ? [] : assistantHandlers({ role: opts.role, chats: opts.chats })),
     http.post(u('/v1/auth/refresh'), () => HttpResponse.json(F.tokens())),
     http.post(u('/v1/auth/sign-in'), async ({ request }) => {
       const b = (await request.json()) as { email: string; password: string };

@@ -96,7 +96,7 @@ export function withAlpha(c: string, a: number): string {
 
 function layersFor(P: Palette, T: Ramps, heat: boolean) {
   const zr = (v: ExpressionSpecification | number): ExpressionSpecification => ['interpolate', ['linear'], ['zoom'], T.d0, 0, T.d1, v];
-  const vis: ExpressionSpecification = ['-', 1, ['*', 0.75, st('dim')]];
+  const vis: ExpressionSpecification = ['-', 1, ['*', 0.65, st('dim')]];
   const notSite: ExpressionSpecification = ['!=', ['get', 'kind'], 'site'];
   return [
     ...(heat
@@ -156,7 +156,7 @@ function layersFor(P: Palette, T: Ramps, heat: boolean) {
       paint: {
         'text-color': P.tx2, 'text-halo-color': P.halo, 'text-halo-width': 1.5,
         // hidden under a pill, faint when filtered out
-        'text-opacity': ['*', ['-', 1, st('pill')], ['-', 1, ['*', 0.75, st('dim')]]] as ExpressionSpecification,
+        'text-opacity': ['*', ['-', 1, st('pill')], ['-', 1, ['*', 0.65, st('dim')]]] as ExpressionSpecification,
       },
     },
   ];
@@ -207,7 +207,7 @@ function CountryTint({ data }: { data: EntityFc | null }) {
 }
 
 /**
- * The entity layers. `dimmed`: ids kept bright (the rest fade to 25%), or null for none.
+ * The entity layers. `dimmed`: ids kept bright (the rest fade to 35%), or null for none.
  * `pills`: how many of the highest scores get a pill at overview zoom; `false`: no entity
  * pills at all, not even for the hovered or selected entity (the screen marks its stories
  * with StoryPills instead, at the place the trouble is).
@@ -218,6 +218,7 @@ export function EntityMap({
   pills = 3,
   heat = true,
   tint = true,
+  home = false,
   onPick,
 }: {
   data: EntityFc | null;
@@ -225,6 +226,8 @@ export function EntityMap({
   pills?: number | false;
   heat?: boolean;
   tint?: boolean;
+  /** Mark the home site (the most critical, as the site labels rank them) with a white house pin. */
+  home?: boolean;
   onPick?: (entityId: string) => void;
 }) {
   const { map } = useMap();
@@ -334,7 +337,7 @@ export function EntityMap({
     <>
       {tint && <CountryTint data={fc} />}
       <Pills data={fc} top={top} show={pills !== false} onPick={(id) => pick.current?.(id)} />
-      <Sites data={fc} />
+      <Sites data={fc} home={home} />
     </>
   );
 }
@@ -556,12 +559,12 @@ export function placeSiteLabels(items: readonly { id: string; box: [number, numb
 }
 
 /** The business's sites: 10 px rounded ink squares with a land outline and a label from the pill zoom. */
-function Sites({ data }: { data: EntityFc | null }) {
+function Sites({ data, home = false }: { data: EntityFc | null; home?: boolean }) {
   const { map, lib } = useMap();
   const P = usePalette();
   const sites = useMemo(() => siteLabelOrder((data?.features ?? []).filter((f) => f.properties.kind === 'site')), [data]);
   const many = sites.length > MAX_SITE_MARKERS;
-  const recs = useRef(new Map<string, { m: Marker; lab: HTMLSpanElement; at: [number, number] }>());
+  const recs = useRef(new Map<string, { m: Marker; sq: HTMLSpanElement; lab: HTMLSpanElement; at: [number, number] }>());
 
   useEffect(() => {
     if (!map || !lib) return;
@@ -592,16 +595,20 @@ function Sites({ data }: { data: EntityFc | null }) {
         });
         const m = new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0', subpixelPositioning: true }).setLngLat(at).addTo(map);
         root.style.zIndex = '2';
-        r = { m, lab, at };
+        r = { m, sq, lab, at };
         recs.current.set(id, r);
       } else {
         r.m.setLngLat(at);
         r.at = at;
       }
       r.lab.textContent = f.properties.name;
+      const isHome = home && f === sites[0];
+      r.sq.classList.toggle('home', isHome);
+      // The house sits over a nearby site's square (Rotterdam is 40 km from Eindhoven).
+      (r.sq.parentElement as HTMLElement).style.zIndex = isHome ? '3' : '2';
     }
     placeLabels(map, sites, recs.current);
-  }, [map, lib, sites, many]);
+  }, [map, lib, sites, many, home]);
 
   // Labels that would land on each other: the more critical site keeps its label, re-checked
   // after every move (two sites 90 km apart share one spot at world zoom and part as it zooms in).

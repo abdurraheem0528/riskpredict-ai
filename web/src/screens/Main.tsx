@@ -1,20 +1,19 @@
-// design/project/Main.dc.html (Overview) and the Risks list (System-Nav, phone), as redesigned
+// The Risks list (System-Nav, phone), as redesigned
 // for plain reading: each row is one story, listed once by place ("Shipping through Bab
 // el-Mandeb"), with the real headline of its strongest report, what it reaches, and its score
 // on the 0–100 scale. The map marks each story on screen at the place the trouble is.
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { FeatureCollection, Point } from 'geojson';
-import { prefetchRiskDetail, useDisruptions, useMapEntities, useMapEvents, useRisk, useRiskSummary, useRisks, useFeedHealth, type Risk, type RiskSort } from '../api/queries';
+import { prefetchRiskDetail, useDisruptions, useMapEntities, useMapEvents, useRiskSummary, useRisks, useFeedHealth, type Risk, type RiskSort } from '../api/queries';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../app/Session';
 import { useDismiss, useWorkspaceState } from '../app/TopBar';
 import { Link, navigate, useLocation } from '../lib/router';
-import { CATEGORIES, CATEGORY_ORDER, LEVELS, fmtInt, levelOf, plural, scoreText, type RiskCategory } from '../lib/format';
-import { Receipt, rowHeadline, rowPlace } from '../ui/rows';
-import { levelsLine, reachLine, receipt } from '../lib/story';
-import { countryName } from '../map/geo';
+import { CATEGORIES, CATEGORY_ORDER, fmtInt, levelOf, plural, scoreText, type RiskCategory } from '../lib/format';
+import { rowHeadline, rowPlace } from '../ui/rows';
+import { reachLine } from '../lib/story';
 import { useMap } from '../map/MapRoot';
-import { fitTo, moveTo, sheetPadding, useIdleRotation, useOpeningMove, type LonLat } from '../map/camera';
+import { fitTo, moveTo, sheetPadding, useOpeningMove, type LonLat } from '../map/camera';
 import { EntityMap } from '../map/EntityLayers';
 import { Chokepoints, useChokepoints } from '../map/Chokepoints';
 import { StoryPills, storyPills } from '../map/StoryPills';
@@ -26,7 +25,7 @@ import { clearFocus, setHovered, setSelected, useFocus } from '../map/focus';
 import { useGazetteer, usePlaced } from '../map/data';
 import { Icon } from '../ui/Icon';
 import { ErrorState, FeedStatus, SkeletonRows } from '../ui/parts';
-import { ScoreScale, ScoreStrip } from '../ui/ScoreScale';
+import { ScoreScale } from '../ui/ScoreScale';
 import { CountUp } from '../live/CountUp';
 import { LiveLine } from '../live/LiveDot';
 import { useListMotion } from '../live/presence';
@@ -83,19 +82,22 @@ function SortMenu({ sort, setSort }: { sort: RiskSort; setSort: (s: RiskSort) =>
   );
 }
 
-export function Main({ mode }: { mode: 'overview' | 'register' }) {
+export function Main() {
   const { workspace, stream } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
-  const entityFilter = mode === 'register' ? query.get('entity') : null;
-  const [category, setCategory] = useState<RiskCategory | null>(null);
+  const entityFilter = query.get('entity');
+  // /risks?category=… (the assistant's "N more in categories you don't follow") opens filtered.
+  const [category, setCategory] = useState<RiskCategory | null>(() => {
+    const c = query.get('category');
+    return c && c in CATEGORIES ? (c as RiskCategory) : null;
+  });
   const [sort, setSort] = useState<RiskSort>('-score');
-  const [picked, setPicked] = useState<string | null>(null);
   useGazetteer(); // country names in the place phrases
 
   const summary = useRiskSummary(ws);
   // One row per story (a category at a place): a report that reaches ten suppliers is one row.
-  const risks = useRisks(ws, { category: mode === 'overview' ? null : category, sort: mode === 'overview' ? '-score' : sort, limit: mode === 'overview' ? 3 : 50, entityId: entityFilter, group: entityFilter ? null : 'story' });
+  const risks = useRisks(ws, { category, sort, limit: 50, entityId: entityFilter, group: entityFilter ? null : 'story' });
   const entities = useMapEntities(ws);
   const health = useFeedHealth();
   const { broken } = useWorkspaceState();
@@ -105,8 +107,6 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
   // A row under the pointer loads its risk, so the place can morph into the risk page's title.
   const qc = useQueryClient();
   const motion = useListMotion(risks.data ? items : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
-  const selected = mode === 'overview' ? (items.find((r) => r.id === picked) ?? items[0] ?? null) : null;
-  const detail = useRisk(ws, selected?.id ?? null);
 
   const placedEntities = usePlaced(entities.data);
   // Feed signals that matched nothing of yours: quiet grey dots that fade with age.
@@ -125,12 +125,12 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
   // for one entity, only that entity does.
   const dimmed = useMemo<Set<string> | null>(() => {
     if (entityFilter) return focusPoint ? new Set([entityFilter]) : null;
-    if (!category || !risks.data || mode === 'overview') return null;
+    if (!category || !risks.data) return null;
     return new Set(items.flatMap((r) => [r.entity.id, ...r.story.entities.map((e) => e.id)]));
-  }, [entityFilter, focusPoint, category, risks.data, items, mode]);
+  }, [entityFilter, focusPoint, category, risks.data, items]);
 
-  // The camera: the opening move to the overview (globe: the densest group), or the one entity
-  // the list is filtered to; idle rotation on the overview.
+  // The camera: the opening move (globe: the densest group), or the one entity the list is
+  // filtered to.
   const { map } = useMap();
   const points = useMemo(() => placedEntities?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placedEntities]);
   const fitBox = useMemo(() => boxOf(placedEntities?.fc), [placedEntities]);
@@ -141,36 +141,19 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
     if (focusPoint) moveTo(map, { center: focusPoint, zoom: Math.max(map.getZoom(), 3.2), padding: sheetPadding('left', 344) });
     else if (fitBox) fitTo(map, fitBox, sheetPadding('left', 344));
   }, [map, entityFilter, focusPoint, fitBox, placedEntities]);
-  useIdleRotation(map, mode === 'overview' && !entityFilter);
 
   // Linked hover and selection: a row, its story's pill, and its entity's dot and lanes.
   const focus = useFocus();
   // Sea lanes of the declared routes, and how many pass each chokepoint.
   const disruptions = useDisruptions();
   const lanes = useLanes(entities.data, disruptions.data);
-  // Only a pick selects on the map (the open row shows the top story either way, and nothing
-  // selected lets the globe turn); Esc or a click on open map lets go.
-  const selectedEntity = picked ? (selected?.entity.id ?? null) : null;
+  // The entity the list is filtered to is the one selected on the map.
   useEffect(() => {
-    setSelected(mode === 'overview' ? selectedEntity : (entityFilter ?? null));
-  }, [mode, selectedEntity, entityFilter]);
+    setSelected(entityFilter ?? null);
+  }, [entityFilter]);
   useEffect(() => () => clearFocus(), []);
-  useEffect(() => {
-    if (!map || mode !== 'overview') return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPicked(null);
-    const onClick = (e: { point: { x: number; y: number } }) => {
-      const hit = map.getLayer('ents-hit') ? map.queryRenderedFeatures([e.point.x, e.point.y], { layers: ['ents-hit'] }) : [];
-      if (!hit.length) setPicked(null);
-    };
-    window.addEventListener('keydown', onKey);
-    map.on('click', onClick);
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      map.off('click', onClick);
-    };
-  }, [map, mode]);
 
-  // A pill per story on screen (the Overview's three rows, the list's first five, and a hovered
+  // A pill per story on screen (the list's first five, and a hovered
   // or selected one further down), at the chokepoint or at the reached entity.
   const chokepoints = useChokepoints();
   const placedById = useMemo(
@@ -179,16 +162,12 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
   );
   const reaches = (r: Risk, id: string | null) => !!id && (r.entity.id === id || r.story.entities.some((e) => e.id === id));
   const pilled = useMemo(() => {
-    const top = items.slice(0, mode === 'overview' ? 3 : 5);
+    const top = items.slice(0, 5);
     const more = items.filter((r) => !top.includes(r) && (reaches(r, focus.hovered) || reaches(r, focus.selected))).slice(0, 2);
     return storyPills([...top, ...more], chokepoints, placedById);
-  }, [items, mode, chokepoints, placedById, focus.hovered, focus.selected]);
+  }, [items, chokepoints, placedById, focus.hovered, focus.selected]);
   const unlabelled = useMemo(() => new Set(pilled.flatMap((p) => (p.chokepoint ? [p.chokepoint] : []))), [pilled]);
 
-  const flyTo = (r: Risk) => {
-    const at = pilled.find((p) => p.id === r.id)?.at ?? placedById.get(r.entity.id)?.at;
-    if (map && at) moveTo(map, { center: at, zoom: Math.max(map.getZoom(), 2.6), padding: sheetPadding('left', 344) });
-  };
   const rowHover = (entityId: string) => ({
     onMouseEnter: () => setHovered(entityId, 'list'),
     onMouseLeave: () => setHovered(null, 'list'),
@@ -197,35 +176,18 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
   });
   const hl = (r: Risk) => (focus.source === 'map' && reaches(r, focus.hovered) ? ' hl' : '');
 
-  // A dot or pill picked on the map: its story on the overview, the list for that entity otherwise.
-  const pickEntity = (entityId: string) => {
-    const row = items.find((r) => reaches(r, entityId));
-    if (mode === 'overview' && row) {
-      setPicked(row.id);
-      flyTo(row);
-    } else navigate(`/register?entity=${entityId}`);
-  };
+  // A dot or pill picked on the map: the list for that entity.
+  const pickEntity = (entityId: string) => navigate(`/register?entity=${entityId}`);
 
   const byCategory = summary.data?.stories_by_category ?? summary.data?.by_category;
   const chips = CATEGORY_ORDER.filter((c) => (byCategory?.[c] ?? 0) > 0);
   // A story is one category at one place, however many entities it reaches; the headline counts them.
   const open = summary.data?.story_count ?? summary.data?.open_count ?? 0;
   const noRisks = summary.isSuccess && open === 0;
-  const scores = summary.data?.story_scores ?? (mode === 'overview' ? summary.data?.top.map((r) => r.score) : items.map((r) => r.score)) ?? [];
-  const levels = levelsLine(scores, (s) => LEVELS[levelOf(s)].name);
 
   let header: ReactNode;
   if (summary.isPending) header = <div className="sk" style={{ height: 52, width: 220 }} />;
   else if (summary.isError) header = <ErrorState error={summary.error} retry={() => void summary.refetch()} />;
-  else if (mode === 'overview')
-    header = (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-        <h1 className="h2">
-          <CountUp value={open} format={(n) => (Math.round(n) === 0 ? 'No risks touch your business' : `${plural(Math.round(n), 'risk')} ${Math.round(n) === 1 ? 'touches' : 'touch'} your business`)} />
-        </h1>
-        <LiveLine status={stream} scoredAt={summary.data.last_scored_at} lead={levels ? `${levels}.` : ''} />
-      </div>
-    );
   else
     header = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -247,9 +209,9 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
 
       <aside className="sheet w344 glass" aria-label="Risks">
         <Grab />
-        <div className="sec" style={{ paddingTop: 18, paddingBottom: mode === 'register' && chips.length && !entityFilter ? 6 : 14 }}>
+        <div className="sec" style={{ paddingTop: 18, paddingBottom: chips.length && !entityFilter ? 6 : 14 }}>
           {header}
-          {mode === 'register' && !entityFilter && chips.length > 0 && (
+          {!entityFilter && chips.length > 0 && (
             <div className="chiprow" role="group" aria-label="Category" style={{ marginTop: 10 }}>
               <button type="button" className={`chip${category === null ? ' on' : ''}`} aria-pressed={category === null} onClick={() => setCategory(null)}>
                 All<small>{fmtInt(open)}</small>
@@ -263,12 +225,6 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
             </div>
           )}
         </div>
-
-        {mode === 'overview' && scores.length > 0 && (
-          <div className="sec" style={{ paddingTop: 10, paddingBottom: 14 }}>
-            <ScoreStrip scores={scores} />
-          </div>
-        )}
 
         <div className="sec" style={{ paddingTop: 8, paddingBottom: 8 }}>
           {entityFilter && (
@@ -293,35 +249,19 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
               </span>
             </div>
           ) : (
-            <div role="group" aria-label={mode === 'overview' ? 'Top risks' : 'Risks in this category'} className="rp-rows" ref={motion.ref}>
-              {items.map((r) =>
-                mode === 'overview' ? (
-                  <div key={r.id} {...motion.row(r.id)}>
-                    <button
-                      type="button"
-                      className={`rrow${selected?.id === r.id ? ' on' : ''}${hl(r)}`}
-                      aria-expanded={selected?.id === r.id}
-                      onClick={() => { setPicked(r.id); flyTo(r); }}
-                      {...rowHover(r.entity.id)}
-                      data-lvl={levelOf(r.score)}
-                    >
-                      <RowBody r={r} vt={selected?.id === r.id} />
-                    </button>
-                    {selected?.id === r.id && <OpenRow r={r} detail={detail} />}
-                  </div>
-                ) : (
-                  <Link key={r.id} to={`/risks/${r.id}`} className={`rrow${hl(r)}`} {...rowHover(r.entity.id)} {...motion.row(r.id)} data-lvl={levelOf(r.score)} onPointerEnter={() => prefetchRiskDetail(qc, ws, r.id)} onFocusCapture={() => prefetchRiskDetail(qc, ws, r.id)}>
-                    <RowBody r={r} vt />
-                  </Link>
-                ),
-              )}
+            <div role="group" aria-label="Risks in this category" className="rp-rows" ref={motion.ref}>
+              {items.map((r) => (
+                <Link key={r.id} to={`/risks/${r.id}`} className={`rrow${hl(r)}`} {...rowHover(r.entity.id)} {...motion.row(r.id)} data-lvl={levelOf(r.score)} onPointerEnter={() => prefetchRiskDetail(qc, ws, r.id)} onFocusCapture={() => prefetchRiskDetail(qc, ws, r.id)}>
+                  <RowBody r={r} vt />
+                </Link>
+              ))}
               {/* rows that just left the list, fading out where they were */}
               {motion.ghosts.map((g) => (
                 <div key={`gone:${g.key}`} className="rrow rp-leave" style={g.style} aria-hidden="true" inert>
                   <RowBody r={g.item} />
                 </div>
               ))}
-              {mode === 'register' && risks.hasNextPage && (
+              {risks.hasNextPage && (
                 <button type="button" className="b sec2" style={{ width: '100%', marginTop: 8 }} onClick={() => void risks.fetchNextPage()} disabled={risks.isFetchingNextPage}>
                   {risks.isFetchingNextPage && <span className="spin" />}Show more
                 </button>
@@ -330,14 +270,6 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
           )}
         </div>
 
-        {mode === 'overview' && open > 0 && (
-          <div className="sec" style={{ paddingTop: 4, paddingBottom: 12 }}>
-            <Link to="/register" className="b plain" style={{ height: 44, padding: '0 10px', margin: '0 -10px', fontSize: 14 }}>
-              All {fmtInt(open)} {open === 1 ? 'risk' : 'risks'}
-              <Icon name="chev" size={14} stroke={2} />
-            </Link>
-          </div>
-        )}
       </aside>
 
       <MapControls fit={fitBox} fitLabel="Fit all your entities" />
@@ -353,26 +285,6 @@ export function Main({ mode }: { mode: 'overview' | 'register' }) {
         )}
       </Legend>
     </>
-  );
-}
-
-/** The Overview's open row: the two-row receipt, then Open risk and What if. */
-function OpenRow({ r, detail }: { r: Risk; detail: ReturnType<typeof useRisk> }) {
-  const d = detail.data && detail.data.id === r.id ? detail.data : null;
-  return (
-    <div className="ropen">
-      {d ? (
-        <Receipt rows={receipt(d, countryName)} />
-      ) : detail.isError ? (
-        <span className="t13">The numbers did not load.</span>
-      ) : (
-        <span className="sk" style={{ height: 76 }} />
-      )}
-      <div style={{ display: 'flex', gap: 8 }}>
-        <Link to={`/risks/${r.id}`} className="b pri" style={{ flex: 1 }}>Open risk</Link>
-        <Link to={`/scenarios?risk=${r.id}`} className="b sec2">What if</Link>
-      </div>
-    </div>
   );
 }
 

@@ -1,0 +1,342 @@
+// The assistant beside the globe: cards drawn from card data only, the 503 / 429 / network
+// lines, history (open, continue, delete with Undo), "What I watch", and the focus a reply hands
+// the globe. Fixtures: tests/fixtures/assistant.ts (the invented company).
+import { describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { server } from '../setup';
+import { App, makeQueryClient } from '../../src/App';
+import { __resetAuth } from '../../src/api/auth';
+import { CardView } from '../../src/assistant/cards';
+import { ChatPanel, messageApplied, sourceTokens, splitHeadline, type Applied } from '../../src/assistant/ChatPanel';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { SessionProvider, useAuthStatus } from '../../src/app/Session';
+import { MapRoot } from '../../src/map/MapRoot';
+import { closedBy } from '../../src/screens/Home';
+import { handlers } from '../fixtures/handlers';
+import { answer, briefing, chats, riskCard, scenarioCard, sourcesCard, story } from '../fixtures/assistant';
+import { API, WS, risks } from '../fixtures/data';
+import type { Card } from '../../src/assistant/api';
+
+function boot(path = '/') {
+  localStorage.clear();
+  localStorage.setItem('rp.refresh', 'test-refresh-token');
+  localStorage.setItem('rp.workspace', WS);
+  __resetAuth();
+  window.history.replaceState(null, '', path);
+  const client = makeQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  return render(<App client={client} />);
+}
+const composer = () => screen.getByRole('textbox', { name: 'Your question' });
+const log = () => screen.getByRole('log');
+const problem = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>
+  HttpResponse.json({ type: 'about:blank', title: code, status, code, detail }, { status, headers });
+
+describe('cards: drawn from the card data', () => {
+  it('risks: rings, places, reach, links; the categories left out link to the filtered list', () => {
+    const c: Card = { kind: 'risks', items: risks.slice(0, 3).map(story), total: 18, left_out: 3, left_out_by_category: [{ category: 'cyber', name: 'cyber', count: 3 }] };
+    render(<CardView card={c} />);
+    const rows = within(screen.getByRole('list', { name: 'Risks' })).getAllByRole('link');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
+    expect(within(rows[0]).getByRole('img', { name: 'Score 34 of 100, Low' })).toBeInTheDocument();
+    expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '3 more in categories you don’t follow' })).toHaveAttribute('href', '/risks?category=cyber');
+  });
+
+  it('risk: likelihood and impact as words, the explanation, up to three steps and reports with source and age', () => {
+    render(<CardView card={{ ...riskCard, risk: { ...riskCard.risk, advice: 'One.\nTwo.\nThree.\nFour.' } }} />);
+    expect(screen.getByText('Likelihood').nextSibling).toHaveTextContent(/^(Unlikely|Possible|Likely|Very likely|Almost certain)$/);
+    expect(screen.getByText('Impact').nextSibling).toHaveTextContent(/^(Small|Moderate|Large|Severe)$/);
+    expect(within(screen.getByRole('list', { name: 'What to do' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['One.', 'Two.', 'Three.']);
+    const ev = within(screen.getByRole('list', { name: 'Evidence' })).getAllByRole('listitem');
+    expect(ev).toHaveLength(2);
+    expect(ev[0]).toHaveTextContent('Houthis Strike Saudi Ports on Red Sea');
+    expect(ev[0]).toHaveTextContent(/newsdata · 6 h ago/);
+    // no percentages or raw factors
+    expect(document.body.textContent).not.toMatch(/%|0\.\d/);
+  });
+
+  it('scenario: Now → If, stories before → after, what gets worse, the top three, and Open what-if; no days', () => {
+    render(<CardView card={scenarioCard} />);
+    expect(screen.getByRole('img', { name: 'Now: 36' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'If Bab el-Mandeb closes: 45' })).toBeInTheDocument();
+    expect(screen.getByText('If Bab el-Mandeb closes')).toBeInTheDocument();
+    expect(screen.getByText('18 → 19')).toBeInTheDocument();
+    expect(screen.getByText('2 routes and 1 supplier get worse')).toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: 'Biggest changes' })).getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.getByText('34 → 52')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open what-if' })).toHaveAttribute('href', `/scenarios?id=${scenarioCard.scenario_id}`);
+    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bdays?\b|duration/i);
+  });
+
+  it('scenario: a failed run shows its error and no link', () => {
+    render(<CardView card={{ ...scenarioCard, status: 'failed', error: 'The engine stopped before it finished.' }} />);
+    expect(screen.getByText(/did not run\. The engine stopped before it finished\./)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
+  });
+
+  it('sources: each source with its kind, rows and sync age, then the feeds line', () => {
+    render(<CardView card={sourcesCard} />);
+    const row = within(screen.getByRole('list', { name: 'Your data' })).getAllByRole('listitem')[0];
+    expect(row).toHaveTextContent(sourcesCard.sources[0].name);
+    expect(row).toHaveTextContent(/Google Sheet · \d+ rows?/);
+    expect(row).toHaveTextContent(/Synced /);
+    expect(screen.getByText('9 of 10 feeds live')).toBeInTheDocument();
+  });
+
+  it('ignores numbers in the reply text', async () => {
+    server.use(
+      http.post(`${API}/v1/assistant/messages`, async () => {
+        const a = answer('why');
+        const m = { id: 'm2', role: 'assistant', created_at: new Date().toISOString(), text: 'Bab el-Mandeb is at 99, 90% likely, 12 routes.', cards: a.cards, focus: a.focus, suggestions: [] };
+        return HttpResponse.json({ chat_id: 'c-1', user_message: { id: 'm1', role: 'user', text: 'Why?', created_at: m.created_at }, assistant_message: m }, { status: 201 });
+      }),
+    );
+    boot();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
+    expect(within(card).getByRole('img', { name: 'Score 34 of 100, Low' })).toBeInTheDocument();
+    expect(card.textContent).not.toMatch(/99|90|12 routes/);
+  });
+});
+
+describe('the chat panel', () => {
+  it('splits the headline after its first sentence, and names the sources', () => {
+    expect(splitHeadline('18 risks touch Kestrel Components. All are Low.')).toEqual(['18 risks touch Kestrel Components.', 'All are Low.']);
+    expect(splitHeadline('Nothing yet')).toEqual(['Nothing yet', '']);
+    expect(sourceTokens(briefing().sources)).toEqual(['3 news reports', 'Suppliers sheet']);
+  });
+
+  it('shows the question at once, then "Checking your data…", then the answer and its suggestions', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    server.use(
+      http.post(`${API}/v1/assistant/messages`, async ({ request }) => {
+        await gate;
+        const b = (await request.json()) as { text: string };
+        const a = answer(b.text);
+        const at = new Date().toISOString();
+        return HttpResponse.json({ chat_id: 'c-1', user_message: { id: 'u', role: 'user', text: b.text, created_at: at }, assistant_message: { id: 'a', role: 'assistant', text: a.text, created_at: at, cards: a.cards, focus: a.focus, suggestions: a.suggestions } }, { status: 201 });
+      }),
+    );
+    boot();
+    await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }));
+    expect(within(log()).getByText('Why is Bab el-Mandeb at 34?')).toBeInTheDocument();
+    expect(screen.getByText('Checking your data…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
+    expect(composer()).toHaveFocus();
+    release();
+    expect(await screen.findByText(/two recent reports describe attacks/)).toBeInTheDocument();
+    expect(screen.queryByText('Checking your data…')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Suggestions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
+  });
+
+  it('Shift+Enter makes a new line; a counter shows after 900 characters', async () => {
+    boot();
+    const box = await screen.findByRole('textbox', { name: 'Your question' });
+    await userEvent.type(box, 'one{Shift>}{Enter}{/Shift}two');
+    expect(box).toHaveValue('one\ntwo');
+    await userEvent.clear(box);
+    await userEvent.click(box);
+    await userEvent.paste('x'.repeat(901));
+    expect(screen.getByText('901/1000')).toBeInTheDocument();
+    expect(box).toHaveAttribute('maxLength', '1000');
+  });
+
+  it('503: shows the detail as an assistant line and keeps the question in the composer', async () => {
+    server.use(http.post(`${API}/v1/assistant/messages`, () => problem(503, 'assistant_unavailable', 'The assistant is busy right now. Try again in a minute.')));
+    boot();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    expect(await within(log()).findByText('The assistant is busy right now. Try again in a minute.')).toBeInTheDocument();
+    expect(composer()).toHaveValue('Why is Bab el-Mandeb at 34?');
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
+  });
+
+  it('429 with Retry-After: send waits out the countdown', async () => {
+    server.use(http.post(`${API}/v1/assistant/messages`, () => problem(429, 'rate_limited', 'You have asked a lot in a short time.', { 'Retry-After': '2' })));
+    boot();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why?{Enter}');
+    expect(await within(log()).findByText('You have asked a lot in a short time.')).toBeInTheDocument();
+    expect(composer()).toHaveValue('Why?');
+    const wait = screen.getByRole('button', { name: /^Send \(wait [12] s\)$/ });
+    expect(wait).toBeDisabled();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled(), { timeout: 4000 });
+  });
+
+  it('a network error says so plainly, with no retry of its own', async () => {
+    let calls = 0;
+    server.use(http.post(`${API}/v1/assistant/messages`, () => { calls++; return HttpResponse.error(); }));
+    boot();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why?{Enter}');
+    expect(await within(log()).findByText('Couldn’t reach RiskPredict. Check your connection and try again.')).toBeInTheDocument();
+    expect(calls).toBe(1);
+  });
+
+  it('a briefing that fails to load offers a retry', async () => {
+    server.use(http.get(`${API}/v1/assistant/briefing`, () => problem(500, 'internal', 'x')));
+    boot();
+    expect(await within(await screen.findByRole('log')).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+
+  it('history: lists chats, opens one and continues it', async () => {
+    const bodies: { chat_id?: string; text: string }[] = [];
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'POST' && request.url.endsWith('/v1/assistant/messages')) bodies.push((await request.clone().json()) as { text: string });
+    });
+    boot();
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
+    const list = await screen.findByRole('list', { name: 'Your chats' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.getByText('Only you can see your chats.')).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole('button', { name: /^What if Bab el-Mandeb closes for a month\?/ }));
+    expect(await within(log()).findByRole('link', { name: 'Open what-if' })).toBeInTheDocument();
+    await userEvent.type(composer(), 'Which data is this from?{Enter}');
+    expect(await within(log()).findByText('9 of 10 feeds live')).toBeInTheDocument();
+    expect(bodies.at(-1)).toEqual({ chat_id: chats[1].id, text: 'Which data is this from?' });
+    server.events.removeAllListeners();
+  });
+
+  it('history: delete waits 5 s for Undo before it is sent', async () => {
+    server.use(...handlers('active')); // its own list of chats
+    const deletes: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      if (request.method === 'DELETE') deletes.push(request.url);
+    });
+    boot();
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
+    const list = await screen.findByRole('list', { name: 'Your chats' });
+    await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+    await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
+    // deleted for real this time
+    await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
+    expect(deletes).toEqual([]);
+    await waitFor(() => expect(deletes).toHaveLength(1), { timeout: 7000 });
+    expect(deletes[0]).toContain(`/v1/assistant/chats/${chats[0].id}`);
+    server.events.removeAllListeners();
+  }, 10_000);
+
+  it('history: no chats yet', async () => {
+    server.use(...handlers('active', { chats: false }));
+    boot();
+    await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
+    expect(await screen.findByText('No chats yet')).toBeInTheDocument();
+    expect(screen.getByText('Only you can see your chats.')).toBeInTheDocument();
+  });
+
+  it('a viewer can ask', async () => {
+    server.use(...handlers('active', { role: 'viewer' }));
+    boot();
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    expect(await within(log()).findByText(/two recent reports describe attacks/)).toBeInTheDocument();
+  });
+});
+
+describe('What I watch', () => {
+  const openSheet = async () => {
+    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'What I watch' }));
+    return screen.getByRole('dialog', { name: 'What I watch' });
+  };
+
+  it('Everything is on by default; turning it off offers the nine; the last one cannot turn off; Save sends them', async () => {
+    server.use(...handlers('active')); // its own saved interests
+    let saved: unknown;
+    server.events.on('request:start', async ({ request }) => {
+      if (request.method === 'PATCH') saved = await request.clone().json();
+    });
+    boot();
+    expect(await screen.findByText('Showing every kind of risk.')).toBeInTheDocument();
+    const d = await openSheet();
+    const every = within(d).getByRole('switch', { name: 'Everything' });
+    expect(every).toBeChecked();
+    const nine = within(d).getAllByRole('switch').slice(1);
+    expect(nine.map((s) => s.closest('label')!.textContent)).toEqual(['Natural hazards', 'Shipping and logistics', 'Geopolitics', 'Sanctions', 'Trade policy', 'Cyber', 'Financial', 'Labour', 'Other']);
+    for (const s of nine) expect(s).toBeDisabled();
+    expect(within(d).getByRole('button', { name: 'Save' })).toBeDisabled();
+    await userEvent.click(every);
+    for (const s of nine) expect(s).toBeEnabled();
+    for (const s of nine.slice(0, 8)) await userEvent.click(s);
+    expect(nine[8]).toBeChecked();
+    expect(nine[8]).toBeDisabled();
+    await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(saved).toEqual({ interests: ['other'] });
+    // the briefing is fetched again and the hint is gone (interests are set)
+    await waitFor(() => expect(screen.queryByText('Showing every kind of risk.')).not.toBeInTheDocument());
+    server.events.removeAllListeners();
+  });
+
+  it('the first-run hint is dismissed per workspace', async () => {
+    boot();
+    await userEvent.click(within(await screen.findByText('Showing every kind of risk.')).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Showing every kind of risk.')).not.toBeInTheDocument();
+    expect(localStorage.getItem(`rp.interests-hint.${WS}`)).toBe('1');
+  });
+
+  it('is read-only for others', async () => {
+    server.use(...handlers('active', { role: 'editor' }));
+    boot();
+    const d = await openSheet();
+    expect(within(d).getByText('Ask an admin to change this.')).toBeInTheDocument();
+    for (const s of within(d).getAllByRole('switch')) expect(s).toBeDisabled();
+    expect(within(d).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
+  });
+});
+
+describe('focus: what a reply hands the globe', () => {
+  it('a reply with places applies them; a scenario turns on the what-if with its closed straits', () => {
+    const why = answer('why');
+    const a = messageApplied(why)!;
+    expect(a.focus.chokepoints).toEqual(['bab_el_mandeb']);
+    expect(a.scenario).toBeNull();
+    expect(closedBy(a).size).toBe(0);
+    const w = messageApplied(answer('what if'))!;
+    expect(w.scenario?.scenario_id).toBe(scenarioCard.scenario_id);
+    expect([...closedBy(w)]).toEqual(['bab_el_mandeb']);
+    // a failed scenario turns nothing on
+    expect(messageApplied({ cards: [{ ...scenarioCard, status: 'failed' }], focus: { countries: [], ports: [], chokepoints: [], entity_ids: [], risk_ids: [] } })).toBeNull();
+  });
+
+  it('a reply applies its focus; a new chat, or Back to briefing, clears it', async () => {
+    const onApply = vi.fn();
+    localStorage.setItem('rp.refresh', 'test-refresh-token');
+    localStorage.setItem('rp.workspace', WS);
+    __resetAuth();
+    function Harness() {
+      return useAuthStatus() === 'signed-in' ? (
+        <SessionProvider loading={null} error={() => null} noWorkspace={null}>
+          <ChatPanel onApply={onApply} hasEntities />
+        </SessionProvider>
+      ) : null;
+    }
+    const client = makeQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <MapRoot><Harness /></MapRoot>
+      </QueryClientProvider>,
+    );
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'What if Bab el-Mandeb closes for a month?{Enter}');
+    await within(log()).findByRole('link', { name: 'Open what-if' });
+    const a = onApply.mock.lastCall![0] as Applied;
+    expect(a.focus.entity_ids).toHaveLength(2);
+    expect([...closedBy(a)]).toEqual(['bab_el_mandeb']);
+    await userEvent.click(screen.getAllByRole('button', { name: 'New chat' })[0]);
+    expect(onApply).toHaveBeenLastCalledWith(null);
+    expect(within(log()).queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
+    // an opened chat applies its last answer; Back to briefing clears it
+    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 34\?/ }));
+    await waitFor(() => expect((onApply.mock.lastCall![0] as Applied | null)?.focus.chokepoints).toEqual(['bab_el_mandeb']));
+    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Back to briefing' }));
+    expect(onApply).toHaveBeenLastCalledWith(null);
+  });
+});

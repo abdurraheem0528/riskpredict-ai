@@ -1,6 +1,6 @@
 // The base map's geometry and paint: the graticule, borders and coastlines split out of
 // the country polygons, the sky, and the base layers' colours for a palette.
-import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Polygon, Position } from 'geojson';
+import type { Feature, FeatureCollection, MultiLineString, MultiPolygon, Point, Polygon, Position } from 'geojson';
 import type { SkySpecification } from 'maplibre-gl';
 import type { Palette } from '../lib/theme';
 
@@ -97,4 +97,45 @@ export function basePaint(P: Palette): [string, string, unknown][] {
     ['borders', 'line-color', P.border],
     ['coast', 'line-color', P.coast],
   ];
+}
+
+/** White country names over the imagery, with a soft dark halo (the same in both themes). */
+export const IMAGERY_LABEL_PAINT = { 'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,0.55)', 'text-halo-width': 1.2, 'text-halo-blur': 1 };
+export const IMAGERY_CREDIT = 'Imagery: NASA Earth Observatory (Blue Marble, Black Marble)';
+
+/**
+ * The base layers over the satellite imagery, or back to the vector globe: no land fill (the
+ * imagery covers the sea background), thin white borders, no coastline and no graticule, and
+ * the country names shown. [layer, 'paint' | 'layout', property, value].
+ */
+export function imageryBase(on: boolean, P: Palette, globe: boolean): [string, 'paint' | 'layout', string, unknown][] {
+  return on
+    ? [
+        ['land', 'layout', 'visibility', 'none'],
+        ['coast', 'layout', 'visibility', 'none'],
+        ['grat', 'layout', 'visibility', 'none'],
+        ['borders', 'paint', 'line-color', '#ffffff'],
+        ['borders', 'paint', 'line-opacity', 0.26],
+        ['clabels', 'layout', 'visibility', 'visible'],
+      ]
+    : [
+        ['land', 'layout', 'visibility', 'visible'],
+        ['coast', 'layout', 'visibility', 'visible'],
+        ['grat', 'layout', 'visibility', globe ? 'visible' : 'none'],
+        ['borders', 'paint', 'line-color', P.border],
+        ['borders', 'paint', 'line-opacity', 1],
+        ['clabels', 'layout', 'visibility', 'none'],
+      ];
+}
+
+/** Country label points from the gazetteer's centroids (one per name). */
+export function countryLabelPoints(c: Record<string, [number, number, string]>): FeatureCollection<Point> {
+  const seen = new Set<string>();
+  const features: Feature<Point>[] = [];
+  for (const [lon, lat, name] of Object.values(c)) {
+    if (seen.has(name)) continue;
+    seen.add(name);
+    features.push({ type: 'Feature', properties: { name }, geometry: { type: 'Point', coordinates: [lon, lat] } });
+  }
+  return { type: 'FeatureCollection', features };
 }

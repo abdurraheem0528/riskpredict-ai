@@ -1,0 +1,495 @@
+// The assistant beside the globe (on /): the briefing, then the conversation, suggestions and
+// the composer; the history of chats in place of the log. The engine decides, the assistant
+// explains: every number here comes from the briefing's fields and the cards the server builds,
+// never from the reply's text. No streaming, no typing effect, no avatars.
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../app/Session';
+import { useDismiss } from '../app/TopBar';
+import { ApiError, errorText } from '../api/errors';
+import { ago, plural } from '../lib/format';
+import { Icon } from '../ui/Icon';
+import { ErrorState } from '../ui/parts';
+import { Grab } from '../ui/Grab';
+import { useNow } from '../live/LiveDot';
+import { CardView } from './cards';
+import { MAX_TEXT, ask, deleteChat, getChat, useBriefing, useChats, type Briefing, type Focus, type Message, type ScenarioCard } from './api';
+import { openInterests } from './interests';
+
+/** What a message asks the globe to show; a scenario card turns on the what-if map state. */
+export type Applied = { focus: Focus; scenario: ScenarioCard | null };
+
+type Entry =
+  | { k: 'user'; id: string; text: string }
+  | { k: 'bot'; id: string; msg: Message }
+  | { k: 'note'; id: string; text: string };
+
+const NETWORK = 'Couldn’t reach RiskPredict. Check your connection and try again.';
+const SLOW_MS = 10_000;
+const UNDO_MS = 5_000;
+let seq = 0;
+const nextId = () => `local-${++seq}`;
+
+/** "18 risks touch Atlas. All are Low." → ["18 risks touch Atlas.", "All are Low."] */
+export function splitHeadline(h: string): [string, string] {
+  const m = /^(.+?[.!?])\s+(.+)$/s.exec(h.trim());
+  return m ? [m[1], m[2]] : [h.trim(), ''];
+}
+
+/** The briefing's sources as tokens: "3 news reports", "Suppliers sheet". */
+export function sourceTokens(s: Briefing['sources']): string[] {
+  const out: string[] = [];
+  if (s.reports > 0) out.push(plural(s.reports, 'news report'));
+  if (s.signals > 0) out.push(plural(s.signals, 'market signal'));
+  for (const sh of s.sheets) out.push(/\bsheet$/i.test(sh.name) ? sh.name : `${sh.name} sheet`);
+  return out;
+}
+
+export function messageApplied(m: Pick<Message, 'cards' | 'focus'>): Applied | null {
+  const scenario = (m.cards ?? []).find((c): c is ScenarioCard => c.kind === 'scenario' && c.status === 'completed') ?? null;
+  const f = m.focus;
+  const empty = !f || (!f.countries.length && !f.ports.length && !f.chokepoints.length && !f.entity_ids.length && !f.risk_ids.length);
+  if (empty && !scenario) return null;
+  return { focus: f ?? { countries: [], ports: [], chokepoints: [], entity_ids: [], risk_ids: [] }, scenario };
+}
+
+const dismissKey = (ws: string) => `rp.interests-hint.${ws}`;
+
+export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | null) => void; hasEntities: boolean }) {
+  const { workspace, stream } = useSession();
+  const ws = workspace.id;
+  const briefing = useBriefing(ws);
+  const [view, setView] = useState<'chat' | 'history'>('chat');
+  const [entries, setEntries] = useState<Entry[]>([]);
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [pending, setPending] = useState<{ ctrl: AbortController; at: number } | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [until, setUntil] = useState<number | null>(null);
+  const [follow, setFollow] = useState<string[] | null>(null);
+  const [full, setFull] = useState(false);
+  const input = useRef<HTMLTextAreaElement>(null);
+  const log = useRef<HTMLDivElement>(null);
+  const [faded, setFaded] = useState(false);
+  const applyRef = useRef(onApply);
+  useEffect(() => {
+    applyRef.current = onApply;
+  });
+
+  // Live: when risks change, a fresh briefing, but only while nothing has been asked yet
+  // (a briefing above a conversation is never rewritten).
+  const qc = useQueryClient();
+  const onBriefing = entries.length === 0 && view === 'chat';
+  const onBriefingRef = useRef(onBriefing);
+  useEffect(() => {
+    onBriefingRef.current = onBriefing;
+  });
+  useEffect(
+    () =>
+      qc.getQueryCache().subscribe((e) => {
+        if (e.type !== 'updated' || e.action.type !== 'invalidate') return;
+        const k = e.query.queryKey;
+        if (k[0] === ws && k[1] === 'risks' && onBriefingRef.current) void qc.invalidateQueries({ queryKey: [ws, 'briefing'] });
+      }),
+    [qc, ws],
+  );
+
+  // "Checking your data…", and after 10 s the free plan's note.
+  useEffect(() => {
+    if (!pending) return;
+    const t = setTimeout(() => setSlow(true), Math.max(0, SLOW_MS - (Date.now() - pending.at)));
+    return () => {
+      clearTimeout(t);
+      setSlow(false);
+    };
+  }, [pending]);
+
+  // A Retry-After countdown: send is off until it ends.
+  const now = useTicker(until);
+  const wait = until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
+  useEffect(() => {
+    if (until && wait === 0) setUntil(null);
+  }, [until, wait]);
+
+  // The log follows the conversation; the top fades once it scrolls.
+  useEffect(() => {
+    const el = log.current;
+    if (el && entries.length) el.scrollTop = el.scrollHeight;
+  }, [entries.length, pending]);
+
+  const send = useCallback(
+    (raw: string) => {
+      const text = raw.trim().slice(0, MAX_TEXT);
+      if (!text || pending || until) return;
+      const ctrl = new AbortController();
+      setEntries((es) => [...es, { k: 'user', id: nextId(), text }]);
+      setDraft('');
+      setFollow(null);
+      setPending({ ctrl, at: Date.now() });
+      ask(ws, text, chatId, ctrl.signal).then(
+        (turn) => {
+          if (ctrl.signal.aborted) return;
+          setPending(null);
+          setChatId(turn.chat_id);
+          setEntries((es) => [...es, { k: 'bot', id: turn.assistant_message.id, msg: turn.assistant_message }]);
+          setFollow(turn.assistant_message.suggestions.slice(0, 3));
+          const a = messageApplied(turn.assistant_message);
+          if (a) applyRef.current(a);
+        },
+        (e: unknown) => {
+          if (ctrl.signal.aborted) return;
+          setPending(null);
+          let line = errorText(e);
+          if (e instanceof ApiError) {
+            if (e.code === 'network') line = NETWORK;
+            else if ((e.code === 'assistant_unavailable' || e.code === 'rate_limited') && e.detail) line = e.detail;
+            if (e.code === 'assistant_unavailable' || e.code === 'rate_limited' || e.code === 'network') setDraft(text);
+            if (e.retryAfter && (e.code === 'rate_limited' || e.code === 'assistant_unavailable')) setUntil(Date.now() + e.retryAfter * 1000);
+          }
+          setEntries((es) => [...es, { k: 'note', id: nextId(), text: line }]);
+        },
+      );
+      input.current?.focus();
+    },
+    [ws, chatId, pending, until],
+  );
+
+  const reset = useCallback(() => {
+    pending?.ctrl.abort();
+    setPending(null);
+    setEntries([]);
+    setChatId(null);
+    setFollow(null);
+    setView('chat');
+    applyRef.current(null);
+  }, [pending]);
+
+  // New chat or switching workspace: a clean slate.
+  useEffect(() => () => applyRef.current(null), []);
+
+  const open = async (id: string) => {
+    pending?.ctrl.abort();
+    setPending(null);
+    try {
+      const chat = await getChat(ws, id);
+      setChatId(chat.id);
+      setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
+      setFollow(null);
+      setView('chat');
+      const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && messageApplied(m));
+      applyRef.current(last ? messageApplied(last) : null);
+      requestAnimationFrame(() => input.current?.focus());
+    } catch (e) {
+      setView('chat');
+      setEntries([{ k: 'note', id: nextId(), text: e instanceof ApiError && e.code === 'not_found' ? 'That chat is no longer there.' : errorText(e) }]);
+    }
+  };
+
+  const b = briefing.data;
+  const suggestions = (follow ?? (entries.length === 0 ? (b?.suggestions ?? []) : [])).slice(0, 3);
+  const disabled = !!pending || !!until;
+  const canSend = !!draft.trim() && !disabled;
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      send(draft);
+    }
+  };
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    send(draft);
+  };
+
+  return (
+    <aside className={`chat mat${full ? ' full' : ''}`} aria-label="Assistant">
+      <Grab />
+      <Header
+        view={view}
+        generatedAt={b?.generated_at ?? null}
+        live={stream === 'live'}
+        onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
+        onNew={reset}
+      />
+      {view === 'history' ? (
+        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={reset} onDeleted={(id) => id === chatId && reset()} />
+      ) : (
+        <div
+          className={`clog${faded ? ' fade' : ''}`}
+          ref={log}
+          role="log"
+          aria-live="polite"
+          aria-label="Conversation"
+          onScroll={(e) => setFaded(e.currentTarget.scrollTop > 4)}
+        >
+          {briefing.isPending ? (
+            <div className="cbrief" aria-busy="true">
+              <span className="sk" style={{ height: 30, width: '70%' }} />
+              <span className="sk" style={{ height: 66 }} />
+              <span className="sk" style={{ height: 168 }} />
+            </div>
+          ) : briefing.isError ? (
+            <ErrorState error={briefing.error} retry={() => void briefing.refetch()} />
+          ) : b ? (
+            <BriefingView b={b} ws={ws} hint={hasEntities && workspace.interests === null} />
+          ) : null}
+          {entries.map((e) =>
+            e.k === 'user' ? (
+              <div key={e.id} className="cuser"><p>{e.text}</p></div>
+            ) : e.k === 'bot' ? (
+              <div key={e.id} className="cbot">
+                {e.msg.text && <p className="cbody">{e.msg.text}</p>}
+                {(e.msg.cards ?? []).map((c, i) => <CardView key={i} card={c} />)}
+              </div>
+            ) : (
+              <div key={e.id} className="cbot note"><p className="cbody">{e.text}</p></div>
+            ),
+          )}
+          {pending && (
+            <div className="cbot pending" aria-label="Checking your data">
+              <p className="cbody sec"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Checking your data…</p>
+              {slow && <p className="csec">This can take up to a minute on the free plan.</p>}
+            </div>
+          )}
+        </div>
+      )}
+      {view === 'chat' && suggestions.length > 0 && !pending && (
+        <div className="csugg" role="group" aria-label="Suggestions">
+          {suggestions.map((s) => (
+            <button key={s} type="button" className="csug" disabled={disabled} onClick={() => send(s)}>{s}</button>
+          ))}
+        </div>
+      )}
+      <form className="ccomp" onSubmit={onSubmit}>
+        <button type="button" className="cib" aria-label="New chat" onClick={reset}><Icon name="add" size={18} stroke={2} /></button>
+        <label className="cinput">
+          <span className="vh">Your question</span>
+          <textarea
+            ref={input}
+            rows={1}
+            value={draft}
+            maxLength={MAX_TEXT}
+            placeholder="Ask about a risk or what to do"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            onFocus={() => setFull(true)}
+            onBlur={() => setFull(false)}
+            aria-describedby={wait ? 'cwait' : undefined}
+          />
+        </label>
+        {draft.length > 900 && <span className="ccount tnum" aria-live="polite">{draft.length}/{MAX_TEXT}</span>}
+        <button type="submit" className={`csend${canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
+          {wait ? <span className="tnum cw">{wait}</span> : <Icon name="up" size={18} stroke={2.25} />}
+        </button>
+      </form>
+      {wait > 0 && <p id="cwait" className="vh">You can send again in {wait} seconds.</p>}
+    </aside>
+  );
+}
+
+function useTicker(until: number | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    setNow(Date.now());
+    return () => clearInterval(t);
+  }, [until]);
+  return now;
+}
+
+function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 'history'; generatedAt: string | null; live: boolean; onHistory: () => void; onNew: () => void }) {
+  const now = useNow(generatedAt);
+  const [menu, setMenu] = useState(false);
+  const ref = useDismiss(menu, () => setMenu(false));
+  const when = generatedAt ? `updated ${ago(generatedAt, now)}` : '';
+  return (
+    <div className="chead">
+      <span className="cglyph" aria-hidden="true"><Icon name="signals" size={18} stroke={1.75} /></span>
+      <span className="ctitle">
+        <span className="cname">{view === 'history' ? 'Chats' : 'Briefing'}</span>
+        {view === 'chat' && when && (
+          <span className={`rp-live line${live ? '' : ' off'}`} role="status" aria-live="off">
+            <i aria-hidden="true" />
+            <span>{live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
+          </span>
+        )}
+      </span>
+      <button type="button" className="cib" aria-label={view === 'history' ? 'Close chat history' : 'Chat history'} aria-pressed={view === 'history'} onClick={onHistory}>
+        <Icon name={view === 'history' ? 'back' : 'clock'} size={18} stroke={1.75} />
+      </button>
+      <button type="button" className="cib" aria-label="New chat" onClick={onNew}><Icon name="compose" size={18} stroke={1.75} /></button>
+      <div ref={ref} style={{ position: 'relative' }}>
+        <button type="button" className="cib" aria-label="More" aria-haspopup="true" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
+          <Icon name="more" size={18} stroke={1.75} />
+        </button>
+        {menu && (
+          <div className="menu r" role="menu" aria-label="Assistant" style={{ top: 42, width: 200 }}>
+            <button type="button" role="menuitem" className="mi" onClick={() => { setMenu(false); openInterests(); }}>What I watch</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean }) {
+  const [first, rest] = splitHeadline(b.headline);
+  const tokens = sourceTokens(b.sources);
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(dismissKey(ws)) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const risks = b.cards.find((c) => c.kind === 'risks');
+  return (
+    <section className="cbrief" aria-label="Briefing">
+      <h1 className="chl">{first}</h1>
+      {rest && <p className="chl2">{rest}</p>}
+      {hint && !hidden && (
+        <p className="chint">
+          Showing every kind of risk.{' '}
+          <button type="button" className="clink" onClick={openInterests}>Choose what to watch.</button>
+          <button
+            type="button"
+            className="cib sm"
+            aria-label="Dismiss"
+            onClick={() => {
+              setHidden(true);
+              try {
+                localStorage.setItem(dismissKey(ws), '1');
+              } catch {
+                /* ignore */
+              }
+            }}
+          >
+            <Icon name="close" size={14} stroke={2} />
+          </button>
+        </p>
+      )}
+      <p className="cbody">{b.text}</p>
+      {risks && <CardView card={risks} limit={3} />}
+      {tokens.length > 0 && (
+        <p className="ctok" aria-label="From">
+          {tokens.map((t) => <span key={t}>{t}</span>)}
+        </p>
+      )}
+    </section>
+  );
+}
+
+function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onDeleted: (id: string) => void }) {
+  const chats = useChats(ws, true);
+  const qc = useQueryClient();
+  const [gone, setGone] = useState<string[]>([]);
+  const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const [menu, setMenu] = useState<string | null>(null);
+  const items = useMemo(() => (chats.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => !gone.includes(c.id)), [chats.data, gone]);
+
+  const commit = useCallback(
+    (id: string) => {
+      timers.current.delete(id);
+      setUndo((u) => (u?.id === id ? null : u));
+      deleteChat(ws, id).then(
+        () => {
+          onDeleted(id);
+          void qc.invalidateQueries({ queryKey: [ws, 'chats'] });
+        },
+        () => setGone((g) => g.filter((x) => x !== id)),
+      );
+    },
+    [ws, qc, onDeleted],
+  );
+  // Leaving the list sends the deletes still waiting.
+  useEffect(() => {
+    const ts = timers.current;
+    return () => {
+      for (const [id, t] of ts) {
+        clearTimeout(t);
+        void deleteChat(ws, id).then(() => qc.invalidateQueries({ queryKey: [ws, 'chats'] }), () => undefined);
+      }
+      ts.clear();
+    };
+  }, [ws, qc]);
+
+  const remove = (id: string, title: string) => {
+    setMenu(null);
+    setGone((g) => [...g, id]);
+    setUndo({ id, title });
+    timers.current.set(id, setTimeout(() => commit(id), UNDO_MS));
+  };
+  const restore = (id: string) => {
+    const t = timers.current.get(id);
+    if (t) clearTimeout(t);
+    timers.current.delete(id);
+    setGone((g) => g.filter((x) => x !== id));
+    setUndo(null);
+  };
+
+  let body: ReactNode;
+  if (chats.isPending) body = <div className="cbrief"><span className="sk" style={{ height: 52 }} /><span className="sk" style={{ height: 52 }} /></div>;
+  else if (chats.isError) body = <ErrorState error={chats.error} retry={() => void chats.refetch()} />;
+  else if (!items.length)
+    body = (
+      <div className="cempty">
+        <p className="h3">No chats yet</p>
+        <p className="csec">Only you can see your chats.</p>
+      </div>
+    );
+  else
+    body = (
+      <>
+        <div className="agroup" role="list" aria-label="Your chats">
+          {items.map((c) => (
+            <div role="listitem" key={c.id} className="hrow">
+              <button type="button" className="arow" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
+                <span className="at">
+                  <span className="ap">{c.title}</span>
+                  <span className="ar">{ago(c.updated_at)}</span>
+                </span>
+              </button>
+              <ChatMenu open={menu === c.id} title={c.title} onToggle={() => setMenu((m) => (m === c.id ? null : c.id))} onClose={() => setMenu(null)} onDelete={() => remove(c.id, c.title)} />
+            </div>
+          ))}
+        </div>
+        {chats.hasNextPage && (
+          <button type="button" className="b sec2" style={{ width: '100%' }} onClick={() => void chats.fetchNextPage()} disabled={chats.isFetchingNextPage}>
+            {chats.isFetchingNextPage && <span className="spin" />}Show more
+          </button>
+        )}
+        <p className="csec" style={{ textAlign: 'center' }}>Only you can see your chats.</p>
+      </>
+    );
+
+  return (
+    <div className="clog hist">
+      <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
+      {body}
+      {undo && (
+        <div className="cundo" role="status">
+          <span>Chat deleted</span>
+          <button type="button" className="b plain" onClick={() => restore(undo.id)}>Undo</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChatMenu({ open, title, onToggle, onClose, onDelete }: { open: boolean; title: string; onToggle: () => void; onClose: () => void; onDelete: () => void }) {
+  const ref = useDismiss(open, onClose);
+  return (
+    <div ref={ref} style={{ position: 'relative' }}>
+      <button type="button" className="cib" aria-label={`Options for ${title}`} aria-haspopup="true" aria-expanded={open} onClick={onToggle}>
+        <Icon name="more" size={18} stroke={1.75} />
+      </button>
+      {open && (
+        <div className="menu r" role="menu" aria-label="Chat" style={{ top: 42, width: 160 }}>
+          <button type="button" role="menuitem" className="mi" onClick={onDelete}>Delete</button>
+        </div>
+      )}
+    </div>
+  );
+}

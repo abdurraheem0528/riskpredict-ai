@@ -3,11 +3,13 @@ import { defineNetworkFixture, type NetworkFixture } from '@msw/playwright';
 import { handlers, type FixtureState } from '../fixtures/handlers';
 import { WS } from '../fixtures/data';
 
-type Fx = { state: FixtureState; signedIn: boolean; network: NetworkFixture };
+type Fx = { state: FixtureState; signedIn: boolean; allowConsole: RegExp[]; network: NetworkFixture };
 
 export const test = base.extend<Fx>({
   state: ['active', { option: true }],
   signedIn: [true, { option: true }],
+  // console errors a test expects (a response the browser itself logs, such as a 503)
+  allowConsole: [[], { option: true }],
   network: [
     async ({ context, state }, use) => {
       const network = defineNetworkFixture({ context, handlers: handlers(state), onUnhandledRequest: 'bypass' });
@@ -17,7 +19,7 @@ export const test = base.extend<Fx>({
     },
     { auto: true },
   ],
-  page: async ({ page, signedIn }, use) => {
+  page: async ({ page, signedIn, allowConsole }, use) => {
     await page.addInitScript(
       ([ws, signed]) => {
         if (signed) {
@@ -37,7 +39,7 @@ export const test = base.extend<Fx>({
       });
     });
     page.on('console', (m) => {
-      if (m.type() === 'error') problems.push(`console: ${m.text()}`);
+      if (m.type() === 'error' && !allowConsole.some((re) => re.test(m.text()))) problems.push(`console: ${m.text()}`);
     });
     page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
     await use(page);

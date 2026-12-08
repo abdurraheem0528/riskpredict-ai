@@ -1,5 +1,5 @@
 // The live sequence with motion on (the other specs run with reduced motion): a matched risk
-// from GET /v1/events ripples where its signal is, then the list updates and its rows move.
+// from GET /v1/events ripples where its signal is, then the Risks list updates and its rows move.
 // The fixture in ./fixtures.ts fails the test on any console error or CSP violation.
 import { http, HttpResponse } from 'msw';
 import { test, expect } from './fixtures';
@@ -56,8 +56,8 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
     }),
   );
 
-  await page.goto('/');
-  const top = page.getByRole('button', { name: /^Shipping through Bab el-Mandeb/ });
+  await page.goto('/risks');
+  const top = page.getByRole('link', { name: /^Shipping through Bab el-Mandeb/ });
   await expect(top).toBeVisible({ timeout: 20_000 });
   // the map has drawn (with motion on it may already be turning, so it never settles)
   await expect(page.locator('.mapbox[data-map]:not([data-map="loading"])')).toBeAttached({ timeout: 30_000 });
@@ -89,10 +89,10 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
   await expect.poll(async () => (await seen()).ripple ?? 0, { timeout: 10_000 }).toBeGreaterThan(0);
 
   // then the list updates: the new risk leads, the old first row moves down a place
-  await expect(page.getByRole('button', { name: /^Labour unrest in Taiwan.*Port strike at Kaohsiung/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('link', { name: /^Labour unrest in Taiwan.*Port strike at Kaohsiung/ })).toBeVisible({ timeout: 20_000 });
   const t = await seen();
   expect(t.row).toBeGreaterThan(t.ripple);
   await expect.poll(async () => (await top.boundingBox())!.y, { timeout: 10_000 }).toBeGreaterThan(before + 20);
-  await expect(page.getByRole('heading', { name: '19 risks touch your business' })).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^19 touch your business\./)).toBeVisible({ timeout: 10_000 });
   expect(sent).toBe(true);
 });

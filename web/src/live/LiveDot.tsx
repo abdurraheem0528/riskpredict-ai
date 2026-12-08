@@ -10,7 +10,7 @@ import { ago } from '../lib/format';
 const STATUS: Record<StreamStatus, string> = { live: 'Live', connecting: 'Connecting', retrying: 'Reconnecting', off: 'Offline' };
 
 /** Re-render often enough for the text: every second under a minute, then every 30 s; never while hidden. */
-function useNow(iso: string | null | undefined) {
+export function useNow(iso: string | null | undefined) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;

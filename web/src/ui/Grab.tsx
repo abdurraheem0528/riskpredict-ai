@@ -10,7 +10,7 @@ export function Grab() {
       aria-label={low ? 'Raise the sheet' : 'Lower the sheet to see more map'}
       aria-expanded={!low}
       onClick={(e) => {
-        const sheet = e.currentTarget.closest('.sheet');
+        const sheet = e.currentTarget.closest('.sheet, .chat');
         sheet?.classList.toggle('min', !low);
         if (sheet && !low) sheet.scrollTop = 0;
         setLow(!low);

@@ -21,6 +21,8 @@ const SAMPLE = [
   'Kestrel Components', 'kestrel.test', 'Anatolia Fasteners', 'Lumen Display Co', 'mswjs', 'setupWorker', 'FakeEventSource',
   'Atlas Eindhoven Assembly Plant', 'Formosa Microcircuits', 'Penang Semicon Assembly', 'Pearl River PCB Works', 'news.example.test',
   'Kolwezi Northern Copper', 'Jubail Polymer Industries',
+  // the assistant's fixtures (tests/fixtures/assistant.ts)
+  'Carriers weigh Red Sea return', 'Two reports in two days put attacks', '7d1f3c2a-0000-4000-8000', 'red-sea-2',
 ];
 
 function* files(dir) {

@@ -3,6 +3,7 @@
 // moves into that menu. Risks and Scenarios stay greyed out until a source is live.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { openInterests } from '../assistant/interests';
 import { Icon } from '../ui/Icon';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useAlerts, useConnections, useRiskSummary, useSources } from '../api/queries';
@@ -294,6 +295,9 @@ function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onTogg
             </button>
           )}
           <span className="mdiv" />
+          <button type="button" role="menuitem" className="mi" onClick={() => { onClose(); openInterests(); }}>
+            What I watch
+          </button>
           <button type="button" role="menuitem" className="mi" onClick={() => void signOut().then(() => { qc.clear(); navigate('/sign-in'); })}>
             Sign out
           </button>

@@ -11,6 +11,8 @@ import { match, navigate, useLocation } from './lib/router';
 import { SignIn } from './screens/SignIn';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
+import { Home } from './screens/Home';
+import { InterestsSheet } from './assistant/Interests';
 import { RiskView } from './screens/RiskView';
 import { Scenario } from './screens/Scenario';
 import { Connect } from './screens/Connect';
@@ -115,6 +117,7 @@ function Shell() {
       <TopBar onJump={() => setJump(true)} />
       <Screen />
       {jump && <JumpTo onClose={() => setJump(false)} />}
+      <InterestsSheet />
     </>
   );
 }
@@ -147,9 +150,10 @@ function Screen() {
       );
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
-    // The Risks list answers at /register (its first address) and at /risks.
-    const list = path === '/register' || path === '/risks';
-    return <Main key={`${workspace.id}:${list ? 'risks' : path}`} mode={list ? 'register' : 'overview'} />;
+    // The Risks list answers at /register (its first address) and at /risks; / is the assistant
+    // beside the globe.
+    if (path === '/') return <Home key={workspace.id} />;
+    return <Main key={`${workspace.id}:risks`} />;
   }
   return (
     <Card title="Nothing here">
