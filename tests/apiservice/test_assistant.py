@@ -352,6 +352,86 @@ def test_a_follow_up_may_repeat_numbers_and_ids_from_an_earlier_answer_in_the_sa
 
 
 
+def test_run_scenario_gives_the_model_each_scores_level_and_the_card_keeps_its_shape(client, atlas, fake_http):
+    groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say("The engine ran the closure."))
+    reply = ask(client, atlas, "What if Bab el-Mandeb closes?").json()["assistant_message"]
+    [res] = tool_results(groq.bodies[1])
+    idx = res["index"]
+    assert set(idx) == {"before", "before_level", "after", "after_level"}
+    assert idx["before_level"] == level(idx["before"]) and idx["after_level"] == level(idx["after"])
+    assert res["top_changes"] and all(
+        c["before_level"] == level(c["before"]) and c["after_level"] == level(c["after"]) for c in res["top_changes"])
+    # The card is unchanged: no levels in it.
+    [card] = reply["cards"]
+    assert set(card["index"]) == {"before", "after"} and "_level" not in json.dumps(card)
+
+
+def level(score: float) -> str:
+    return "critical" if score >= 80 else "high" if score >= 60 else "medium" if score >= 40 else "low"
+
+
+def other_level(lv: str) -> str:
+    return "medium" if lv != "medium" else "high"
+
+
+def test_a_level_word_that_does_not_match_the_score_is_retried_once_then_replaced_by_the_template(client, atlas,
+                                                                                                    fake_http):
+    def wrong(body):
+        idx = tool_results(body)[0]["index"]
+        return (f"The risk index goes from {fmt(idx['before'])} to {fmt(idx['after'])}. That pushes the workspace's "
+                f"risk index into the {other_level(idx['after_level'])} range.")  # fmt: skip
+
+    groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(wrong), say(wrong))
+    reply = ask(client, atlas, "What if Bab el-Mandeb closes?").json()["assistant_message"]
+    assert reply["source"] == "template" and reply["text"].startswith("Here's what I found:")
+    assert len(groq.bodies) == 3  # the first answer and one retry, no more
+    retry = groq.bodies[2]["messages"][-1]["content"]
+    assert retry.startswith("Check failed") and "level words don't match a score" in retry and " range" in retry
+    assert "numbers or dates" not in retry  # every number was sourced
+    assert reply["cards"][0]["kind"] == "scenario"
+
+
+def test_the_same_reply_with_the_level_beside_the_right_score_is_kept_as_worded(client, atlas, fake_http):
+    def right(body):
+        idx = tool_results(body)[0]["index"]
+        return (f"The risk index goes from {fmt(idx['before'])} to {fmt(idx['after'])} "
+                f"({idx['after_level'].capitalize()}).")  # fmt: skip
+
+    groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(right))
+    reply = ask(client, atlas, "What if Bab el-Mandeb closes?").json()["assistant_message"]
+    idx = tool_results(groq.bodies[1])[0]["index"]
+    assert reply["source"] == "groq" and len(groq.bodies) == 2
+    assert reply["text"] == f"The risk index goes from {fmt(idx['before'])} to {fmt(idx['after'])} ({level(idx['after']).capitalize()})."
+
+
+def test_markdown_in_a_reply_is_saved_as_plain_text(client, atlas, fake_http):
+    def bold(body):
+        idx = tool_results(body)[0]["index"]
+        return (f"## What changes\nThe overall risk index would jump from **{fmt(idx['before'])} to "
+                f"{fmt(idx['after'])}**.\n* **Bab el-Mandeb** closes\n* `bab_el_mandeb` is the *only* shock")  # fmt: skip
+
+    groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(bold))
+    out = ask(client, atlas, "What if Bab el-Mandeb closes?").json()
+    reply = out["assistant_message"]
+    idx = tool_results(groq.bodies[1])[0]["index"]
+    assert reply["source"] == "groq"
+    assert reply["text"] == (f"What changes\nThe overall risk index would jump from {fmt(idx['before'])} to "
+                             f"{fmt(idx['after'])}.\n- Bab el-Mandeb closes\n- bab_el_mandeb is the only shock")  # fmt: skip
+    saved = client.get(f"/v1/assistant/chats/{out['chat_id']}", headers=hdr(atlas)).json()["messages"][1]["text"]
+    assert saved == reply["text"] and "*" not in saved and "#" not in saved and "`" not in saved
+
+
+def test_a_briefing_with_markdown_or_a_wrong_level_word(client, atlas, fake_http, owner_db):
+    ScriptedGroq(fake_http, say(lambda body: "**" + briefing_reply(body).replace("(Low)", "**(Low)")))
+    b = client.get("/v1/assistant/briefing", headers=hdr(atlas)).json()
+    assert b["source"] == "groq" and "*" not in b["text"] and "(Low)" in b["text"]
+
+    owner_db.execute("TRUNCATE biz.rate_limits, biz.briefings")
+    ScriptedGroq(fake_http, say(lambda body: briefing_reply(body).replace("(Low)", "(High)")))
+    b = client.get("/v1/assistant/briefing", headers=hdr(atlas)).json()
+    assert b["source"] == "template" and "(High)" not in b["text"]
+
+
 def test_a_made_up_number_is_retried_once_then_replaced_by_the_template(client, atlas, fake_http):
     groq = ScriptedGroq(fake_http, calls(("list_risks", {"category": "logistics"})),
                         say("Closing it adds 12 extra days at sea and $4.2M in costs."),

@@ -107,7 +107,7 @@ SCHEMAS: list[dict] = [
         "name": "run_scenario",
         "description": (
             "Run a what-if through the risk engine (at most once per question) and get the risk index and stories "
-            "before and after, and the biggest changes. Shocks (at most 5): "
+            "before and after (each score with its level), and the biggest changes. Shocks (at most 5): "
             "{type: 'event', category, severity 0..1, countries?: [ISO3], ports?: [UN/LOCODE], chokepoints?: [id], "
             "label?} | {type: 'fx', currency: ISO 4217, pct_change} | {type: 'sanction', entity_id}. "
             "Chokepoint ids: " + ", ".join(CHOKEPOINTS) + ". A closure is a logistics event with severity 1, "
@@ -219,7 +219,8 @@ def find_entities(ctx, args: FindEntitiesArgs) -> tuple[dict, None]:
         items.append({"id": e["id"], "name": e["name"], "kind": e["kind"], "place": e["place"],
                       "annual_spend": e["exposure"]["annual_spend"], "spend_currency": e["exposure"]["spend_currency"],
                       "criticality": e["exposure"]["criticality"], "open_risks": e["open_risk_count"],
-                      "max_score": e["max_score"]})  # fmt: skip
+                      "max_score": e["max_score"],
+                      "max_level": names.level(e["max_score"]) if e["max_score"] is not None else None})  # fmt: skip
     return fit({"entities": items}), None
 
 
@@ -275,12 +276,23 @@ def run_scenario(ctx, args: RunScenarioArgs) -> tuple[dict, dict]:
     card = _scenario_card(row, inputs.model_dump(mode="json", exclude_none=True), kinds)
     if card["status"] != "completed":
         return {"scenario_id": card["scenario_id"], "status": "failed", "error": row["error"]}, card
-    result = {k: card[k] for k in ("scenario_id", "index", "stories", "risks", "changed_risks", "entities_worse",
+    # The model sees each score's level beside it, so it never works one out (the card is unchanged).
+    result = {k: card[k] for k in ("scenario_id", "stories", "risks", "changed_risks", "entities_worse",
                                    "entities_worse_by_kind")}  # fmt: skip
+    result["index"] = _with_levels(card["index"])
     result["index_note"] = "risk index 0-100 over every entity (worst risk per category, weighted by criticality)"
-    result["top_changes"] = [{k: c[k] for k in ("title", "entity_name", "category_name", "before", "after")}
+    result["top_changes"] = [{**{k: c[k] for k in ("title", "entity_name", "category_name")}, **_with_levels(c)}
                              for c in card["top_changes"]]  # fmt: skip
     return fit(result), card
+
+
+def _with_levels(d: dict) -> dict:
+    """``{before, before_level, after, after_level}`` from a ``{before, after}`` pair of scores."""
+    out: dict[str, Any] = {}
+    for k in ("before", "after"):
+        out[k] = d.get(k)
+        out[f"{k}_level"] = names.level(d[k]) if d.get(k) is not None else None
+    return out
 
 
 def get_sources(ctx, args: _Args) -> tuple[dict, dict]:

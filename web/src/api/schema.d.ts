@@ -866,7 +866,11 @@ export interface paths {
          *     **Grounding.** Every number in the reply (score, count, share, money, date) must appear in
          *     the snapshot, a tool result of this turn, the question, or an earlier message of the same
          *     chat (its text or an earlier reply's stored cards); every id must be one a tool returned
-         *     in this turn or one in an earlier reply's cards. Another chat never counts. On a miss the model is asked once more; if it misses again, the text is
+         *     in this turn or one in an earlier reply's cards. Another chat never counts. A level word
+         *     that describes risk ("high-risk", "medium range", "(Low)", "is High") must sit in a
+         *     sentence with a sourced score of that level (Low < 40 ≤ Medium < 60 ≤ High < 80 ≤
+         *     Critical). The text is plain: Markdown markers are removed before the check and before it
+         *     is saved. On a miss the model is asked once more; if it misses again, the text is
          *     replaced by a template built from the cards and `source` is `template`. The `cards` are
          *     built by the server from tool results, never from the model's text: draw numbers from
          *     them. `focus` is derived from the cards.

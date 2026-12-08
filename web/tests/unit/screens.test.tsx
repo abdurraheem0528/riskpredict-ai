@@ -103,7 +103,9 @@ describe('screens', () => {
   it('Risks: one row per place, category chips with counts on one row, and the sort menu', async () => {
     boot('/risks');
     expect(await screen.findByRole('heading', { name: 'Risks' })).toBeInTheDocument();
-    expect(screen.getByText(/^18 touch your business\. Checked 4 min ago\.$/)).toBeInTheDocument();
+    // The fixtures' clock is floored to the minute when they load (tests/fixtures/data.ts), so the
+    // 4-minute-old scoring run reads "5 min ago" if the test runs across a minute boundary.
+    expect(screen.getByText(/^18 touch your business\. Checked [45] min ago\.$/)).toBeInTheDocument();
     await screen.findByText('Shipping through Bab el-Mandeb');
     const listed = [...document.querySelectorAll<HTMLElement>('a.rrow')];
     expect(listed).toHaveLength(18);
