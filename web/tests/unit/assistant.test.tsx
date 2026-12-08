@@ -370,6 +370,32 @@ describe('reply text: plain words, display only', () => {
     expect(plainText('bab_el_mandeb, 2*3*4, a * b, C#, 35.7 (Low)')).toBe('bab_el_mandeb, 2*3*4, a * b, C#, 35.7 (Low)');
   });
 
+  // One edge case per pattern rewritten without lookbehind (Safari before 16.4).
+  it('bold **x**: closes at the first "**", and an unpaired "**" is removed', () => {
+    expect(plainText('**a** and **b**')).toBe('a and b');
+    expect(plainText('#**)**(#**')).toBe('#)(#');
+    expect(plainText('A reply cut short **20.4')).toBe('A reply cut short 20.4');
+    expect(plainText('** not bold **')).toBe(' not bold ');
+  });
+
+  it('bold __x__ and italic _x_: ids and words with underscores stay', () => {
+    expect(plainText('bab_el_mandeb, taiwan_strait, risk_score_v2, __init__.py')).toBe('bab_el_mandeb, taiwan_strait, risk_score_v2, init.py');
+    expect(plainText('(__Formosa__) is _the_ supplier; x__y__ and a_b_c stay')).toBe('(Formosa) is the supplier; x__y__ and a_b_c stay');
+    expect(plainText('_a_ _b_\n_c_')).toBe('a b\nc');
+  });
+
+  it('italic *x*: 2*3*4, a * b and a lone "*" stay', () => {
+    expect(plainText('2*3*4, a * b, 5 * and *very* (*really*)')).toBe('2*3*4, a * b, 5 * and very (really)');
+    expect(plainText('*a*,*b*')).toBe('a,b');
+  });
+
+  it('"* " and "• " bullets become one list', () => {
+    expect(textBlocks('Routes:\n* Suez\n• Hormuz\n  * Bab el-Mandeb')).toEqual([
+      { k: 'p', text: 'Routes:' },
+      { k: 'list', items: ['Suez', 'Hormuz', 'Bab el-Mandeb'] },
+    ]);
+  });
+
   it('groups "- " lines into one list between paragraphs', () => {
     expect(textBlocks("Here's what I found:\n- A: 34, Low\n- B: 20, Low\nThat's all.")).toEqual([
       { k: 'p', text: "Here's what I found:" },

@@ -2,24 +2,32 @@
 // but replies saved before that still carry "**", "#" and backticks. Display only: numbers are
 // never read from the text (they come from the cards).
 
+// No regex lookbehind: Safari before 16.4 can't parse one, and the whole chunk would fail to load
+// (scripts/check-bundle.mjs fails the build on one). Where the server's pattern looks behind, these
+// capture the character before the marker and put it back ('$1').
 const HEADING = /^[ \t]{0,3}#{1,6}[ \t]+/gm;
 const BULLET = /^([ \t]*)[*•][ \t]+/gm;
-const BOLD = /\*\*(?=\S)([^\n]+?)(?<=\S)\*\*/g;
-const BOLD_U = /(?<!\w)__(?=\S)([^\n]+?)(?<=\S)__(?!\w)/g;
-const ITALIC = /(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])/g;
-const ITALIC_U = /(?<!\w)_(?=[^\s_])([^_\n]+?)(?<=[^\s_])_(?!\w)/g;
 const CODE = /(`+)([^`\n]+?)\1/g;
+// **x**: the text inside starts and ends with a non-space
+const BOLD = /\*\*(\S(?:[^\n]*?\S)??)\*\*/g;
+// __x__, not inside a word or an id
+const BOLD_U = /(^|\W)__(\S(?:[^\n]*?\S)??)__(?!\w)/g;
+// *x*, not inside a word or next to another asterisk (2*3*4, **)
+const ITALIC = /(^|[^\w*])\*([^\s*](?:[^*\n]*?[^\s*])??)\*(?![\w*])/g;
+// _x_, not inside a word or an id (bab_el_mandeb)
+const ITALIC_U = /(^|\W)_([^\s_](?:[^_\n]*?[^\s_])??)_(?!\w)/g;
 
-/** The same markers the server removes: bold, italic, headings, backticks; `* ` and `• ` lists become `- `. */
+/** The same markers the server removes (api/assistant/plain.py): bold, italic, headings, backticks;
+ * `* ` and `• ` lists become `- `; an unpaired `**` goes too. */
 export function plainText(s: string): string {
   return s
     .replace(HEADING, '')
     .replace(BULLET, '$1- ')
     .replace(CODE, '$2')
     .replace(BOLD, '$1')
-    .replace(BOLD_U, '$1')
-    .replace(ITALIC, '$1')
-    .replace(ITALIC_U, '$1')
+    .replace(BOLD_U, '$1$2')
+    .replace(ITALIC, '$1$2')
+    .replace(ITALIC_U, '$1$2')
     .replace(/\*\*/g, '');
 }
 
