@@ -12,6 +12,7 @@ const problem = (status: number, code: string, detail: string) =>
 
 export function handlers(state: FixtureState = 'active', opts: { slow?: boolean; role?: 'owner' | 'admin' | 'editor' | 'viewer'; chats?: boolean } = {}) {
   const active = state === 'active';
+  let lastScenario = F.scenarioFor('Bab el-Mandeb closes', { shocks: [{ type: 'event', category: 'logistics', severity: 1, chokepoints: ['bab_el_mandeb'], label: 'Bab el-Mandeb closes' }] });
   const wait = async () => {
     if (opts.slow) await delay(60_000);
   };
@@ -76,9 +77,11 @@ export function handlers(state: FixtureState = 'active', opts: { slow?: boolean;
     http.get(u('/v1/scenarios'), () => HttpResponse.json(page([]))),
     http.post(u('/v1/scenarios'), async ({ request }) => {
       const b = (await request.json()) as { name: string; inputs: never };
-      return HttpResponse.json(F.scenarioFor(b.name, b.inputs), { status: 201 });
+      lastScenario = F.scenarioFor(b.name, b.inputs);
+      return HttpResponse.json(lastScenario, { status: 201 });
     }),
-    http.get(u('/v1/scenarios/:id'), () => HttpResponse.json(F.scenarioFor('Bab el-Mandeb closes', { shocks: [] }))),
+    // The what-if last run here, or the assistant's Bab el-Mandeb closure (its "Open what-if").
+    http.get(u('/v1/scenarios/:id'), () => HttpResponse.json(lastScenario)),
     // Live updates are polled; nothing new happens in the fixtures.
     http.get(u('/v1/events'), ({ request }) => {
       const after = new URL(request.url).searchParams.get('after');
