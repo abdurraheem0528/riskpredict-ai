@@ -280,9 +280,12 @@ gzip; 13 KiB gzip more on first load in all.
   checks the live sequence for a mocked `risk.created`. WebGL runs on SwiftShader. The
   assistant's screens: the briefing, a "why" answer with a risk card, a what-if answer
   with the scenario card and the closed strait, hover on a strait and on a supplier, the
-  history list, What I watch, and a 503. `globe.spec.ts` checks the imagery layer and its
-  three textures load, the vector fallback (`?imagery=off`), and logs the frame times of a
-  minute of idle rotation (`rotation · …` in the log).
+  history list, What I watch, and a 503. The screenshots use the vector globe
+  (`rp.imagery=off`, set by `tests/e2e/fixtures.ts`): with the imagery on, every frame costs
+  SwiftShader about 200 ms more and the job ran out of time. `globe.spec.ts` turns it on and
+  checks the imagery layer and its three textures load, the vector fallback
+  (`?imagery=off`), and logs the frame times of a minute of idle rotation (`rotation · …` in
+  the log).
 - Fixtures (`tests/fixtures/`) describe an invented company. They are never imported by
   `src/`, and `check:bundle` fails if any of their names reach `dist/`.
 

@@ -3,6 +3,9 @@
 // Desktop only: the imagery is the same at every width.
 import { test, expect, mapSettled } from './fixtures';
 
+// The imagery on (the other specs use the vector globe: see ./fixtures.ts).
+test.use({ imagery: true });
+
 test.beforeEach(({ browserName: _b }, info) => {
   test.skip(info.project.name !== 'desktop', 'one width is enough');
 });

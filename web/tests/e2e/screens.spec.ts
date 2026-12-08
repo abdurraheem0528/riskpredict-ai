@@ -220,8 +220,8 @@ test.describe('active workspace', () => {
     await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
     await expect(page.getByText(/^Live · updated \d+ min ago$/)).toBeVisible();
     await mapSettled(page);
-    // the satellite globe under the vector one (tests/e2e/globe.spec.ts checks the fallback)
-    await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
+    // the vector globe: the imagery is off for screenshots (tests/e2e/fixtures.ts); globe.spec.ts checks it
+    await expect(page.locator('.mapbox[data-imagery="off"]')).toBeAttached();
     // a circle per strait a drawn route passes, sized and labelled by the spend through it
     await expect(page.locator('.mstrait', { hasText: 'Bab el-Mandeb · $15.4M/yr' })).toBeAttached();
     await expect(page.locator('.mstrait.red', { hasText: 'Bab el-Mandeb' })).toBeAttached();
@@ -236,7 +236,6 @@ test.describe('active workspace', () => {
       });
       expect(box).toEqual({ left: 16, top: 80, bottom: 16, width: 424, radius: '28px' });
     }
-    await page.waitForTimeout(400); // the 300 ms crossfade (none under reduced motion)
     await shot(page, '4-briefing', info.project.name);
 
     await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
