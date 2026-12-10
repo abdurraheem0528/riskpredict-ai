@@ -556,6 +556,19 @@ test.describe('active workspace', () => {
     await shot(page, '7-scenario', info.project.name);
   });
 
+  // A saved what-if opens with its own event (the assistant's "Open what-if": Bab el-Mandeb at
+  // severity 1), not the form's defaults; the map marks Bab el-Mandeb.
+  test('scenario: a saved what-if', async ({ page }, info) => {
+    await page.goto('/scenarios?id=7d1f3c2a-0000-4000-8000-0000000005c1');
+    await expect(page.getByRole('heading', { name: 'Bab el-Mandeb closes' })).toBeVisible();
+    await expect(page.getByLabel('Choke point')).toHaveValue('bab_el_mandeb');
+    await expect(page.getByRole('slider')).toHaveValue('100');
+    await expect(page.getByText('Who feels it first')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Run again' })).toBeVisible();
+    await mapSettled(page);
+    await shot(page, '7-scenario-saved', info.project.name);
+  });
+
   test('jump to', async ({ page, network }, info) => {
     test.skip(info.project.name.startsWith('phone'), 'Jump to opens from the sections menu on phones');
     // a long title stays on one line, cut with an ellipsis, with no sideways scroll
