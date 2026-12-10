@@ -663,3 +663,18 @@ def test_logs_carry_counts_only(client, atlas, fake_http, caplog):
     logged = "\n".join(r.getMessage() for r in caplog.records)
     assert "Nightingale" not in logged and "48213" not in logged
     assert re.search(r"\d+ unsupported numbers", logged)
+
+
+def test_new_workspace_overview_and_specific_followup(client, fake_http):
+    me = sign_up(client, workspace="Paper Mill")
+    model = ScriptedGroq(fake_http, say("I don’t see any suppliers on your sheet."))
+    first = ask(client, me, "What’s going on?")
+    assert first.status_code == 201
+    first = first.json()
+    assert "Connect a sheet" in first["assistant_message"]["text"]
+    assert not model.bodies
+    second = ask(client, me, "Which suppliers are on my sheet?", first["chat_id"])
+    assert second.status_code == 201
+    messages = model.bodies[0]["messages"]
+    assert messages[-2]["content"] == first["assistant_message"]["text"]
+    assert messages[-1]["content"] == "Which suppliers are on my sheet?"
