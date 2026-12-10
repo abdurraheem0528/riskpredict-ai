@@ -114,7 +114,7 @@ def snapshot(conn, workspace_id: UUID, *, now: datetime | None = None) -> dict:
              "level": s["level"], "place": s["place"], "entity": s["entity"]["name"]}
             for s in tops
         ],  # fmt: skip
-        "sources": [{"name": s["name"], "entities": s["entity_count"], "last_sync": s["last_synced_at"]}
+        "sources": [{"name": s["name"], "entities": s["entity_count"], "status": s["status"], "last_sync": s["last_synced_at"]}
                     for s in sources(conn)][:10],  # fmt: skip
         "feeds": feeds["line"],
     }

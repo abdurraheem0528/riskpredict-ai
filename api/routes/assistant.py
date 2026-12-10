@@ -107,7 +107,9 @@ def post_message(body: NewMessage, ctx: WsCtx) -> dict:
     limiter.hit(f"assistant-ws-day:{ctx.workspace_id}", WORKSPACE_PER_DAY, 86400,
                 f"this workspace has asked today's {WORKSPACE_PER_DAY} questions")  # fmt: skip
     try:
-        groq.check_day_budget(settings.groq_chat_model, "chat")
+        from api.assistant.orientation import is_overview
+        if history or not is_overview(body.text):
+            groq.check_day_budget(settings.groq_chat_model, "chat")
         result = Turn(ctx, settings.groq_chat_model).run(history, body.text)
     except groq.GroqUnavailable as exc:
         log.info("assistant unavailable (%s)", exc)
