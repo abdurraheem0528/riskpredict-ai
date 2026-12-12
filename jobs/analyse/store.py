@@ -6,7 +6,7 @@ connection, and nothing raised from here contains row data or the DSN.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Sequence
 
 from psycopg.types.json import Jsonb
@@ -115,7 +115,7 @@ def load_series(dsn: str, now: datetime) -> dict[tuple[str, str], list[tuple[dat
 
 
 NEWS_COUNTS = """
-SELECT e.attrs->>'query' AS term, date_trunc('day', e.published_at) AS day, count(*)
+SELECT e.attrs->>'query' AS term, date_trunc('day', e.published_at, 'UTC') AS day, count(*)
 FROM feeds.events e
 WHERE e.source = 'gdelt' AND e.published_at >= %s AND e.published_at < %s AND e.attrs ? 'query'
 GROUP BY 1, 2
@@ -135,7 +135,7 @@ def load_news_counts(dsn: str, now: datetime) -> tuple[list[tuple[str, datetime,
                 "SELECT term FROM feeds.watch_terms WHERE kind = 'gdelt_query' AND enabled ORDER BY id"
             ).fetchall()
         ]
-    return [(t, d, int(n)) for t, d, n in rows], terms
+    return [(t, d.astimezone(timezone.utc), int(n)) for t, d, n in rows], terms
 
 
 UPSERT_ANOMALY = """
