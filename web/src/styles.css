@@ -434,7 +434,12 @@ button.cap:hover { box-shadow: inset 0 0 0 48px var(--hover); }
 .rw { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--rule); }
 .rw:first-of-type { border-top: 0; }
 .fr { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 13px; line-height: 18px; }
-.sdot { width: 6px; height: 6px; border-radius: 3px; flex: none; background: var(--off); }
+.sdot { width: 6px; height: 6px; border-radius: 3px; flex: none; position: relative; background: var(--off); }
+/* a newer feed run arrived: one ring from the dot (none under reduced motion, see live.css) */
+.sdot-ring { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; box-sizing: border-box;
+  border: 1.5px solid currentColor; color: var(--live); animation: rp-sdot-ring 1100ms var(--ease) both; pointer-events: none; }
+@keyframes rp-sdot-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(4); opacity: 0; } }
+.fpwhen { color: var(--off); font-variant-numeric: tabular-nums; }
 .sdot.live { background: var(--live); }
 .sdot.bad { background: var(--crit-fill); }
 .sdot.warn { background: var(--warn); }

@@ -18,6 +18,8 @@ import { wsh, setWorkspaceId } from '../api/workspace';
 import { errorText } from '../api/errors';
 import { ago, fmtInt, initials } from '../lib/format';
 import { useSession } from './Session';
+import { useNow } from '../live/LiveDot';
+import { motionOff } from '../lib/motion';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../lib/theme';
 
 export type Section = 'overview' | 'register' | 'scenarios' | 'sources';
@@ -95,8 +97,25 @@ function IconLinks({ section, ready, count, broken }: { section: Section; ready:
 }
 
 /** The data feeds in one line, centred in the bar: a source that stopped syncing, else the feeds. */
+/** The newest feed run, so the pill can say how fresh the data is. */
+function lastRun(sources: { last_run_at: string }[] | undefined): string | null {
+  let best: string | null = null;
+  for (const s of sources ?? []) if (!best || s.last_run_at > best) best = s.last_run_at;
+  return best;
+}
+
 function FeedPill({ broken }: { broken: string[] }) {
   const health = useFeedHealth();
+  const ran = lastRun(health.data?.sources);
+  const now = useNow(ran);
+  // One ring from the dot when a poll brings a newer run than the one on screen (not on load).
+  const seen = useRef<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!ran) return;
+    if (seen.current && ran > seen.current && !motionOff()) setTick((t) => t + 1);
+    seen.current = ran;
+  }, [ran]);
   if (!health.isSuccess && !broken.length) return null;
   const f = feedSummary(health.data);
   const warn = broken.length > 0 || f.tone === 'warn';
@@ -105,8 +124,11 @@ function FeedPill({ broken }: { broken: string[] }) {
     : !f.total ? 'No feeds have run yet' : f.down.length ? `${f.live} of ${f.total} feeds up` : `All ${f.total} feeds up`;
   return (
     <div className={`fpill${warn ? ' warn' : ''}`} title={f.downText.join('\n') || undefined}>
-      <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true" />
+      <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true">
+        {tick > 0 && <i key={tick} className="sdot-ring" />}
+      </span>
       <span className="fpt">{text}</span>
+      {ran && !broken.length && <span className="fpwhen">{`updated ${ago(ran, now)}`}</span>}
       <Link to="/connect" className="fpgo">{broken.length ? 'Fix' : 'See feeds'}</Link>
     </div>
   );

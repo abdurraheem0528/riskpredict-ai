@@ -86,6 +86,24 @@
 @keyframes rp-vt-in-back { from { opacity: 0; transform: translateX(-12px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .rp-live > i, .rp-ripple i, .rp-pulse i, .rp-cap, .rp-enter, .rp-leave, .rp-flash { animation: none !important; }
+  .rp-live > i, .rp-ripple i, .rp-pulse i, .rp-cap, .rp-enter, .rp-leave, .rp-flash, .sdot-ring { animation: none !important; }
   .rp-ripple, .rp-pulse { display: none; }
+}
+
+/* Arrival: once per page load the window assembles in one move. The bar settles, the globe
+   comes up out of the space behind it as the camera makes its opening move, then the panel
+   beside it and the map's controls. App.tsx puts .rp-arrive on <html> and takes it off after
+   ARRIVE_MS; nothing plays under reduced motion. */
+.rp-arrive .top { animation: rp-arr-top 520ms var(--ease) both; }
+.rp-arrive .mapbox:not([data-map='loading']) canvas { animation: rp-arr-globe 1200ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+.rp-arrive .chat { animation: rp-arr-side 640ms var(--ease) 240ms both; }
+.rp-arrive .sheet { animation: rp-arr-side-l 640ms var(--ease) 240ms both; }
+.rp-arrive .legend, .rp-arrive .ctrl, .rp-arrive .mlegend { animation: rp-arr-fade 520ms var(--ease) 560ms both; }
+@keyframes rp-arr-top { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes rp-arr-globe { from { opacity: 0; transform: scale(0.965); } }
+@keyframes rp-arr-side { from { opacity: 0; transform: translateX(14px); } }
+@keyframes rp-arr-side-l { from { opacity: 0; transform: translateX(-14px); } }
+@keyframes rp-arr-fade { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rp-arrive .top, .rp-arrive .mapbox canvas, .rp-arrive .chat, .rp-arrive .sheet, .rp-arrive .legend, .rp-arrive .ctrl, .rp-arrive .mlegend { animation: none !important; }
 }

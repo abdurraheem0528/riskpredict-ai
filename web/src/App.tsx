@@ -18,6 +18,7 @@ import { Scenario } from './screens/Scenario';
 import { Connect } from './screens/Connect';
 import { Confirm } from './screens/Confirm';
 import { ErrorState } from './ui/parts';
+import { motionOff } from './lib/motion';
 
 export function makeQueryClient() {
   return new QueryClient({
@@ -100,8 +101,26 @@ function Root() {
   );
 }
 
+/** How long <html> keeps .rp-arrive: long enough for a slow first map load (live.css). */
+const ARRIVE_MS = 5000;
+
+/** The arrival sequence, once per page load, after sign-in; never under reduced motion. */
+function useArrival() {
+  useEffect(() => {
+    if (motionOff()) return;
+    const root = document.documentElement;
+    root.classList.add('rp-arrive');
+    const t = setTimeout(() => root.classList.remove('rp-arrive'), ARRIVE_MS);
+    return () => {
+      clearTimeout(t);
+      root.classList.remove('rp-arrive');
+    };
+  }, []);
+}
+
 function Shell() {
   const [jump, setJump] = useState(false);
+  useArrival();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
