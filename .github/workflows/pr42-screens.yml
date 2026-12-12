@@ -29,7 +29,7 @@ jobs:
         continue-on-error: true
         env:
           CI: "true"
-        run: echo screens already taken
+        run: npx playwright test tests/e2e/screens.spec.ts --project desktop --project phone --project desktop-dark --project phone-dark -g "executive brief|risks$"
       - name: Recording
         continue-on-error: true
         env:
@@ -38,7 +38,7 @@ jobs:
       - name: Commit the pictures
         run: |
           mkdir -p ../pr42-shots
-          true
+          cp -r screenshots/* ../pr42-shots/ || true
           for v in $(find test-results -name '*.webm'); do
             n=$(basename "$(dirname "$v")" | grep -o 'rec-[a-z]*' | head -1)
             ffmpeg -loglevel error -y -i "$v" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "../pr42-shots/${n:-rec}.mp4" || cp "$v" "../pr42-shots/${n:-rec}.webm"
