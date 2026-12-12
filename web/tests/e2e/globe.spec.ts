@@ -48,6 +48,8 @@ test.describe('idle rotation', () => {
 
   test('a minute of idle rotation over the imagery: frame times', async ({ page }) => {
     test.setTimeout(180_000);
+    // only the globe turns when idle; the map opens flat unless the globe was chosen
+    await page.addInitScript(() => localStorage.setItem('rp.projection.v2', 'globe'));
     await page.goto('/');
     await openBriefing(page);
     await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });

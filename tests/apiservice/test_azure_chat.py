@@ -11,6 +11,8 @@ from dataclasses import replace
 import httpx
 import pytest
 
+pytest.importorskip("fastapi")  # the repository-wide CI job does not install the API
+
 from api.core import groq, http
 from api.core.config import Settings
 

@@ -12,6 +12,8 @@ from types import SimpleNamespace
 import httpx
 import pytest
 
+pytest.importorskip("fastapi")  # the repository-wide CI job does not install the API
+
 from api.assistant import cards, tools
 from api.core import http, websearch
 from api.core.config import Settings
