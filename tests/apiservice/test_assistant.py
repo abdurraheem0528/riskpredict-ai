@@ -760,6 +760,7 @@ def test_azure_answers_and_groq_answers_when_azure_cannot(client, atlas, fake_ht
     assert len(sol.bodies) == 1 and backup.bodies == []
     body = sol.bodies[0]
     assert body["model"] == "gpt-6.2-sol" and "temperature" not in body and "include_reasoning" not in body
+    assert body["tools"] and body["reasoning_effort"] == "none"  # Sol takes tools only with reasoning off
     [req] = fake_http.sent_to(AZURE)
     assert req.headers["api-key"] == "az_test_not_a_real_key"
 
@@ -770,6 +771,18 @@ def test_azure_answers_and_groq_answers_when_azure_cannot(client, atlas, fake_ht
     assert r.status_code == 201, r.text
     assert r.json()["assistant_message"]["text"] == "Groq here: nothing new on your suppliers."
     assert len(backup.bodies) == 1 and backup.bodies[0]["model"] == client.rp.settings.groq_chat_model
+
+    # Both down: the 503 says why each one failed (Azure's error code, never its message)
+    sol.add(lambda body: httpx.Response(400, json={"error": {"type": "invalid_request_error", "param": "reasoning_effort",
+                                                             "code": None, "message": "secret-ish text"}}))
+    backup.add(lambda body: httpx.Response(429, json={"error": {"code": "rate_limit_exceeded"}}))
+    r = ask(client, atlas, "Anything new on my suppliers?")
+    assert r.status_code == 503, r.text
+    p = r.json()
+    assert p["code"] == "assistant_unavailable"
+    assert p["reason"] == ("azure: status 400 (invalid_request_error, param reasoning_effort); "
+                           "groq: rate limited or out of quota")
+    assert "secret-ish" not in r.text
 
 
 # --- the feed tools: everything the jobs collected, read by the model -------------------------------

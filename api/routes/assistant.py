@@ -48,7 +48,7 @@ def unavailable(exc: groq.GroqUnavailable | None = None) -> Problem:
     reason = str(exc)
     detail = DAY if exc.day_budget else BUSY if ("per-minute" in reason or "rate limited" in reason) else DOWN
     headers = {"Retry-After": str(max(1, math.ceil(exc.retry_after)))} if exc.retry_after else {}
-    return Problem(503, "assistant_unavailable", detail, headers=headers)
+    return Problem(503, "assistant_unavailable", detail, headers=headers, reason=reason)
 
 
 class NewMessage(BaseModel):
@@ -100,9 +100,14 @@ def answer(ctx, history: list[dict], text: str):
         backup = groq.fallback_provider(ctx.settings, provider)
         if backup is None:
             raise
-        log.info("assistant: %s unavailable (%s); Groq answers", provider, exc)
-        groq.check_day_budget(backup[1], "chat")
-        return Turn(ctx, backup[1], provider=backup[0]).run(history, text)
+        log.warning("assistant: %s unavailable (%s); Groq answers", provider, exc)
+        try:
+            groq.check_day_budget(backup[1], "chat")
+            return Turn(ctx, backup[1], provider=backup[0]).run(history, text)
+        except groq.GroqUnavailable as exc2:
+            # Both reasons are short and safe (never the prompt or a provider's message).
+            raise groq.GroqUnavailable(f"{provider}: {exc}; {backup[0]}: {exc2}",
+                                       retry_after=exc2.retry_after, day_budget=exc2.day_budget) from None
 
 
 @router.post("/v1/assistant/messages", status_code=201)
@@ -128,7 +133,7 @@ def post_message(body: NewMessage, ctx: WsCtx) -> dict:
     try:
         result = answer(ctx, history, body.text)
     except groq.GroqUnavailable as exc:
-        log.info("assistant unavailable (%s)", exc)
+        log.warning("assistant unavailable (%s)", exc)
         raise unavailable(exc) from None
     log.info("assistant turn: %d tool calls, %d cards, source %s%s", result.tool_calls, len(result.cards),
              result.source, f" ({'; '.join(result.notes)})" if result.notes else "")  # fmt: skip

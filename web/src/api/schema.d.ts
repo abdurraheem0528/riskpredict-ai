@@ -1113,6 +1113,8 @@ export interface components {
                 field: string;
                 message: string;
             }[];
+            /** @description For `assistant_unavailable`: why each language model could not answer, short and safe to show (e.g. `azure: status 404 (DeploymentNotFound); groq: rate limited or out of quota`). Never the prompt or a provider's message. */
+            reason?: string;
         };
         Page: {
             next_cursor: string | null;
