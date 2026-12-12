@@ -22,7 +22,7 @@
 /* the caption beside a signal: glass, 28 px high */
 .rp-cap {
   display: flex; align-items: center; gap: 6px; height: 28px; max-width: 280px; padding: 0 10px; box-sizing: border-box;
-  border-radius: 14px; background: var(--glass); color: var(--ink);
+  border-radius: var(--r-ctl); background: var(--glass); color: var(--ink);
   -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px);
   box-shadow: var(--sh-sm), var(--glass-hi);
   font: 400 12px/16px var(--font); white-space: nowrap;

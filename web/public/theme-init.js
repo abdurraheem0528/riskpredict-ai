@@ -14,5 +14,5 @@
   else root.removeAttribute('data-theme');
   var dark = choice === 'dark' || (choice !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#080c12' : '#f4f6f8');
+  if (meta) meta.setAttribute('content', dark ? '#121212' : '#f4f6f8');
 })();
