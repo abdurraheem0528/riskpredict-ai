@@ -2964,6 +2964,24 @@ components:
             live: {type: integer}
             total: {type: integer}
             line: {type: string, examples: ["9 of 10 feeds live"]}
+    AssistantWebCard:
+      type: object
+      description: The pages a live web search found (`search_web`; only when the deployment has web search). Title, link, site and date only; the page text is not kept.
+      required: [kind, query, results]
+      properties:
+        kind: {type: string, enum: [web]}
+        query: {type: string, description: The first keyword query the assistant searched for}
+        results:
+          type: array
+          maxItems: 6
+          items:
+            type: object
+            required: [title, url, site, date]
+            properties:
+              title: {type: string}
+              url: {type: string, format: uri}
+              site: {type: string, description: "The page's host, without www."}
+              date: {type: [string, "null"], format: date}
     AssistantCard:
       description: Built by the server from tool results. The dashboard draws its numbers from these, never from the text.
       oneOf:
@@ -2971,6 +2989,7 @@ components:
         - {$ref: "#/components/schemas/AssistantRiskCard"}
         - {$ref: "#/components/schemas/AssistantScenarioCard"}
         - {$ref: "#/components/schemas/AssistantSourcesCard"}
+        - {$ref: "#/components/schemas/AssistantWebCard"}
       discriminator:
         propertyName: kind
         mapping:
@@ -2978,6 +2997,7 @@ components:
           risk: "#/components/schemas/AssistantRiskCard"
           scenario: "#/components/schemas/AssistantScenarioCard"
           sources: "#/components/schemas/AssistantSourcesCard"
+          web: "#/components/schemas/AssistantWebCard"
     AssistantFocus:
       type: object
       description: What the globe should ring, derived from the cards (each list at most 25)

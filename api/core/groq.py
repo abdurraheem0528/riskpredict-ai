@@ -29,6 +29,14 @@ today, so mapping suggestions keep working when both use one model; the assistan
 same with ``ASSISTANT_DAY_RESERVE``, and waits at most ``CHAT_MAX_WAIT_SECONDS`` for the
 minute's tokens (it answers a person who is waiting).
 
+**Providers.** The assistant (``chat_tools``, and ``chat`` with purpose ``chat``) can run on
+Azure OpenAI instead (``AZURE_OPENAI_*``; ``chat_provider``): the same OpenAI-style request to
+the deployment's v1 endpoint, with the key in an ``api-key`` header, no ``temperature`` and no
+``include_reasoning`` (newer OpenAI reasoning models reject both), ``reasoning_effort`` low, and
+a completion budget of ``AZURE_CHAT_MAX_TOKENS``. Azure's rate-limit headers count per minute,
+not per day, so they are not remembered for the day's reserve. ``GroqUnavailable`` stands for
+"the model could not answer" whichever provider was asked.
+
 Logs and exception texts carry a short reason or code only: never the prompt, the
 reply or the key.
 """
@@ -55,6 +63,9 @@ ADVICE_DAY_RESERVE = 100
 # The assistant (purpose "chat"): one call's completion budget leaves room for low reasoning
 # and a reply of a few short paragraphs; it waits at most 20 s for the minute's tokens.
 CHAT_MAX_TOKENS = 900
+# Azure's GPT-6.2 Sol: room for its reasoning and a fuller answer (billed per token used).
+AZURE_CHAT_MAX_TOKENS = 6000
+GROQ, AZURE = "groq", "azure"
 CHAT_MAX_WAIT_SECONDS = 20.0
 ASSISTANT_DAY_RESERVE = 100
 DAY_RESERVES = {"advice": ADVICE_DAY_RESERVE, "chat": ASSISTANT_DAY_RESERVE}
@@ -152,7 +163,23 @@ def reset_limits() -> None:
     _LIMITS.clear()
 
 
-def _body(model: str, messages: list[dict], max_tokens: int) -> dict[str, Any]:
+def chat_provider(settings: Settings) -> tuple[str, str]:
+    """``(provider, model)`` for the assistant: Azure when it is set up, otherwise Groq."""
+    if settings.azure_chat_enabled:
+        return AZURE, settings.azure_openai_chat_model
+    return GROQ, settings.groq_chat_model
+
+
+def fallback_provider(settings: Settings, provider: str) -> tuple[str, str] | None:
+    """Groq's chat model when ``provider`` is Azure and Groq is set up: it answers when Azure cannot."""
+    if provider == AZURE and settings.groq_api_key and settings.groq_chat_model:
+        return GROQ, settings.groq_chat_model
+    return None
+
+
+def _body(model: str, messages: list[dict], max_tokens: int, provider: str = GROQ) -> dict[str, Any]:
+    if provider == AZURE:
+        return {"model": model, "messages": messages, "max_completion_tokens": max_tokens, "reasoning_effort": "low"}
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "max_completion_tokens": max_tokens}
     if is_reasoning_model(model):
         body["reasoning_effort"] = "low"
@@ -160,21 +187,22 @@ def _body(model: str, messages: list[dict], max_tokens: int) -> dict[str, Any]:
     return body
 
 
-def _post(settings: Settings, model: str, body: dict, timeout: float) -> tuple[dict, Any]:
+def _post(settings: Settings, model: str, body: dict, timeout: float, provider: str = GROQ) -> tuple[dict, Any]:
     """One chat completion: ``(message, finish_reason)``. Raises ``GroqUnavailable``."""
+    if provider == AZURE:
+        url, headers = f"{settings.azure_openai_base_url}/chat/completions", {"api-key": settings.azure_openai_api_key}
+    else:
+        url, headers = f"{settings.groq_base_url}/chat/completions", {"Authorization": f"Bearer {settings.groq_api_key}"}
     try:
         with http.client(timeout=timeout) as c:
-            resp = c.post(
-                f"{settings.groq_base_url}/chat/completions",
-                headers={"Authorization": f"Bearer {settings.groq_api_key}"},
-                json=body,
-            )
+            resp = c.post(url, headers=headers, json=body)
     except httpx.HTTPError:
         raise GroqUnavailable("unreachable") from None
-    _note_limits(model, resp)
+    if provider == GROQ:
+        _note_limits(model, resp)
     if resp.status_code == 429:
         retry = _seconds(resp.headers.get("retry-after") + "s") if resp.headers.get("retry-after") else None
-        left = _limits(model)["requests_left"]
+        left = _limits(model)["requests_left"] if provider == GROQ else None
         raise GroqUnavailable("rate limited or out of quota", retry_after=retry, day_budget=left is not None and left <= 0)
     if resp.status_code >= 400:
         code = None
@@ -202,16 +230,23 @@ def _empty(finish: Any) -> GroqUnavailable:
     return GroqUnavailable(f"empty reply (finish_reason={why})")
 
 
+def _configured(settings: Settings, model: str, provider: str) -> bool:
+    return bool(model) and (settings.azure_chat_enabled if provider == AZURE else bool(settings.groq_api_key))
+
+
 def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: bool = False, max_tokens: int = ADVICE_MAX_TOKENS,
          purpose: str = "advice", may_wait: bool = False, max_wait: float = MAX_WAIT_SECONDS,
-         timeout: float = 30) -> str:  # fmt: skip
-    if not settings.groq_api_key or not model:
+         timeout: float = 30, provider: str = GROQ) -> str:  # fmt: skip
+    if not _configured(settings, model, provider):
         raise GroqUnavailable("not configured")
-    _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose, max_wait=max_wait)
-    body = _body(model, messages, max_tokens)
+    if provider == GROQ:
+        _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose, max_wait=max_wait)
+    else:
+        max_tokens = max(max_tokens, AZURE_CHAT_MAX_TOKENS // 2)  # its reasoning counts against the budget
+    body = _body(model, messages, max_tokens, provider)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
-    message, finish = _post(settings, model, body, timeout)
+    message, finish = _post(settings, model, body, timeout, provider)
     content = message.get("content")
     if not isinstance(content, str) or not content.strip():
         raise _empty(finish)
@@ -224,7 +259,7 @@ _TOOL_NAME = re.compile(r"[a-z_]{1,40}")
 
 def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list[dict], *,
                tool_choice: str = "auto", max_tokens: int = CHAT_MAX_TOKENS, may_wait: bool = True,
-               max_wait: float = CHAT_MAX_WAIT_SECONDS, timeout: float = 30) -> dict:  # fmt: skip
+               max_wait: float = CHAT_MAX_WAIT_SECONDS, timeout: float = 30, provider: str = GROQ) -> dict:  # fmt: skip
     """One assistant step with OpenAI-style ``tools`` (``tool_choice`` ``auto`` or ``none``).
 
     Returns ``{"role": "assistant", "content": str | None, "tool_calls": [...]}``: the calls
@@ -232,15 +267,18 @@ def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list
     shape only (the caller validates the arguments). Paces against the per-minute tokens
     (waiting at most ``max_wait``) and keeps the day's reserve for mapping (purpose ``chat``).
     A reply with neither text nor a call raises ``GroqUnavailable``."""
-    if not settings.groq_api_key or not model:
+    if not _configured(settings, model, provider):
         raise GroqUnavailable("not configured")
-    _pace(model, len(json.dumps(messages)) // 3 + len(json.dumps(tools)) // 3 + max_tokens, may_wait=may_wait,
-          purpose="chat", max_wait=max_wait)  # fmt: skip
-    body = _body(model, messages, max_tokens)
+    if provider == GROQ:
+        _pace(model, len(json.dumps(messages)) // 3 + len(json.dumps(tools)) // 3 + max_tokens, may_wait=may_wait,
+              purpose="chat", max_wait=max_wait)  # fmt: skip
+    else:
+        max_tokens = max(max_tokens, AZURE_CHAT_MAX_TOKENS)
+    body = _body(model, messages, max_tokens, provider)
     if tools:
         body["tools"] = tools
         body["tool_choice"] = tool_choice
-    message, finish = _post(settings, model, body, timeout)
+    message, finish = _post(settings, model, body, timeout, provider)
     calls = []
     for call in message.get("tool_calls") or []:
         fn = call.get("function") if isinstance(call, dict) else None

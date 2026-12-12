@@ -2,7 +2,7 @@
 // children (see layers.tsx). The base style is a globe (or flat, map controls) of Natural
 // Earth countries served from /map/: sea, graticule, land, borders and coast, coloured
 // from the theme's tokens and recoloured in place when the theme changes (no style
-// reload). No tiles, keys or glyphs.
+// reload). Street detail comes from OpenFreeMap tiles (see ./tiles); no keys or glyphs.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
@@ -11,6 +11,7 @@ import { onThemeChange, palette } from '../lib/theme';
 import { allCentroids, loadGazetteer } from './geo';
 import { FONT, addLabelImages, loadMapFonts } from './labels';
 import { SLOTS, slotId } from './slots';
+import { OCEANS, TILES_ATTRIBUTION, TILES_URL, oceanLayer, tileLayers, tilePaint } from './tiles';
 import { IMAGERY_CREDIT, IMAGERY_LABEL_PAINT, basePaint, countryLabelPoints, graticule, imageryBase, skyFor, splitBorders } from './basemap';
 import type { ImageryState } from './imagery';
 import { getProjection, projectionSpec, subscribeProjection, type Projection } from './projection';
@@ -35,6 +36,8 @@ function style(proj: Projection): StyleSpecification {
     sources: {
       countries: { type: 'geojson', data: EMPTY, attribution: 'Natural Earth' },
       grat: { type: 'geojson', data: graticule() },
+      ofm: { type: 'vector', url: TILES_URL, attribution: TILES_ATTRIBUTION },
+      oceans: { type: 'geojson', data: OCEANS },
       borders: { type: 'geojson', data: EMPTY },
       coast: { type: 'geojson', data: EMPTY },
       // Country names over the satellite imagery. The imagery's credit rides on this source, so
@@ -49,15 +52,31 @@ function style(proj: Projection): StyleSpecification {
         paint: { 'line-color': P.grat, 'line-width': 0.6, 'line-opacity': ['interpolate', ['linear'], ['zoom'], 2.4, 1, 3.4, 0] },
       },
       { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': P.land, 'fill-antialias': true } },
+      ...tileLayers(P),
+      oceanLayer(P),
       { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': P.border, 'line-width': 0.5 } },
       { id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': P.coast, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 1] } },
       {
         id: 'clabels', type: 'symbol', source: 'clabels', minzoom: 1.6,
         layout: {
           visibility: 'none', 'text-field': ['get', 'name'], 'text-font': [FONT], 'text-max-width': 7, 'text-padding': 8,
-          'text-size': ['interpolate', ['linear'], ['zoom'], 1.6, 10, 4, 12, 6, 14],
+          'text-size': ['interpolate', ['linear'], ['zoom'], 1.6, 9, 4, 11, 6, 13],
         },
         paint: IMAGERY_LABEL_PAINT,
+      },
+      {
+        // Country names on the vector map, from the tiles: small spaced capitals, the largest
+        // countries first (rank 1–2 when the whole world shows), giving way to city names.
+        id: 'cnames', type: 'symbol', source: 'ofm', 'source-layer': 'place', maxzoom: 5.5,
+        filter: ['all', ['==', ['get', 'class'], 'country'], ['<=', ['coalesce', ['get', 'rank'], 9], ['step', ['zoom'], 2, 2.3, 3, 3.3, 4, 4.3, 6]]],
+        layout: {
+          'text-field': ['coalesce', ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']], 'text-font': [FONT], 'text-transform': 'uppercase', 'text-letter-spacing': 0.1,
+          'text-max-width': 8, 'text-padding': 10, 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 9, 4, 11.5],
+        },
+        paint: {
+          'text-color': P.placeText, 'text-halo-color': P.land, 'text-halo-width': 1,
+          'text-opacity': ['interpolate', ['linear'], ['zoom'], 4.2, 1, 5, 0],
+        },
       },
       // Empty marker layers that order everything added later (see SLOTS in ./slots).
       ...SLOTS.map((s) => ({ id: slotId(s), type: 'background' as const, layout: { visibility: 'none' as const } })),
@@ -96,12 +115,14 @@ function softwareGl(): boolean {
 }
 
 /**
- * The satellite imagery is drawn unless turned off for a test (`rp.imagery` = `off` in
- * localStorage, or `?imagery=off`): the vector globe then stays, as without WebGL2.
+ * The map is the light vector map (OpenStreetMap detail from ./tiles) by default. The satellite
+ * imagery is drawn only when asked for: `rp.imagery` = `on` in localStorage, or `?imagery=on`.
  */
 function imageryOff(): boolean {
   try {
-    return localStorage.getItem('rp.imagery') === 'off' || new URLSearchParams(window.location.search).get('imagery') === 'off';
+    const q = new URLSearchParams(window.location.search).get('imagery');
+    if (q) return q !== 'on';
+    return localStorage.getItem('rp.imagery') !== 'on';
   } catch {
     return false;
   }
@@ -163,7 +184,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
             style: style(proj),
             ...(start ? { center: start.center, zoom: start.zoom } : { bounds: WORLD, fitBoundsOptions: { padding: 0 } }),
             minZoom: 0.4,
-            maxZoom: 11,
+            maxZoom: 17, // street level: the OpenFreeMap tiles (./tiles) carry the detail
             attributionControl: { compact: false },
             dragRotate: false,
             pitchWithRotate: false,
@@ -218,6 +239,8 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
           }
         };
         const startImagery = () => {
+          // The vector map's own label and border settings (the satellite view swaps them).
+          applyBase();
           if (imagery === 'off') return;
           let started = false;
           const go = () => {
@@ -264,14 +287,24 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
           zkey = '';
           zoomClasses();
         }));
-        const onResize = () => updateRamps(m);
+        // The flat map never zooms out past the world filling the window's height (as Felt's does):
+        // no empty bands above the Arctic or below Antarctica. The globe keeps the old floor.
+        const floor = () => {
+          const flat = m.getProjection()?.type !== 'globe';
+          m.setMinZoom(flat ? Math.max(0.4, Math.log2(Math.max(el.clientHeight, 1) / 512) + 0.35) : 0.4);
+        };
+        floor();
+        const onResize = () => {
+          updateRamps(m);
+          floor();
+        };
         m.on('resize', onResize);
 
         // Theme: recolour the base layers and the sky in place.
         offs.push(onThemeChange(() => {
           const P = palette();
-          for (const [layer, prop, value] of basePaint(P)) if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
-          if (imagery === 'on') applyBase();
+          for (const [layer, prop, value] of [...basePaint(P), ...tilePaint(P)]) if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
+          applyBase();
           m.setSky(skyFor(P));
           addLabelImages(m, true);
         }));
@@ -312,6 +345,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
               have = next;
               updateRamps(m, next);
               projectionApplied(next);
+              floor();
               if (shown && snap) {
                 await new Promise<void>((r) => {
                   const t = setTimeout(r, 1200);

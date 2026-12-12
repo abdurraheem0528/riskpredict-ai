@@ -26,7 +26,7 @@ export const test = base.extend<Fx>({
   page: async ({ page, signedIn, allowConsole, imagery }, use) => {
     await page.addInitScript(
       ([ws, signed, sat]) => {
-        if (!sat) localStorage.setItem('rp.imagery', 'off');
+        localStorage.setItem('rp.imagery', sat ? 'on' : 'off');
         if (signed) {
           localStorage.setItem('rp.refresh', 'test-refresh-token-0000000000000000000000000');
           localStorage.setItem('rp.workspace', ws as string);
@@ -102,3 +102,9 @@ export async function shot(page: Page, name: string, project: string) {
 }
 
 export { expect };
+
+/** The assistant card opens small; "Brief me on today's risks" opens the briefing (its headline). */
+export async function openBriefing(page: Page) {
+  await page.getByRole('button', { name: 'Brief me on today’s risks' }).click();
+  await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+}

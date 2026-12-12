@@ -59,6 +59,8 @@ with db-roles, so they never overlap.
 | `GROQ_API_KEY` | deploy | Groq free tier |
 | `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `GOOGLE_PICKER_API_KEY`, `GOOGLE_CLOUD_PROJECT_NUMBER` | deploy (optional) | skipped while empty; a later Deploy adds them |
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET`, `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_TRIGGER_SLUGS` | deploy (optional) | same |
+| `AZURE_OPENAI_BASE_URL`, `AZURE_OPENAI_API_KEY` (secrets), `AZURE_OPENAI_CHAT_MODEL` (variable, default `gpt-6.2-sol`) | deploy (optional) | Azure OpenAI in Microsoft Foundry: the resource's v1 endpoint (`https://<resource>.openai.azure.com/openai/v1`), a key, and the deployment name. The assistant and its briefing then run on it; Groq keeps mapping and advice and answers when Azure cannot |
+| `PARALLEL_API_KEY` | deploy (optional) | Parallel (parallel.ai) free plan: $5 of credit a month. Gives the assistant a live web search tool; without it the assistant answers from RiskPredict's own data |
 | `RP_PASSWORD_RISKPREDICT_JOBS` | db-roles (optional) | see `docs/database-roles.md` |
 
 `RENDER_API_KEY` is no longer used and can be deleted.

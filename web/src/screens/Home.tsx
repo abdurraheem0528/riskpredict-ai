@@ -9,18 +9,14 @@
 //     bright; a scenario card turns on the what-if state (closed straits, the reroute).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Feature, LineString } from 'geojson';
-import { useDisruptions, useEntities, useMapEntities, useRisks, useFeedHealth } from '../api/queries';
+import { useDisruptions, useEntities, useMapEntities, useRisks } from '../api/queries';
 import { useSession } from '../app/Session';
-import { useWorkspaceState } from '../app/TopBar';
-import { Link } from '../lib/router';
 import { useMap } from '../map/MapRoot';
 import { fitTo, sheetPadding, useIdleRotation, useOpeningMove, type LonLat } from '../map/camera';
 import { EntityMap } from '../map/EntityLayers';
 import { Chokepoints, useChokepoints } from '../map/Chokepoints';
 import { storyPills } from '../map/StoryPills';
 import { routeInputs, reroute, chokepointPlaces, useLanes, useNetwork, type RouteInput } from '../map/lanes';
-import { MapControls } from '../map/MapControls';
-import { Legend } from '../map/Legend';
 import { setHovered, useFocus, clearFocus } from '../map/focus';
 import { countryPoint, portPoint } from '../map/geo';
 import { useGazetteer, usePlaced } from '../map/data';
@@ -28,12 +24,10 @@ import { StraitCircles, type StraitCircle } from '../map/StraitCircles';
 import { RouteDraw } from '../map/RouteDraw';
 import { RiskSpots, type RiskSpot } from '../map/RiskSpots';
 import { sizeStraits, spendOf, straitRadius, straitValueText, type StraitRoute } from '../map/straits';
-import { FeedStatus } from '../ui/parts';
 import { ChatPanel, type Applied } from '../assistant/ChatPanel';
-import { boxOf } from './Main';
 
 export const PANEL = 424;
-const pad = () => sheetPadding('left', PANEL);
+const pad = () => sheetPadding('right', PANEL);
 const WHITE = '#ffffff';
 const ORANGE = '#ff9f0a';
 const CAPE = 'cape_of_good_hope';
@@ -59,8 +53,6 @@ export function Home() {
   const chokepoints = useChokepoints();
   const placed = usePlaced(entities.data);
   const stories = useRisks(ws, { group: 'story', limit: 50, sort: '-score' });
-  const health = useFeedHealth();
-  const { broken } = useWorkspaceState();
   const focus = useFocus();
   const [applied, setApplied] = useState<Applied | null>(null);
   const [lit, setLit] = useState<string | null>(null);
@@ -69,7 +61,6 @@ export function Home() {
 
   // The camera: the opening move frames every entity (not only the densest group).
   const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
-  const fitBox = useMemo(() => boxOf(placed?.fc), [placed]);
   useOpeningMove(map, points, 'home', pad, true);
   useIdleRotation(map, !applied && !lit && !focus.hovered);
 
@@ -222,7 +213,6 @@ export function Home() {
   }, [map, ringKey]);
 
   const color = closed.size ? ORANGE : WHITE;
-  const spendMode = useMemo(() => sizeStraits([...(lanes?.passes ?? [])].map(([id, passes]) => ({ id, name: id, port: portOf.get(id) ?? null, passes })), suppliers).mode, [lanes, portOf, suppliers]);
 
   return (
     <>
@@ -235,18 +225,6 @@ export function Home() {
       <RiskSpots spots={rings} ring />
 
       <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />
-
-      <MapControls fit={fitBox} fitLabel="Fit all your entities" sheet={PANEL} />
-      <Legend sheet={PANEL} marks={['strait', 'choke', 'site']} spend={spendMode}>
-        {broken.length ? (
-          <>
-            <span className="k" style={{ color: 'var(--ink)' }}><span className="rdot" />{broken[0]} stopped syncing</span>
-            <Link to="/connect" className="b plain" style={{ height: 44, margin: '0 -10px 0 -6px', padding: '0 12px', fontSize: 13 }}>Fix</Link>
-          </>
-        ) : (
-          <FeedStatus health={health.data} pending={health.isPending} failed={health.isError} />
-        )}
-      </Legend>
     </>
   );
 }

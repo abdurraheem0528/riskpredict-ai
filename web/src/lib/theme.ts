@@ -128,6 +128,7 @@ export function useTheme(): Theme {
 export type Palette = {
   ink: string; tx2: string; off: string;
   sea: string; land: string; coast: string; border: string; space: string; grat: string;
+  green: string; waterText: string; placeText: string; road: string; roadCase: string;
   accent: string; lane: string; signal: string; dotStroke: string; halo: string;
   low: string; med: string; high: string; crit: string;
   lowText: string; medText: string; highText: string; critText: string;
@@ -136,7 +137,8 @@ export type Palette = {
 
 const FALLBACK: Palette = {
   ink: '#141518', tx2: '#5f646c', off: '#a3a7ae',
-  sea: '#e7ecf1', land: '#ffffff', coast: '#cfd5dc', border: '#dbe0e6', space: '#f4f6f8', grat: 'rgba(30,60,100,.08)',
+  sea: '#bcd5e8', land: '#f3f1ea', coast: '#a6c3db', border: '#d6d1c4', space: '#f4f6f8', grat: 'rgba(60,100,140,.07)',
+  green: '#dfe9d2', waterText: '#5b82a4', placeText: '#8a8476', road: '#ffffff', roadCase: '#ddd8cb',
   accent: '#1766f0', lane: '#1766f0', signal: '#8a9098', dotStroke: '#ffffff', halo: '#ffffff',
   low: '#9aa1a9', med: '#e9a190', high: '#dd6248', crit: '#b3200f',
   lowText: '#5f646c', medText: '#9c3522', highText: '#a42d16', critText: '#8f1a0b',
@@ -156,6 +158,8 @@ export function palette(): Palette {
     ink: g('--ink', F.ink), tx2: g('--tx2', F.tx2), off: g('--off', F.off),
     sea: g('--sea', F.sea), land: g('--land', F.land), coast: g('--coast', F.coast), border: g('--border', F.border),
     space: g('--space', F.space), grat: g('--grat', F.grat),
+    green: g('--green', F.green), waterText: g('--water-text', F.waterText), placeText: g('--place-text', F.placeText),
+    road: g('--road', F.road), roadCase: g('--road-case', F.roadCase),
     accent: g('--accent', F.accent), lane: g('--lane', F.lane), signal: g('--signal', F.signal),
     dotStroke: g('--dot-stroke', F.dotStroke), halo: g('--halo', F.halo),
     low: g('--low-fill', F.low), med: g('--med-fill', F.med), high: g('--high-fill', F.high), crit: g('--crit-fill', F.crit),

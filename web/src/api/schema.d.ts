@@ -2182,8 +2182,27 @@ export interface components {
                 line: string;
             };
         };
+        /** @description The pages a live web search found (`search_web`; only when the deployment has web search). Title, link, site and date only; the page text is not kept. */
+        AssistantWebCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "web";
+            /** @description The first keyword query the assistant searched for */
+            query: string;
+            results: {
+                title: string;
+                /** Format: uri */
+                url: string;
+                /** @description The page's host, without www. */
+                site: string;
+                /** Format: date */
+                date: string | null;
+            }[];
+        };
         /** @description Built by the server from tool results. The dashboard draws its numbers from these, never from the text. */
-        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"];
+        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"];
         /** @description What the globe should ring, derived from the cards (each list at most 25) */
         AssistantFocus: {
             countries: components["schemas"]["Country"][];

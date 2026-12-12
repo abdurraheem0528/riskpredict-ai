@@ -1,12 +1,17 @@
-// The four capsules of the top row (System-Nav): workspace, sections, Jump to, account.
-// ≤900 the sections fold into one menu and Jump to keeps only its icon; ≤760 Jump to
-// moves into that menu. Risks and Scenarios stay greyed out until a source is live.
+// The top bar: one slim bar across the window. Left, a breadcrumb (the RiskPredict menu with the
+// workspaces, the workspace, the page); centre, the data-feed status; right, the account, the
+// sections as icons (Risks, Scenarios, Sources) and Jump to, the view switch, Share and Export
+// brief. ≤1100 the view switch and Share go; ≤900 the sections fold into one menu and the status
+// goes; ≤760 Jump to moves into that menu. Risks and Scenarios stay greyed out until a source is live.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { openInterests } from '../assistant/interests';
 import { Icon } from '../ui/Icon';
 import { Link, navigate, useLocation } from '../lib/router';
-import { useAlerts, useConnections, useRiskSummary, useSources } from '../api/queries';
+import { useAlerts, useConnections, useFeedHealth, useRiskSummary, useSources } from '../api/queries';
+import { feedSummary } from '../lib/feeds';
+import { exportBrief } from './exportBrief';
+import type { IconName } from '../ui/Icon';
 import { api, unwrap } from '../api/client';
 import { signOut } from '../api/auth';
 import { wsh, setWorkspaceId } from '../api/workspace';
@@ -60,6 +65,109 @@ export function useWorkspaceState() {
 /** The Risks count is of stories, one per category and place (RiskSummary.story_count). */
 const risksText = (n: number) => `${fmtInt(n)} ${n === 1 ? 'risk' : 'risks'}`;
 
+const SECTION_ICONS: Record<Section, IconName> = { overview: 'overview', register: 'register', scenarios: 'scenarios', sources: 'sources' };
+
+/** The sections as icon buttons in the bar (Overview is the breadcrumb's workspace link). */
+function IconLinks({ section, ready, count, broken }: { section: Section; ready: boolean; count: number | null; broken: boolean }) {
+  const links: { id: Section; label: string; to: string; extra?: ReactNode; off?: boolean }[] = [
+    { id: 'register', label: 'Risks', to: '/register', off: !ready, extra: ready && count != null && count > 0 ? <small className="ib-n" title={risksText(count)}>{fmtInt(count)}</small> : null },
+    { id: 'scenarios', label: 'Scenarios', to: '/scenarios', off: !ready },
+    { id: 'sources', label: 'Sources', to: '/connect', extra: broken ? <span className="rdot ib-d" role="img" aria-label="needs attention" /> : null },
+  ];
+  return (
+    <>
+      {links.map((l) =>
+        l.off ? (
+          <span key={l.id} className="ib off" aria-disabled="true" title={`${l.label}: connect a source first`}>
+            <Icon name={SECTION_ICONS[l.id]} size={18} stroke={1.75} />
+            <span className="vh">{l.label}</span>
+          </span>
+        ) : (
+          <Link key={l.id} to={l.to} className={`ib${section === l.id ? ' on' : ''}`} aria-current={section === l.id ? 'page' : undefined} title={l.label}>
+            <Icon name={SECTION_ICONS[l.id]} size={18} stroke={1.75} />
+            <span className="vh">{l.label}</span>
+            {l.extra}
+          </Link>
+        ),
+      )}
+    </>
+  );
+}
+
+/** The data feeds in one line, centred in the bar: a source that stopped syncing, else the feeds. */
+function FeedPill({ broken }: { broken: string[] }) {
+  const health = useFeedHealth();
+  if (!health.isSuccess && !broken.length) return null;
+  const f = feedSummary(health.data);
+  const warn = broken.length > 0 || f.tone === 'warn';
+  const text = broken.length
+    ? `${broken[0]} stopped syncing`
+    : !f.total ? 'No feeds have run yet' : f.down.length ? `${f.live} of ${f.total} feeds up` : `All ${f.total} feeds up`;
+  return (
+    <div className={`fpill${warn ? ' warn' : ''}`} title={f.downText.join('\n') || undefined}>
+      <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true" />
+      <span className="fpt">{text}</span>
+      <Link to="/connect" className="fpgo">{broken.length ? 'Fix' : 'See feeds'}</Link>
+    </div>
+  );
+}
+
+/** Risk manager is this app; the Executive view is a separate screen still to come. */
+function ViewSwitch() {
+  return (
+    <div className="vsw" role="group" aria-label="View">
+      <button type="button" className="on" aria-pressed="true">Risk manager</button>
+      <button type="button" aria-disabled="true" title="The Executive view is coming soon">Executive</button>
+    </div>
+  );
+}
+
+function ShareButton() {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+    } catch {
+      window.prompt('Copy this link', window.location.href);
+    }
+  };
+  return (
+    <button type="button" className="tb share" onClick={() => void share()} aria-live="polite">
+      {copied ? 'Link copied' : 'Share'}
+    </button>
+  );
+}
+
+function ExportButton() {
+  const { workspace } = useSession();
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    setFailed(false);
+    try {
+      await exportBrief(qc, workspace.id, workspace.name);
+    } catch {
+      setFailed(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <button type="button" className="tbp" onClick={() => void run()} disabled={busy} title={failed ? 'The brief did not load. Try again.' : 'Download today’s brief as a text file'}>
+      {busy && <span className="spin" />}
+      {failed ? 'Try again' : 'Export brief'}
+    </button>
+  );
+}
+
 function NavLinks({ section, ready, count, broken, item, onPick }: { section: Section; ready: boolean; count: number | null; broken: boolean; item: 'navl' | 'mi'; onPick?: () => void }) {
   const links: { id: Section; label: string; to: string; extra?: ReactNode; off?: boolean }[] = [
     { id: 'overview', label: 'Overview', to: '/' },
@@ -97,13 +205,34 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
   const sectionName = { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
+  const pageName = { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+
   return (
     <div className="top">
-      <WorkspaceMenu open={open === 'ws'} onToggle={() => toggle('ws')} onClose={close} />
-      <div className="navc">
-        <nav aria-label="Main" className="cap glass">
-          <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} item="navl" />
-        </nav>
+      <nav className="crumb" aria-label="Breadcrumb">
+        <WorkspaceMenu open={open === 'ws'} onToggle={() => toggle('ws')} onClose={close} />
+        <span className="csep" aria-hidden="true">›</span>
+        <Link to="/" className="cws">{workspace.name}</Link>
+        <span className="csep cpg" aria-hidden="true">›</span>
+        <span className="cpg" aria-current="page">{pageName}</span>
+      </nav>
+      <FeedPill broken={broken} />
+      <div className="tend">
+        <AccountMenu open={open === 'acct'} onToggle={() => toggle('acct')} onClose={close} label={initials(user.display_name, user.email)} />
+        <span className="tvr" aria-hidden="true" />
+        <div className="navc">
+          <nav aria-label="Main" className="inav">
+            <IconLinks section={section} ready={ready} count={count} broken={broken.length > 0} />
+          </nav>
+        </div>
+        <button type="button" className="ib jump" aria-label="Jump to" title="Jump to (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={onJump}>
+          <Icon name="search" size={18} stroke={1.75} />
+        </button>
+        <span className="tvr wide" aria-hidden="true" />
+        <ViewSwitch />
+        <span className="tvr wide" aria-hidden="true" />
+        <ShareButton />
+        <ExportButton />
       </div>
       <NavMenu open={open === 'nav'} onToggle={() => toggle('nav')} onClose={close} label={sectionName} count={section === 'register' ? count : null}>
         <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} item="mi" onPick={close} />
@@ -113,12 +242,6 @@ export function TopBar({ onJump }: { onJump: () => void }) {
           Jump to
         </button>
       </NavMenu>
-      <button type="button" className="cap glass jump" aria-label="Jump to" aria-keyshortcuts="Meta+K Control+K" onClick={onJump}>
-        <Icon name="search" />
-        <span className="jtl">Jump to</span>
-        <span className="kbd jtl">⌘K</span>
-      </button>
-      <AccountMenu open={open === 'acct'} onToggle={() => toggle('acct')} onClose={close} label={initials(user.display_name, user.email)} />
     </div>
   );
 }
@@ -166,10 +289,10 @@ function WorkspaceMenu({ open, onToggle, onClose }: { open: boolean; onToggle: (
   };
   return (
     <div style={{ position: 'relative' }} ref={ref}>
-      <button type="button" className="cap glass capbtn" aria-expanded={open} aria-haspopup="true" aria-label={`Workspace: ${workspace.name}`} onClick={onToggle}>
-        <span className="wsmark"><Icon name="signals" size={18} stroke={1.75} /></span>
-        <span className="wsn">{workspace.name}</span>
-        <Icon name="expand" size={14} stroke={1.75} className="chv" />
+      <button type="button" className="cap capbtn" aria-expanded={open} aria-haspopup="true" aria-label={`Workspace: ${workspace.name}`} onClick={onToggle}>
+        <span className="wsmark"><Icon name="signals" size={16} stroke={2} /></span>
+        <span className="wsn">RiskPredict</span>
+        <Icon name="expand" size={12} stroke={1.75} className="chv" />
       </button>
       {open && (
         <div className="menu l" role="menu" aria-label="Workspaces">
@@ -237,7 +360,7 @@ function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onTogg
     <div style={{ position: 'relative' }} ref={ref}>
       <button type="button" className="cap glass acct" aria-label={unread ? `Account, ${unread} unread alerts` : 'Account'} aria-expanded={open} aria-haspopup="true" onClick={onToggle} style={{ position: 'relative' }}>
         {label}
-        {unread > 0 && <span className="rdot" style={{ position: 'absolute', top: 9, right: 10 }} aria-hidden="true" />}
+        {unread > 0 && <span className="rdot" style={{ position: 'absolute', top: 0, right: 0, boxShadow: '0 0 0 2px var(--bar)' }} aria-hidden="true" />}
       </button>
       {open && (
         <div className="menu r" role="menu" aria-label="Account">

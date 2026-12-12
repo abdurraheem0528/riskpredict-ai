@@ -14,6 +14,7 @@ export type RisksCard = S['AssistantRisksCard'];
 export type RiskCard = S['AssistantRiskCard'];
 export type ScenarioCard = S['AssistantScenarioCard'];
 export type SourcesCard = S['AssistantSourcesCard'];
+export type WebCard = S['AssistantWebCard'];
 export type Story = S['AssistantStory'];
 export type Focus = S['AssistantFocus'];
 export type Chat = S['AssistantChat'];

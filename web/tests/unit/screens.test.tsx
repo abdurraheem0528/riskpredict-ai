@@ -72,12 +72,14 @@ describe('screens', () => {
     expect(screen.getByText('Google Sheets or Airtable')).toBeInTheDocument();
     // Register and Scenarios wait for a source; one blue button.
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByText('Risks')).toHaveAttribute('aria-disabled', 'true');
+    expect(within(nav).getByText('Risks').closest('.ib')).toHaveAttribute('aria-disabled', 'true');
     expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
   });
 
   it('Home: the briefing beside the globe, the top three stories, and a blue send button', async () => {
     boot('/');
+    // the card opens small; "Brief me on today's risks" opens the briefing
+    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
     expect(screen.getByText('All are Low.')).toBeInTheDocument();
     const top = screen.getByRole('list', { name: 'Risks' });
@@ -140,6 +142,7 @@ describe('screens', () => {
   it('Home: /overview opens the briefing', async () => {
     // (a typed or bookmarked /overview is replaced by / before the first render: tests/e2e)
     boot('/overview');
+    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
   });
 

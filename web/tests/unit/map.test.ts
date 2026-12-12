@@ -38,7 +38,7 @@ describe('base map', () => {
     const sky = skyFor(P);
     expect(sky['sky-color']).toBe('#000001');
     expect(sky['atmosphere-blend']).toEqual(['interpolate', ['linear'], ['zoom'], 0, 0.12, 3, 0.12 * 0.8, 5, 0]);
-    expect(basePaint(P).map(([l]) => l)).toEqual(['sea', 'grat', 'land', 'borders', 'coast']);
+    expect(basePaint(P).map(([l]) => l)).toEqual(['sea', 'grat', 'land', 'borders', 'coast', 'cnames', 'cnames']);
   });
 });
 
@@ -176,12 +176,12 @@ describe('projection choice', () => {
     localStorage.clear();
     __reloadProjection();
   });
-  it('defaults to the globe and remembers Flat', () => {
-    expect(getProjection()).toBe('globe');
-    setProjection('flat');
-    expect(localStorage.getItem(PROJECTION_KEY)).toBe('flat');
-    __reloadProjection();
+  it('defaults to Flat and remembers the globe', () => {
     expect(getProjection()).toBe('flat');
-    expect(parseProjection('nonsense')).toBe('globe');
+    setProjection('globe');
+    expect(localStorage.getItem(PROJECTION_KEY)).toBe('globe');
+    __reloadProjection();
+    expect(getProjection()).toBe('globe');
+    expect(parseProjection('nonsense')).toBe('flat');
   });
 });

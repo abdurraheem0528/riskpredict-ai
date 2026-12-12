@@ -1,22 +1,23 @@
-// Globe or Flat, chosen on the map controls and remembered like the theme (`rp.projection`).
+// Globe or Flat, chosen on the map controls and remembered like the theme (`rp.projection.v2`).
+// Flat is the default (v2: the first key's stored "globe" choices are left behind).
 import { useSyncExternalStore } from 'react';
 
 export type Projection = 'globe' | 'flat';
-export const PROJECTION_KEY = 'rp.projection';
+export const PROJECTION_KEY = 'rp.projection.v2';
 
 export function parseProjection(v: unknown): Projection {
-  return v === 'flat' ? 'flat' : 'globe';
+  return v === 'globe' ? 'globe' : 'flat';
 }
 
 function read(): Projection {
   try {
     return parseProjection(localStorage.getItem(PROJECTION_KEY));
   } catch {
-    return 'globe'; // storage blocked
+    return 'flat'; // storage blocked
   }
 }
 
-let current: Projection = typeof window === 'undefined' ? 'globe' : read();
+let current: Projection = typeof window === 'undefined' ? 'flat' : read();
 const listeners = new Set<() => void>();
 
 export function getProjection(): Projection {
@@ -48,7 +49,7 @@ export function subscribeProjection(l: () => void): () => void {
 }
 
 export function useProjection(): Projection {
-  return useSyncExternalStore(subscribeProjection, getProjection, () => 'globe' as Projection);
+  return useSyncExternalStore(subscribeProjection, getProjection, () => 'flat' as Projection);
 }
 
 /** MapLibre's projection spec for a choice. */

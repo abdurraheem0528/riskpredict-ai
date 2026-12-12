@@ -3,7 +3,7 @@
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { KINDS, ago, fmtInt, levelOf, listWords, plural, scoreText, type EntityKind } from '../lib/format';
-import type { Card, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story } from './api';
+import type { Card, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
 const LEVEL_VAR: Record<ReturnType<typeof levelOf>, string> = { low: 'var(--tx2)', med: 'var(--med-fill)', high: 'var(--high-fill)', crit: 'var(--crit-fill)' };
 const LEVEL_NAME = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' } as const;
@@ -184,6 +184,25 @@ function SourcesView({ c }: { c: SourcesCard }) {
   );
 }
 
+/** The pages a live web search found: title, then site and date; each opens in a new tab. */
+function WebView({ c }: { c: WebCard }) {
+  if (!c.results.length) return null;
+  return (
+    <div className="acard">
+      <ul className="aev" aria-label="From the web">
+        {c.results.slice(0, 4).map((r) => (
+          <li key={r.url}>
+            <a href={r.url} target="_blank" rel="noopener noreferrer" className="aevl">
+              <span className="aeh">{r.title}</span>
+              <span className="aem">{[r.site, r.date ? ago(r.date) : null].filter(Boolean).join(' · ')}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 export function CardView({ card, limit }: { card: Card; limit?: number }) {
   switch (card.kind) {
     case 'risks':
@@ -194,6 +213,8 @@ export function CardView({ card, limit }: { card: Card; limit?: number }) {
       return <ScenarioView c={card} />;
     case 'sources':
       return <SourcesView c={card} />;
+    case 'web':
+      return <WebView c={card} />;
     default:
       return null;
   }

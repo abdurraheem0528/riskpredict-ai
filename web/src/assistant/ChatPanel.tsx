@@ -56,6 +56,14 @@ export function messageApplied(m: Pick<Message, 'cards' | 'focus'>): Applied | n
 
 const dismissKey = (ws: string) => `rp.interests-hint.${ws}`;
 
+/** A suggestion's icon in the opening list, from what it asks. */
+export function suggestionIcon(s: string): 'info' | 'scenarios' | 'sources' | 'search' {
+  if (/^(why|explain|how)\b/i.test(s)) return 'info';
+  if (/what if|closes|stays closed|scenario/i.test(s)) return 'scenarios';
+  if (/data|source|feed/i.test(s)) return 'sources';
+  return 'search';
+}
+
 export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | null) => void; hasEntities: boolean }) {
   const { workspace, stream } = useSession();
   const ws = workspace.id;
@@ -70,6 +78,9 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const [follow, setFollow] = useState<string[] | null>(null);
   const [full, setFull] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const refocus = useRef(false);
+  const [brief, setBrief] = useState(false);
+  const [closed, setClosed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const [faded, setFaded] = useState(false);
   const applyRef = useRef(onApply);
@@ -122,6 +133,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     (raw: string) => {
       const text = raw.trim().slice(0, MAX_TEXT);
       if (!text || pending || until) return;
+      refocus.current = true; // sending puts the cursor in the box (below), wherever the box lands
       const ctrl = new AbortController();
       setEntries((es) => [...es, { k: 'user', id: nextId(), text }]);
       setDraft('');
@@ -162,6 +174,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     setChatId(null);
     setFollow(null);
     setView('chat');
+    setBrief(false);
     applyRef.current(null);
   }, [pending]);
 
@@ -202,18 +215,83 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     send(draft);
   };
 
+  // Before anything is asked the card is small, like a search: its title, the question box, and a
+  // short list (today's briefing, then the suggested questions). The briefing or a conversation
+  // opens the full panel, with the box at the foot.
+  const start = view === 'chat' && entries.length === 0 && !pending && !brief;
+  // The first question moves the box from the top to the foot: keep the cursor in it.
+  useEffect(() => {
+    if (!start && refocus.current) input.current?.focus();
+    refocus.current = false;
+  }, [start]);
+  const sugg = (
+    view === 'chat' && (suggestions.length > 0 || start) && !pending && (
+        <div className={`csugg${start ? ' rows' : ''}`} role="group" aria-label="Suggestions">
+          {start && (
+            <button type="button" className="csug" onClick={() => setBrief(true)}><Icon name="signals" size={18} stroke={1.75} />Brief me on today’s risks</button>
+          )}
+          {suggestions.map((s) => (
+            <button key={s} type="button" className="csug" disabled={disabled} onClick={() => send(s)}>{start && <Icon name={suggestionIcon(s)} size={18} stroke={1.75} />}{s}</button>
+          ))}
+        </div>
+      )
+  );
+  const composer = (
+    <form className="ccomp" onSubmit={onSubmit}>
+        {!start && <button type="button" className="cib" aria-label="New chat" onClick={reset}><Icon name="add" size={18} stroke={2} /></button>}
+        <label className="cinput">
+          <span className="vh">Your question</span>
+          <textarea
+            ref={input}
+            rows={1}
+            value={draft}
+            maxLength={MAX_TEXT}
+            placeholder="Ask about a risk or what to do"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={onKey}
+            onFocus={() => setFull(true)}
+            onBlur={() => setFull(false)}
+            aria-describedby={wait ? 'cwait' : undefined}
+          />
+        </label>
+        {draft.length > 900 && <span className="ccount tnum" aria-live="polite">{draft.length}/{MAX_TEXT}</span>}
+        <button type="submit" className={`csend${canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
+          {wait ? <span className="tnum cw">{wait}</span> : <Icon name="up" size={18} stroke={2.25} />}
+        </button>
+      </form>
+  );
+
+  // Closed: a small button where the card was, to open it again.
+  if (closed) {
+    return (
+      <button type="button" className="copen mat" onClick={() => setClosed(false)}>
+        <Icon name="signals" size={18} stroke={1.75} />
+        RiskPredict AI
+      </button>
+    );
+  }
+
   return (
-    <aside className={`chat mat${full ? ' full' : ''}`} aria-label="Assistant">
+    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}`} aria-label="Assistant">
       <Grab />
-      <Header
-        view={view}
-        generatedAt={b?.generated_at ?? null}
-        live={stream === 'live'}
-        onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
-        onNew={reset}
-      />
-      {view === 'history' ? (
-        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={reset} onDeleted={(id) => id === chatId && reset()} />
+      {start ? (
+        <div className="chead mini">
+          <h2 className="cbig">RiskPredict AI</h2>
+          <button type="button" className="cib" aria-label="Close RiskPredict AI" onClick={() => setClosed(true)}><Icon name="close" size={18} stroke={1.75} /></button>
+        </div>
+      ) : (
+        <Header
+          view={view}
+          generatedAt={b?.generated_at ?? null}
+          live={stream === 'live'}
+          onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
+          onNew={reset}
+        />
+      )}
+      {start && composer}
+      {start && sugg}
+      {start ? null : view === 'history' ? (
+        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }} onDeleted={(id) => id === chatId && reset()} />
       ) : (
         <div
           className={`clog${faded ? ' fade' : ''}`}
@@ -254,35 +332,8 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           )}
         </div>
       )}
-      {view === 'chat' && suggestions.length > 0 && !pending && (
-        <div className="csugg" role="group" aria-label="Suggestions">
-          {suggestions.map((s) => (
-            <button key={s} type="button" className="csug" disabled={disabled} onClick={() => send(s)}>{s}</button>
-          ))}
-        </div>
-      )}
-      <form className="ccomp" onSubmit={onSubmit}>
-        <button type="button" className="cib" aria-label="New chat" onClick={reset}><Icon name="add" size={18} stroke={2} /></button>
-        <label className="cinput">
-          <span className="vh">Your question</span>
-          <textarea
-            ref={input}
-            rows={1}
-            value={draft}
-            maxLength={MAX_TEXT}
-            placeholder="Ask about a risk or what to do"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={onKey}
-            onFocus={() => setFull(true)}
-            onBlur={() => setFull(false)}
-            aria-describedby={wait ? 'cwait' : undefined}
-          />
-        </label>
-        {draft.length > 900 && <span className="ccount tnum" aria-live="polite">{draft.length}/{MAX_TEXT}</span>}
-        <button type="submit" className={`csend${canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
-          {wait ? <span className="tnum cw">{wait}</span> : <Icon name="up" size={18} stroke={2.25} />}
-        </button>
-      </form>
+      {!start && sugg}
+      {!start && composer}
       {wait > 0 && <p id="cwait" className="vh">You can send again in {wait} seconds.</p>}
     </aside>
   );
@@ -308,7 +359,7 @@ function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 
     <div className="chead">
       <span className="cglyph" aria-hidden="true"><Icon name="signals" size={18} stroke={1.75} /></span>
       <span className="ctitle">
-        <span className="cname">{view === 'history' ? 'Chats' : 'Briefing'}</span>
+        <span className="cname">{view === 'history' ? 'Chats' : 'RiskPredict AI'}</span>
         {view === 'chat' && when && (
           <span className={`rp-live line${live ? '' : ' off'}`} role="status" aria-live="off">
             <i aria-hidden="true" />

@@ -61,6 +61,7 @@ def parse_pairs(value: str) -> dict[str, str]:
 # Groq's free-plan models (Llama was retired for free accounts). Used when the variables
 # are unset; set GROQ_MAPPING_MODEL / GROQ_ADVICE_MODEL / GROQ_CHAT_MODEL to override.
 DEFAULT_GROQ_MAPPING_MODEL = "openai/gpt-oss-120b"
+DEFAULT_AZURE_CHAT_MODEL = "gpt-6.2-sol"  # the usual deployment name; AZURE_OPENAI_CHAT_MODEL overrides
 DEFAULT_GROQ_ADVICE_MODEL = "openai/gpt-oss-20b"
 # The assistant (api/assistant). Checked on Groq's docs, 7 Dec 2026: the free plan's text
 # models (openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b) all have the same limits,
@@ -124,6 +125,16 @@ class Settings:
     groq_advice_model: str = ""
     groq_chat_model: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
+    # The assistant on Azure OpenAI (Microsoft Foundry): its v1 endpoint, e.g.
+    # https://<resource>.openai.azure.com/openai/v1, a key, and the deployment name. When all are
+    # set the assistant and its briefing use Azure; Groq stays for column mapping and advice, and
+    # answers a question when Azure cannot (api/core/groq.py, "providers").
+    azure_openai_base_url: str = ""
+    azure_openai_api_key: str = ""
+    azure_openai_chat_model: str = ""
+    # Live web search for the assistant (api/core/websearch.py): off unless PARALLEL_API_KEY is set.
+    parallel_api_key: str = ""
+    parallel_base_url: str = "https://api.parallel.ai"
     expected_schema_version: str = "070_assistant"
     db_max_connections: int = 5
     db_max_idle_seconds: int = 60
@@ -163,6 +174,10 @@ class Settings:
             composio_auth_configs=parse_pairs(_env("COMPOSIO_AUTH_CONFIGS")),
             composio_trigger_slugs=parse_pairs(_env("COMPOSIO_TRIGGER_SLUGS")),
             groq_api_key=_env("GROQ_API_KEY"),
+            parallel_api_key=_env("PARALLEL_API_KEY"),
+            azure_openai_base_url=_env("AZURE_OPENAI_BASE_URL").rstrip("/"),
+            azure_openai_api_key=_env("AZURE_OPENAI_API_KEY"),
+            azure_openai_chat_model=_env("AZURE_OPENAI_CHAT_MODEL") or (DEFAULT_AZURE_CHAT_MODEL if _env("AZURE_OPENAI_BASE_URL") else ""),
             groq_mapping_model=_env("GROQ_MAPPING_MODEL") or DEFAULT_GROQ_MAPPING_MODEL,
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
@@ -201,9 +216,15 @@ class Settings:
             "composio": self.composio_enabled,
             "groq_mapping": bool(self.groq_api_key and self.groq_mapping_model),
             "groq_advice": bool(self.groq_api_key and self.groq_advice_model),
-            "groq_chat": self.assistant_enabled,
+            "groq_chat": bool(self.groq_api_key and self.groq_chat_model),
+            "azure_chat": self.azure_chat_enabled,
+            "web_search": bool(self.parallel_api_key),
         }
 
     @property
+    def azure_chat_enabled(self) -> bool:
+        return bool(self.azure_openai_base_url and self.azure_openai_api_key and self.azure_openai_chat_model)
+
+    @property
     def assistant_enabled(self) -> bool:
-        return bool(self.groq_api_key and self.groq_chat_model)
+        return self.azure_chat_enabled or bool(self.groq_api_key and self.groq_chat_model)
