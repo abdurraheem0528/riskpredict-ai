@@ -96,6 +96,8 @@ export function basePaint(P: Palette): [string, string, unknown][] {
     ['land', 'fill-color', P.land],
     ['borders', 'line-color', P.border],
     ['coast', 'line-color', P.coast],
+    ['cnames', 'text-color', P.placeText],
+    ['cnames', 'text-halo-color', P.land],
   ];
 }
 
@@ -117,6 +119,7 @@ export function imageryBase(on: boolean, P: Palette, globe: boolean): [string, '
         ['borders', 'paint', 'line-color', '#ffffff'],
         ['borders', 'paint', 'line-opacity', 0.26],
         ['clabels', 'layout', 'visibility', 'visible'],
+        ['cnames', 'layout', 'visibility', 'none'],
       ]
     : [
         ['land', 'layout', 'visibility', 'visible'],
@@ -125,6 +128,7 @@ export function imageryBase(on: boolean, P: Palette, globe: boolean): [string, '
         ['borders', 'paint', 'line-color', P.border],
         ['borders', 'paint', 'line-opacity', 1],
         ['clabels', 'layout', 'visibility', 'none'],
+        ['cnames', 'layout', 'visibility', 'visible'],
       ];
 }
 
