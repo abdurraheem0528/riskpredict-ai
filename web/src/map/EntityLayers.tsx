@@ -559,9 +559,9 @@ function placeLabels(map: MlMap, sites: readonly Feature<Point, EntityProps>[], 
     const p = map.project(r.at);
     items.push({ id: f.properties._id, box: siteLabelBox(p.x, p.y, r.lab.offsetWidth || 7 * f.properties.name.length) });
   }
-  // a label the map's edge would cut ("…sembly Plant") waits until the map moves it into view
-  const W = map.getContainer().clientWidth;
-  const shown = placeSiteLabels(items.filter(({ box }) => box[0] >= 4 && box[2] <= W - 4));
+  // a label the map's edge or a sheet would cut ("…sembly Plant") waits until the map moves it into the open
+  const area = safeArea(map);
+  const shown = placeSiteLabels(items.filter(({ box }) => fits(area, box)));
   for (const { id } of items) recs.get(id)!.lab.classList.toggle('hid', !shown.has(id));
 }
 
