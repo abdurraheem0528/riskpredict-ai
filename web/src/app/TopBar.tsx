@@ -227,7 +227,7 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const close = () => setOpen(null);
   const count = summary.data?.story_count ?? null;
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
-  const sectionName = { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+  const sectionName = path === '/executive' ? 'Executive' : { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
   const pageName = path === '/executive' ? 'Executive brief' : { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
@@ -260,6 +260,11 @@ export function TopBar({ onJump }: { onJump: () => void }) {
       </div>
       <NavMenu open={open === 'nav'} onToggle={() => toggle('nav')} onClose={close} label={sectionName} count={section === 'register' ? count : null}>
         <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} item="mi" onPick={close} />
+        {ready && (
+          <Link to="/executive" className={`mi${path === '/executive' ? ' on' : ''}`} aria-current={path === '/executive' ? 'page' : undefined} onClick={close}>
+            Executive brief
+          </Link>
+        )}
         <span className="mdiv mjump" />
         <button type="button" className="mi mjump" style={{ justifyContent: 'flex-start', gap: 10 }} onClick={() => { close(); onJump(); }}>
           <Icon name="search" />
