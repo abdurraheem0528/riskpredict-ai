@@ -5,6 +5,7 @@ import redirectsFile from '../../public/_redirects?raw';
 import { API_ORIGIN_TOKEN, apiOrigin, cspDirectives, headersFor, parseHeaders, renderHeaders } from '../../scripts/pages-headers';
 import { canonical } from '../../src/lib/router';
 
+const TILES = 'https://tiles.openfreemap.org'; // street-level map tiles (vector only)
 const PROD = 'https://riskpredict-api.vercel.app';
 
 describe('_headers', () => {
@@ -22,7 +23,7 @@ describe('_headers', () => {
     const csp = cspDirectives(all['Content-Security-Policy']);
     expect(csp['default-src']).toEqual(["'self'"]);
     expect(csp['script-src']).toEqual(["'self'", 'https://apis.google.com']);
-    expect(csp['connect-src']).toEqual(["'self'", PROD]);
+    expect(csp['connect-src']).toEqual(["'self'", PROD, TILES]);
     expect(csp['worker-src']).toContain('blob:');
     expect(csp['child-src']).toContain('blob:');
     expect(csp['frame-src']).toContain('https://docs.google.com');
@@ -46,9 +47,9 @@ describe('_headers', () => {
 
   it('allows only the API of the build', () => {
     const e2e = cspDirectives(headersFor(parseHeaders(renderHeaders(headersFile, apiOrigin('http://api.test'))), '/')['Content-Security-Policy']);
-    expect(e2e['connect-src']).toEqual(["'self'", 'http://api.test']);
+    expect(e2e['connect-src']).toEqual(["'self'", 'http://api.test', TILES]);
     const none = cspDirectives(headersFor(parseHeaders(renderHeaders(headersFile, apiOrigin(''))), '/')['Content-Security-Policy']);
-    expect(none['connect-src']).toEqual(["'self'"]);
+    expect(none['connect-src']).toEqual(["'self'", TILES]);
     expect(apiOrigin('https://x.example/v1/')).toBe('https://x.example');
     expect(() => apiOrigin('ftp://x.example')).toThrow();
     expect(() => apiOrigin('not a url')).toThrow();

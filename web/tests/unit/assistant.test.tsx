@@ -30,6 +30,8 @@ function boot(path = '/') {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(<App client={client} />);
 }
+/** The card opens small; the briefing (and the panel's header buttons) come with "Brief me". */
+const openBriefing = async () => userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
 const composer = () => screen.getByRole('textbox', { name: 'Your question' });
 const log = () => screen.getByRole('log');
 const problem = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>
@@ -87,6 +89,21 @@ describe('cards: drawn from the card data', () => {
     expect(row).toHaveTextContent(/Google Sheet · \d+ rows?/);
     expect(row).toHaveTextContent(/Synced /);
     expect(screen.getByText('9 of 10 feeds live')).toBeInTheDocument();
+  });
+
+  it('web: each page with its title, site and date, opening in a new tab', () => {
+    const at = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    render(<CardView card={{ kind: 'web', query: 'Red Sea shipping attacks', results: [
+      { title: 'Carriers keep ships away from the Red Sea', url: 'https://www.reuters.com/world/red-sea', site: 'reuters.com', date: at },
+      { title: 'Maritime security notice', url: 'https://ukmto.org/notice', site: 'ukmto.org', date: null },
+    ] }} />);
+    const links = within(screen.getByRole('list', { name: 'From the web' })).getAllByRole('link');
+    expect(links).toHaveLength(2);
+    expect(links[0]).toHaveAttribute('href', 'https://www.reuters.com/world/red-sea');
+    expect(links[0]).toHaveAttribute('target', '_blank');
+    expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+    expect(links[0]).toHaveTextContent(/Carriers keep ships away from the Red Sea.*reuters\.com · /);
+    expect(links[1]).toHaveTextContent(/ukmto\.org$/);
   });
 
   it('ignores numbers in the reply text', async () => {
@@ -180,6 +197,7 @@ describe('the chat panel', () => {
   it('a briefing that fails to load offers a retry', async () => {
     server.use(http.get(`${API}/v1/assistant/briefing`, () => problem(500, 'internal', 'x')));
     boot();
+    await openBriefing();
     expect(await within(await screen.findByRole('log')).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -189,6 +207,7 @@ describe('the chat panel', () => {
       if (request.method === 'POST' && request.url.endsWith('/v1/assistant/messages')) bodies.push((await request.clone().json()) as { text: string });
     });
     boot();
+    await openBriefing();
     await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
     const list = await screen.findByRole('list', { name: 'Your chats' });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
@@ -212,6 +231,7 @@ describe('the chat panel', () => {
     };
     server.use(http.get(`${API}/v1/assistant/chats/${chats[1].id}`, () => HttpResponse.json(old)));
     boot();
+    await openBriefing();
     await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
     await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^What if Bab el-Mandeb closes for a month\?/ }));
     const text = await within(log()).findByText(/The overall risk index would jump from 20\.4 to 35\.7\./);
@@ -229,6 +249,7 @@ describe('the chat panel', () => {
       if (request.method === 'DELETE') deletes.push(request.url);
     });
     boot();
+    await openBriefing();
     await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
     const list = await screen.findByRole('list', { name: 'Your chats' });
     await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
@@ -248,6 +269,7 @@ describe('the chat panel', () => {
   it('history: no chats yet', async () => {
     server.use(...handlers('active', { chats: false }));
     boot();
+    await openBriefing();
     await userEvent.click(await screen.findByRole('button', { name: 'Chat history' }));
     expect(await screen.findByText('No chats yet')).toBeInTheDocument();
     expect(screen.getByText('Only you can see your chats.')).toBeInTheDocument();
@@ -275,6 +297,7 @@ describe('What I watch', () => {
       if (request.method === 'PATCH') saved = await request.clone().json();
     });
     boot();
+    await openBriefing();
     expect(await screen.findByText('Showing every kind of risk.')).toBeInTheDocument();
     const d = await openSheet();
     const every = within(d).getByRole('switch', { name: 'Everything' });
@@ -298,6 +321,7 @@ describe('What I watch', () => {
 
   it('the first-run hint is dismissed per workspace', async () => {
     boot();
+    await openBriefing();
     await userEvent.click(within(await screen.findByText('Showing every kind of risk.')).getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByText('Showing every kind of risk.')).not.toBeInTheDocument();
     expect(localStorage.getItem(`rp.interests-hint.${WS}`)).toBe('1');
@@ -306,6 +330,7 @@ describe('What I watch', () => {
   it('is read-only for others', async () => {
     server.use(...handlers('active', { role: 'editor' }));
     boot();
+    await openBriefing();
     const d = await openSheet();
     expect(within(d).getByText('Ask an admin to change this.')).toBeInTheDocument();
     for (const s of within(d).getAllByRole('switch')) expect(s).toBeDisabled();
@@ -352,8 +377,9 @@ describe('focus: what a reply hands the globe', () => {
     expect([...closedBy(a)]).toEqual(['bab_el_mandeb']);
     await userEvent.click(screen.getAllByRole('button', { name: 'New chat' })[0]);
     expect(onApply).toHaveBeenLastCalledWith(null);
-    expect(within(log()).queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
     // an opened chat applies its last answer; Back to briefing clears it
+    await openBriefing();
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
     await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 34\?/ }));
     await waitFor(() => expect((onApply.mock.lastCall![0] as Applied | null)?.focus.chokepoints).toEqual(['bab_el_mandeb']));

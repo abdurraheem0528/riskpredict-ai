@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { Page } from '@playwright/test';
-import { test, expect, mapSettled, noSheetScroll, sheetBodyHeight, shot } from './fixtures';
+import { test, expect, mapSettled, noSheetScroll, sheetBodyHeight, shot, openBriefing } from './fixtures';
 import { API, PENDING, WORST_HEADLINES, capeCase, entities, hormuzCase, risks, worstCase } from '../fixtures/data';
 
 /** Lines of text in a box of the given line height. */
@@ -165,8 +165,8 @@ test.describe('signed out', () => {
     const h = res!.headers();
     expect(h['strict-transport-security']).toBe('max-age=31536000; includeSubDomains');
     const csp = h['content-security-policy'];
-    // the build's own API (http://api.test for this build), nothing looser
-    expect(csp).toContain("connect-src 'self' http://api.test;");
+    // the build's own API (http://api.test for this build) and the street-level map tiles, nothing looser
+    expect(csp).toContain("connect-src 'self' http://api.test https://tiles.openfreemap.org;");
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).not.toContain('unsafe-eval');
     // the static privacy page (Google's OAuth consent links to it) runs under it too
@@ -215,7 +215,7 @@ test.describe('active workspace', () => {
   test('assistant: the briefing, a why answer and a what-if answer', async ({ page }, info) => {
     const phone = info.project.name.startsWith('phone');
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
     await expect(page.getByText('All are Low.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
     await expect(page.getByText(/^Live · updated \d+ min ago$/)).toBeVisible();
@@ -229,12 +229,13 @@ test.describe('active workspace', () => {
     await expect(page.locator('.mapbox[data-hover-routes], .mapbox[data-whatif-routes]')).toHaveCount(0);
     await expect(page.locator('.msite.home')).toHaveCount(1);
     if (!phone) {
-      // the panel: left 16, top 80, bottom 16, 424 wide, 28 round
+      // the card: at the right under the top bar (right 12, top 64), 424 wide, 16 round, only as
+      // tall as it needs before anything is asked (never past 12 from the bottom)
       const box = await page.locator('aside.chat').evaluate((e) => {
         const r = e.getBoundingClientRect();
-        return { left: r.left, top: r.top, bottom: innerHeight - r.bottom, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius };
+        return { right: innerWidth - r.right, top: r.top, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius, fits: innerHeight - r.bottom >= 12 };
       });
-      expect(box).toEqual({ left: 16, top: 80, bottom: 16, width: 424, radius: '28px' });
+      expect(box).toEqual({ right: 12, top: 64, width: 424, radius: '16px', fits: true });
     }
     await shot(page, '4-briefing', info.project.name);
 
@@ -261,13 +262,13 @@ test.describe('active workspace', () => {
     // a new chat clears it
     await page.getByRole('button', { name: 'New chat' }).first().click();
     await expect(page.locator('.mstrait.closed')).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
   });
 
   test('assistant: routes on hover, for a supplier and for a strait', async ({ page }, info) => {
     test.skip(info.project.name.startsWith('phone'), 'no hover on a phone (a tap on a circle is the same toggle)');
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
     await mapSettled(page);
     // a strait: its routes drawn, the other circles dimmed, a tip with the routes and the spend
     const bab = page.locator('.mstrait', { hasText: 'Bab el-Mandeb ·' });
@@ -286,9 +287,10 @@ test.describe('active workspace', () => {
 
     // a supplier (under a red story spot): its route drawn
     let found = false;
+    const card = await page.locator('aside.chat').boundingBox();
     for (const spot of await page.locator('.mspot').all()) {
       const b = await spot.boundingBox();
-      if (!b || b.x < 460) continue;
+      if (!b || (card && b.x + b.width > card.x)) continue; // not under the assistant card
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
       if (await page.locator('.mapbox[data-hover-routes]').count()) {
         found = true;
@@ -302,7 +304,7 @@ test.describe('active workspace', () => {
 
   test('assistant: the history of chats and What I watch', async ({ page }, info) => {
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
     await page.getByRole('button', { name: 'Chat history' }).click();
     const list = page.getByRole('list', { name: 'Your chats' });
     await expect(list.getByRole('listitem')).toHaveCount(2);
@@ -331,7 +333,7 @@ test.describe('active workspace', () => {
         ),
       );
       await page.goto('/');
-      await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+      await openBriefing(page);
       await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
       await expect(page.getByRole('log').getByText('The assistant is busy right now. Try again in a minute.')).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('Why is Bab el-Mandeb at 34?');
@@ -343,7 +345,7 @@ test.describe('active workspace', () => {
 
   test('overview is at /', async ({ page }) => {
     await page.goto('/overview');
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
     await expect(page).toHaveURL(/\/$/);
   });
 

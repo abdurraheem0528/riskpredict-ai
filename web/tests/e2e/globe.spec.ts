@@ -1,7 +1,7 @@
 // The satellite globe (src/map/imagery.ts): its textures load after the shell, it can be turned
 // off (the vector globe stays), and a minute of idle rotation, for the frame times in the PR.
 // Desktop only: the imagery is the same at every width.
-import { test, expect, mapSettled } from './fixtures';
+import { test, expect, mapSettled, openBriefing } from './fixtures';
 
 // The imagery on (the other specs use the vector globe: see ./fixtures.ts).
 test.use({ imagery: true });
@@ -17,7 +17,7 @@ test('the imagery layer is added and its three textures load', async ({ page }) 
     if (m) loaded.set(m[1], r.status());
   });
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+  await openBriefing(page);
   // 'on' once the custom layer is on the map and the day texture is drawn
   await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
   await expect.poll(() => [...loaded.entries()].sort(), { timeout: 30_000 }).toEqual([
@@ -34,7 +34,7 @@ test('with the imagery off, the vector globe stays and nothing is fetched', asyn
     if (r.url().includes('/globe/')) fetched++;
   });
   await page.goto('/?imagery=off');
-  await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+  await openBriefing(page);
   await mapSettled(page);
   await page.waitForTimeout(2000);
   await expect(page.locator('.mapbox[data-imagery="off"]')).toBeAttached();
@@ -49,7 +49,7 @@ test.describe('idle rotation', () => {
   test('a minute of idle rotation over the imagery: frame times', async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+    await openBriefing(page);
     await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
     const marker = page.locator('.mstrait').first();
     const before = await marker.evaluate((e) => (e.parentElement as HTMLElement).style.transform);

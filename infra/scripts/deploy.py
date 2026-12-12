@@ -74,7 +74,8 @@ GENERATED = ("JWT_SIGNING_KEY", "TOKEN_ENCRYPTION_KEYS")
 OPTIONAL = (
     "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_PICKER_API_KEY", "GOOGLE_CLOUD_PROJECT_NUMBER",
     "COMPOSIO_API_KEY", "COMPOSIO_WEBHOOK_SECRET", "COMPOSIO_AUTH_CONFIGS", "COMPOSIO_TRIGGER_SLUGS",
-    "GROQ_MAPPING_MODEL", "GROQ_ADVICE_MODEL", "GROQ_CHAT_MODEL",
+    "GROQ_MAPPING_MODEL", "GROQ_ADVICE_MODEL", "GROQ_CHAT_MODEL", "PARALLEL_API_KEY",
+    "AZURE_OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_CHAT_MODEL",
 )  # fmt: skip
 # Used when the GitHub variables are unset: Groq's free-plan models (Llama was retired for
 # free accounts). The same defaults are in api/core/config.py. GROQ_CHAT_MODEL=off switches
@@ -82,7 +83,8 @@ OPTIONAL = (
 GROQ_MODEL_DEFAULTS = {"GROQ_MAPPING_MODEL": "openai/gpt-oss-120b", "GROQ_ADVICE_MODEL": "openai/gpt-oss-20b",
                        "GROQ_CHAT_MODEL": "openai/gpt-oss-120b"}  # fmt: skip
 SECRET_KEYS = {"DATABASE_URL_APP", "GROQ_API_KEY", *GENERATED, "GOOGLE_OAUTH_CLIENT_SECRET", "GOOGLE_PICKER_API_KEY",
-               "COMPOSIO_API_KEY", "COMPOSIO_WEBHOOK_SECRET"}  # fmt: skip
+               "COMPOSIO_API_KEY", "COMPOSIO_WEBHOOK_SECRET", "PARALLEL_API_KEY",
+               "AZURE_OPENAI_API_KEY"}  # fmt: skip
 # What `python -m worker --once` needs from the Vercel project (nothing else is passed on).
 WORKER_KEYS = (
     "DATABASE_URL_APP", "TOKEN_ENCRYPTION_KEYS", "PUBLIC_API_URL", "GOOGLE_OAUTH_CLIENT_ID", "GOOGLE_OAUTH_CLIENT_SECRET",

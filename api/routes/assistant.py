@@ -86,6 +86,25 @@ def get_briefing(ctx: WsCtx) -> dict:
     return briefing.get(ctx)
 
 
+def answer(ctx, history: list[dict], text: str):
+    """One turn on the assistant's model (Azure when set up). When that model cannot answer at
+    all (nothing shown yet), Groq answers instead, if it is set up."""
+    from api.assistant.orientation import is_overview
+
+    provider, model = groq.chat_provider(ctx.settings)
+    try:
+        if provider == groq.GROQ and (history or not is_overview(text)):
+            groq.check_day_budget(model, "chat")
+        return Turn(ctx, model, provider=provider).run(history, text)
+    except groq.GroqUnavailable as exc:
+        backup = groq.fallback_provider(ctx.settings, provider)
+        if backup is None:
+            raise
+        log.info("assistant: %s unavailable (%s); Groq answers", provider, exc)
+        groq.check_day_budget(backup[1], "chat")
+        return Turn(ctx, backup[1], provider=backup[0]).run(history, text)
+
+
 @router.post("/v1/assistant/messages", status_code=201)
 def post_message(body: NewMessage, ctx: WsCtx) -> dict:
     settings = ctx.settings
@@ -107,10 +126,7 @@ def post_message(body: NewMessage, ctx: WsCtx) -> dict:
     limiter.hit(f"assistant-ws-day:{ctx.workspace_id}", WORKSPACE_PER_DAY, 86400,
                 f"this workspace has asked today's {WORKSPACE_PER_DAY} questions")  # fmt: skip
     try:
-        from api.assistant.orientation import is_overview
-        if history or not is_overview(body.text):
-            groq.check_day_budget(settings.groq_chat_model, "chat")
-        result = Turn(ctx, settings.groq_chat_model).run(history, body.text)
+        result = answer(ctx, history, body.text)
     except groq.GroqUnavailable as exc:
         log.info("assistant unavailable (%s)", exc)
         raise unavailable(exc) from None

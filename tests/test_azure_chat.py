@@ -1,0 +1,109 @@
+"""The assistant on Azure OpenAI (GPT-6.2 Sol): settings, the request shape, and Groq as backup.
+
+No network: ``api.core.http.transport`` is a MockTransport standing in for both providers.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import replace
+
+import httpx
+import pytest
+
+from api.core import groq, http
+from api.core.config import Settings
+
+AZ_KEY, GROQ_KEY = "az_test_not_a_real_key", "gsk_test_not_a_real_key"
+AZ_URL = "https://riskpredict-test.openai.azure.com/openai/v1"
+
+
+@pytest.fixture
+def fake():
+    sent: list[httpx.Request] = []
+    replies: dict[str, list] = {"azure": [], "groq": []}
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        sent.append(req)
+        who = "azure" if req.url.host.endswith("openai.azure.com") else "groq"
+        return replies[who].pop(0)
+
+    http.transport = httpx.MockTransport(handler)
+    groq.reset_limits()
+    yield sent, replies
+    http.transport = None
+    groq.reset_limits()
+
+
+@pytest.fixture
+def settings():
+    return replace(Settings.from_env(), azure_openai_base_url=AZ_URL, azure_openai_api_key=AZ_KEY,
+                   azure_openai_chat_model="gpt-6.2-sol", groq_api_key=GROQ_KEY, groq_chat_model="openai/gpt-oss-120b")  # fmt: skip
+
+
+def reply(content=None, calls=None, headers=None):
+    msg = {"role": "assistant", "content": content, "tool_calls": calls}
+    return httpx.Response(200, json={"choices": [{"index": 0, "finish_reason": "stop", "message": msg}]}, headers=headers or {})
+
+
+def test_settings_from_the_environment(monkeypatch):
+    for k in ("AZURE_OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_CHAT_MODEL", "GROQ_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert not Settings.from_env().azure_chat_enabled and not Settings.from_env().assistant_enabled
+    monkeypatch.setenv("AZURE_OPENAI_BASE_URL", AZ_URL + "/")
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", AZ_KEY)
+    s = Settings.from_env()
+    # the deployment name defaults to gpt-6.2-sol; a trailing slash is dropped
+    assert s.azure_openai_base_url == AZ_URL and s.azure_openai_chat_model == "gpt-6.2-sol"
+    assert s.azure_chat_enabled and s.assistant_enabled and s.describe()["azure_chat"] is True
+    assert groq.chat_provider(s) == ("azure", "gpt-6.2-sol") and groq.fallback_provider(s, "azure") is None
+    monkeypatch.setenv("AZURE_OPENAI_CHAT_MODEL", "sol-demo")
+    monkeypatch.setenv("GROQ_API_KEY", GROQ_KEY)
+    s = Settings.from_env()
+    assert groq.chat_provider(s) == ("azure", "sol-demo")
+    assert groq.fallback_provider(s, "azure") == ("groq", s.groq_chat_model)
+    assert groq.fallback_provider(s, "groq") is None
+    # the key itself is never in describe()
+    assert AZ_KEY not in json.dumps(s.describe())
+
+
+def test_azure_request_shape(fake, settings):
+    sent, replies = fake
+    replies["azure"].append(reply(calls=[{"id": "call_1", "type": "function",
+                                          "function": {"name": "list_risks", "arguments": "{}"}}]))  # fmt: skip
+    tools = [{"type": "function", "function": {"name": "list_risks", "parameters": {"type": "object", "properties": {}}}}]
+    out = groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], tools, provider="azure")
+    assert out["tool_calls"][0]["function"]["name"] == "list_risks"
+    [req] = sent
+    assert str(req.url) == AZ_URL + "/chat/completions"
+    assert req.headers["api-key"] == AZ_KEY and "authorization" not in req.headers
+    body = json.loads(req.content)
+    # newer OpenAI reasoning models reject temperature and Groq's include_reasoning
+    assert "temperature" not in body and "include_reasoning" not in body
+    assert body["model"] == "gpt-6.2-sol" and body["reasoning_effort"] == "low"
+    assert body["max_completion_tokens"] == groq.AZURE_CHAT_MAX_TOKENS and body["tools"] == tools
+
+
+def test_azure_per_minute_headers_are_not_taken_for_a_day_budget(fake, settings):
+    _, replies = fake
+    # Azure's remaining-requests counts the minute: 3 left must not trip the day's reserve of 100
+    for _ in range(2):
+        replies["azure"].append(reply("ok", headers={"x-ratelimit-remaining-requests": "3", "x-ratelimit-remaining-tokens": "10"}))
+    for _ in range(2):
+        assert groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], [], provider="azure")["content"] == "ok"
+    groq.check_day_budget("gpt-6.2-sol", "chat")  # no raise
+
+
+def test_azure_errors_are_unavailable_with_a_code_only(fake, settings):
+    _, replies = fake
+    replies["azure"].append(httpx.Response(400, json={"error": {"code": "unsupported_parameter", "message": "secret detail"}}))
+    with pytest.raises(groq.GroqUnavailable) as e:
+        groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], [], provider="azure")
+    assert "unsupported_parameter" in str(e.value) and "secret" not in str(e.value)
+
+
+def test_not_configured_is_unavailable_without_a_request(fake, settings):
+    sent, _ = fake
+    with pytest.raises(groq.GroqUnavailable):
+        groq.chat_tools(replace(settings, azure_openai_api_key=""), "gpt-6.2-sol", [], [], provider="azure")
+    assert sent == []

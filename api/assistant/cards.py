@@ -7,6 +7,7 @@ Card kinds (openapi.yaml ``AssistantCard``):
 * ``risk``      one risk with its evidence (``get_risk``)
 * ``scenario``  a what-if as the engine returned it (``run_scenario``), with ``scenario_id``
 * ``sources``   the connected sources and the feed health (``get_sources``)
+* ``web``       the web pages a live search found (``search_web``): title, link, site and date
 """
 
 from __future__ import annotations
@@ -124,4 +125,11 @@ def template_text(cards: list[dict]) -> str:
                          f"{num(c['index']['after'])}, stories {c['stories']['before']} → {c['stories']['after']}.")  # fmt: skip
         elif c["kind"] == "sources":
             lines.append(f"- {len(c['sources'])} connected sources; {c['feeds']['line']}.")
+        elif c["kind"] == "web":
+            if c["results"]:
+                top = c["results"][0]
+                when = f", {top['date']}" if top.get("date") else ""
+                lines.append(f"- From the web: “{top['title']}” ({top['site']}{when}).")
+            else:
+                lines.append("- The web search found nothing new.")
     return "\n".join(lines)

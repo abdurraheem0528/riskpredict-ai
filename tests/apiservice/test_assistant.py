@@ -36,9 +36,9 @@ class ScriptedGroq:
     """Answers each chat completion with the next step of a script. A step is a function of the
     request body returning an assistant message (``say`` / ``calls``) or an ``httpx.Response``."""
 
-    def __init__(self, fake, *steps: Callable, headers: dict | None = None):
+    def __init__(self, fake, *steps: Callable, headers: dict | None = None, prefix: str | None = None):
         self.steps, self.bodies, self.headers = list(steps), [], headers or {}
-        fake.on("POST", GROQ, self)
+        fake.on("POST", prefix or GROQ, self)
 
     def add(self, *steps: Callable) -> None:
         self.steps.extend(steps)
@@ -224,7 +224,8 @@ def test_why_is_taiwan_explains_one_risk_from_its_tool_result(client, atlas, fak
     # What Groq was sent: the tools, the snapshot (followed categories only) and nothing secret.
     first = groq.bodies[0]
     assert first["tool_choice"] == "auto" and [t["function"]["name"] for t in first["tools"]] == [
-        "list_risks", "get_risk", "find_entities", "run_scenario", "get_sources"]  # fmt: skip
+        "list_risks", "get_risk", "find_entities", "run_scenario", "get_sources",
+        "search_events", "get_series", "recent_anomalies", "check_sanctions"]  # fmt: skip
     assert first["max_completion_tokens"] == 900 and first["model"] == "test-chat-model"
     snap = snapshot(first)
     assert snap["workspace"] == "Atlas" and {s["category"] for s in snap["top_stories"]} <= {
@@ -678,3 +679,164 @@ def test_new_workspace_overview_and_specific_followup(client, fake_http):
     messages = model.bodies[0]["messages"]
     assert messages[-2]["content"] == first["assistant_message"]["text"]
     assert messages[-1]["content"] == "Which suppliers are on my sheet?"
+
+
+# --- open questions and the live web ---------------------------------------------------------------
+
+
+def test_whats_going_on_with_data_goes_to_the_model(client, atlas, fake_http):
+    """Only a workspace with nothing in it gets the fixed orientation; with data, the model briefs."""
+
+    def brief(body):
+        top = snapshot(body)["top_stories"][0]
+        return f"The one to watch is {top['place']} at {fmt(top['score'])}, because it touches {top['entity']}."
+
+    model = ScriptedGroq(fake_http, say(brief))
+    r = ask(client, atlas, "Hey, what's going on?")
+    assert r.status_code == 201, r.text
+    reply = r.json()["assistant_message"]
+    assert len(model.bodies) == 1 and reply["source"] == "groq" and reply["text"].startswith("The one to watch is ")
+    assert "open question" in model.bodies[0]["messages"][0]["content"]
+
+
+PARALLEL = "api.parallel.ai/v1/search"
+WEB_PAGES = {"search_id": "search_test", "session_id": "session_test", "results": [
+    {"url": "https://www.reuters.com/world/red-sea-shipping-test", "title": "Carriers keep ships away from the Red Sea",
+     "publish_date": "2026-12-10", "excerpts": ["Maersk said 14 vessels were sent around the Cape of Good Hope this week."]},
+]}  # fmt: skip
+
+
+def test_search_web_is_offered_only_with_a_key_and_its_pages_are_cited(client, atlas, fake_http):
+    from dataclasses import replace
+
+    # without PARALLEL_API_KEY the model is not offered the tool (the Taiwan test checks the list)
+    client.rp.settings = replace(client.rp.settings, parallel_api_key="par_test_not_a_real_key")
+    fake_http.on("POST", PARALLEL, WEB_PAGES)
+    ask_web = {"objective": "Latest news this week on shipping attacks near Bab el-Mandeb and carriers rerouting",
+               "queries": ["Bab el-Mandeb shipping attacks", "Red Sea carriers reroute"]}  # fmt: skip
+
+    def answer(body):
+        [page] = tool_results(body)[0]["results"]
+        return (f"{page['site']} reported on {page['date']} that Maersk sent 14 vessels around the Cape of Good Hope "
+                "this week. RiskPredict hasn't scored that report yet.")  # fmt: skip
+
+    model = ScriptedGroq(fake_http, calls(("search_web", ask_web)), say(answer))
+    r = ask(client, atlas, "Is the Red Sea still being avoided this week?")
+    assert r.status_code == 201, r.text
+    reply = r.json()["assistant_message"]
+    assert [t["function"]["name"] for t in model.bodies[0]["tools"]][-1] == "search_web"
+    assert "search_web" in model.bodies[0]["messages"][0]["content"]
+    # Parallel got the model's objective and keyword queries, with the key in its own header
+    [sent] = fake_http.sent_to(PARALLEL)
+    body = json.loads(sent.content)
+    assert sent.headers["x-api-key"] == "par_test_not_a_real_key"
+    assert body["objective"] == ask_web["objective"] and body["search_queries"] == ask_web["queries"]
+    # the text passed the number check (14 came from the page) and the dashboard gets the links
+    assert reply["source"] == "groq" and reply["text"].startswith("reuters.com reported on 2026-12-10")
+    [card] = reply["cards"]
+    assert card == {"kind": "web", "query": "Bab el-Mandeb shipping attacks", "results": [
+        {"title": "Carriers keep ships away from the Red Sea", "url": WEB_PAGES["results"][0]["url"],
+         "site": "reuters.com", "date": "2026-12-10"}]}  # fmt: skip
+    # the page text is not kept: only the card's title, link, site and date are stored
+    again = client.get(f"/v1/assistant/chats/{r.json()['chat_id']}", headers=hdr(atlas)).json()
+    assert "Cape of Good Hope this week" not in json.dumps(again["messages"][-1]["cards"])
+
+
+# --- Azure OpenAI (GPT-6.2 Sol) answers, Groq backs it up ------------------------------------------
+
+AZURE = "riskpredict-test.openai.azure.com/openai/v1/chat/completions"
+
+
+def test_azure_answers_and_groq_answers_when_azure_cannot(client, atlas, fake_http):
+    from dataclasses import replace
+
+    client.rp.settings = replace(client.rp.settings, azure_openai_base_url="https://riskpredict-test.openai.azure.com/openai/v1",
+                                 azure_openai_api_key="az_test_not_a_real_key", azure_openai_chat_model="gpt-6.2-sol")  # fmt: skip
+    sol = ScriptedGroq(fake_http, say("Nothing has changed since this morning's briefing."), prefix=AZURE)
+    backup = ScriptedGroq(fake_http)
+    r = ask(client, atlas, "Anything new on my suppliers?")
+    assert r.status_code == 201, r.text
+    assert r.json()["assistant_message"]["text"] == "Nothing has changed since this morning's briefing."
+    assert len(sol.bodies) == 1 and backup.bodies == []
+    body = sol.bodies[0]
+    assert body["model"] == "gpt-6.2-sol" and "temperature" not in body and "include_reasoning" not in body
+    [req] = fake_http.sent_to(AZURE)
+    assert req.headers["api-key"] == "az_test_not_a_real_key"
+
+    # Azure down before anything was shown: Groq answers the same question instead
+    sol.add(lambda body: httpx.Response(503, json={"error": {"code": "service_unavailable"}}))
+    backup.add(say("Groq here: nothing new on your suppliers."))
+    r = ask(client, atlas, "Anything new on my suppliers?")
+    assert r.status_code == 201, r.text
+    assert r.json()["assistant_message"]["text"] == "Groq here: nothing new on your suppliers."
+    assert len(backup.bodies) == 1 and backup.bodies[0]["model"] == client.rp.settings.groq_chat_model
+
+
+# --- the feed tools: everything the jobs collected, read by the model -------------------------------
+
+
+def seed_feeds(db):
+    now = db.execute("SELECT now() AS t").fetchone()["t"]
+    db.execute(
+        """INSERT INTO feeds.events (source, raw_id, type, title, url, published_at, countries, ports, severity) VALUES
+           ('newsdata', 'ft-1', 'news', 'Houthi attack hits tanker in the Red Sea', 'https://example.test/a', %s - interval '1 day', '{YEM}', '{}', 0.8),
+           ('gdelt', 'ft-2', 'news', 'Red Sea insurers raise war-risk premiums', 'https://example.test/b', %s - interval '3 days', '{YEM,EGY}', '{}', 0.5),
+           ('gdelt', 'ft-3', 'news', 'Red Sea tourism rebounds', 'https://example.test/c', %s - interval '40 days', '{EGY}', '{}', 0.1),
+           ('usgs', 'ft-4', 'hazard.earthquake', 'M 6.1 near Hualien, Taiwan', 'https://example.test/d', %s - interval '2 days', '{TWN}', '{}', 0.6),
+           ('portwatch', 'ft-5', 'port.disruption', 'Rotterdam: strike slows container handling', NULL, %s - interval '1 day', '{NLD}', '{NLRTM}', 0.4)""",
+        (now, now, now, now, now),
+    )  # fmt: skip
+    db.execute("""INSERT INTO feeds.series (series, key, ts, source, value, unit) SELECT 'fx.rate', 'EUR/USD',
+                  %s - make_interval(days => d), 'frankfurter', 1.10 - d * 0.001, 'USD' FROM generate_series(0, 59) d""", (now,))
+    db.execute("""INSERT INTO feeds.anomalies (series, key, ts, method, value, baseline, score) VALUES
+                  ('portwatch.port_calls', 'YEM', %s - interval '2 days', 'robust_z', 3, 41, -6.2)""", (now,))  # fmt: skip
+    db.execute("""INSERT INTO feeds.sanctions_entries (source, dataset, entity_id, entity_type, name, aliases, countries, programs, lists)
+                  VALUES ('ofac_sdn', 'sdn', '99901', 'Entity', 'RED HARBOUR SHIPPING LLC', '{"Red Harbour Shipping"}',
+                          '{ARE}', '{IRAN}', '{"SDN List"}')""")  # fmt: skip
+
+
+def test_the_feed_tools_read_everything_the_jobs_collected(client, atlas, owner_db, fake_http):
+    seed_feeds(owner_db)
+    model = ScriptedGroq(fake_http, calls(
+        ("search_events", {"kind": "news", "words": "Red Sea", "days": 14}),
+        ("search_events", {"kind": "port", "ports": ["nlrtm"]}),
+        ("get_series", {"series": "fx.rate", "key": "EUR/USD", "days": 30}),
+    ), calls(
+        ("recent_anomalies", {"days": 7}),
+        ("check_sanctions", {"name": "red harbour"}),
+    ), say("Two Red Sea reports this fortnight; port calls in Yemen fell to 3 against about 41 expected."))
+    r = ask(client, atlas, "What is happening around the Red Sea?")
+    assert r.status_code == 201, r.text
+    news, port, fx, anomalies, sanctions = tool_results(model.bodies[2])
+    # words must all be in the title; older than 14 days is left out; newest first
+    assert news["matched"] == 2 and [e["title"] for e in news["events"]] == [
+        "Houthi attack hits tanker in the Red Sea", "Red Sea insurers raise war-risk premiums"]
+    assert news["events"][0]["source"] == "newsdata" and news["events"][0]["url"] == "https://example.test/a"
+    assert [e["title"] for e in port["events"]] == ["Rotterdam: strike slows container handling"]
+    assert fx["points"] == 30 and fx["latest"]["value"] == 1.1 and fx["change_pct"] == 2.71 and len(fx["sample"]) <= 24
+    assert anomalies["anomalies"][0] | {"ts": None} == {"series": "portwatch.port_calls", "key": "YEM", "ts": None,
+                                                        "method": "robust_z", "value": 3, "expected": 41, "score": -6.2}
+    assert sanctions["matches"][0]["name"] == "RED HARBOUR SHIPPING LLC" and "not proof" in sanctions["note"]
+    # the reply's numbers (3, 41) came from a tool, so it passed the check; feed tools add no cards
+    reply = r.json()["assistant_message"]
+    assert reply["source"] == "groq" and reply["text"].startswith("Two Red Sea reports") and reply["cards"] == []
+
+
+def test_feed_tools_refuse_bad_input_and_say_when_there_is_nothing(client, atlas, owner_db, fake_http):
+    seed_feeds(owner_db)
+    model = ScriptedGroq(fake_http, calls(
+        ("search_events", {"kind": "rumours"}),
+        ("get_series", {"series": "fx.rate", "key": "ZZZ/USD"}),
+        ("get_series", {}),
+    ), calls(
+        ("check_sanctions", {"name": "xy"}),
+        ("search_events", {"words": "100% _ \\", "days": 90}),
+    ), say("I found nothing for that."))
+    r = ask(client, atlas, "Anything odd?")
+    assert r.status_code == 201, r.text
+    bad_kind, no_key, listing, short_name, odd_words = tool_results(model.bodies[2])
+    assert "error" in bad_kind and "error" in short_name
+    assert no_key["error"].startswith("no data for fx.rate ZZZ/USD")
+    assert {"series": "fx.rate", "keys": 1, "unit": "USD"}.items() <= listing["series"][0].items()
+    # %, _ and backslashes are matched as themselves, not as patterns
+    assert odd_words["matched"] == 0
