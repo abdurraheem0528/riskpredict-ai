@@ -87,7 +87,7 @@ describe('theme choice', () => {
     t.setThemeChoice('dark');
     expect(localStorage.getItem('rp.theme')).toBe('dark');
     expect(root().getAttribute('data-theme')).toBe('dark');
-    expect(meta()).toBe('#080c12');
+    expect(meta()).toBe('#121212');
     expect(t.getTheme()).toBe('dark');
 
     t.setThemeChoice('light');
@@ -119,7 +119,7 @@ describe('theme choice', () => {
     t.initTheme();
     expect(t.getThemeChoice()).toBe('dark');
     expect(root().getAttribute('data-theme')).toBe('dark');
-    expect(meta()).toBe('#080c12');
+    expect(meta()).toBe('#121212');
   });
 
   it('under System, follows the system theme as it changes and tells the map', async () => {
@@ -128,7 +128,7 @@ describe('theme choice', () => {
     t.initTheme();
     expect(t.getTheme()).toBe('dark');
     expect(root().hasAttribute('data-theme')).toBe(false);
-    expect(meta()).toBe('#080c12');
+    expect(meta()).toBe('#121212');
 
     const seen: string[] = [];
     const off = t.onThemeChange((x) => seen.push(x));
@@ -170,7 +170,7 @@ describe('theme-init.js (before first paint)', () => {
     localStorage.setItem('rp.theme', 'dark');
     run();
     expect(root().getAttribute('data-theme')).toBe('dark');
-    expect(meta()).toBe('#080c12');
+    expect(meta()).toBe('#121212');
   });
 
   it('leaves System to the stylesheet, with the theme colour of the system theme', () => {
@@ -178,7 +178,7 @@ describe('theme-init.js (before first paint)', () => {
     root().setAttribute('data-theme', 'light');
     run();
     expect(root().hasAttribute('data-theme')).toBe(false);
-    expect(meta()).toBe('#080c12');
+    expect(meta()).toBe('#121212');
   });
 
   it('survives blocked storage and a browser without matchMedia', () => {

@@ -4,6 +4,7 @@ import { ago, initials, levelOf, outOf5, pct, signed } from '../../src/lib/forma
 import { __setGazetteer, cleanPortName, placeAll, placeLabel, placeOf, portName, portPoint, unplacedPorts } from '../../src/map/geo';
 import { backoffMs } from '../../src/api/stream';
 import { adviceSteps } from '../../src/screens/RiskView';
+import { byKind, headline } from '../../src/screens/Executive';
 import { feedSummary } from '../../src/lib/feeds';
 
 describe('format', () => {
@@ -123,5 +124,25 @@ describe('feed health', () => {
     expect(feedSummary({ sources: [s.down[0]].map((d) => ({ ...d, status: 'ok' as const })) }).tone).toBe('live');
     expect(feedSummary(undefined).text).toBe('No feeds have run yet');
     expect(feedSummary(undefined).tone).toBe('none');
+  });
+});
+
+describe('Executive brief wording', () => {
+  it('says plainly when nothing touches the business', () => {
+    expect(headline(0, undefined, undefined)).toEqual({ lead: 'Nothing touches your business right now.', detail: null });
+  });
+  it('names the most serious risk with its level, or says all are low', () => {
+    expect(headline(3, { score: 72 }, 'Shipping through Bab el-Mandeb')).toEqual({
+      lead: '3 risks touch your business.',
+      detail: 'The most serious is Shipping through Bab el-Mandeb, high at 72.',
+    });
+    expect(headline(1, { score: 34 }, 'x').lead).toBe('1 risk touches your business.');
+    expect(headline(1, { score: 34 }, 'x').detail).toBe('All are low. The highest scores 34 of 100.');
+  });
+  it('orders kinds by their highest score, then by count, and skips empty ones', () => {
+    const k = byKind({ geopolitical: 2, logistics: 1, cyber: 0 }, [
+      { category: 'geopolitical', score: 30 }, { category: 'logistics', score: 65 }, { category: 'geopolitical', score: 41 },
+    ]);
+    expect(k).toEqual([{ c: 'logistics', n: 1, top: 65 }, { c: 'geopolitical', n: 2, top: 41 }]);
   });
 });

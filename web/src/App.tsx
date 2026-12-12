@@ -12,12 +12,14 @@ import { SignIn } from './screens/SignIn';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
+import { Executive } from './screens/Executive';
 import { InterestsSheet } from './assistant/Interests';
 import { RiskView } from './screens/RiskView';
 import { Scenario } from './screens/Scenario';
 import { Connect } from './screens/Connect';
 import { Confirm } from './screens/Confirm';
 import { ErrorState } from './ui/parts';
+import { motionOff } from './lib/motion';
 
 export function makeQueryClient() {
   return new QueryClient({
@@ -100,8 +102,26 @@ function Root() {
   );
 }
 
+/** How long <html> keeps .rp-arrive: long enough for a slow first map load (live.css). */
+const ARRIVE_MS = 5000;
+
+/** The arrival sequence, once per page load, after sign-in; never under reduced motion. */
+function useArrival() {
+  useEffect(() => {
+    if (motionOff()) return;
+    const root = document.documentElement;
+    root.classList.add('rp-arrive');
+    const t = setTimeout(() => root.classList.remove('rp-arrive'), ARRIVE_MS);
+    return () => {
+      clearTimeout(t);
+      root.classList.remove('rp-arrive');
+    };
+  }, []);
+}
+
 function Shell() {
   const [jump, setJump] = useState(false);
+  useArrival();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -132,7 +152,7 @@ function Screen() {
   if ((m = match('/sources/:id/confirm', path))) return <Confirm key={m.id} id={m.id} />;
   if (path === '/connect') return <Connect />;
 
-  if (path === '/' || path === '/register' || path === '/risks' || path === '/scenarios') {
+  if (path === '/' || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
     if (sources.isPending || connections.isPending) return null;
     if (sources.isError || connections.isError)
       return (
@@ -150,6 +170,7 @@ function Screen() {
       );
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
+    if (path === '/executive') return <Executive key={`${workspace.id}:exec`} />;
     // The Risks list answers at /register (its first address) and at /risks; / is the assistant
     // beside the globe.
     if (path === '/') return <Home key={workspace.id} />;

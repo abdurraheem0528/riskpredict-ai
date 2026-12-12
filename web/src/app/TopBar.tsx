@@ -18,6 +18,8 @@ import { wsh, setWorkspaceId } from '../api/workspace';
 import { errorText } from '../api/errors';
 import { ago, fmtInt, initials } from '../lib/format';
 import { useSession } from './Session';
+import { useNow } from '../live/LiveDot';
+import { motionOff } from '../lib/motion';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../lib/theme';
 
 export type Section = 'overview' | 'register' | 'scenarios' | 'sources';
@@ -95,8 +97,25 @@ function IconLinks({ section, ready, count, broken }: { section: Section; ready:
 }
 
 /** The data feeds in one line, centred in the bar: a source that stopped syncing, else the feeds. */
+/** The newest feed run, so the pill can say how fresh the data is. */
+function lastRun(sources: { last_run_at: string }[] | undefined): string | null {
+  let best: string | null = null;
+  for (const s of sources ?? []) if (!best || s.last_run_at > best) best = s.last_run_at;
+  return best;
+}
+
 function FeedPill({ broken }: { broken: string[] }) {
   const health = useFeedHealth();
+  const ran = lastRun(health.data?.sources);
+  const now = useNow(ran);
+  // One ring from the dot when a poll brings a newer run than the one on screen (not on load).
+  const seen = useRef<string | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!ran) return;
+    if (seen.current && ran > seen.current && !motionOff()) setTick((t) => t + 1);
+    seen.current = ran;
+  }, [ran]);
   if (!health.isSuccess && !broken.length) return null;
   const f = feedSummary(health.data);
   const warn = broken.length > 0 || f.tone === 'warn';
@@ -105,19 +124,24 @@ function FeedPill({ broken }: { broken: string[] }) {
     : !f.total ? 'No feeds have run yet' : f.down.length ? `${f.live} of ${f.total} feeds up` : `All ${f.total} feeds up`;
   return (
     <div className={`fpill${warn ? ' warn' : ''}`} title={f.downText.join('\n') || undefined}>
-      <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true" />
+      <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true">
+        {tick > 0 && <i key={tick} className="sdot-ring" />}
+      </span>
       <span className="fpt">{text}</span>
+      {ran && !broken.length && <span className="fpwhen">{`updated ${ago(ran, now)}`}</span>}
       <Link to="/connect" className="fpgo">{broken.length ? 'Fix' : 'See feeds'}</Link>
     </div>
   );
 }
 
-/** Risk manager is this app; the Executive view is a separate screen still to come. */
+/** Two ways to read the same workspace: the Risk manager (every screen) and the Executive brief. */
 function ViewSwitch() {
+  const { path } = useLocation();
+  const exec = path === '/executive';
   return (
     <div className="vsw" role="group" aria-label="View">
-      <button type="button" className="on" aria-pressed="true">Risk manager</button>
-      <button type="button" aria-disabled="true" title="The Executive view is coming soon">Executive</button>
+      <button type="button" className={exec ? undefined : 'on'} aria-pressed={!exec} onClick={() => exec && navigate('/')}>Risk manager</button>
+      <button type="button" className={exec ? 'on' : undefined} aria-pressed={exec} onClick={() => !exec && navigate('/executive')}>Executive</button>
     </div>
   );
 }
@@ -203,9 +227,9 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const close = () => setOpen(null);
   const count = summary.data?.story_count ?? null;
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
-  const sectionName = { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+  const sectionName = path === '/executive' ? 'Executive' : { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
-  const pageName = { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+  const pageName = path === '/executive' ? 'Executive brief' : { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
   return (
     <div className="top">
@@ -236,6 +260,11 @@ export function TopBar({ onJump }: { onJump: () => void }) {
       </div>
       <NavMenu open={open === 'nav'} onToggle={() => toggle('nav')} onClose={close} label={sectionName} count={section === 'register' ? count : null}>
         <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} item="mi" onPick={close} />
+        {ready && (
+          <Link to="/executive" className={`mi${path === '/executive' ? ' on' : ''}`} aria-current={path === '/executive' ? 'page' : undefined} onClick={close}>
+            Executive brief
+          </Link>
+        )}
         <span className="mdiv mjump" />
         <button type="button" className="mi mjump" style={{ justifyContent: 'flex-start', gap: 10 }} onClick={() => { close(); onJump(); }}>
           <Icon name="search" />

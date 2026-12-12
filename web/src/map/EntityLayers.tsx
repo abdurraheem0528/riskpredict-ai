@@ -486,6 +486,11 @@ export function placePills(map: MlMap, recs: Map<string, PillRec>) {
       const r = el.getBoundingClientRect();
       return [r.left - at.left, r.top - at.top, r.right - at.left, r.bottom - at.top];
     });
+  // site labels a pill sits on hide under it (the pill names the place); cleared, then set again below
+  const slabs = [...host.querySelectorAll<HTMLElement>('.msite .slab')];
+  for (const el of slabs) el.classList.remove('under');
+  const pillBoxes: [number, number, number, number][] = [];
+  const overlap = (a: readonly number[], o: readonly number[]) => Math.max(0, Math.min(a[2], o[2]) - Math.max(a[0], o[0])) * Math.max(0, Math.min(a[3], o[3]) - Math.max(a[1], o[1]));
   // selected and hovered first, so they get the best side
   const order = [...recs.entries()].filter(([, r]) => !r.gone).sort(([, a], [, b]) => Number(b.btn.classList.contains('force')) - Number(a.btn.classList.contains('force')));
   for (const [, r] of order) {
@@ -508,7 +513,18 @@ export function placePills(map: MlMap, recs: Map<string, PillRec>) {
       if (cost === 0) break;
     }
     const [ox, oy] = pillOffset(side, w, h);
-    boxes.push([p.x + ox - w / 2, p.y + oy - h / 2, p.x + ox + w / 2, p.y + oy + h / 2]);
+    const box: [number, number, number, number] = [p.x + ox - w / 2, p.y + oy - h / 2, p.x + ox + w / 2, p.y + oy + h / 2];
+    // A pill that would still sit on one placed before it (a higher score, or the one in focus)
+    // waits hidden until hover, selection or a zoom gives it room: no pile of pills on a phone.
+    const crowded = !r.btn.classList.contains('force') && pillBoxes.some((o) => overlap(box, o) > 0);
+    r.btn.classList.toggle('crowd', crowded);
+    if (crowded) continue;
+    boxes.push(box);
+    pillBoxes.push(box);
+    for (const el of slabs) {
+      const b = el.getBoundingClientRect();
+      if (overlap(box, [b.left - at.left, b.top - at.top, b.right - at.left, b.bottom - at.top]) > 0) el.classList.add('under');
+    }
     if (side !== r.side) {
       r.side = side;
       r.m.setOffset([ox, oy]);
@@ -543,7 +559,9 @@ function placeLabels(map: MlMap, sites: readonly Feature<Point, EntityProps>[], 
     const p = map.project(r.at);
     items.push({ id: f.properties._id, box: siteLabelBox(p.x, p.y, r.lab.offsetWidth || 7 * f.properties.name.length) });
   }
-  const shown = placeSiteLabels(items);
+  // a label the map's edge or a sheet would cut ("…sembly Plant") waits until the map moves it into the open
+  const area = safeArea(map);
+  const shown = placeSiteLabels(items.filter(({ box }) => fits(area, box)));
   for (const { id } of items) recs.get(id)!.lab.classList.toggle('hid', !shown.has(id));
 }
 

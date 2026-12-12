@@ -11,7 +11,7 @@ export const THEME_KEY = 'rp.theme';
 const CHOICES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 /** <meta name="theme-color"> per resolved theme: the space behind the globe. */
-export const THEME_COLOR: Record<Theme, string> = { light: '#f4f6f8', dark: '#080c12' };
+export const THEME_COLOR: Record<Theme, string> = { light: '#f4f6f8', dark: '#121212' };
 
 export function parseChoice(v: unknown): ThemeChoice {
   return CHOICES.includes(v as ThemeChoice) ? (v as ThemeChoice) : 'system';
@@ -137,9 +137,9 @@ export type Palette = {
 
 const FALLBACK: Palette = {
   ink: '#141518', tx2: '#5f646c', off: '#a3a7ae',
-  sea: '#bcd5e8', land: '#f3f1ea', coast: '#a6c3db', border: '#d6d1c4', space: '#f4f6f8', grat: 'rgba(60,100,140,.07)',
-  green: '#dfe9d2', waterText: '#5b82a4', placeText: '#8a8476', road: '#ffffff', roadCase: '#ddd8cb',
-  accent: '#1766f0', lane: '#1766f0', signal: '#8a9098', dotStroke: '#ffffff', halo: '#ffffff',
+  sea: '#c9d5de', land: '#f3f2ee', coast: '#b1c0cc', border: '#d6d1c4', space: '#f4f6f8', grat: 'rgba(60,80,100,.06)',
+  green: '#dfe9d2', waterText: '#6a7d8c', placeText: '#8a8476', road: '#ffffff', roadCase: '#ddd8cb',
+  accent: '#2b2e33', lane: '#5b616b', signal: '#8a9098', dotStroke: '#ffffff', halo: '#ffffff',
   low: '#9aa1a9', med: '#e9a190', high: '#dd6248', crit: '#b3200f',
   lowText: '#5f646c', medText: '#9c3522', highText: '#a42d16', critText: '#8f1a0b',
   tintK: 1, atmo: 0.12,

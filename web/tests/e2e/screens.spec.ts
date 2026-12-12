@@ -235,7 +235,7 @@ test.describe('active workspace', () => {
         const r = e.getBoundingClientRect();
         return { right: innerWidth - r.right, top: r.top, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius, fits: innerHeight - r.bottom >= 12 };
       });
-      expect(box).toEqual({ right: 12, top: 64, width: 424, radius: '16px', fits: true });
+      expect(box).toEqual({ right: 12, top: 64, width: 424, radius: '12px', fits: true });
     }
     await shot(page, '4-briefing', info.project.name);
 
@@ -356,6 +356,15 @@ test.describe('active workspace', () => {
     await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
     await shot(page, '5-risks', info.project.name);
+  });
+
+  test('executive brief', async ({ page }, info) => {
+    await page.goto('/executive');
+    await expect(page.getByRole('heading', { name: /^18 risks touch your business\./ })).toBeVisible();
+    await expect(page.getByText('Needs a decision')).toBeVisible();
+    await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
+    await mapSettled(page);
+    await shot(page, '5-executive', info.project.name);
   });
 
   test('risks for one entity', async ({ page }, info) => {
@@ -501,7 +510,7 @@ test.describe('active workspace', () => {
       await page.keyboard.press('Tab');
       await page.keyboard.press('Shift+Tab');
       await expect(fewer).toBeFocused();
-      expect(await fewer.evaluate((el) => [el.matches(':focus-visible'), getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineWidth])).toEqual([true, 'solid', '3px']);
+      expect(await fewer.evaluate((el) => [el.matches(':focus-visible'), getComputedStyle(el).outlineStyle, getComputedStyle(el).outlineWidth])).toEqual([true, 'solid', '2px']);
       await page.keyboard.press('Enter');
       await expect(page.locator('.rsteps li')).toHaveCount(shown);
       await expect(page.getByRole('button', { name: moreSteps(held) })).toBeFocused();
