@@ -12,7 +12,7 @@ import { Link } from '../lib/router';
 import { CATEGORIES, CATEGORY_ORDER, LEVELS, ago, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
 import { rowPlace } from '../ui/rows';
 import { useMap } from '../map/MapRoot';
-import { useOpeningMove, type LonLat } from '../map/camera';
+import { sheetPadding, useOpeningMove, type LonLat } from '../map/camera';
 import { EntityMap } from '../map/EntityLayers';
 import { Chokepoints, useChokepoints } from '../map/Chokepoints';
 import { StoryPills, storyPills } from '../map/StoryPills';
@@ -113,7 +113,8 @@ export function Executive() {
   const placed = usePlaced(entities.data);
   const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
   const fitBox = useMemo(() => boxOf(placed?.fc), [placed]);
-  useOpeningMove(map, points, 'overview');
+  // the brief's sheet is wider than the Risk manager's: frame the world beside its real width
+  useOpeningMove(map, points, 'overview', () => sheetPadding('left', document.querySelector('.sheet.xv')?.getBoundingClientRect().width ?? 440));
   const lanes = useLanes(entities.data, disruptions.data);
   const chokepoints = useChokepoints();
   const placedById = useMemo(
@@ -158,13 +159,13 @@ export function Executive() {
             <dd><CountUp value={storyCount} format={(n) => fmtInt(Math.round(n))} className="tnum" /></dd>
           </div>
           <div>
-            <dt>Highest score</dt>
+            <dt>Top score</dt>
             <dd className={stories[0] ? `tx-${lvl}` : undefined}>
               {stories[0] ? <CountUp value={stories[0].score} format={(n) => scoreText(n)} className="tnum" /> : '–'}
             </dd>
           </div>
           <div>
-            <dt>Entities reached</dt>
+            <dt>Entities</dt>
             <dd className="tnum">
               {fmtInt(reached)}
               {entityCount != null && <small> of {fmtInt(entityCount)}</small>}

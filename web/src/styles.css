@@ -230,7 +230,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .cws:hover { color: var(--ink); }
 .cpg { color: var(--ink); font-weight: 500; }
 /* the data feeds, centred */
-.fpill { margin: 0 auto; display: flex; min-width: 0; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 12px;
+.fpill { margin: 0 auto; display: flex; min-width: 0; overflow: hidden; flex: 0 1 auto; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 12px;
   border-radius: 8px; background: var(--fill); color: var(--tx2); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fpill.warn { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--ink); }
 .fpgo { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 5px; background: var(--pri); color: var(--on-pri) !important; font-weight: 600; font-size: 12.5px; text-decoration: none; }
@@ -439,7 +439,8 @@ button.cap:hover { box-shadow: inset 0 0 0 48px var(--hover); }
 .sdot-ring { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; box-sizing: border-box;
   border: 1.5px solid currentColor; color: var(--live); animation: rp-sdot-ring 1100ms var(--ease) both; pointer-events: none; }
 @keyframes rp-sdot-ring { 0% { transform: scale(1); opacity: 0.9; } 100% { transform: scale(4); opacity: 0; } }
-.fpwhen { color: var(--off); font-variant-numeric: tabular-nums; }
+.fpwhen { color: var(--off); font-variant-numeric: tabular-nums; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fpill > :not(.fpwhen) { flex: none; }
 .sdot.live { background: var(--live); }
 .sdot.bad { background: var(--crit-fill); }
 .sdot.warn { background: var(--warn); }
