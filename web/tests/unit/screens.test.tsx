@@ -76,7 +76,7 @@ describe('screens', () => {
     expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
   });
 
-  it('Home: the briefing beside the globe, the top three stories, and a blue send button', async () => {
+  it('Home: the briefing beside the globe, the top three stories, and a send button', async () => {
     boot('/');
     // the card opens small; "Brief me on today's risks" opens the briefing
     await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
