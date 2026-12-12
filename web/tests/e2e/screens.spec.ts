@@ -358,6 +358,15 @@ test.describe('active workspace', () => {
     await shot(page, '5-risks', info.project.name);
   });
 
+  test('executive brief', async ({ page }, info) => {
+    await page.goto('/executive');
+    await expect(page.getByRole('heading', { name: /^18 risks touch your business\./ })).toBeVisible();
+    await expect(page.getByText('Needs a decision')).toBeVisible();
+    await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
+    await mapSettled(page);
+    await shot(page, '5-executive', info.project.name);
+  });
+
   test('risks for one entity', async ({ page }, info) => {
     const e = entities.find((x) => x.name === 'Formosa Microcircuits')!;
     await page.goto(`/register?entity=${e.id}`);
