@@ -12,6 +12,7 @@ import { SignIn } from './screens/SignIn';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
+import { Executive } from './screens/Executive';
 import { InterestsSheet } from './assistant/Interests';
 import { RiskView } from './screens/RiskView';
 import { Scenario } from './screens/Scenario';
@@ -151,7 +152,7 @@ function Screen() {
   if ((m = match('/sources/:id/confirm', path))) return <Confirm key={m.id} id={m.id} />;
   if (path === '/connect') return <Connect />;
 
-  if (path === '/' || path === '/register' || path === '/risks' || path === '/scenarios') {
+  if (path === '/' || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
     if (sources.isPending || connections.isPending) return null;
     if (sources.isError || connections.isError)
       return (
@@ -169,6 +170,7 @@ function Screen() {
       );
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
+    if (path === '/executive') return <Executive key={`${workspace.id}:exec`} />;
     // The Risks list answers at /register (its first address) and at /risks; / is the assistant
     // beside the globe.
     if (path === '/') return <Home key={workspace.id} />;

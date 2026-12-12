@@ -134,12 +134,14 @@ function FeedPill({ broken }: { broken: string[] }) {
   );
 }
 
-/** Risk manager is this app; the Executive view is a separate screen still to come. */
+/** Two ways to read the same workspace: the Risk manager (every screen) and the Executive brief. */
 function ViewSwitch() {
+  const { path } = useLocation();
+  const exec = path === '/executive';
   return (
     <div className="vsw" role="group" aria-label="View">
-      <button type="button" className="on" aria-pressed="true">Risk manager</button>
-      <button type="button" aria-disabled="true" title="The Executive view is coming soon">Executive</button>
+      <button type="button" className={exec ? undefined : 'on'} aria-pressed={!exec} onClick={() => exec && navigate('/')}>Risk manager</button>
+      <button type="button" className={exec ? 'on' : undefined} aria-pressed={exec} onClick={() => !exec && navigate('/executive')}>Executive</button>
     </div>
   );
 }
@@ -227,7 +229,7 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
   const sectionName = { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
-  const pageName = { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+  const pageName = path === '/executive' ? 'Executive brief' : { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
   return (
     <div className="top">

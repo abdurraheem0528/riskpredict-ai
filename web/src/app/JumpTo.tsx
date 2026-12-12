@@ -48,6 +48,7 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
         ? [
             { key: 'a:whatif', group: 'Actions', label: 'Run a what-if', go: () => navigate('/scenarios') },
             { key: 'a:register', group: 'Actions', label: 'Open the register', go: () => navigate('/register') },
+            { key: 'a:exec', group: 'Actions', label: 'Open the Executive brief', go: () => navigate('/executive') },
           ]
         : []),
     ];

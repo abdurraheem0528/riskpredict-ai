@@ -93,6 +93,27 @@ describe('screens', () => {
     expect(document.body.textContent).not.toMatch(/signals matched|open stories|same country|noisy-OR/);
   });
 
+  it('Executive: one sentence, three figures, the top risks, kinds and what changed', async () => {
+    boot('/executive');
+    const brief = await screen.findByRole('complementary', { name: 'Executive brief' });
+    expect(await within(brief).findByRole('heading', { level: 1, name: /^18 risks touch your business\./ })).toBeInTheDocument();
+    expect(within(brief).getByText('Open risks')).toBeInTheDocument();
+    const top = within(brief).getByRole('region', { name: 'Needs a decision' });
+    const rows = within(top).getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/risks/'));
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThanOrEqual(5);
+    expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
+    expect(within(brief).getByRole('region', { name: 'Where it comes from' })).toBeInTheDocument();
+    const changed = within(brief).getByRole('region', { name: 'What changed' });
+    expect(await within(changed).findByText('Shipping through Bab el-Mandeb rose to 34')).toBeInTheDocument();
+    // the view switch knows where it is, and goes back to the Risk manager
+    const view = screen.getByRole('group', { name: 'View' });
+    expect(within(view).getByRole('button', { name: 'Executive' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(within(view).getByRole('button', { name: 'Risk manager' }));
+    expect(window.location.pathname).toBe('/');
+    expect(document.body.textContent).not.toMatch(/stories|noisy-OR/);
+  });
+
   it('Risks tab: counts stories', async () => {
     server.use(http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ ...summary, story_count: 41, open_count: 66, story_scores: [72, 61, ...Array(39).fill(12)] })));
     boot('/register');

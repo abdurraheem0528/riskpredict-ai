@@ -42,7 +42,7 @@ const LEGEND: Partial<Record<RiskCategory, string>> = {
 };
 
 /** One story: the place, the lead headline (two lines at most), what it reaches; the score and its mini scale. */
-function RowBody({ r, vt }: { r: Risk; vt?: boolean }) {
+export function RowBody({ r, vt }: { r: Risk; vt?: boolean }) {
   return (
     <>
       <span className="rt">
