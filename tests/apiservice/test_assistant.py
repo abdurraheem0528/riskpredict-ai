@@ -38,6 +38,7 @@ class ScriptedGroq:
 
     def __init__(self, fake, *steps: Callable, headers: dict | None = None, prefix: str | None = None):
         self.steps, self.bodies, self.headers = list(steps), [], headers or {}
+        self.responses = bool(prefix) and prefix.endswith("/responses")  # Azure's Responses API
         fake.on("POST", prefix or GROQ, self)
 
     def add(self, *steps: Callable) -> None:
@@ -51,6 +52,14 @@ class ScriptedGroq:
         out = self.steps.pop(0)(body)
         if isinstance(out, httpx.Response):
             return out
+        if self.responses:
+            output = [{"type": "reasoning", "id": "rs_1", "summary": []}]
+            if out.get("content"):
+                output.append({"type": "message", "role": "assistant",
+                               "content": [{"type": "output_text", "text": out["content"]}]})  # fmt: skip
+            output += [{"type": "function_call", "call_id": c["id"], "name": c["function"]["name"],
+                        "arguments": c["function"]["arguments"]} for c in out.get("tool_calls") or []]  # fmt: skip
+            return httpx.Response(200, headers=self.headers, json={"status": "completed", "output": output})
         finish = "tool_calls" if out.get("tool_calls") else "stop"
         return httpx.Response(200, headers=self.headers, json={
             "choices": [{"index": 0, "finish_reason": finish, "message": {"role": "assistant", **out}}]})  # fmt: skip
@@ -65,7 +74,7 @@ def calls(*specs: tuple[str, Callable[[dict], dict] | dict]) -> Callable:
         out = []
         for i, (name, args) in enumerate(specs):
             a = args(body) if callable(args) else args
-            out.append({"id": f"call_{len(body['messages'])}_{i}", "type": "function",
+            out.append({"id": f"call_{len(body.get('messages') or body.get('input'))}_{i}", "type": "function",
                         "function": {"name": name, "arguments": json.dumps(a)}})  # fmt: skip
         return {"content": None, "tool_calls": out}
 
@@ -744,7 +753,7 @@ def test_search_web_is_offered_only_with_a_key_and_its_pages_are_cited(client, a
 
 # --- Azure OpenAI (GPT-6.2 Sol) answers, Groq backs it up ------------------------------------------
 
-AZURE = "riskpredict-test.openai.azure.com/openai/v1/chat/completions"
+AZURE = "riskpredict-test.openai.azure.com/openai/v1/responses"  # tool turns use the Responses API
 
 
 def test_azure_answers_and_groq_answers_when_azure_cannot(client, atlas, fake_http):
@@ -752,16 +761,25 @@ def test_azure_answers_and_groq_answers_when_azure_cannot(client, atlas, fake_ht
 
     client.rp.settings = replace(client.rp.settings, azure_openai_base_url="https://riskpredict-test.openai.azure.com/openai/v1",
                                  azure_openai_api_key="az_test_not_a_real_key", azure_openai_chat_model="gpt-6.2-sol")  # fmt: skip
-    sol = ScriptedGroq(fake_http, say("Nothing has changed since this morning's briefing."), prefix=AZURE)
+    sol = ScriptedGroq(fake_http, calls(("list_risks", {})), say("Nothing has changed since this morning's briefing."),
+                       prefix=AZURE)  # fmt: skip
     backup = ScriptedGroq(fake_http)
     r = ask(client, atlas, "Anything new on my suppliers?")
     assert r.status_code == 201, r.text
     assert r.json()["assistant_message"]["text"] == "Nothing has changed since this morning's briefing."
-    assert len(sol.bodies) == 1 and backup.bodies == []
+    assert len(sol.bodies) == 2 and backup.bodies == []
     body = sol.bodies[0]
-    assert body["model"] == "gpt-6.2-sol" and "temperature" not in body and "include_reasoning" not in body
-    assert body["tools"] and body["reasoning_effort"] == "none"  # Sol takes tools only with reasoning off
-    [req] = fake_http.sent_to(AZURE)
+    # Sol takes function tools only on the Responses API: flat tools, reasoning low, nothing stored
+    assert body["model"] == "gpt-6.2-sol" and "temperature" not in body and "messages" not in body
+    assert body["reasoning"] == {"effort": "low"} and body["store"] is False
+    assert body["tools"] and all(t["type"] == "function" and "name" in t and t["strict"] is False for t in body["tools"])
+    assert body["input"][0]["role"] == "system" and body["input"][-1] == {"role": "user", "content": "Anything new on my suppliers?"}
+    # the second step carries the call and its output back
+    second = sol.bodies[1]["input"]
+    call = next(i for i in second if i.get("type") == "function_call")
+    out = next(i for i in second if i.get("type") == "function_call_output")
+    assert call["name"] == "list_risks" and out["call_id"] == call["call_id"] and out["output"]
+    req = fake_http.sent_to(AZURE)[0]
     assert req.headers["api-key"] == "az_test_not_a_real_key"
 
     # Azure down before anything was shown: Groq answers the same question instead

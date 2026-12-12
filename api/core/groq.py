@@ -64,7 +64,7 @@ ADVICE_DAY_RESERVE = 100
 # and a reply of a few short paragraphs; it waits at most 20 s for the minute's tokens.
 CHAT_MAX_TOKENS = 900
 # Azure's GPT-6.2 Sol: room for its reasoning and a fuller answer (billed per token used).
-AZURE_CHAT_MAX_TOKENS = 6000
+AZURE_CHAT_MAX_TOKENS = None  # no cap for the demo (the model's own limit applies); set a number to cap each Azure call again
 GROQ, AZURE = "groq", "azure"
 CHAT_MAX_WAIT_SECONDS = 20.0
 ASSISTANT_DAY_RESERVE = 100
@@ -179,7 +179,10 @@ def fallback_provider(settings: Settings, provider: str) -> tuple[str, str] | No
 
 def _body(model: str, messages: list[dict], max_tokens: int, provider: str = GROQ) -> dict[str, Any]:
     if provider == AZURE:
-        return {"model": model, "messages": messages, "max_completion_tokens": max_tokens, "reasoning_effort": "low"}
+        body = {"model": model, "messages": messages, "reasoning_effort": "low"}
+        if AZURE_CHAT_MAX_TOKENS:
+            body["max_completion_tokens"] = AZURE_CHAT_MAX_TOKENS
+        return body
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "max_completion_tokens": max_tokens}
     if is_reasoning_model(model):
         body["reasoning_effort"] = "low"
@@ -187,10 +190,14 @@ def _body(model: str, messages: list[dict], max_tokens: int, provider: str = GRO
     return body
 
 
-def _post(settings: Settings, model: str, body: dict, timeout: float, provider: str = GROQ) -> tuple[dict, Any]:
-    """One chat completion: ``(message, finish_reason)``. Raises ``GroqUnavailable``."""
+def _post(settings: Settings, model: str, body: dict, timeout: float, provider: str = GROQ,
+          responses: bool = False) -> tuple[dict, Any]:  # fmt: skip
+    """One chat completion: ``(message, finish_reason)``. Raises ``GroqUnavailable``. With
+    ``responses`` (Azure only) the body goes to the Responses API and its output is read back
+    into the same chat-style message."""
     if provider == AZURE:
-        url, headers = f"{settings.azure_openai_base_url}/chat/completions", {"api-key": settings.azure_openai_api_key}
+        path = "responses" if responses else "chat/completions"
+        url, headers = f"{settings.azure_openai_base_url}/{path}", {"api-key": settings.azure_openai_api_key}
     else:
         url, headers = f"{settings.groq_base_url}/chat/completions", {"Authorization": f"Bearer {settings.groq_api_key}"}
     try:
@@ -218,6 +225,8 @@ def _post(settings: Settings, model: str, body: dict, timeout: float, provider: 
             return v if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,60}", v) else None
         safe = ", ".join(x for x in (ok(code), ok(param) and f"param {param}") if x)
         raise GroqUnavailable(f"status {resp.status_code}" + (f" ({safe})" if safe else ""))
+    if responses:
+        return _from_responses(resp)
     try:
         choice = resp.json()["choices"][0]
         message = choice["message"]
@@ -227,6 +236,56 @@ def _post(settings: Settings, model: str, body: dict, timeout: float, provider: 
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise GroqUnavailable("unexpected response") from None
     return message, finish
+
+
+def _to_responses(model: str, messages: list[dict], tools: list[dict], tool_choice: str) -> dict:
+    """The Responses API body for a chat-style turn. GPT-6.2 Sol (and GPT-6 Astra, 6.1 Sol,
+    6.2 Astra) take function tools only here: on Chat Completions any request with ``tools``
+    is a 400, whatever ``reasoning_effort`` says (Microsoft Learn, "Tool calling with reasoning
+    models"). Stateless (``store`` false): the whole conversation goes each time, as it does
+    on Chat Completions."""
+    items: list[dict] = []
+    for m in messages:
+        role = m.get("role")
+        if role == "tool":
+            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": m.get("content") or ""})
+            continue
+        if m.get("content"):
+            items.append({"role": role, "content": m["content"]})
+        for call in m.get("tool_calls") or []:
+            fn = call["function"]
+            items.append({"type": "function_call", "call_id": call["id"], "name": fn["name"], "arguments": fn["arguments"]})
+    flat = [{"type": "function", "name": t["function"]["name"], "description": t["function"].get("description", ""),
+             "parameters": t["function"].get("parameters") or {"type": "object", "properties": {}},
+             "strict": False} for t in tools]  # fmt: skip
+    body = {"model": model, "input": items, "tools": flat, "tool_choice": tool_choice, "store": False,
+            "reasoning": {"effort": "low"}}  # fmt: skip
+    if AZURE_CHAT_MAX_TOKENS:
+        body["max_output_tokens"] = AZURE_CHAT_MAX_TOKENS
+    return body
+
+
+def _from_responses(resp: httpx.Response) -> tuple[dict, Any]:
+    """A Responses API reply as a chat-style ``(message, finish_reason)``."""
+    try:
+        data = resp.json()
+        output = data["output"]
+        if not isinstance(output, list):
+            raise TypeError
+        texts, calls = [], []
+        for item in output:
+            kind = item.get("type") if isinstance(item, dict) else None
+            if kind == "message":
+                texts += [c.get("text") or "" for c in item.get("content") or []
+                          if isinstance(c, dict) and c.get("type") == "output_text"]  # fmt: skip
+            elif kind == "function_call":
+                calls.append({"id": item.get("call_id"), "type": "function",
+                              "function": {"name": item.get("name"), "arguments": item.get("arguments")}})  # fmt: skip
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise GroqUnavailable("unexpected response") from None
+    incomplete = (data.get("incomplete_details") or {}).get("reason") if data.get("status") == "incomplete" else None
+    finish = "length" if incomplete == "max_output_tokens" else incomplete or ("tool_calls" if calls else "stop")
+    return {"role": "assistant", "content": "".join(texts) or None, "tool_calls": calls}, finish
 
 
 def _empty(finish: Any) -> GroqUnavailable:
@@ -246,7 +305,7 @@ def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: boo
     if provider == GROQ:
         _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose, max_wait=max_wait)
     else:
-        max_tokens = max(max_tokens, AZURE_CHAT_MAX_TOKENS // 2)  # its reasoning counts against the budget
+        pass  # Azure: no completion cap is sent (AZURE_CHAT_MAX_TOKENS)
     body = _body(model, messages, max_tokens, provider)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
@@ -277,16 +336,16 @@ def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list
         _pace(model, len(json.dumps(messages)) // 3 + len(json.dumps(tools)) // 3 + max_tokens, may_wait=may_wait,
               purpose="chat", max_wait=max_wait)  # fmt: skip
     else:
-        max_tokens = max(max_tokens, AZURE_CHAT_MAX_TOKENS)
-    body = _body(model, messages, max_tokens, provider)
-    if tools:
-        body["tools"] = tools
-        body["tool_choice"] = tool_choice
-        if provider == AZURE:
-            # GPT-6 Sol on Chat Completions takes function tools only with reasoning off; any
-            # other effort (even "low") is a 400 invalid_request_error.
-            body["reasoning_effort"] = "none"
-    message, finish = _post(settings, model, body, timeout, provider)
+        pass  # Azure: no completion cap is sent (AZURE_CHAT_MAX_TOKENS)
+    if provider == AZURE and tools:
+        body = _to_responses(model, messages, tools, tool_choice)
+        message, finish = _post(settings, model, body, timeout, provider, responses=True)
+    else:
+        body = _body(model, messages, max_tokens, provider)
+        if tools:
+            body["tools"] = tools
+            body["tool_choice"] = tool_choice
+        message, finish = _post(settings, model, body, timeout, provider)
     calls = []
     for call in message.get("tool_calls") or []:
         fn = call.get("function") if isinstance(call, dict) else None

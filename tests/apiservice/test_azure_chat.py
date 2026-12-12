@@ -48,6 +48,19 @@ def reply(content=None, calls=None, headers=None):
     return httpx.Response(200, json={"choices": [{"index": 0, "finish_reason": "stop", "message": msg}]}, headers=headers or {})
 
 
+def rreply(content=None, calls=(), status="completed", incomplete=None):
+    """A Responses API reply: a reasoning item, then the text and the function calls."""
+    output = [{"type": "reasoning", "id": "rs_1", "summary": []}]
+    if content:
+        output.append({"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": content}]})
+    output += [{"type": "function_call", "call_id": c["id"], "name": c["function"]["name"],
+                "arguments": c["function"]["arguments"]} for c in calls]  # fmt: skip
+    body = {"status": status, "output": output}
+    if incomplete:
+        body["incomplete_details"] = {"reason": incomplete}
+    return httpx.Response(200, json=body)
+
+
 def test_settings_from_the_environment(monkeypatch):
     for k in ("AZURE_OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_CHAT_MODEL", "GROQ_API_KEY"):
         monkeypatch.delenv(k, raising=False)
@@ -71,24 +84,28 @@ def test_settings_from_the_environment(monkeypatch):
 
 def test_azure_request_shape(fake, settings):
     sent, replies = fake
-    replies["azure"].append(reply(calls=[{"id": "call_1", "type": "function",
-                                          "function": {"name": "list_risks", "arguments": "{}"}}]))  # fmt: skip
+    replies["azure"].append(rreply(calls=[{"id": "call_1", "type": "function",
+                                           "function": {"name": "list_risks", "arguments": "{}"}}]))  # fmt: skip
     tools = [{"type": "function", "function": {"name": "list_risks", "parameters": {"type": "object", "properties": {}}}}]
     out = groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], tools, provider="azure")
     assert out["tool_calls"][0]["function"]["name"] == "list_risks"
     [req] = sent
-    assert str(req.url) == AZ_URL + "/chat/completions"
+    # GPT-6.2 Sol takes function tools only on the Responses API (any Chat Completions request
+    # with tools is a 400, whatever reasoning_effort says)
+    assert str(req.url) == AZ_URL + "/responses"
     assert req.headers["api-key"] == AZ_KEY and "authorization" not in req.headers
     body = json.loads(req.content)
-    # newer OpenAI reasoning models reject temperature and Groq's include_reasoning
-    assert "temperature" not in body and "include_reasoning" not in body
-    # GPT-6 Sol takes function tools on Chat Completions only with reasoning off
-    assert body["model"] == "gpt-6.2-sol" and body["reasoning_effort"] == "none"
-    assert body["max_completion_tokens"] == groq.AZURE_CHAT_MAX_TOKENS and body["tools"] == tools
+    assert "temperature" not in body and "include_reasoning" not in body and "reasoning_effort" not in body
+    assert body["model"] == "gpt-6.2-sol" and body["reasoning"] == {"effort": "low"} and body["store"] is False
+    assert "max_output_tokens" not in body  # no cap for the demo
+    assert body["tools"] == [{"type": "function", "name": "list_risks", "description": "",
+                              "parameters": {"type": "object", "properties": {}}, "strict": False}]  # fmt: skip
+    assert body["input"] == [{"role": "user", "content": "hi"}]
 
-    # without tools (the briefing) a little reasoning is kept
+    # without tools (the briefing) Chat Completions, with a little reasoning
     replies["azure"].append(reply("ok"))
     groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], [], provider="azure")
+    assert str(sent[-1].url) == AZ_URL + "/chat/completions"
     assert json.loads(sent[-1].content)["reasoning_effort"] == "low"
 
 
@@ -142,3 +159,28 @@ def test_any_azure_address_from_the_portal_works(monkeypatch, pasted, base, depl
     assert s.azure_openai_chat_model == (deployment or DEFAULT_AZURE_CHAT_MODEL)
     monkeypatch.setenv("AZURE_OPENAI_CHAT_MODEL", "named-one")
     assert Settings.from_env().azure_openai_chat_model == "named-one"
+
+
+def test_a_whole_tool_turn_on_the_responses_api(fake, settings):
+    """Calls and their outputs go back as function_call / function_call_output items; the text
+    is read from the message items; a reply cut off by the token cap reads as finish 'length'."""
+    sent, replies = fake
+    tools = [{"type": "function", "function": {"name": "list_risks", "description": "d",
+                                               "parameters": {"type": "object", "properties": {}}}}]  # fmt: skip
+    msgs = [{"role": "system", "content": "be brief"}, {"role": "user", "content": "what's up?"},
+            {"role": "assistant", "content": "", "tool_calls": [{"id": "call_9", "type": "function",
+                                                                 "function": {"name": "list_risks", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "call_9", "name": "list_risks", "content": "{\"risks\": []}"}]  # fmt: skip
+    replies["azure"].append(rreply("All quiet."))
+    out = groq.chat_tools(settings, "gpt-6.2-sol", msgs, tools, provider="azure", tool_choice="none")
+    assert out == {"role": "assistant", "content": "All quiet.", "tool_calls": []}
+    body = json.loads(sent[-1].content)
+    assert body["tool_choice"] == "none"
+    assert body["input"] == [
+        {"role": "system", "content": "be brief"}, {"role": "user", "content": "what's up?"},
+        {"type": "function_call", "call_id": "call_9", "name": "list_risks", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "call_9", "output": "{\"risks\": []}"}]
+
+    replies["azure"].append(rreply(status="incomplete", incomplete="max_output_tokens"))
+    with pytest.raises(groq.GroqUnavailable, match="finish_reason=length"):
+        groq.chat_tools(settings, "gpt-6.2-sol", msgs, tools, provider="azure")
