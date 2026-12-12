@@ -31,6 +31,7 @@ class Problem(Exception):
         errors: list[dict[str, str]] | None = None,
         headers: dict[str, str] | None = None,
         title: str | None = None,
+        reason: str | None = None,
     ):
         super().__init__(detail or code)
         self.status = status
@@ -39,6 +40,7 @@ class Problem(Exception):
         self.errors = errors
         self.headers = headers or {}
         self.title = title or TITLES.get(status, "Error")
+        self.reason = reason
 
     def body(self, instance: str | None = None) -> dict[str, Any]:
         out: dict[str, Any] = {"type": "about:blank", "title": self.title, "status": self.status, "code": self.code}
@@ -48,6 +50,8 @@ class Problem(Exception):
             out["instance"] = instance
         if self.errors is not None:
             out["errors"] = self.errors
+        if self.reason:
+            out["reason"] = self.reason
         return out
 
 

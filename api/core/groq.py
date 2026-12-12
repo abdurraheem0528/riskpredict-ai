@@ -205,14 +205,18 @@ def _post(settings: Settings, model: str, body: dict, timeout: float, provider: 
         left = _limits(model)["requests_left"] if provider == GROQ else None
         raise GroqUnavailable("rate limited or out of quota", retry_after=retry, day_budget=left is not None and left <= 0)
     if resp.status_code >= 400:
-        code = None
+        code = param = None
         try:
             err = resp.json().get("error")
-            code = err.get("code") or err.get("type") if isinstance(err, dict) else None
+            if isinstance(err, dict):
+                code, param = err.get("code") or err.get("type"), err.get("param")
         except (ValueError, AttributeError):
             pass
-        # Only Groq's error *code* (e.g. model_decommissioned, json_validate_failed), never its message.
-        safe = code if isinstance(code, str) and re.fullmatch(r"[a-z0-9_.-]{1,60}", code) else None
+        # Only the provider's error *code* (Groq: model_decommissioned; Azure: DeploymentNotFound) and
+        # the request field it names (e.g. reasoning_effort), never its message.
+        def ok(v: Any) -> str | None:
+            return v if isinstance(v, str) and re.fullmatch(r"[A-Za-z0-9_.\[\]-]{1,60}", v) else None
+        safe = ", ".join(x for x in (ok(code), ok(param) and f"param {param}") if x)
         raise GroqUnavailable(f"status {resp.status_code}" + (f" ({safe})" if safe else ""))
     try:
         choice = resp.json()["choices"][0]
@@ -278,6 +282,10 @@ def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list
     if tools:
         body["tools"] = tools
         body["tool_choice"] = tool_choice
+        if provider == AZURE:
+            # GPT-6 Sol on Chat Completions takes function tools only with reasoning off; any
+            # other effort (even "low") is a 400 invalid_request_error.
+            body["reasoning_effort"] = "none"
     message, finish = _post(settings, model, body, timeout, provider)
     calls = []
     for call in message.get("tool_calls") or []:

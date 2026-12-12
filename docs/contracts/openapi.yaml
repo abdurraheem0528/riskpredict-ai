@@ -1740,6 +1740,9 @@ components:
             properties:
               field: {type: string, description: "JSON pointer into the request body, e.g. /inputs/shocks/0/radius_km"}
               message: {type: string}
+        reason:
+          type: string
+          description: "For `assistant_unavailable`: why each language model could not answer, short and safe to show (e.g. `azure: status 404 (DeploymentNotFound); groq: rate limited or out of quota`). Never the prompt or a provider's message."
     Page:
       type: object
       required: [next_cursor]

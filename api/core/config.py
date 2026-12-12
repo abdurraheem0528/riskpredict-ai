@@ -9,7 +9,9 @@ from __future__ import annotations
 import base64
 import binascii
 import os
+import re
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 
 class ConfigError(Exception):
@@ -62,6 +64,28 @@ def parse_pairs(value: str) -> dict[str, str]:
 # are unset; set GROQ_MAPPING_MODEL / GROQ_ADVICE_MODEL / GROQ_CHAT_MODEL to override.
 DEFAULT_GROQ_MAPPING_MODEL = "openai/gpt-oss-120b"
 DEFAULT_AZURE_CHAT_MODEL = "gpt-6.2-sol"  # the usual deployment name; AZURE_OPENAI_CHAT_MODEL overrides
+
+
+def azure_base_url(raw: str) -> str:
+    """The Azure OpenAI v1 base, ``https://<resource>.<host>/openai/v1``, from whatever the portal
+    shows: the resource endpoint (``https://x.openai.azure.com/``), a Foundry or Cognitive
+    Services endpoint, the v1 base itself, or a deployment's full target URI with
+    ``/openai/deployments/<name>/chat/completions?api-version=...``."""
+    raw = raw.strip()
+    if not raw:
+        return ""
+    if "://" not in raw:
+        raw = "https://" + raw
+    u = urlsplit(raw)
+    if not u.netloc:
+        return raw.rstrip("/")
+    return f"{u.scheme or 'https'}://{u.netloc}/openai/v1"
+
+
+def azure_deployment_in(raw: str) -> str:
+    """The deployment name in a pasted target URI (``.../openai/deployments/<name>/...``), or ``""``."""
+    m = re.search(r"/openai/deployments/([^/?#]+)", raw or "")
+    return m.group(1) if m else ""
 DEFAULT_GROQ_ADVICE_MODEL = "openai/gpt-oss-20b"
 # The assistant (api/assistant). Checked on Groq's docs, 7 Dec 2026: the free plan's text
 # models (openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b) all have the same limits,
@@ -175,9 +199,11 @@ class Settings:
             composio_trigger_slugs=parse_pairs(_env("COMPOSIO_TRIGGER_SLUGS")),
             groq_api_key=_env("GROQ_API_KEY"),
             parallel_api_key=_env("PARALLEL_API_KEY"),
-            azure_openai_base_url=_env("AZURE_OPENAI_BASE_URL").rstrip("/"),
+            azure_openai_base_url=azure_base_url(_env("AZURE_OPENAI_BASE_URL")),
             azure_openai_api_key=_env("AZURE_OPENAI_API_KEY"),
-            azure_openai_chat_model=_env("AZURE_OPENAI_CHAT_MODEL") or (DEFAULT_AZURE_CHAT_MODEL if _env("AZURE_OPENAI_BASE_URL") else ""),
+            azure_openai_chat_model=_env("AZURE_OPENAI_CHAT_MODEL")
+            or azure_deployment_in(_env("AZURE_OPENAI_BASE_URL"))
+            or (DEFAULT_AZURE_CHAT_MODEL if _env("AZURE_OPENAI_BASE_URL") else ""),
             groq_mapping_model=_env("GROQ_MAPPING_MODEL") or DEFAULT_GROQ_MAPPING_MODEL,
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),

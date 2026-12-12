@@ -82,8 +82,14 @@ def test_azure_request_shape(fake, settings):
     body = json.loads(req.content)
     # newer OpenAI reasoning models reject temperature and Groq's include_reasoning
     assert "temperature" not in body and "include_reasoning" not in body
-    assert body["model"] == "gpt-6.2-sol" and body["reasoning_effort"] == "low"
+    # GPT-6 Sol takes function tools on Chat Completions only with reasoning off
+    assert body["model"] == "gpt-6.2-sol" and body["reasoning_effort"] == "none"
     assert body["max_completion_tokens"] == groq.AZURE_CHAT_MAX_TOKENS and body["tools"] == tools
+
+    # without tools (the briefing) a little reasoning is kept
+    replies["azure"].append(reply("ok"))
+    groq.chat_tools(settings, "gpt-6.2-sol", [{"role": "user", "content": "hi"}], [], provider="azure")
+    assert json.loads(sent[-1].content)["reasoning_effort"] == "low"
 
 
 def test_azure_per_minute_headers_are_not_taken_for_a_day_budget(fake, settings):
@@ -109,3 +115,30 @@ def test_not_configured_is_unavailable_without_a_request(fake, settings):
     with pytest.raises(groq.GroqUnavailable):
         groq.chat_tools(replace(settings, azure_openai_api_key=""), "gpt-6.2-sol", [], [], provider="azure")
     assert sent == []
+
+
+@pytest.mark.parametrize(
+    "pasted, base, deployment",
+    [
+        ("https://rp.openai.azure.com/openai/v1", "https://rp.openai.azure.com/openai/v1", ""),
+        ("https://rp.openai.azure.com/openai/v1/", "https://rp.openai.azure.com/openai/v1", ""),
+        ("https://rp.openai.azure.com/", "https://rp.openai.azure.com/openai/v1", ""),
+        ("rp.cognitiveservices.azure.com", "https://rp.cognitiveservices.azure.com/openai/v1", ""),
+        ("https://rp.services.ai.azure.com/api/projects/demo", "https://rp.services.ai.azure.com/openai/v1", ""),
+        ("https://rp.openai.azure.com/openai/deployments/sol-demo/chat/completions?api-version=2025-04-01-preview",
+         "https://rp.openai.azure.com/openai/v1", "sol-demo"),
+    ],
+)
+def test_any_azure_address_from_the_portal_works(monkeypatch, pasted, base, deployment):
+    from api.core.config import DEFAULT_AZURE_CHAT_MODEL, azure_base_url, azure_deployment_in
+
+    assert azure_base_url(pasted) == base
+    assert azure_deployment_in(pasted) == deployment
+    monkeypatch.setenv("AZURE_OPENAI_BASE_URL", pasted)
+    monkeypatch.setenv("AZURE_OPENAI_API_KEY", AZ_KEY)
+    monkeypatch.delenv("AZURE_OPENAI_CHAT_MODEL", raising=False)
+    s = Settings.from_env()
+    assert s.azure_openai_base_url == base
+    assert s.azure_openai_chat_model == (deployment or DEFAULT_AZURE_CHAT_MODEL)
+    monkeypatch.setenv("AZURE_OPENAI_CHAT_MODEL", "named-one")
+    assert Settings.from_env().azure_openai_chat_model == "named-one"
