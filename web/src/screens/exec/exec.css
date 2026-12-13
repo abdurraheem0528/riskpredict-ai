@@ -19,7 +19,10 @@
 }
 .xr-body {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
-  display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 16px;
+  display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 16px;
+  /* a row cut by the ask box fades out, so it reads as more to scroll, not as covered */
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 .xr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .xlive { display: inline-flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font); color: var(--tx2); }
@@ -34,7 +37,7 @@
 .xsub { margin: 0; font: 400 15px/22px var(--font); color: var(--tx2); }
 
 .xtrend { margin: 0; display: flex; flex-direction: column; gap: 6px; color: var(--ink); }
-.xt-plot { position: relative; height: 168px; margin-left: 28px; }
+.xt-plot { position: relative; height: 128px; margin-left: 28px; }
 .xt-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .xt-line { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
 .xt-grid { position: absolute; inset: 0 0 0 -28px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
@@ -46,7 +49,7 @@
 .xt-x { display: flex; justify-content: space-between; margin-left: 28px; font: 400 11px/14px var(--font); color: var(--off); }
 
 .xkpis { margin: 0; display: flex; flex-direction: column; }
-.xkpi { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 0; box-shadow: inset 0 0.5px 0 var(--sep); }
+.xkpi { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 12px 0; box-shadow: inset 0 0.5px 0 var(--sep); }
 .xkpi dt { font: 500 15px/20px var(--font); }
 .xkpi dd { margin: 0; }
 .xk-sub { font: 400 13px/18px var(--font); color: var(--tx2); }
@@ -55,8 +58,6 @@
 .xk-n small { font: 500 15px/20px var(--font); color: var(--tx2); }
 
 .xr-ask { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 24px 0; box-shadow: inset 0 0.5px 0 var(--sep); }
-.xa-lead { margin: 0; font: 500 14px/20px var(--font); }
-.xa-lead span { color: var(--tx2); font-weight: 400; }
 .xa-sug { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .xa-s { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 8px; margin: 0 -8px; border: 0; border-radius: var(--r-row); background: none; color: var(--ink); font: 400 14px/20px var(--font); text-align: left; cursor: pointer; }
 .xa-s svg { flex: none; color: var(--tx2); }

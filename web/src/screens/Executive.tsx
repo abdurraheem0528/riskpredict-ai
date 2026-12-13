@@ -429,10 +429,6 @@ export function Executive() {
         </div>
 
         <div className="xr-ask">
-          <p className="xa-lead">
-            {open ? `${plural(open, 'decision')} ${open === 1 ? 'is' : 'are'} open.` : 'No decision is open.'}
-            {ownerless > 0 && <span> {ownerless === 1 ? 'One has' : `${ownerless} have`} no owner.</span>}
-          </p>
           <Ask suggestions={suggestions} />
         </div>
       </aside>
