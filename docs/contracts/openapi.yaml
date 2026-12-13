@@ -66,6 +66,8 @@ tags:
     description: "Connected tools: Google Sheets directly, others via Composio"
   - name: sources
     description: "Connected sheets/tables and their column mapping"
+  - name: uploads
+    description: "Spreadsheets, invoices and purchase orders the person uploads, added as sources"
   - name: entities
     description: "The business's suppliers, sites, customers, routes, ports, currencies, commodities and software"
   - name: risks
@@ -93,7 +95,7 @@ paths:
       tags: [system]
       operationId: getHealth
       summary: Liveness, plus the latest applied migration (read once at startup)
-      description: Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `070_assistant`) is not applied, requests that use the database answer `503`.
+      description: Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `080_uploads`) is not applied, requests that use the database answer `503`.
       security: []
       responses:
         "200":
@@ -646,7 +648,7 @@ paths:
       tags: [sources]
       operationId: createSource
       summary: Add a picked sheet tab or table (editor)
-      description: Reads the header row and up to 5 sample values per column (from the first 200 rows), stores them in `columns`, and makes a mapping suggestion before answering (Groq, else heuristics; event `mapping.suggested`), so a new source usually comes back as `mapping_suggested`. A Google spreadsheet the user did not pick with the Picker is `404`; an inactive connection is `409 connection_not_active`.
+      description: Uploaded files are added with `POST /v1/uploads/spreadsheet` or `/v1/uploads/documents`; on the `upload` connection this answers `409`. Reads the header row and up to 5 sample values per column (from the first 200 rows), stores them in `columns`, and makes a mapping suggestion before answering (Groq, else heuristics; event `mapping.suggested`), so a new source usually comes back as `mapping_suggested`. A Google spreadsheet the user did not pick with the Picker is `404`; an inactive connection is `409 connection_not_active`.
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
       requestBody:
@@ -669,6 +671,117 @@ paths:
               schema: {$ref: "#/components/schemas/Source"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/uploads/spreadsheet:
+    post:
+      tags: [uploads]
+      operationId: uploadSpreadsheet
+      summary: Add a CSV or Excel file as a source (editor)
+      description: The file is the raw request body (at most 4 MB). The first sheet with data is read (header row first, at most 10,000 rows and 100 columns) and stored as text cells; the file itself is not kept. It becomes a source of kind `upload` under the workspace's `upload` connection (made on first use), with a mapping suggested as for `createSource`. A file that cannot be read (an older `.xls`, a PDF, an empty sheet) is `422 validation_failed` with a `detail` that says what to do.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: file_name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 200}, description: The file's name; its extension says CSV or Excel}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Source"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/uploads/documents/read:
+    post:
+      tags: [uploads]
+      operationId: readDocuments
+      summary: Read invoices and purchase orders from page images (editor)
+      description: Up to 3 page images of one file (the browser renders PDF pages to JPEG; photos are sent as they are, shrunk). A vision model (`GROQ_VISION_MODEL`) says which documents are on them. Nothing is stored; the person checks the result and saves it with `saveDocuments`. 20 reads a minute and 300 a day per workspace (`429`); `503 upstream_unavailable` when the model cannot be reached.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pages]
+              properties:
+                pages:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items:
+                    type: object
+                    required: [file_name, image]
+                    properties:
+                      file_name: {type: string, minLength: 1, maxLength: 200}
+                      image: {type: string, description: "`data:image/jpeg|png|webp;base64,...`, at most 1.5 MB decoded"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [documents, model]
+                properties:
+                  documents:
+                    type: array
+                    items: {$ref: "#/components/schemas/UploadDocument"}
+                  model: {type: string}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
+  /v1/uploads/documents:
+    post:
+      tags: [uploads]
+      operationId: saveDocuments
+      summary: Save checked invoices and purchase orders as a source (editor)
+      description: "The documents become one row per supplier (columns Supplier, Country, City, What they make, Spend, Spend currency, Next delivery due, Next delivery value, Notes): spend is the sum of its invoices in its most used currency (or of its purchase orders when it has no invoice); the next delivery is the earliest delivery date from today on, with that document's total when it is in the same currency. Stored like a spreadsheet upload, with a mapping suggested. Every document needs its supplier (`422`)."
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, documents]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 300}
+                files:
+                  type: array
+                  maxItems: 60
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name: {type: string, minLength: 1, maxLength: 200}
+                      pages: {type: integer, minimum: 1, maximum: 500, default: 1}
+                documents:
+                  type: array
+                  minItems: 1
+                  maxItems: 60
+                  items: {$ref: "#/components/schemas/UploadDocument"}
+                model: {type: [string, "null"], maxLength: 100}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Source"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
   /v1/sources/{source_id}:
@@ -1836,9 +1949,9 @@ components:
       type: object
       required: [id, name, kind, available]
       properties:
-        id: {type: string, description: "`google_sheets` or `composio:<app>`", examples: [google_sheets, "composio:airtable"]}
+        id: {type: string, description: "`google_sheets`, `composio:<app>`, or `upload` (files the person uploads; always available)", examples: [google_sheets, "composio:airtable", upload]}
         name: {type: string, examples: [Google Sheets, Airtable]}
-        kind: {type: string, enum: [direct, composio]}
+        kind: {type: string, enum: [direct, composio, upload]}
         available: {type: boolean, description: false when the server lacks the credentials for it}
     ConnectionStatus:
       type: string
@@ -1874,6 +1987,22 @@ components:
         developer_key: {type: string, description: "Browser API key for the Picker (public, HTTP-referrer restricted)"}
         app_id: {type: string, description: Google Cloud project number}
         scope: {type: string, enum: ["https://www.googleapis.com/auth/drive.file"]}
+    UploadDocument:
+      type: object
+      description: One invoice or purchase order, as read or as the person corrected it. Dates are `YYYY-MM-DD` or empty.
+      required: [type, supplier]
+      properties:
+        file_name: {type: string, maxLength: 200, default: ""}
+        type: {type: string, enum: [invoice, purchase_order, other], default: other}
+        number: {type: string, maxLength: 60, default: ""}
+        supplier: {type: string, maxLength: 200, description: The seller, never the buyer}
+        supplier_country: {type: string, maxLength: 80, default: ""}
+        supplier_city: {type: string, maxLength: 80, default: ""}
+        issue_date: {type: string, maxLength: 10, default: ""}
+        delivery_date: {type: string, maxLength: 10, default: ""}
+        items: {type: string, maxLength: 160, default: ""}
+        total: {type: [number, "null"], minimum: 0}
+        currency: {type: string, maxLength: 3, default: "", description: ISO 4217 code or empty}
     SourceColumn:
       type: object
       required: [index, name, samples]
@@ -1893,7 +2022,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         connection_id: {type: string, format: uuid}
-        kind: {type: string, enum: [google_sheet, composio_table]}
+        kind: {type: string, enum: [google_sheet, composio_table, upload]}
         external_id: {type: string}
         external_table_id: {type: string}
         name: {type: string}

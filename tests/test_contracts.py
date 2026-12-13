@@ -56,7 +56,7 @@ def test_workspace_scoped_operations_take_the_header(spec):
     """Everything that touches biz data (except auth, workspaces, webhooks) needs X-Workspace-Id."""
     header = "#/components/parameters/WorkspaceHeader"
     scoped = ("/v1/connections", "/v1/sources", "/v1/entities", "/v1/risks", "/v1/scenarios", "/v1/alerts",
-              "/v1/map/entities", "/v1/map/risks", "/v1/events", "/v1/assistant")  # fmt: skip
+              "/v1/map/entities", "/v1/map/risks", "/v1/events", "/v1/assistant", "/v1/uploads")  # fmt: skip
     for path, item in spec["paths"].items():
         if not path.startswith(scoped) or path in ("/v1/connections/providers", "/v1/connections/google/callback"):
             continue
@@ -87,7 +87,11 @@ def test_other_enums_match(spec):
     assert sql_enum("alerts", "kind") == props["kind"]["enum"]
     assert sql_enum("alerts", "severity") == props["severity"]["enum"]
     assert sql_enum("risk_evidence", "match_type") == schema(spec, "Evidence")["properties"]["match_type"]["enum"]
-    assert sql_enum("sources", "kind") == schema(spec, "Source")["properties"]["kind"]["enum"]
+    # 080_uploads replaced the sources.kind CHECK from 006 with a named one that adds 'upload'.
+    uploads_sql = (ROOT / "infra/migrations/080_uploads.sql").read_text()
+    m = re.search(r"sources_kind_check CHECK \(kind IN \((.*?)\)\)", uploads_sql, re.S)
+    assert m, "no sources_kind_check in 080_uploads"
+    assert re.findall(r"'([^']+)'", m.group(1)) == schema(spec, "Source")["properties"]["kind"]["enum"]
     assert sql_enum("column_mappings", "status") == schema(spec, "ColumnMapping")["properties"]["status"]["enum"]
     assert sql_enum("scenarios", "status") == schema(spec, "ScenarioSummary")["properties"]["status"]["enum"]
     history = schema(spec, "RiskDetail")["allOf"][1]["properties"]["history"]["items"]["properties"]

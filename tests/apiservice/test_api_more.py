@@ -126,7 +126,7 @@ def test_providers_without_composio(client, settings):
     me = sign_up(client)
     client.rp.settings = replace(settings, composio_api_key="")
     try:
-        assert [p["id"] for p in client.get("/v1/connections/providers", headers=hdr(me)).json()["items"]] == ["google_sheets"]
+        assert [p["id"] for p in client.get("/v1/connections/providers", headers=hdr(me)).json()["items"]] == ["google_sheets", "upload"]
         r = client.post("/v1/connections/composio", headers=hdr(me), json={"app": "airtable"})
         assert r.status_code == 503 and r.json()["code"] == "upstream_unavailable"
     finally:

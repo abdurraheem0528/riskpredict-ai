@@ -18,7 +18,7 @@
 # job (worker.yml) reads what it needs from there with the same VERCEL_TOKEN.
 # Optional repository variables: VERCEL_TEAM_ID (only for a team other than the token's
 # default one), GROQ_MAPPING_MODEL, GROQ_ADVICE_MODEL, GROQ_CHAT_MODEL (the assistant's model;
-# "off" switches the assistant off).
+# "off" switches the assistant off), GROQ_VISION_MODEL (reads uploaded invoices).
 # This repository is public: no step prints a secret, and nothing is uploaded.
 name: deploy
 
@@ -121,6 +121,7 @@ jobs:
           GROQ_MAPPING_MODEL: ${{ vars.GROQ_MAPPING_MODEL }}
           GROQ_ADVICE_MODEL: ${{ vars.GROQ_ADVICE_MODEL }}
           GROQ_CHAT_MODEL: ${{ vars.GROQ_CHAT_MODEL }}
+          GROQ_VISION_MODEL: ${{ vars.GROQ_VISION_MODEL }}
           WEB_ORIGIN: ${{ steps.pages.outputs.pages_url }}
           ROTATE: ${{ inputs.rotate_app_password }}
           REGION: ${{ inputs.vercel_region || 'auto' }}

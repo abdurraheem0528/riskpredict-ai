@@ -40,7 +40,7 @@ APP_LOGIN, FEEDS_LOGIN = "test_rp_app_login", "test_rp_feeds_login"
 WORKSPACE_TABLES = [
     "workspaces", "memberships", "connections", "sources", "column_mappings", "entities", "risks",
     "risk_evidence", "risk_history", "scenarios", "alerts", "audit_log", "webhook_events", "events", "worker_state",
-    "chats", "chat_messages", "briefings",
+    "chats", "chat_messages", "briefings", "uploads",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions"])  # what rp_app can reach (under RLS)
 DEFINER_ONLY = ["rate_limits"]  # rp_app has no privilege at all; only biz.rate_hit() touches it
@@ -184,6 +184,11 @@ def make_workspace(app_dsn: str, label: str) -> dict:
                   (ws, ids["chat"]))  # fmt: skip
         c.execute("INSERT INTO biz.briefings (workspace_id, stamp, payload, source) VALUES (%s, 's', '{}', 'template')",
                   (ws,))  # fmt: skip
+        up_conn = c.execute("INSERT INTO biz.connections (workspace_id, provider, display_name, status)"
+                            " VALUES (%s, 'upload', 'Uploaded files', 'active') RETURNING id", (ws,)).fetchone()[0]  # fmt: skip
+        c.execute("INSERT INTO biz.uploads (workspace_id, connection_id, method, name, grid)"
+                  " VALUES (%s, %s, 'spreadsheet', 'Suppliers', '[[\"Supplier\"], [\"Formosa\"]]')", (ws, up_conn))  # fmt: skip
+        ids["upload_conn"] = up_conn
     return ids
 
 
@@ -525,6 +530,15 @@ def test_connection_and_key_constraints(two):
         ("UPDATE biz.entities SET ports = '{NL RTM}'", errors.CheckViolation),
         ("UPDATE biz.entities SET software = '{requests}'", errors.CheckViolation),
         ("UPDATE biz.risks SET likelihood = 1.5", errors.CheckViolation),
+        # one upload connection per workspace, and it holds no token or Composio account (080)
+        ("INSERT INTO biz.connections (workspace_id, provider, status) VALUES (%(ws)s, 'upload', 'active')",
+         errors.UniqueViolation),
+        ("UPDATE biz.connections SET composio_connected_account_id = 'ca_1' WHERE provider = 'upload'",
+         errors.CheckViolation),
+        ("INSERT INTO biz.sources (workspace_id, connection_id, kind, external_id, name)"
+         " SELECT %(ws)s, id, 'dropbox_file', 'x', 'x' FROM biz.connections WHERE provider = 'upload'", errors.CheckViolation),
+        ("INSERT INTO biz.uploads (workspace_id, connection_id, method, name, grid)"
+         " SELECT %(ws)s, id, 'fax', 'x', '[]' FROM biz.connections WHERE provider = 'upload'", errors.CheckViolation),
     ]  # fmt: skip
     for stmt, exc in bad:
         with pytest.raises(exc):
@@ -534,6 +548,8 @@ def test_connection_and_key_constraints(two):
         c.execute("UPDATE biz.entities SET ports = '{NLRTM}', software = '{pkg:pypi/requests@2.32.3,cpe:2.3:a:x:y:*}'")
         c.execute("INSERT INTO biz.connections (workspace_id, provider, composio_connected_account_id, status)"
                   " VALUES (%s, 'composio:airtable', 'ca_123', 'active')", (a["ws"],))  # fmt: skip
+        c.execute("INSERT INTO biz.sources (workspace_id, connection_id, kind, external_id, name)"
+                  " VALUES (%s, %s, 'upload', 'u1', 'Uploaded')", (a["ws"], a["upload_conn"]))  # fmt: skip
 
 
 # --- the assistant (070) -----------------------------------------------------------------
@@ -594,7 +610,7 @@ def test_070_applies_on_the_current_schema(fresh, tmp_path):
             shutil.copy(p, src / p.name)
     migrate.apply(DSN, directory=src)
     ws = make_workspace_before_070(fresh["app"])
-    assert migrate.apply(DSN) == ["070_assistant"]
+    assert migrate.apply(DSN)[0] == "070_assistant"
     with psycopg.connect(DSN) as conn:
         assert conn.execute("SELECT interests FROM biz.workspaces WHERE id = %s", (ws,)).fetchone() == (None,)
         forced = conn.execute(

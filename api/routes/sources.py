@@ -126,6 +126,8 @@ def create_source(body: NewSource, ctx: WsCtx) -> dict:
     with ctx.tx("editor") as conn:
         ref = _connection(conn, body.connection_id)
     _require_active(ref)
+    if ref.provider == "upload":
+        raise conflict("files are added with POST /v1/uploads/spreadsheet or /v1/uploads/documents")
     kind = "google_sheet" if ref.provider == "google_sheets" else "composio_table"
     if kind == "composio_table" and not body.external_table_id:
         raise invalid([{"field": "/external_table_id", "message": "pick a table"}])
@@ -166,7 +168,7 @@ def update_source(source_id: UUID, body: SourcePatch, ctx: WsCtx) -> dict:
         if body.header_row != src["header_row"]:
             _require_active(ref)
             table = providers.read(ctx.settings, ref, src["kind"], src["external_id"], src["external_table_id"],
-                                   body.header_row, SAMPLE_ROWS)  # fmt: skip
+                                   body.header_row, SAMPLE_ROWS, db=ctx.state.db)  # fmt: skip
             columns = table.columns
     with ctx.tx("editor") as conn:
         src = _source(conn, source_id, lock=True)
@@ -193,8 +195,11 @@ def update_source(source_id: UUID, body: SourcePatch, ctx: WsCtx) -> dict:
 @router.delete("/v1/sources/{source_id}", status_code=204)
 def delete_source(source_id: UUID, ctx: WsCtx) -> Response:
     with ctx.tx("editor") as conn:
-        _source(conn, source_id)
+        src = _source(conn, source_id)
         conn.execute("DELETE FROM biz.sources WHERE id = %s", (source_id,))
+        if src["kind"] == "upload":  # its stored rows go with it
+            conn.execute("DELETE FROM biz.uploads WHERE id::text = %s AND connection_id = %s",
+                         (src["external_id"], src["connection_id"]))  # fmt: skip
         audit(conn, ctx.workspace_id, ctx.user_id, "source.deleted", "source", str(source_id))
     work.score(ctx.state, ctx.workspace_id)
     return Response(status_code=204)
@@ -258,7 +263,8 @@ def preview_mapping(
         ref = _connection(conn, src["connection_id"])
     clean = _validated(spec, src)
     _require_active(ref)
-    table = providers.read(ctx.settings, ref, src["kind"], src["external_id"], src["external_table_id"], src["header_row"], limit)
+    table = providers.read(ctx.settings, ref, src["kind"], src["external_id"], src["external_table_id"], src["header_row"],
+                           limit, db=ctx.state.db)  # fmt: skip
     result = mapping.apply(clean, table.rows)
     features = []
     for i, e in enumerate(result.entities):

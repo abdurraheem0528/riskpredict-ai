@@ -296,7 +296,7 @@ def sync_source(ctx: Ctx, ws: UUID, source_id: UUID, table: Table | None = None)
             raise UpstreamAuthError("the tool", "the connection is not active")
         if table is None:
             table = providers.read(ctx.settings, ref, src["kind"], src["external_id"], src["external_table_id"],
-                                   src["header_row"])  # fmt: skip
+                                   src["header_row"], db=ctx.db)  # fmt: skip
     except Problem as exc:
         return _sync_failed(ctx, ws, src, ref, exc)
     result = mapping.apply(m["mapping"], table.rows)
@@ -376,6 +376,8 @@ def _sync_failed(ctx: Ctx, ws: UUID, src: dict, ref: ConnectionRef, exc: Problem
 def read_for_recheck(ctx: Ctx, ws: UUID, src: dict, crow: dict) -> Table | None:
     """The periodic re-read: fetch from the tool without touching the database."""
     try:
+        if src["kind"] == "upload":
+            return None  # an upload never changes on its own
         return providers.read(ctx.settings, ConnectionRef.from_row(crow), src["kind"], src["external_id"],
                               src["external_table_id"], src["header_row"])  # fmt: skip
     except Problem:

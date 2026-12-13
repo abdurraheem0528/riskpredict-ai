@@ -104,6 +104,7 @@ def settings(app_dsn):
         groq_mapping_model="test-mapping-model",
         groq_advice_model="test-advice-model",
         groq_chat_model="test-chat-model",
+        groq_vision_model="test-vision-model",
     )
 
 
