@@ -53,7 +53,7 @@ export function Receipt({ rows, large = false }: { rows: readonly { label: strin
         <div className="rl" key={x.label}>
           <span>{x.label}</span>
           <span>{x.value}</span>
-          <span>{x.reason}</span>
+          <span title={x.reason}>{x.reason}</span>
         </div>
       ))}
     </div>
