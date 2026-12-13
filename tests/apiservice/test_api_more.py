@@ -100,16 +100,6 @@ def test_composio_connect_browse_source_and_sync(client, owner_db, fake_http, se
     assert state["deleted"] == ["/api/v3.1/connected_accounts/ca_new"]
 
 
-def test_composio_expiry_webhook_marks_the_connection(client, owner_db, fake_http, settings):
-    from test_api_webhooks_events import composio_post
-
-    airtable(fake_http, status="EXPIRED")
-    me = sign_up(client)
-    owner_db.execute("INSERT INTO biz.connections (workspace_id, provider, status, composio_connected_account_id)"
-                     " VALUES (%s, 'composio:airtable', 'active', 'ca_new')", (me["workspace_id"],))  # fmt: skip
-    event = {"id": "msg_x", "type": "composio.connected_account.expired", "data": {"id": "ca_new", "status": "EXPIRED"}}
-    # Recorded, then processed in the same request (a short time budget).
-    assert composio_post(client, settings, event, msg_id="msg_x").status_code == 200
 @pytest.fixture
 def fresh_composio():
     """Composio's auth configs and tool schemas are cached per process; each test starts clean."""
@@ -302,6 +292,16 @@ def test_composio_answers_to_rows():
     assert ca.flatten({"a": {"b": {"c": 1.0}}, "ok": True, "n": None}) == {"a.b.c": "1", "ok": "true", "n": ""}
 
 
+def test_composio_expiry_webhook_marks_the_connection(client, owner_db, fake_http, settings):
+    from test_api_webhooks_events import composio_post
+
+    airtable(fake_http, status="EXPIRED")
+    me = sign_up(client)
+    owner_db.execute("INSERT INTO biz.connections (workspace_id, provider, status, composio_connected_account_id)"
+                     " VALUES (%s, 'composio:airtable', 'active', 'ca_new')", (me["workspace_id"],))  # fmt: skip
+    event = {"id": "msg_x", "type": "composio.connected_account.expired", "data": {"id": "ca_new", "status": "EXPIRED"}}
+    # Recorded, then processed in the same request (a short time budget).
+    assert composio_post(client, settings, event, msg_id="msg_x").status_code == 200
     assert owner_db.execute("SELECT status FROM biz.connections").fetchone()["status"] == "needs_reauth"
     assert owner_db.execute("SELECT status FROM biz.webhook_events").fetchone()["status"] == "processed"
     names = event_names(owner_db, me["workspace_id"])
