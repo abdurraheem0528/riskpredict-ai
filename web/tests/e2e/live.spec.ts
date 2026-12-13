@@ -30,9 +30,11 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
   };
   let fire = false;
   let sent = false;
+  let initialPoll = false;
   network.use(
     http.get(`${API}/v1/events`, ({ request }) => {
       const after = new URL(request.url).searchParams.get('after');
+      if (after === null) initialPoll = true;
       if (after !== null && fire && !sent) {
         sent = true;
         return HttpResponse.json({
@@ -57,12 +59,12 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
   );
 
   await page.goto('/risks');
-  const top = page.getByRole('link', { name: /^Shipping through Bab el-Mandeb/ });
+  const top = page.getByRole('link', { name: /Shipments through Bab el-Mandeb may be delayed or rerouted/ });
   await expect(top).toBeVisible({ timeout: 20_000 });
   // the map has drawn (with motion on it may already be turning, so it never settles)
   await expect(page.locator('.mapbox[data-map]:not([data-map="loading"])')).toBeAttached({ timeout: 30_000 });
   // polling is live (the first poll is done, and it plays nothing)
-  await expect(page.getByText(/Checked /)).toBeVisible();
+  await expect.poll(() => initialPoll).toBe(true);
   await expect(page.locator('.rp-ripple')).toHaveCount(0);
   const before = (await top.boundingBox())!.y;
 
@@ -89,10 +91,10 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
   await expect.poll(async () => (await seen()).ripple ?? 0, { timeout: 10_000 }).toBeGreaterThan(0);
 
   // then the list updates: the new risk leads, the old first row moves down a place
-  await expect(page.getByRole('link', { name: /^Labour unrest in Taiwan.*Port strike at Kaohsiung/ })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('link', { name: /Strikes in Taiwan could stop deliveries/ })).toBeVisible({ timeout: 20_000 });
   const t = await seen();
   expect(t.row).toBeGreaterThan(t.ripple);
   await expect.poll(async () => (await top.boundingBox())!.y, { timeout: 10_000 }).toBeGreaterThan(before + 20);
-  await expect(page.getByText(/^19 touch your business\./)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Filter and sort risks' })).toHaveText('All 19 risks', { timeout: 10_000 });
   expect(sent).toBe(true);
 });
