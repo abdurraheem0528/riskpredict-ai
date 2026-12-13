@@ -1,0 +1,52 @@
+# Throwaway: screenshots and a scroll recording of the landing page, committed back to this branch.
+name: landing-screens
+on:
+  push:
+    branches: [tmp/landing-screens]
+permissions:
+  contents: write
+jobs:
+  shots:
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_URL: http://api.test
+      - run: npx playwright install --with-deps chromium
+      - name: Landing tests and screenshots
+        continue-on-error: true
+        env:
+          CI: "true"
+        run: npx playwright test tests/e2e/welcome.spec.ts --project desktop --project tablet --project phone --reporter=line 2>&1 | tee ../landing-test.log
+      - name: Recording
+        continue-on-error: true
+        env:
+          CI: "true"
+        run: npx playwright test tests/e2e/welcome-record.spec.ts --project desktop --reporter=line
+      - name: Commit the pictures
+        run: |
+          mkdir -p ../landing-shots
+          cp -r screenshots/* ../landing-shots/ || true
+          cp ../landing-test.log ../landing-shots/ || true
+          for v in $(find test-results -name '*.webm'); do
+            ffmpeg -loglevel error -y -i "$v" -c:v libx264 -crf 26 -pix_fmt yuv420p -movflags +faststart "../landing-shots/landing-scroll.mp4" || cp "$v" ../landing-shots/
+          done
+          ls -R ../landing-shots
+          cd ..
+          git config user.name github-actions
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add landing-shots
+          git commit -m "Landing screens [skip ci]"
+          git push
