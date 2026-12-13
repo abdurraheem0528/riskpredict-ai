@@ -35,7 +35,7 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows, Spark } from '../ui/parts';
 import { ScoreScale } from '../ui/ScoreScale';
 import { Grab } from '../ui/Grab';
-import { Receipt, rowPlace } from '../ui/rows';
+import { Receipt, rowPlace, rowReason } from '../ui/rows';
 
 type Status = 'open' | 'acknowledged' | 'mitigating' | 'dismissed';
 const STATUS_TEXT: Record<S['RiskStatus'], string> = {
@@ -260,7 +260,8 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         <ScoreScale score={r.score} />
       </div>
 
-      <Receipt rows={receipt(r, countryName)} large />
+      {/* engine 1.4.0: Impact says why it matters to the business, when the engine has more to say than a rating */}
+      <Receipt rows={receipt(r, countryName).map((x) => (x.label === 'Impact' && r.reason && rowReason(r) ? { ...x, reason: r.reason } : x))} large />
 
       {working && r.factors.explain && (
         <div ref={workingRef} data-fit="skip">

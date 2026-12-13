@@ -216,7 +216,7 @@ test.describe('active workspace', () => {
     const phone = info.project.name.startsWith('phone');
     await page.goto('/');
     await openBriefing(page);
-    await expect(page.getByText('All are Low.')).toBeVisible();
+    await expect(page.getByText('1 is High, 17 Low.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
     await expect(page.getByText(/^Live · updated \d+ min ago$/)).toBeVisible();
     await mapSettled(page);
@@ -239,9 +239,9 @@ test.describe('active workspace', () => {
     }
     await shot(page, '4-briefing', info.project.name);
 
-    await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
+    await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }).click();
     const log = page.getByRole('log');
-    await expect(log.locator('.cuser', { hasText: 'Why is Bab el-Mandeb at 34?' })).toBeVisible();
+    await expect(log.locator('.cuser', { hasText: 'Why is Bab el-Mandeb at 61?' })).toBeVisible();
     await expect(log.locator('.cbot .acard').getByText('Very likely')).toBeVisible();
     await expect(page.locator('.mring')).not.toHaveCount(0);
     await mapSettled(page);
@@ -334,9 +334,9 @@ test.describe('active workspace', () => {
       );
       await page.goto('/');
       await openBriefing(page);
-      await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }).click();
+      await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }).click();
       await expect(page.getByRole('log').getByText('The assistant is busy right now. Try again in a minute.')).toBeVisible();
-      await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('Why is Bab el-Mandeb at 34?');
+      await expect(page.getByRole('textbox', { name: 'Your question' })).toHaveValue('Why is Bab el-Mandeb at 61?');
       await mapSettled(page);
       await page.getByRole('textbox', { name: 'Your question' }).blur();
       await shot(page, '4-busy', info.project.name);
@@ -383,7 +383,7 @@ test.describe('active workspace', () => {
   test('risks for one entity', async ({ page }, info) => {
     const e = entities.find((x) => x.name === 'Formosa Microcircuits')!;
     await page.goto(`/register?entity=${e.id}`);
-    await expect(page.getByLabel('Risks').getByTitle('Formosa Microcircuits')).toBeVisible();
+    await expect(page.getByLabel('Risks').getByTitle('Formosa Microcircuits', { exact: true })).toBeVisible();
     await expect(page.getByText('One entity')).toHaveCount(0);
     await mapSettled(page);
     await shot(page, '5-risks-entity', info.project.name);

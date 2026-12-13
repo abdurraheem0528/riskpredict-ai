@@ -81,7 +81,7 @@ describe('screens', () => {
     // the card opens small; "Brief me on today's risks" opens the briefing
     await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
-    expect(screen.getByText('All are Low.')).toBeInTheDocument();
+    expect(screen.getByText('1 is High, 17 Low.')).toBeInTheDocument();
     const top = screen.getByRole('list', { name: 'Risks' });
     const rows = within(top).getAllByRole('link');
     expect(rows).toHaveLength(3);
@@ -279,7 +279,7 @@ describe('screens', () => {
     boot(`/risks/${risks[0].id}`);
     expect(await screen.findByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeInTheDocument();
     expect(screen.getByText('8 of your routes and 7 of your suppliers ship through Bab el-Mandeb.')).toBeInTheDocument();
-    expect(screen.getByText('Down 2 since yesterday')).toBeInTheDocument();
+    expect(screen.getByText('Up 9 since yesterday')).toBeInTheDocument();
     expect(screen.getByText(/^2 reports (in \d days|on \d+ \w+) mention Bab el-Mandeb$/)).toBeInTheDocument();
   });
 

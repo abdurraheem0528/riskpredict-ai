@@ -263,8 +263,96 @@ def exposure_shares(entities: Sequence[Entity], rates: Mapping[str, float]) -> d
     return out
 
 
-def impact(entity: Entity, category: str, share: float | None, config: EngineConfig) -> tuple[float, dict]:
-    w = config.criticality_weights.get(entity.criticality or "", config.default_criticality_weight)
+def importance(entity: Entity, config: EngineConfig) -> tuple[str | None, float, str]:
+    """(level, weight, source): the level a person set wins, then the AI's suggestion, then 0.5 (§6, 1.4.0)."""
+    if entity.criticality in config.criticality_weights:
+        return entity.criticality, config.criticality_weights[entity.criticality], "set"
+    ai = entity.attrs.get("importance_ai") if isinstance(entity.attrs, Mapping) else None
+    level = ai.get("level") if isinstance(ai, Mapping) else None
+    if level in config.criticality_weights:
+        return level, config.criticality_weights[level], "ai"
+    return None, config.default_criticality_weight, "default"
+
+
+def importance_why(entity: Entity) -> str | None:
+    ai = entity.attrs.get("importance_ai") if isinstance(entity.attrs, Mapping) else None
+    why = ai.get("why") if isinstance(ai, Mapping) else None
+    return why.strip()[:200] if isinstance(why, str) and why.strip() else None
+
+
+def sole_source(entity: Entity) -> bool | None:
+    """attrs.sole_source as declared on the sheet: True, False or unknown."""
+    v = entity.attrs.get("sole_source") if isinstance(entity.attrs, Mapping) else None
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, str) and v.strip().lower() in {"yes", "y", "true", "1", "only", "sole"}:
+        return True
+    if isinstance(v, str) and v.strip().lower() in {"no", "n", "false", "0"}:
+        return False
+    return None
+
+
+def _num(v) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float, Decimal)):
+        return float(v) if math.isfinite(float(v)) and float(v) >= 0 else None
+    if isinstance(v, str):
+        try:
+            x = float(v.replace(",", "").strip())
+        except ValueError:
+            return None
+        return x if math.isfinite(x) and x >= 0 else None
+    return None
+
+
+def _due(v) -> datetime | None:
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        d = datetime.fromisoformat(v.strip()[:10])
+    except ValueError:
+        return None
+    return d.replace(tzinfo=timezone.utc)
+
+
+def shipment(entity: Entity, now: datetime | None, config: EngineConfig) -> dict | None:
+    """The supplier's next delivery (attrs.next_delivery_due / _value / _currency) and how
+    much it weighs: urgency × value_weight (§6, 1.4.0). None when no date is known."""
+    attrs = entity.attrs if isinstance(entity.attrs, Mapping) else {}
+    due = _due(attrs.get("next_delivery_due"))
+    if due is None or now is None:
+        return None
+    days = (due - now).total_seconds() / 86400.0
+    if days < 0:
+        urgency = 0.0
+    elif days <= config.shipment_full_days:
+        urgency = 1.0
+    elif days >= config.shipment_zero_days:
+        urgency = 0.0
+    else:
+        urgency = (config.shipment_zero_days - days) / (config.shipment_zero_days - config.shipment_full_days)
+    value = _num(attrs.get("next_delivery_value"))
+    ccy = attrs.get("next_delivery_currency") or entity.spend_currency
+    spend = float(entity.annual_spend) if entity.annual_spend is not None else None
+    if value is not None and spend and spend > 0 and (ccy or None) == (entity.spend_currency or ccy or None):
+        vw = clamp(config.shipment_value_floor + config.shipment_value_scale * value / spend, config.shipment_value_floor, 1.0)
+    else:
+        vw = config.shipment_value_unknown
+    return {
+        "due": due.date().isoformat(),
+        "days": r3(days),
+        "value": value,
+        "currency": ccy if isinstance(ccy, str) else None,
+        "urgency": r3(urgency),
+        "value_weight": r3(vw),
+        "weight": r3(urgency * vw),
+    }
+
+
+def impact(entity: Entity, category: str, share: float | None, config: EngineConfig,
+           now: datetime | None = None) -> tuple[float, dict]:  # fmt: skip
+    level, w, source = importance(entity, config)
     m = config.category_multipliers[category]
     if share is None:
         n = None
@@ -272,13 +360,30 @@ def impact(entity: Entity, category: str, share: float | None, config: EngineCon
     else:
         n = min(1.0, share / config.full_exposure_share)
         base = 0.5 * w + 0.5 * n
-    value = r3(clamp(m * base, config.impact_min, config.impact_max))
+    sole = sole_source(entity) if entity.kind == "supplier" else None
+    if sole is not None:
+        dep = config.sole_source_dependence if sole else config.other_source_dependence
+        base = (1 - config.sole_source_share) * base + config.sole_source_share * dep
+    raw = m * base
+    i0 = clamp(raw, config.impact_min, config.impact_max)
+    ship = shipment(entity, now, config) if entity.kind == "supplier" else None
+    boost = 0.0
+    if ship is not None and category in config.shipment_categories and ship["weight"] > 0:
+        boost = (1 - i0) * config.shipment_boost * ship["weight"]
+        ship["boost"] = r3(boost)
+    value = r3(clamp(i0 + boost, config.impact_min, config.impact_max))
     factors = {
         "value": value,
-        "criticality": entity.criticality,
+        "criticality": level,
         "criticality_weight": w,
+        "importance_source": source,
+        "importance_why": importance_why(entity) if source == "ai" else None,
         "exposure_share": None if share is None else round(share, 4),
         "exposure_norm": None if n is None else r3(n),
+        "sole_source": sole,
+        "base": r3(base),
         "category_multiplier": m,
+        "shipment": ship if ship is not None and category in config.shipment_categories else None,
+        "clamped": not (config.impact_min <= raw <= config.impact_max),
     }
     return value, factors

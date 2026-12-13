@@ -1928,9 +1928,15 @@ components:
         Where they are stored: `row_key` → `source_row_key`; `country`/`countries` →
         `countries`; `port`/`ports` → `ports`; for routes `route_origin_port` and
         `route_destination_port` → `ports` (origin first, destination last) and
-        `via_chokepoints` (chokepoint ids or names) → `attrs.chokepoints`; `currency`/
-        `currencies` → `currencies`; `hs_code` → `hs_codes`; `commodity` → `commodities`
-        (lower case); `notes` → `attrs.notes`; exposure fields → the columns of the same name.
+        `via_chokepoints` (chokepoint ids or names) → `attrs.chokepoints` (routes, and since
+        engine 1.4.0 suppliers and sites: the straits or canals their goods pass, at full
+        confidence); `currency`/`currencies` → `currencies`; `hs_code` → `hs_codes`;
+        `commodity` → `commodities` (lower case); `notes` → `attrs.notes`; exposure fields →
+        the columns of the same name. Suppliers only (engine 1.4.0, risk-engine.md §6):
+        `makes` (text) → `attrs.makes`; `sole_source` yes/no → `attrs.sole_source` (boolean);
+        `next_delivery_due` a date (ISO, `23 Dec 2026`, `Dec 23, 2026` or `12/23/2026`) →
+        `attrs.next_delivery_due` (`YYYY-MM-DD`); `next_delivery_value` a number →
+        `attrs.next_delivery_value`, its header's currency → `attrs.next_delivery_currency`.
       enum:
         - name
         - kind
@@ -1955,6 +1961,10 @@ components:
         - spend_currency
         - revenue_share
         - criticality
+        - makes
+        - sole_source
+        - next_delivery_due
+        - next_delivery_value
         - notes
         - ignore
     MappingFieldInfo:
@@ -1988,7 +1998,7 @@ components:
               column: {type: string, description: Header name exactly as in SourceColumn.name}
               field: {$ref: "#/components/schemas/MappingField"}
               split: {type: string, maxLength: 5, description: "Separator characters for multi-value fields"}
-              currency: {type: string, pattern: "^[A-Z]{3}$", description: "`annual_spend` only: the spend currency for this column, read from its header (`Annual spend (USD)`, `Spend in EUR`, `Spend €`). Used when no `spend_currency` column has a value; without it, the server reads the header itself"}
+              currency: {type: string, pattern: "^[A-Z]{3}$", description: "`annual_spend` and `next_delivery_value` only: the currency for this column, read from its header (`Annual spend (USD)`, `Spend in EUR`, `Spend €`). Used when no `spend_currency` column has a value; without it, the server reads the header itself"}
               confidence: {type: number, minimum: 0, maximum: 1, description: "Suggestions only: the model's confidence"}
               reason: {type: string, maxLength: 200, description: "Suggestions only: one-line reason"}
     ColumnMapping:
@@ -2069,9 +2079,12 @@ components:
             revenue_share: {type: [number, "null"], minimum: 0, maximum: 1}
             criticality:
               oneOf: [{$ref: "#/components/schemas/Criticality"}, {type: "null"}]
+            importance:
+              allOf: [{$ref: "#/components/schemas/Importance"}]
+              description: "Engine 1.4.0: `criticality` when a person set it, else the AI's suggested level with its one-line reason, else not set (medium)"
         attrs:
           type: object
-          description: "Mapped extras: notes, and for routes `chokepoints` (ids)"
+          description: "Mapped extras: notes; `chokepoints` (ids) for routes, suppliers and sites; for suppliers (engine 1.4.0) `makes`, `sole_source`, `next_delivery_due`, `next_delivery_value`, `next_delivery_currency` and `importance_ai` ({level, why, key})"
           additionalProperties: true
         lineage:
           type: object
@@ -2189,6 +2202,26 @@ components:
                 published_at: {type: [string, "null"], format: date-time}
                 url: {type: [string, "null"]}
                 type: {type: [string, "null"], description: "The feed item's type (`news`, `hazard.earthquake`, `port.disruption`…), as in `EvidenceSnapshot.type`"}
+        reason:
+          type: [string, "null"]
+          description: |
+            Engine 1.4.0 (`factors.reason`, risk-engine.md §6): one plain line on why the business
+            is exposed, built in code from the entity's facts: "Formosa Microcircuits is your only
+            source of microcontrollers (31% of your spend; rated critical by AI), and a $380k
+            delivery is due 23 Dec through Bab el-Mandeb." Null on a risk scored before 1.4.0.
+        importance:
+          description: "Engine 1.4.0: the importance level the impact used and where it came from (`set` by a person, suggested by `ai`, or `default` medium). Null before 1.4.0"
+          oneOf:
+            - type: "null"
+            - $ref: "#/components/schemas/Importance"
+    Importance:
+      type: object
+      required: [level, source]
+      properties:
+        level:
+          oneOf: [{$ref: "#/components/schemas/Criticality"}, {type: "null"}]
+        source: {type: string, enum: [set, ai, default]}
+        why: {type: [string, "null"], description: "Entities only: the AI's one-line reason, when source is ai"}
     RiskDetail:
       allOf:
         - {$ref: "#/components/schemas/Risk"}
@@ -2262,7 +2295,27 @@ components:
             exposure_share: {type: [number, "null"]}
             exposure_norm: {type: [number, "null"]}
             category_multiplier: {type: number}
+            importance_source: {type: string, enum: [set, ai, default], description: "Engine 1.4.0: where `criticality` came from"}
+            importance_why: {type: [string, "null"], description: "Engine 1.4.0: the AI's one-line reason (source ai only)"}
+            sole_source: {type: [boolean, "null"], description: "Engine 1.4.0: suppliers only"}
+            base: {type: number, description: "Engine 1.4.0: the base before the category multiplier"}
+            shipment:
+              description: "Engine 1.4.0: the supplier's next delivery, for categories that can stop it"
+              oneOf:
+                - type: "null"
+                - type: object
+                  required: [due, days, urgency, value_weight, weight]
+                  properties:
+                    due: {type: string, format: date}
+                    days: {type: number}
+                    value: {type: [number, "null"]}
+                    currency: {type: [string, "null"]}
+                    urgency: {type: number}
+                    value_weight: {type: number}
+                    weight: {type: number}
+                    boost: {type: number}
         engine_version: {type: string}
+        reason: {type: string, description: "Engine 1.4.0: one plain line on why the business is exposed (risk-engine.md §6)"}
         story: {type: string, description: "Engine 1.2.0+: the story key (`Risk.story.key`)"}
         explain:
           type: object

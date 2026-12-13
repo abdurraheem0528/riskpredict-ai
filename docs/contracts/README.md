@@ -54,10 +54,14 @@ Redocly, generates TypeScript types with `openapi-typescript`, and type-checks t
 9. **Scoring is deterministic:** `score = 100 × L × I` is a generated column. Groq
    (`openai/gpt-oss-120b` for mapping and the assistant, `openai/gpt-oss-20b` for advice
    by default; the free plan's models: `GROQ_MAPPING_MODEL`, `GROQ_ADVICE_MODEL`,
-   `GROQ_CHAT_MODEL`) does three things only: suggest column mappings (the user confirms
-   them), word the advice text, and word the assistant's replies from the engine's results
-   (see "The assistant" below). It never produces a number that is stored as a score, and
-   every number the assistant writes is checked in code against the data it was given.
+   `GROQ_CHAT_MODEL`) does four things only: suggest column mappings (the user confirms
+   them), word the advice text, word the assistant's replies from the engine's results
+   (see "The assistant" below), and, since engine 1.4.0, suggest an importance *label*
+   (low/medium/high/critical) for a supplier row that has no criticality
+   (`attrs.importance_ai`, `api/core/importance.py`). A level a person sets always wins over
+   the label, and the engine turns either into a weight with the same fixed table
+   (risk-engine.md §6). It never produces a number that is stored as a score, and every
+   number the assistant writes is checked in code against the data it was given.
    A commodity, HS-chapter or currency match alone never creates a risk; it only
    strengthens a match on a place, port, chokepoint, company or sanctions name
    (`risk-engine.md` §5.9). Every open risk of one category at one place (what the strongest

@@ -31,6 +31,8 @@ _ALIASES: dict[str, str] = {
         "Russia": "RUS",
         "Korea, North": "PRK",
         "Korea, South": "KOR",
+        "South Korea": "KOR",
+        "North Korea": "PRK",
         "Burma": "MMR",
         "Turkey": "TUR",
         "Turkiye": "TUR",

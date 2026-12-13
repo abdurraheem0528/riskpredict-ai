@@ -234,6 +234,7 @@ export function impactReason(r: Pick<Detail, 'category' | 'entity' | 'factors'>)
     return `${cat}, on ${pct(f.exposure_share)} of your ${of}`;
   }
   const at = AT_KIND[r.entity.kind] ?? `with this ${KINDS[r.entity.kind]?.one.toLowerCase() ?? 'entity'}`;
+  if (f.criticality && f.importance_source === 'ai') return `${cat}, ${at} AI rated ${f.criticality}`;
   return f.criticality ? `${cat}, ${at} you rated ${f.criticality}` : `${cat}, ${at} you have not rated`;
 }
 

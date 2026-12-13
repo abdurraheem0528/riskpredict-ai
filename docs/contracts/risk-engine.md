@@ -968,7 +968,10 @@ left with no evidence, or below the minimum score, resolves as `resolved_by_engi
 ## 6. Impact
 
 ```
-criticality_weight w = {low: 0.25, medium: 0.5, high: 0.75, critical: 1.0, NULL: 0.5}
+importance level     = criticality if a person set it (source "set"),
+                       else attrs.importance_ai.level, the AI's suggestion (source "ai", 1.4.0),
+                       else NULL (source "default")
+criticality_weight w = {low: 0.25, medium: 0.5, high: 0.75, critical: 1.0, NULL: 0.5}  of that level
 exposure_share x     = supplier: annual_spend / Σ annual_spend of the workspace's suppliers
                         (converted to base_currency with the latest fx.rate; if conversion is
                          impossible, only when all suppliers share one spend_currency, else unknown)
@@ -977,10 +980,29 @@ exposure_share x     = supplier: annual_spend / Σ annual_spend of the workspace
 exposure_norm n      = min(1, x / 0.25)          # 25 %+ of spend or revenue is maximal exposure
 base                 = w                 if x unknown
                        0.5·w + 0.5·n     otherwise
+sole source (1.4.0)  = suppliers with attrs.sole_source true/false only:
+                       base ← 0.75·base + 0.25·d,  d = 1.0 (only supplier) or 0.25 (others exist)
 category_multiplier m = sanctions 1.0, natural_hazard 0.9, cyber 0.9, logistics 0.8,
                         geopolitical 0.7, trade_policy 0.6, financial 0.6, labour 0.6, other 0.4
-impact               = clamp(m × base, 0.05, 1.0), rounded to 3 places
+I0                   = clamp(m × base, 0.05, 1.0)
+next delivery (1.4.0) = suppliers with attrs.next_delivery_due, for categories logistics,
+                        natural_hazard, geopolitical, labour, trade_policy, sanctions only:
+    days            = (due date 00:00 UTC − run time) in days
+    urgency u       = 1 if 0 ≤ days ≤ 21;  (45 − days)/24 if 21 < days < 45;  0 otherwise
+    value_weight v  = clamp(0.5 + 4 × next_delivery_value / annual_spend, 0.5, 1)
+                      (0.75 when either is unknown or their currencies differ)
+    I               = I0 + (1 − I0) × 0.7 × u × v
+impact               = clamp(I, 0.05, 1.0), rounded to 3 places
 ```
+
+With none of the 1.4.0 facts on a row, impact is exactly what 1.3 gave. `factors.impact`
+adds `importance_source`, `importance_why` (the AI's one line, source "ai" only),
+`sole_source`, `base` and `shipment` ({due, days, value, currency, urgency, value_weight,
+weight, boost}, or null). `factors.reason` (1.4.0) is one plain line, built in code from
+these facts, on why the business is exposed ("Formosa Microcircuits is your only source of
+microcontrollers (31% of your spend; rated critical by AI), and a $380k delivery is due
+23 Dec through Bab el-Mandeb."), or, when none is known, "<name> has no importance or spend
+set, so it's scored as medium."
 
 All constants live in `EngineConfig` (a frozen dataclass). `DEFAULT_CONFIG` holds
 exactly the values in this document. A change to any of them is an

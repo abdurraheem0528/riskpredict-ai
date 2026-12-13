@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from datetime import timedelta
 import re
 from dataclasses import replace
 from pathlib import Path
@@ -208,6 +209,67 @@ def test_impact_formula(criticality, share, category, expected):
 def test_impact_floor_and_ceiling():
     assert S.impact(ent("x", criticality="low"), "other", 0.0, CFG)[0] == 0.05
     assert S.impact(ent("x", criticality="critical"), "sanctions", 3.0, CFG)[0] == 1.0
+
+
+# --- engine 1.4.0: importance by AI, sole source, the next delivery (§6) -----------------
+
+
+def test_ai_importance_counts_when_no_person_set_one():
+    ai = {"importance_ai": {"level": "critical", "why": "the only source of the main board"}}
+    value, f = S.impact(ent("x", attrs=ai), "sanctions", None, CFG)
+    assert value == 1.0 and f["importance_source"] == "ai" and f["criticality"] == "critical"
+    assert f["importance_why"] == "the only source of the main board"
+    # A level a person set always wins over the AI's suggestion.
+    value, f = S.impact(ent("x", criticality="low", attrs=ai), "sanctions", None, CFG)
+    assert value == 0.25 and f["importance_source"] == "set" and f["importance_why"] is None
+    # Nothing set and no suggestion: medium, as before 1.4.0.
+    assert S.impact(ent("x"), "sanctions", None, CFG)[1]["importance_source"] == "default"
+
+
+@pytest.mark.parametrize(
+    ("sole", "expected"),
+    [
+        ("yes", 0.625),  # 0.75 × 0.5 + 0.25 × 1.0
+        ("no", 0.438),  # 0.75 × 0.5 + 0.25 × 0.25
+        (None, 0.5),  # unknown leaves the 1.3 formula as it was
+    ],
+)
+def test_sole_source_moves_the_base(sole, expected):
+    attrs = {} if sole is None else {"sole_source": sole}
+    value, f = S.impact(ent("x", attrs=attrs), "sanctions", None, CFG)
+    assert value == expected and f["sole_source"] == {"yes": True, "no": False, None: None}[sole]
+
+
+def test_a_delivery_due_soon_raises_impact_for_risks_that_can_stop_it():
+    attrs = {"next_delivery_due": (NOW + timedelta(days=10)).date().isoformat(), "next_delivery_value": 50000}
+    e = ent("x", attrs=attrs, annual_spend=1_000_000, spend_currency="USD")
+    value, f = S.impact(e, "logistics", None, CFG, NOW)
+    # I0 = 0.8 × 0.5 = 0.4; weight = urgency 1 × value clamp(0.5 + 4 × 0.05) = 0.7; + 0.6 × 0.7 × 0.7
+    assert f["shipment"]["urgency"] == 1.0 and f["shipment"]["value_weight"] == 0.7
+    assert value == 0.694
+    # A cyber or financial risk does not stop a delivery.
+    assert S.impact(e, "cyber", None, CFG, NOW)[0] == 0.45
+    # Far off or already past: no change.
+    for days in (60, -2):
+        far = ent("x", attrs={"next_delivery_due": (NOW + timedelta(days=days)).date().isoformat()})
+        assert S.impact(far, "logistics", None, CFG, NOW)[0] == 0.4
+
+
+def test_reason_names_what_the_business_stands_to_lose():
+    from engine import texts
+
+    attrs = {"makes": "Microcontrollers", "sole_source": "yes", "importance_ai": {"level": "critical", "why": "w"},
+             "next_delivery_due": (NOW + timedelta(days=10)).date().isoformat(), "next_delivery_value": 380000}
+    e = ent("Formosa Microcircuits", attrs=attrs, annual_spend=1_200_000, spend_currency="USD")
+    _, f = S.impact(e, "logistics", 0.31, CFG, NOW)
+    top = type("Top", (), {"match_type": "chokepoint", "match_value": "bab_el_mandeb"})
+    line = texts.reason("logistics", e, top, f)
+    assert line.startswith("Formosa Microcircuits is your only source of microcontrollers (31% of your spend; "
+                           "rated critical by AI), and a $380k delivery is due ")
+    assert line.endswith(" through Bab el-Mandeb.")
+    _, f = S.impact(ent("Nordic"), "geopolitical", None, CFG, NOW)
+    assert texts.reason("geopolitical", ent("Nordic"), top, f) == (
+        "Nordic has no importance or spend set, so it's scored as medium.")
 
 
 def test_exposure_shares_convert_spend_with_the_latest_rate():

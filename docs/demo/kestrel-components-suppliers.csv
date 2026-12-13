@@ -1,0 +1,13 @@
+Name,Country,City,Port,What they make,HS code,Only supplier,Annual spend (USD),Importance,Next delivery due,Next delivery value (USD),Via
+Formosa Microcircuits,Taiwan,Hsinchu,TWKHH,Microcontrollers,8542,Yes,4200000,,2026-12-23,380000,Taiwan Strait; Strait of Malacca; Bab el-Mandeb; Suez Canal
+Pearl River PCB Works,China,Shenzhen,CNYTN,Printed circuit boards,8534,Yes,3100000,,2026-12-19,240000,Strait of Malacca; Bab el-Mandeb; Suez Canal
+Penang Semicon Assembly,Malaysia,Penang,MYPEN,Packaged chips,8542,No,2600000,,2026-12-27,310000,Bab el-Mandeb; Suez Canal
+Shenzhen Lumen Optics,China,Shenzhen,CNSZX,Camera modules,8525,Yes,2100000,,2026-12-28,270000,Strait of Malacca; Bab el-Mandeb; Suez Canal
+Hanbit Display,South Korea,Gumi,KRPUS,Display panels,8524,Yes,1900000,,2027-01-02,150000,Strait of Malacca; Bab el-Mandeb; Suez Canal
+Kansai Precision Capacitors,Japan,Osaka,JPOSA,Capacitors,8532,No,1400000,,2026-12-30,90000,Strait of Malacca; Bab el-Mandeb; Suez Canal
+Chennai Connector Works,India,Chennai,INMAA,Connectors,8536,No,1300000,,2026-12-21,85000,Bab el-Mandeb; Suez Canal
+Kaohsiung Power Supplies,Taiwan,Kaohsiung,TWKHH,Power supplies,8504,No,1100000,,,,Taiwan Strait; Strait of Malacca; Bab el-Mandeb; Suez Canal
+Haiphong Cable & Harness,Vietnam,Haiphong,VNHPH,Cable harnesses,8544,No,900000,,2026-12-17,60000,Strait of Malacca; Bab el-Mandeb; Suez Canal
+Rhein Sensorik GmbH,Germany,Dortmund,DEHAM,Pressure sensors,9026,Yes,800000,,2026-12-18,40000,
+Gulf Polymer Industries,United Arab Emirates,Dubai,AEJEA,Plastic housings,3926,Yes,700000,,2026-12-20,55000,Strait of Hormuz; Bab el-Mandeb; Suez Canal
+Monterrey Metal Stampings,Mexico,Monterrey,MXATM,Metal brackets,7326,No,450000,,,,

@@ -29,11 +29,11 @@ const noFocus: S['AssistantFocus'] = { countries: [], ports: [], chokepoints: []
 const routeIds = F.entities.filter((e) => e.kind === 'route').map((e) => e.id);
 
 export const briefing = (interests: S['RiskCategory'][] | null = null): S['AssistantBriefing'] => ({
-  headline: '18 risks touch Kestrel Components. All are Low.',
-  text: 'The highest is shipping through Bab el-Mandeb, which reaches 8 routes and 7 suppliers. Next come trade policy in the Netherlands and sanctions in Malaysia.',
-  counts: { total: 18, low: 18, medium: 0, high: 0, critical: 0 },
+  headline: '18 risks touch Kestrel Components. 1 is High, 17 Low.',
+  text: 'The highest is shipping through Bab el-Mandeb, which puts a $380k delivery from your only microcontroller supplier at risk and reaches 8 routes and 7 suppliers. Next come trade policy in the Netherlands and sanctions in Malaysia.',
+  counts: { total: 18, low: 17, medium: 0, high: 1, critical: 0 },
   cards: [{ kind: 'risks', items: top, total: 18, left_out: interests ? 3 : 0, left_out_by_category: interests ? [{ category: 'cyber', name: 'cyber', count: 3 }] : [] }],
-  suggestions: ['Why is Bab el-Mandeb at 34?', 'What if Bab el-Mandeb closes for a month?', 'Which data is this from?'],
+  suggestions: ['Why is Bab el-Mandeb at 61?', 'What if Bab el-Mandeb closes for a month?', 'Which data is this from?'],
   interests: { all: interests === null, categories: (interests ?? (Object.keys(CATEGORY_NAMES) as S['RiskCategory'][])).map((c) => ({ category: c, name: CATEGORY_NAMES[c] })) },
   sources: { reports: 3, signals: 0, sheets: [{ id: F.sourceActive.id, name: F.sourceActive.name }] },
   focus: { ...noFocus, chokepoints: ['bab_el_mandeb'], countries: ['NLD', 'MYS'], risk_ids: top.map((s) => s.id) },
@@ -61,9 +61,9 @@ export const scenarioCard: S['AssistantScenarioCard'] = {
   index: { before: 35.5, after: 44.8 }, stories: { before: 18, after: 19 }, risks: { before: 41, after: 49 },
   changed_risks: 9, entities_worse: 3, entities_worse_by_kind: { route: 2, supplier: 1 },
   top_changes: [
-    { risk_id: F.risks[0].id, entity_id: routeIds[0], title: 'Shipping through Bab el-Mandeb', entity_name: 'Busan to Rotterdam', category: 'logistics', category_name: 'shipping and logistics', before: 34, after: 52, delta: 18, countries: ['KOR', 'NLD'] },
-    { risk_id: F.risks[0].id, entity_id: routeIds[1], title: 'Shipping through Bab el-Mandeb', entity_name: 'Kaohsiung to Rotterdam', category: 'logistics', category_name: 'shipping and logistics', before: 34, after: 50, delta: 16, countries: ['TWN', 'NLD'] },
-    { risk_id: null, entity_id: F.entities.find((e) => e.name === 'Penang Semicon Assembly')!.id, title: 'Shipping through Bab el-Mandeb', entity_name: 'Penang Semicon Assembly', category: 'logistics', category_name: 'shipping and logistics', before: 22, after: 31, delta: 9, countries: ['MYS'] },
+    { risk_id: null, entity_id: F.entities.find((e) => e.name === 'Penang Semicon Assembly')!.id, title: 'Shipping through Bab el-Mandeb', entity_name: 'Penang Semicon Assembly', category: 'logistics', category_name: 'shipping and logistics', before: 57, after: 75, delta: 18, countries: ['MYS'] },
+    { risk_id: F.risks[0].id, entity_id: routeIds[0], title: 'Shipping through Bab el-Mandeb', entity_name: 'Busan to Rotterdam', category: 'logistics', category_name: 'shipping and logistics', before: 41, after: 54, delta: 13, countries: ['KOR', 'NLD'] },
+    { risk_id: F.risks[0].id, entity_id: routeIds[1], title: 'Shipping through Bab el-Mandeb', entity_name: 'Kaohsiung to Rotterdam', category: 'logistics', category_name: 'shipping and logistics', before: 41, after: 53, delta: 12, countries: ['TWN', 'NLD'] },
   ],
   engine_version: '1.4.0',
 };
@@ -81,11 +81,11 @@ export function answer(text: string): { text: string; cards: S['AssistantCard'][
       text: 'If Bab el-Mandeb closes, your index rises and two routes and one supplier get worse. Ships would go round the Cape of Good Hope.',
       cards: [scenarioCard],
       focus: { ...noFocus, chokepoints: ['bab_el_mandeb'], entity_ids: routeIds.slice(0, 2) },
-      suggestions: ['Why is Bab el-Mandeb at 34?', 'Which data is this from?'],
+      suggestions: ['Why is Bab el-Mandeb at 61?', 'Which data is this from?'],
     };
   if (/why/i.test(text))
     return {
-      text: 'Bab el-Mandeb scores high on likelihood: two recent reports describe attacks on shipping there, and every one of your routes to Europe passes it.',
+      text: 'Bab el-Mandeb is High because two recent reports describe attacks on shipping there, and Formosa Microcircuits, your only microcontroller supplier, has a $380k delivery due through it in 10 days.',
       cards: [riskCard],
       focus: { ...noFocus, chokepoints: ['bab_el_mandeb'], entity_ids: routeIds },
       suggestions: ['What if Bab el-Mandeb closes for a month?'],
@@ -101,9 +101,9 @@ const CHAT_WHY = '7d1f3c2a-0000-4000-8000-0000000c0001';
 const CHAT_IF = '7d1f3c2a-0000-4000-8000-0000000c0002';
 export const chats: S['AssistantChatDetail'][] = [
   {
-    id: CHAT_WHY, title: 'Why is Bab el-Mandeb at 34?', created_at: F.iso(H), updated_at: F.iso(H),
+    id: CHAT_WHY, title: 'Why is Bab el-Mandeb at 61?', created_at: F.iso(H), updated_at: F.iso(H),
     messages: [
-      msg('user', '7d1f3c2a-0000-4000-8000-0000000d0001', 'Why is Bab el-Mandeb at 34?', F.iso(H)),
+      msg('user', '7d1f3c2a-0000-4000-8000-0000000d0001', 'Why is Bab el-Mandeb at 61?', F.iso(H)),
       msg('assistant', '7d1f3c2a-0000-4000-8000-0000000d0002', answer('why').text, F.iso(H), { cards: answer('why').cards, focus: answer('why').focus }),
     ],
   },

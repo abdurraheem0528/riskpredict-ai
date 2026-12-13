@@ -146,6 +146,93 @@ export const entities: E[] = [
   route('Singapore to Antwerp', 'SGSIN', 'BEANR', ['SGP', 'BEL'], ['bab_el_mandeb', 'suez']),
 ];
 const byName = (name: string) => entities.find((e) => e.name === name)!;
+// What each supplier makes, whether it is the only source, its next delivery and, for two of
+// them, the importance the AI suggested where the sheet left it blank (engine 1.4.0).
+const ahead = (days: number) => new Date(NOW + days * D).toISOString().slice(0, 10);
+type Facts = { makes: string; sole: boolean; due?: number; value?: number; ai?: [S['Criticality'], string] };
+const FACTS: Record<string, Facts> = {
+  'Formosa Microcircuits': { makes: 'microcontrollers', sole: true, due: 10, value: 380_000 },
+  'Pearl River PCB Works': { makes: 'printed circuit boards', sole: true, due: 8, value: 240_000, ai: ['critical', 'Makes the boards in every product, with no second source'] },
+  'Penang Semicon Assembly': { makes: 'packaged chips', sole: false, due: 12, value: 310_000 },
+  'Hanbit Display': { makes: 'display panels', sole: true, due: 17, value: 150_000, ai: ['high', 'Only source of the screens on two product lines'] },
+  'Kansai Precision Capacitors': { makes: 'capacitors', sole: false },
+  'Haiphong Cable & Harness': { makes: 'cable harnesses', sole: false, due: 6, value: 60_000 },
+  'Chennai Connector Works': { makes: 'connectors', sole: false },
+  'Rhein Sensorik GmbH': { makes: 'pressure sensors', sole: true },
+};
+for (const [name, f] of Object.entries(FACTS)) {
+  const e = byName(name);
+  const attrs: Record<string, unknown> = { makes: f.makes, sole_source: f.sole };
+  if (f.due != null) Object.assign(attrs, { next_delivery_due: ahead(f.due), next_delivery_value: f.value, next_delivery_currency: 'USD' });
+  if (f.ai) {
+    attrs.importance_ai = { level: f.ai[0], why: f.ai[1], key: 'test' };
+    e.exposure = { ...e.exposure, criticality: null };
+  }
+  e.attrs = { ...e.attrs, ...attrs };
+}
+const SPEND_TOTAL = entities.reduce((a, e) => a + Number(e.exposure.annual_spend ?? 0), 0);
+const importanceOf = (e: E): S['Importance'] => {
+  const ai = (e.attrs as { importance_ai?: { level: S['Criticality']; why: string } }).importance_ai;
+  if (e.exposure.criticality) return { level: e.exposure.criticality, source: 'set', why: null };
+  if (ai) return { level: ai.level, source: 'ai', why: ai.why };
+  return { level: null, source: 'default', why: null };
+};
+for (const e of entities) e.exposure = { ...e.exposure, importance: importanceOf(e) };
+const SHIP_CATS = new Set(['logistics', 'natural_hazard', 'geopolitical', 'labour', 'trade_policy', 'sanctions']);
+const CHOKE_NAMES: Record<string, string> = { bab_el_mandeb: 'Bab el-Mandeb', taiwan_strait: 'the Taiwan Strait', malacca: 'the Strait of Malacca', suez: 'the Suez Canal' };
+const money = (v: number) => (v >= 1_000_000 ? `$${(v / 1_000_000).toFixed(1).replace(/\.0$/, '')}m` : `$${Math.round(v / 1000)}k`);
+/** The engine's one-line reason (engine/texts.py `reason`), for the fixture rows. */
+const reasonFor = (e: E, category: string, where: [string, string, string]): string => {
+  const imp = importanceOf(e);
+  const f = FACTS[e.name];
+  const spend = Number(e.exposure.annual_spend ?? 0);
+  const share = spend && SPEND_TOTAL ? spend / SPEND_TOTAL : null;
+  const ship = f?.due != null && SHIP_CATS.has(category);
+  if (imp.source === 'default' && share == null && f == null) return `${e.name} has no importance or spend set, so it's scored as medium.`;
+  const who = f?.sole ? `${e.name} is your only source of ${f.makes}` : f ? `${e.name} supplies your ${f.makes}` : e.name;
+  const notes: string[] = [];
+  if (share != null) notes.push(share >= 0.01 ? `${Math.round(share * 100)}% of your spend` : 'under 1% of your spend');
+  if (f && !f.sole) notes.push('others can supply it too');
+  if (imp.source === 'set') notes.push(`you rated it ${imp.level}`);
+  else if (imp.source === 'ai') notes.push(`rated ${imp.level} by AI`);
+  let line = who + (notes.length ? ` (${notes.join('; ')})` : '');
+  if (ship && f?.due != null) {
+    const d = new Date(NOW + f.due * D);
+    const when = `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })}`;
+    const via = where[0] === 'chokepoint' ? ` through ${CHOKE_NAMES[where[1]] ?? where[2]}` : '';
+    line += `, and a ${money(f.value ?? 0)} delivery is due ${when}${via}`;
+  }
+  return `${line}.`;
+};
+export const impactOf = (e: E, c: S["RiskCategory"]) => impactParts(e, c).value;
+/** The engine's impact (engine/scoring.py `impact`, 1.4.0) for one entity and category, so a
+ * supplier's importance, share of spend, sole source and next delivery move the fixture's scores
+ * exactly as they move the real ones. */
+const CRIT_W = { low: 0.25, medium: 0.5, high: 0.75, critical: 1 } as const;
+const MULT: Record<S['RiskCategory'], number> = { sanctions: 1, natural_hazard: 0.9, cyber: 0.9, logistics: 0.8, geopolitical: 0.7, trade_policy: 0.6, financial: 0.6, labour: 0.6, other: 0.4 };
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const r3 = (v: number) => Math.round(1000 * v) / 1000;
+const impactParts = (e: E, category: S['RiskCategory']) => {
+  const level = importanceOf(e).level;
+  const w = level ? CRIT_W[level] : 0.5;
+  const spend = Number(e.exposure.annual_spend ?? 0);
+  const share = spend && SPEND_TOTAL ? spend / SPEND_TOTAL : null;
+  const n = share == null ? null : Math.min(1, share / 0.25);
+  let base = n == null ? w : 0.5 * w + 0.5 * n;
+  const f = FACTS[e.name];
+  const sole = f && e.kind === 'supplier' ? f.sole : null;
+  if (sole != null) base = 0.75 * base + 0.25 * (sole ? 1 : 0.25);
+  const i0 = clamp(MULT[category] * base, 0.05, 1);
+  let ship: S['RiskDetail']['factors']['impact']['shipment'] = null;
+  let boost = 0;
+  if (f?.due != null && e.kind === 'supplier') {
+    const urgency = f.due <= 21 ? 1 : f.due >= 45 ? 0 : (45 - f.due) / 24;
+    const vw = f.value != null && spend ? clamp(0.5 + (4 * f.value) / spend, 0.5, 1) : 0.75;
+    if (SHIP_CATS.has(category)) boost = (1 - i0) * 0.7 * urgency * vw;
+    ship = { due: ahead(f.due), days: f.due, value: f.value ?? null, currency: 'USD', urgency: r3(urgency), value_weight: r3(vw), weight: r3(urgency * vw), ...(boost ? { boost: r3(boost) } : {}) };
+  }
+  return { value: r3(clamp(i0 + boost, 0.05, 1)), w, share, n, base: r3(base), i0: r3(i0), sole, ship };
+};
 const ROUTES = entities.filter((e) => e.kind === 'route').map((e) => e.name);
 const LANE_SUPPLIERS = ['Formosa Microcircuits', 'Pearl River PCB Works', 'Penang Semicon Assembly', 'Hanbit Display', 'Kansai Precision Capacitors', 'Haiphong Cable & Harness', 'Chennai Connector Works'];
 
@@ -160,12 +247,15 @@ type Story = {
   reach: [string, number][];
   L: number;
   I: number;
+  /** set from L and I below */
+  score?: number;
   title: string;
 };
 const news = (title: string, source: string, h: number, slug: string): Story['lead'] => [title, source, h, `https://news.example.test/${slug}`, 'news'];
 export const STORIES: Story[] = [
   { category: 'logistics', where: ['chokepoint', 'bab_el_mandeb', 'Bab el-Mandeb'], lead: news('Houthis Strike Saudi Ports on Red Sea', 'newsdata', 6, 'red-sea'),
-    reach: [...ROUTES.map((r): [string, number] => [r, 34]), ...LANE_SUPPLIERS.map((r): [string, number] => [r, 22])], L: 0.68, I: 0.5, title: 'Shipping disruption news at Bab el-Mandeb on route Busan to Rotterdam' },
+    // engine 1.4.0: the only-source suppliers with a delivery due soon outrank the routes (scored below)
+    reach: [...LANE_SUPPLIERS, ...ROUTES].map((r): [string, number] => [r, 0]), L: 0.68, I: 0, title: 'Shipping disruption news at Bab el-Mandeb affecting Formosa Microcircuits' },
   { category: 'trade_policy', where: ['country', 'NLD', 'the Netherlands'], lead: news('Dutch Government Lobbies Against US Chip Export Bill', 'newsdata', 9, 'dutch-lobby'),
     reach: [['Atlas Eindhoven Assembly Plant', 30], ['Atlas Rotterdam Distribution Centre', 15]], L: 0.5, I: 0.6, title: 'Trade policy news in Netherlands affecting Atlas Eindhoven Assembly Plant' },
   { category: 'sanctions', where: ['country', 'MYS', 'Malaysia'], lead: news('No deals with US-blacklisted firms, Malaysian companies told after Cabinet briefing on chip curbs', 'newsdata', 14, 'my-curbs'),
@@ -202,6 +292,22 @@ export const STORIES: Story[] = [
     reach: [['Formosa Microcircuits', 7]], L: 0.14, I: 0.5, title: 'Shipping disruption news at Taiwan Strait affecting Formosa Microcircuits' },
 ];
 
+// Impact comes from the engine's formula (impactOf), so what a supplier means to the business
+// moves the score. Bab el-Mandeb is scored in full: its likelihood stays and every entity it
+// reaches gets its own score. The other stories keep the score their tests were written for, with
+// the likelihood that gives that score at the engine's impact.
+for (const [k, st] of STORIES.entries()) {
+  const I = impactOf(byName(st.reach[0][0]), st.category);
+  if (k === 0) {
+    st.reach = st.reach.map(([n]): [string, number] => [n, Math.round(100 * st.L * impactOf(byName(n), st.category))]).sort((a, b) => b[1] - a[1]);
+    st.score = Math.round(1000 * st.L * I) / 10;
+  } else {
+    st.score = Math.round(1000 * st.L * st.I) / 10;
+    st.L = Math.round((1000 * st.score) / (100 * I)) / 1000;
+  }
+  st.I = I;
+}
+
 // Each entity's open risks and highest score, as the map's dots show them.
 for (const st of STORIES)
   for (const [name, score] of st.reach) {
@@ -235,7 +341,7 @@ export const risks: R[] = STORIES.map((st, i): R => {
   return {
     id: riskId(i + 1),
     entity: { id: e.id, kind: e.kind, name: e.name, city: e.city },
-    category: st.category, title: st.title, likelihood: st.L, impact: st.I, score: Math.round(1000 * st.L * st.I) / 10, status: 'open',
+    category: st.category, title: st.title, likelihood: st.L, impact: st.I, score: st.score!, status: 'open',
     countries: st.where[0] === 'country' ? [st.where[1]] : e.countries, ports: st.where[0] === 'port' ? [st.where[1]] : e.ports,
     lat: e.lat, lon: e.lon, place: e.city ? `${e.city}` : null, evidence_count: st === STORIES[1] ? 4 : 2,
     first_seen_at: iso((3 + (i % 4)) * D), last_seen_at: SCORED, status_changed_at: iso((3 + (i % 4)) * D),
@@ -245,6 +351,8 @@ export const risks: R[] = STORIES.map((st, i): R => {
     },
     where: { match_type: st.where[0], match_value: st.where[1], label: st.where[2] },
     lead: st.lead ? { title: st.lead[0], source: st.lead[1], published_at: iso(st.lead[2] * H), url: st.lead[3], type: st.lead[4] } : null,
+    reason: reasonFor(e, st.category, st.where),
+    importance: { level: importanceOf(e).level, source: importanceOf(e).source },
   };
 });
 
@@ -295,14 +403,26 @@ export const mapRisks: S['RiskPlaceFeatureCollection'] = (() => {
   return { type: 'FeatureCollection', features: [...places.values()] };
 })();
 
-const CRIT_W = { low: 0.25, medium: 0.5, high: 0.75, critical: 1 } as const;
-const MULT: Record<S['RiskCategory'], number> = { logistics: 1, natural_hazard: 1, geopolitical: 0.9, sanctions: 0.6, trade_policy: 0.6, cyber: 0.8, financial: 0.7, labour: 0.8, other: 0.5 };
 const ADVICE: Record<string, string> = {
   // the Groq advice of the live Atlas Eindhoven risk, as stored (three steps)
   trade_policy: 'Ask the Eindhoven plant’s equipment suppliers which tools or spares would need a new export licence under the bill.\nCheck how many weeks of chip-tool spares the plant holds, and order ahead for any with a single source.\nName one person to follow the bill and the Dutch government’s response, and to brief the plant manager each week.',
   // Bab el-Mandeb: three steps of the length the advice prompt asks for (at most 16 words), with
   // the usual detour the prompt gives (risk-engine.md §8)
   logistics: 'Ask your carriers for transit times and surcharges on the detour around the Cape of Good Hope.\nOrder ahead the parts that would run short first if deliveries arrive weeks late.\nCheck which supplier and customer contracts put the cost of late delivery on you.',
+};
+
+/** The risk page's Impact step, worded as the engine words it (engine/texts.py `explain`). */
+const impactFormula = (category: S['RiskCategory'], p: ReturnType<typeof impactParts>, lvl: S['Criticality'] | null, source: string, value: number): string => {
+  const crit = `${lvl ?? 'not set'}${source === 'ai' ? ', suggested by AI' : ''}`;
+  const f3 = (v: number) => v.toFixed(3);
+  let base = p.share == null ? `importance ${p.w} (${crit}; exposure unknown)`
+    : `(0.5 × importance ${p.w} (${crit}) + 0.5 × exposure ${r3(p.n!)} (share ${(p.share * 100).toFixed(1)} %))`;
+  if (p.sole != null) base = `(0.75 × ${base} + 0.25 × dependence ${p.sole ? 1 : 0.25} (${p.sole ? 'only supplier' : 'other suppliers exist'}))`;
+  const head = `${MULT[category]} (${category.replace('_', ' ')}) × ${base}`;
+  const boost = SHIP_CATS.has(category) ? p.ship?.boost : undefined;
+  return boost
+    ? `${head} = ${f3(p.i0)}; delivery due ${p.ship!.due}: + (1 − ${f3(p.i0)}) × 0.7 × urgency ${f3(p.ship!.urgency)} × value ${f3(p.ship!.value_weight)} = ${f3(value)}`
+    : `${head} = ${f3(value)}`;
 };
 
 /** Whether the feed cut a fixture headline off, as the API's `serialize.is_cut` says for these. */
@@ -313,12 +433,17 @@ export function riskDetail(r: R): S['RiskDetail'] {
   const i = risks.findIndex((x) => x.id === r.id);
   const st = STORIES[Math.max(0, i)];
   const e = byName(r.entity.name);
-  const crit = e.exposure.criticality;
+  const imp = importanceOf(e);
+  const lvl = imp.level;
+  const spend = Number(e.exposure.annual_spend ?? 0);
+  const share = spend ? Math.round((1000 * spend) / SPEND_TOTAL) / 1000 : null;
+  const parts = impactParts(e, st.category);
+  const ship = SHIP_CATS.has(st.category) ? parts.ship : null;
   const atlas = i === 1; // the live Atlas Eindhoven risk: history 27 → 30, four reports
   const hist = atlas
     ? [{ at: 3 * D, score: 27, reason: 'created' as const }, { at: 20 * H, score: 30, reason: 'rescored' as const }]
     : i === 0
-      ? [{ at: 5 * D, score: 36, reason: 'created' as const }, { at: 2 * H, score: 34, reason: 'rescored' as const }]
+      ? [{ at: 5 * D, score: 52, reason: 'created' as const }, { at: 2 * H, score: r.score, reason: 'rescored' as const }]
       : [{ at: 10 * H, score: Math.max(1, r.score - 2), reason: 'created' as const }];
   const [mt, mv] = st.where;
   type Report = { title: string; source: string; h: number; url: string | null; type: string; p: number };
@@ -355,7 +480,11 @@ export function riskDetail(r: R): S['RiskDetail'] {
     explanation: `Recent news reports about ${CATEGORIES_TEXT[st.category]} in ${st.where[2].replace(/^the /, '')} reach ${r.entity.name}.`,
     factors: {
       likelihood: { method: 'noisy_or', value: r.likelihood, decay: 0.5, items: evidence.map((x, k) => ({ evidence_key: x.evidence_key, signal: x.signal, recency: x.recency, match_confidence: x.match_confidence, contribution: x.contribution, weight: 0.5 ** k })) },
-      impact: { value: r.impact, criticality: crit, criticality_weight: crit ? CRIT_W[crit] : 0.5, exposure_share: null, exposure_norm: null, category_multiplier: MULT[st.category] },
+      impact: {
+        value: r.impact, criticality: lvl, criticality_weight: lvl ? CRIT_W[lvl] : 0.5, importance_source: imp.source, importance_why: imp.why ?? null,
+        exposure_share: share, exposure_norm: parts.n == null ? null : r3(parts.n), sole_source: parts.sole, base: parts.base, category_multiplier: MULT[st.category], shipment: ship,
+      },
+      reason: r.reason ?? undefined,
       engine_version: 'test',
       story: `${st.category}|${evidence[0]?.evidence_key ?? 'none'}`,
       explain: {
@@ -365,7 +494,7 @@ export function riskDetail(r: R): S['RiskDetail'] {
         steps: [
           { label: 'Strongest signal', formula: `signal 0.600 × recency 0.900 × match 0.900 = ${evidence[0].contribution.toFixed(3)}`, value: evidence[0].contribution },
           { label: 'Likelihood', formula: `noisy-OR of ${evidence.length} items, each further item counting 0.5× the one before = ${r.likelihood.toFixed(3)}`, value: r.likelihood },
-          { label: 'Impact', formula: `${MULT[st.category]} (${st.category.replace('_', ' ')}) × criticality ${crit ? CRIT_W[crit] : 0.5} (${crit ?? 'not set'}; exposure unknown) = ${r.impact.toFixed(3)}`, value: r.impact },
+          { label: 'Impact', formula: impactFormula(st.category, parts, lvl, imp.source, r.impact), value: r.impact },
           { label: 'Score', formula: `100 × ${r.likelihood.toFixed(3)} × ${r.impact.toFixed(3)} = ${r.score.toFixed(1)}`, value: r.score },
         ],
       },
@@ -400,6 +529,8 @@ export const WORST_HEADLINES = [
   'Congolese Transport Unions Announce Indefinite Nationwide Strike Over Unpaid Wages, Paralysing Mining Corridors Between Kolwezi, Likasi and Lubumbashi',
   'Mining Companies Warn Prolonged Labour Disruption Across Haut-Katanga and Lualaba Provinces Threatens Copper and Cobalt Concentrate Shipments to Southern Ports',
 ];
+// the longest reason line real data gives: an only source, a share, the rating and a delivery
+const WORST_REASON = 'Kolwezi Northern Copper and Cobalt Refining Complex is your only source of copper cathode and cobalt hydroxide concentrate (38% of your spend; you rated it critical), and a $2.4m delivery is due 21 Dec.';
 export const worstCase: S['RiskDetail'] = (() => {
   const id = riskId(99);
   const L = 0.62, I = 0.9;
@@ -420,10 +551,13 @@ export const worstCase: S['RiskDetail'] = (() => {
     story: { key: 'labour|country:COD', risk_count: 3, entity_count: 3, kind_counts: { site: 3 }, entities: sites },
     where: { match_type: 'country', match_value: 'COD', label: 'the Democratic Republic of the Congo' },
     lead: { title: WORST_HEADLINES[0], source: 'gdelt', published_at: evidence[0].snapshot.published_at ?? null, url: evidence[0].snapshot.url ?? null, type: 'news' },
+    reason: WORST_REASON,
+    importance: { level: 'critical', source: 'set' },
     explanation: `Recent news reports about labour action in Democratic Republic of the Congo reach ${sites[0].name}.`,
     factors: {
       likelihood: { method: 'noisy_or', value: L, decay: 0.5, items: evidence.map((x, k) => ({ evidence_key: x.evidence_key, signal: x.signal, recency: x.recency, match_confidence: x.match_confidence, contribution: x.contribution, weight: 0.5 ** k })) },
-      impact: { value: I, criticality: 'critical', criticality_weight: 1, exposure_share: null, exposure_norm: null, category_multiplier: 0.9 },
+      impact: { value: I, criticality: 'critical', criticality_weight: 1, importance_source: 'set', importance_why: null, exposure_share: null, exposure_norm: null, sole_source: true, base: 1, category_multiplier: 0.9, shipment: null },
+      reason: WORST_REASON,
       engine_version: 'test',
       story: `labour|${evidence[0].evidence_key}`,
       explain: {
@@ -433,7 +567,7 @@ export const worstCase: S['RiskDetail'] = (() => {
         steps: [
           { label: 'Strongest signal', formula: 'signal 0.600 × recency 0.900 × match 0.900 = 0.450', value: 0.45 },
           { label: 'Likelihood', formula: `noisy-OR of ${evidence.length} items, each further item counting 0.5× the one before = ${L.toFixed(3)}`, value: L },
-          { label: 'Impact', formula: `0.9 (labour) × criticality 1 (critical; exposure unknown) = ${I.toFixed(3)}`, value: I },
+          { label: 'Impact', formula: `0.9 (labour) × importance 1 (critical; exposure unknown) = ${I.toFixed(3)}`, value: I },
           { label: 'Score', formula: `100 × ${L.toFixed(3)} × ${I.toFixed(3)} = ${score.toFixed(1)}`, value: score },
         ],
       },
@@ -519,7 +653,7 @@ export const preview: S['MappingPreview'] = {
 
 export const alerts: S['Alert'][] = [
   { id: '7d1f3c2a-0000-4000-8000-0000000000a1', kind: 'sanctions_match', severity: 'critical', title: 'Sanctions news in Malaysia affecting Penang Semicon Assembly', body: '', risk_id: risks[2].id, connection_id: null, created_at: iso(3 * H), read_at: null, risk_status: 'open' },
-  { id: '7d1f3c2a-0000-4000-8000-0000000000a2', kind: 'risk_escalated', severity: 'warning', title: 'Shipping through Bab el-Mandeb rose to 34', body: '', risk_id: risks[0].id, connection_id: null, created_at: iso(6 * H), read_at: null, risk_status: 'open' },
+  { id: '7d1f3c2a-0000-4000-8000-0000000000a2', kind: 'risk_escalated', severity: 'warning', title: 'Shipping through Bab el-Mandeb rose to 61', body: '', risk_id: risks[0].id, connection_id: null, created_at: iso(6 * H), read_at: null, risk_status: 'open' },
 ];
 
 export function scenarioFor(name: string, inputs: S['ScenarioInputs']): S['Scenario'] {

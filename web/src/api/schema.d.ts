@@ -1291,12 +1291,18 @@ export interface components {
          *     Where they are stored: `row_key` → `source_row_key`; `country`/`countries` →
          *     `countries`; `port`/`ports` → `ports`; for routes `route_origin_port` and
          *     `route_destination_port` → `ports` (origin first, destination last) and
-         *     `via_chokepoints` (chokepoint ids or names) → `attrs.chokepoints`; `currency`/
-         *     `currencies` → `currencies`; `hs_code` → `hs_codes`; `commodity` → `commodities`
-         *     (lower case); `notes` → `attrs.notes`; exposure fields → the columns of the same name.
+         *     `via_chokepoints` (chokepoint ids or names) → `attrs.chokepoints` (routes, and since
+         *     engine 1.4.0 suppliers and sites: the straits or canals their goods pass, at full
+         *     confidence); `currency`/`currencies` → `currencies`; `hs_code` → `hs_codes`;
+         *     `commodity` → `commodities` (lower case); `notes` → `attrs.notes`; exposure fields →
+         *     the columns of the same name. Suppliers only (engine 1.4.0, risk-engine.md §6):
+         *     `makes` (text) → `attrs.makes`; `sole_source` yes/no → `attrs.sole_source` (boolean);
+         *     `next_delivery_due` a date (ISO, `23 Dec 2026`, `Dec 23, 2026` or `12/23/2026`) →
+         *     `attrs.next_delivery_due` (`YYYY-MM-DD`); `next_delivery_value` a number →
+         *     `attrs.next_delivery_value`, its header's currency → `attrs.next_delivery_currency`.
          * @enum {string}
          */
-        MappingField: "name" | "kind" | "row_key" | "country" | "countries" | "city" | "address" | "lat" | "lon" | "port" | "ports" | "route_origin_port" | "route_destination_port" | "via_chokepoints" | "currency" | "currencies" | "hs_code" | "commodity" | "software" | "annual_spend" | "spend_currency" | "revenue_share" | "criticality" | "notes" | "ignore";
+        MappingField: "name" | "kind" | "row_key" | "country" | "countries" | "city" | "address" | "lat" | "lon" | "port" | "ports" | "route_origin_port" | "route_destination_port" | "via_chokepoints" | "currency" | "currencies" | "hs_code" | "commodity" | "software" | "annual_spend" | "spend_currency" | "revenue_share" | "criticality" | "makes" | "sole_source" | "next_delivery_due" | "next_delivery_value" | "notes" | "ignore";
         MappingFieldInfo: {
             field: components["schemas"]["MappingField"];
             label: string;
@@ -1317,7 +1323,7 @@ export interface components {
                 field: components["schemas"]["MappingField"];
                 /** @description Separator characters for multi-value fields */
                 split?: string;
-                /** @description `annual_spend` only: the spend currency for this column, read from its header (`Annual spend (USD)`, `Spend in EUR`, `Spend €`). Used when no `spend_currency` column has a value; without it, the server reads the header itself */
+                /** @description `annual_spend` and `next_delivery_value` only: the currency for this column, read from its header (`Annual spend (USD)`, `Spend in EUR`, `Spend €`). Used when no `spend_currency` column has a value; without it, the server reads the header itself */
                 currency?: string;
                 /** @description Suggestions only: the model's confidence */
                 confidence?: number;
@@ -1385,8 +1391,10 @@ export interface components {
                 spend_currency: components["schemas"]["Currency"] | null;
                 revenue_share: number | null;
                 criticality: components["schemas"]["Criticality"] | null;
+                /** @description Engine 1.4.0: `criticality` when a person set it, else the AI's suggested level with its one-line reason, else not set (medium) */
+                importance?: components["schemas"]["Importance"];
             };
-            /** @description Mapped extras: notes, and for routes `chokepoints` (ids) */
+            /** @description Mapped extras: notes; `chokepoints` (ids) for routes, suppliers and sites; for suppliers (engine 1.4.0) `makes`, `sole_source`, `next_delivery_due`, `next_delivery_value`, `next_delivery_currency` and `importance_ai` ({level, why, key}) */
             attrs: {
                 [key: string]: unknown;
             };
@@ -1505,6 +1513,22 @@ export interface components {
                 /** @description The feed item's type (`news`, `hazard.earthquake`, `port.disruption`…), as in `EvidenceSnapshot.type` */
                 type?: string | null;
             };
+            /**
+             * @description Engine 1.4.0 (`factors.reason`, risk-engine.md §6): one plain line on why the business
+             *     is exposed, built in code from the entity's facts: "Formosa Microcircuits is your only
+             *     source of microcontrollers (31% of your spend; rated critical by AI), and a $380k
+             *     delivery is due 23 Dec through Bab el-Mandeb." Null on a risk scored before 1.4.0.
+             */
+            reason?: string | null;
+            /** @description Engine 1.4.0: the importance level the impact used and where it came from (`set` by a person, suggested by `ai`, or `default` medium). Null before 1.4.0 */
+            importance?: null | components["schemas"]["Importance"];
+        };
+        Importance: {
+            level: components["schemas"]["Criticality"] | null;
+            /** @enum {string} */
+            source: "set" | "ai" | "default";
+            /** @description Entities only: the AI's one-line reason, when source is ai */
+            why?: string | null;
         };
         RiskDetail: components["schemas"]["Risk"] & {
             /** @description One plain sentence (engine 1.2.0); the numbers are in `factors.explain` */
@@ -1561,8 +1585,33 @@ export interface components {
                 exposure_share: number | null;
                 exposure_norm: number | null;
                 category_multiplier: number;
+                /**
+                 * @description Engine 1.4.0: where `criticality` came from
+                 * @enum {string}
+                 */
+                importance_source?: "set" | "ai" | "default";
+                /** @description Engine 1.4.0: the AI's one-line reason (source ai only) */
+                importance_why?: string | null;
+                /** @description Engine 1.4.0: suppliers only */
+                sole_source?: boolean | null;
+                /** @description Engine 1.4.0: the base before the category multiplier */
+                base?: number;
+                /** @description Engine 1.4.0: the supplier's next delivery, for categories that can stop it */
+                shipment?: null | {
+                    /** Format: date */
+                    due: string;
+                    days: number;
+                    value?: number | null;
+                    currency?: string | null;
+                    urgency: number;
+                    value_weight: number;
+                    weight: number;
+                    boost?: number;
+                };
             };
             engine_version: string;
+            /** @description Engine 1.4.0: one plain line on why the business is exposed (risk-engine.md §6) */
+            reason?: string;
             /** @description Engine 1.2.0+: the story key (`Risk.story.key`) */
             story?: string;
             /**

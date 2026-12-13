@@ -202,17 +202,17 @@ describe('the receipt', () => {
     expect(likely.reason).toBe('4 reports in 2 days name the Netherlands');
     expect(0.5 * 0.6 * 100).toBe(d.score);
   });
-  it('says the chokepoint, the route and the rating', () => {
+  it('says the chokepoint, and the share of spend for the supplier that leads', () => {
     const d = on(riskDetail(risks[0]), ['2026-11-27T07:00:00', '2026-11-27T01:00:00']);
     expect(likelyReason(d, country)).toBe('2 reports on 27 Nov mention Bab el-Mandeb');
-    expect(impactReason(d)).toBe('Shipping, on a route you rated high');
+    expect(impactReason(d)).toBe('Shipping, on 27% of your spend');
   });
   it('says what moved for a market move, and the share of spend when it is known', () => {
     const d = riskDetail(risks.find((r) => r.category === 'financial')!);
     expect(likelyReason(d, country)).toBe('An unusual move in EUR/TWD');
     const share = { ...d, factors: { ...d.factors, impact: { ...d.factors.impact, exposure_share: 0.15 } } };
     expect(impactReason(share)).toBe('Financial, on 15% of your spend');
-    expect(impactReason({ ...d, factors: { ...d.factors, impact: { ...d.factors.impact, criticality: null } } })).toBe('Financial, with a supplier you have not rated');
+    expect(impactReason({ ...d, factors: { ...d.factors, impact: { ...d.factors.impact, criticality: null, exposure_share: null } } })).toBe('Financial, with a supplier you have not rated');
   });
   it('counts only what the latest run linked', () => {
     const d = riskDetail(risks[1]);
