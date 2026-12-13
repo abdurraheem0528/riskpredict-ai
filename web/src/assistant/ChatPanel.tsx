@@ -203,6 +203,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
       setChatId(chat.id);
       setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
       setFollow(null);
+      setBrief(false);
       setView('chat');
       const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && messageApplied(m));
       applyRef.current(last ? messageApplied(last) : null);

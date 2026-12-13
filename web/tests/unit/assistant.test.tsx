@@ -116,9 +116,10 @@ describe('cards: drawn from the card data', () => {
     );
     boot();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
-    const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
+    const card = (await within(log()).findByRole('img', { name: 'Score 61 of 100, High' })).closest('.acard') as HTMLElement;
     expect(within(card).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/99|90|12 routes/);
+    expect(screen.queryByRole('region', { name: 'Briefing' })).not.toBeInTheDocument();
   });
 });
 
