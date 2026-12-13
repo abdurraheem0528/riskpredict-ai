@@ -1,8 +1,11 @@
 // The Executive screen: the same workspace as the Risk manager, read as one page of cards.
-// Left: where things stand (posture and its trend, four figures) and a way to ask. Middle:
-// the score of each kind of risk, the decisions the top risks call for, and the chokepoints
-// the routes pass with the spend through each. Right: the live feed of risks and the data
-// feeds behind them. The Risk manager keeps the map; this page has none.
+// It speaks of risks to the business, not of news: each risk is a sentence on what could go
+// wrong, what it reaches, what that is worth a year and the one thing to do (exec/model.ts).
+// Left: where things stand (overall risk and its trend, four figures) and a way to ask, which
+// stays in view. Middle: the biggest risk, the decisions the top risks call for, the score of
+// each kind of risk, and the chokepoints the routes pass with the spend through each. Right:
+// the risks to the business, newest first, and the data feeds behind them. The Risk manager
+// keeps the map and the reports; this page has neither.
 //
 // Live from the API: every risk, score, feed, route, supplier and the advice behind each
 // decision. Sample, from ./exec/demo (the API has none yet): the posture trend, each kind's
@@ -19,7 +22,8 @@ import { Link, navigate } from '../lib/router';
 import { CATEGORIES, CATEGORY_ORDER, LEVELS, feedName, fmtDate, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
 import { isLive } from '../lib/feeds';
 import { motionOff } from '../lib/motion';
-import { rowHeadline, rowPlace } from '../ui/rows';
+import { rowPlace } from '../ui/rows';
+import { countryName } from '../map/geo';
 import { Icon } from '../ui/Icon';
 import { useChokepoints } from '../map/Chokepoints';
 import { useLanes } from '../map/lanes';
@@ -30,7 +34,8 @@ import { useNow } from '../live/LiveDot';
 import { useListMotion } from '../live/presence';
 import * as demo from './exec/demo';
 import {
-  chokeRows, firstStep, kindScores, levelWord, money, postureLine, postureOf, shortAgo, spendAtRisk, spendOf, suppliersExposed, yearlySpend,
+  chokeRows, chooseStep, kindScores, levelWord, money, postureLine, postureOf, reachWords, riskStatement, shortAgo, spendAtRisk, spendOf,
+  storySpend, suppliersExposed, yearlySpend,
 } from './exec/model';
 import './exec/exec.css';
 
@@ -162,14 +167,16 @@ function Kpi({ label, sub, value, delta, tone }: { label: string; sub: ReactNode
 
 const STATUS_TEXT: Record<demo.DecisionStatus, string> = { not_started: 'Not started', in_progress: 'In progress', in_review: 'In review' };
 
-type Decision = { risk: Risk; step: string | null; loading: boolean; meta: demo.DecisionMeta; cut: number; due: Date };
+type Decision = { risk: Risk; step: string; why: string; loading: boolean; meta: demo.DecisionMeta; cut: number; due: Date };
 
 function DecisionRow({ d, currency, onEnter }: { d: Decision; currency: string; onEnter: () => void }) {
   return (
     <Link to={`/risks/${d.risk.id}`} className="xdec" role="row" onPointerEnter={onEnter}>
       <span className="xd-what" role="cell">
-        <span className="xd-step">{d.loading ? <span className="sk" style={{ width: '70%', height: 14, display: 'inline-block' }} /> : d.step ?? `Review ${rowPlace(d.risk)}`}</span>
-        <span className="xd-src">{rowPlace(d.risk)}, <span className={`tnum tx-${levelOf(d.risk.score)}`}>{scoreText(d.risk.score)}</span></span>
+        <span className="xd-step">{d.loading ? <span className="sk" style={{ width: '70%', height: 14, display: 'inline-block' }} /> : d.step}</span>
+        <span className="xd-src" title={d.why}>
+          <span className={`xd-lvl tnum tx-${levelOf(d.risk.score)}`}>{levelWord(d.risk.score)} {scoreText(d.risk.score)}</span> {d.why}
+        </span>
       </span>
       <span className="xd-cut tnum" role="cell" data-label="Exposure cut">{money(d.cut, currency)}</span>
       <span className={`xd-own${d.meta.owner ? '' : ' none'}`} role="cell" data-label="Owner">{d.meta.owner ?? 'Unassigned'}</span>
@@ -179,18 +186,49 @@ function DecisionRow({ d, currency, onEnter }: { d: Decision; currency: string; 
   );
 }
 
-function FeedItem({ r, now }: { r: Risk; now: number }) {
+type SpendBy = ReadonlyMap<string, { spend: number | null; currency: string | null }>;
+
+/** "Reaches 7 suppliers and 8 routes, $7.3M a year": what a risk touches and what that is worth. */
+function exposureLine(r: Risk, spendBy: SpendBy): string {
+  const s = storySpend(r, spendBy);
+  return `Reaches ${reachWords(r)}${s ? `, ${money(s.total, s.currency)} a year` : ''}`;
+}
+
+function FeedItem({ r, now, spendBy }: { r: Risk; now: number; spendBy: SpendBy }) {
   const qc = useQueryClient();
   const { workspace } = useSession();
+  const said = riskStatement(r, countryName);
   return (
     <Link to={`/risks/${r.id}`} className="xfeed-i" onPointerEnter={() => prefetchRiskDetail(qc, workspace.id, r.id)}>
       <Ring score={r.score} />
       <span className="xf-t">
-        <span className="xf-h">{rowPlace(r)}</span>
-        <span className="xf-s" title={rowHeadline(r)}>{rowHeadline(r)}</span>
+        <span className="xf-h" title={said}>{said}</span>
+        <span className="xf-s">{exposureLine(r, spendBy)}</span>
       </span>
       <span className="xf-w tnum">{shortAgo(r.last_seen_at, now)}</span>
     </Link>
+  );
+}
+
+/** The biggest risk, said plainly: what could go wrong, how serious, what it reaches and is worth, what to do. */
+function TopRisk({ r, step, spendBy, onEnter }: { r: Risk; step: string; spendBy: SpendBy; onEnter: () => void }) {
+  const s = storySpend(r, spendBy);
+  const lvl = levelOf(r.score);
+  return (
+    <Card id="x-top" title="Biggest risk to your business" className="xtop" aside={<Link to={`/risks/${r.id}`} className="xbtn" onPointerEnter={onEnter}>See why</Link>}>
+      <div className="xtp" data-lvl={lvl}>
+        <Ring score={r.score} size={64} />
+        <div className="xtp-t">
+          <p className="xtp-say">{riskStatement(r, countryName)}</p>
+          <dl className="xtp-facts">
+            <div><dt>How serious</dt><dd><span className={`tx-${lvl}`}>{levelWord(r.score)}</span>, <span className="tnum">{scoreText(r.score)}</span> of 100</dd></div>
+            <div><dt>What it reaches</dt><dd>{reachWords(r)}</dd></div>
+            {s && <div><dt>Yearly spend with them</dt><dd className="tnum">{money(s.total, s.currency)}</dd></div>}
+          </dl>
+        </div>
+      </div>
+      <p className="xtp-do"><span>What to do</span>{step}</p>
+    </Card>
   );
 }
 
@@ -261,6 +299,10 @@ export function Executive() {
     [list.data],
   );
   const spend = yearlySpend(suppliers, workspace.base_currency || 'USD');
+  const spendBy: SpendBy = useMemo(
+    () => new Map((list.data?.items ?? []).map((e) => [e.id, { spend: spendOf(e.exposure.annual_spend), currency: e.exposure.spend_currency ?? null }])),
+    [list.data],
+  );
   const storyAt = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of stories) if (r.where?.match_type === 'chokepoint') m.set(r.where.match_value, Math.max(m.get(r.where.match_value) ?? 0, r.score));
@@ -272,17 +314,23 @@ export function Executive() {
   const supplierIds = useMemo(() => new Set(suppliers.map((s) => s.id)), [suppliers]);
   const exposed = suppliersExposed(stories, supplierIds);
 
-  // decisions: the five highest risks, each with the first step of its advice (live)
+  // decisions: the five highest risks, each with one step of its own: the model's advice when it
+  // wrote some that no other row repeats, else the step worded for that kind of risk (model.ts)
   const five = stories.slice(0, demo.DECISIONS.length);
   const details = useQueries({ queries: five.map((r) => riskDetailQuery(ws, r.id)) });
   const today = useMemo(() => new Date(), []);
+  const taken = new Set<string>();
   const decisions: Decision[] = five.map((r, i) => {
     const meta = demo.DECISIONS[i];
     const det = details[i]?.data as RiskDetail | undefined;
+    const step = chooseStep(r, det?.advice, taken, countryName);
+    taken.add(step);
+    const s = storySpend(r, spendBy);
     return {
       risk: r,
-      step: firstStep(det?.advice?.text),
-      loading: !!details[i]?.isPending,
+      step,
+      why: `${riskStatement(r, countryName).replace(/\.$/, '')}${s ? `, ${money(s.total, s.currency)} a year with them` : ''}.`,
+      loading: !!details[i]?.isPending && !det,
       meta,
       cut: atRisk * meta.cutShare,
       due: new Date(today.getTime() + meta.dueDays * 86_400_000),
@@ -332,6 +380,7 @@ export function Executive() {
     <div className="xpage" ref={pageRef}>
       {/* left: where things stand */}
       <aside className="xrail" aria-label="Executive brief">
+        <div className="xr-body">
         <div className="xr-top">
           <span className="xlive"><i aria-hidden="true" />{summary.data?.last_scored_at ? `Live, updated ${shortAgo(summary.data.last_scored_at, now)} ago` : 'Live'}</span>
           <div className="xseg" role="group" aria-label="Trend range">
@@ -346,7 +395,7 @@ export function Executive() {
           <header className="xhead">
             <h1 className="xh">{postureLine(posture, range)}</h1>
             <p className="xsub">
-              {top ? <>{levelWord(posture)}. {rowPlace(top)} is the highest, at <span className={`tnum tx-${levelOf(top.score)}`}>{scoreText(top.score)}</span>.</> : 'Nothing touches your business right now.'}
+              {top ? <>{levelWord(posture)} overall. {plural(storyCount, 'risk')} {storyCount === 1 ? 'reaches' : 'reach'} your business; the biggest is {rowPlace(top).replace(/^./, (c) => c.toLowerCase())}, at <span className={`tnum tx-${levelOf(top.score)}`}>{scoreText(top.score)}</span>.</> : 'Nothing touches your business right now.'}
             </p>
           </header>
         )}
@@ -367,6 +416,7 @@ export function Executive() {
             value={sources.length ? <>{fmtInt(live.length)}<small> of {fmtInt(sources.length)}</small></> : '–'}
           />
         </dl>
+        </div>
 
         <div className="xr-ask">
           <p className="xa-lead">
@@ -379,6 +429,39 @@ export function Executive() {
 
       {/* middle: by kind, decisions, chokepoints */}
       <main className="xmid">
+        {risks.isPending ? (
+          <section className="xcard xtop" aria-label="Biggest risk to your business"><div className="sk" style={{ height: 150 }} /></section>
+        ) : top && decisions[0] ? (
+          <TopRisk r={top} step={decisions[0].step} spendBy={spendBy} onEnter={() => prefetchRiskDetail(qc, ws, top.id)} />
+        ) : null}
+
+        <Card
+          id="x-dec"
+          title="Decisions needed"
+          aside={<Link to="/register" className="xbtn">See all risks</Link>}
+          className="xdecs"
+        >
+          <p className="xc-lede">One step for each of your highest risks, and the risk it answers. Exposure cut is the yearly spend the step takes out of the risk.</p>
+          {risks.isPending ? (
+            <div className="sk" style={{ height: 200 }} />
+          ) : decisions.length === 0 ? (
+            <p className="xnone">Nothing needs a decision. New risks are checked as the feeds run.</p>
+          ) : (
+            <div className="xtable" role="table" aria-label="Decisions needed">
+              <div className="xthead" role="row">
+                <span role="columnheader">What to do</span>
+                <span role="columnheader">Exposure cut</span>
+                <span role="columnheader">Owner</span>
+                <span role="columnheader">Target date</span>
+                <span role="columnheader">Status</span>
+              </div>
+              {decisions.map((d) => (
+                <DecisionRow key={d.risk.id} d={d} currency={spend.currency} onEnter={() => prefetchRiskDetail(qc, ws, d.risk.id)} />
+              ))}
+            </div>
+          )}
+        </Card>
+
         <Card id="x-kind" title="Score by kind of risk" aside={<span className="xc-note">Now, and the change from 30 days ago</span>}>
           {!ready ? (
             <div className="sk" style={{ height: 52 }} />
@@ -394,33 +477,6 @@ export function Executive() {
                     <span className="xk-from"><Delta d={k.score - k.before} /> from <span className="tnum">{k.before}</span></span>
                   </span>
                 </div>
-              ))}
-            </div>
-          )}
-        </Card>
-
-        <Card
-          id="x-dec"
-          title="Decisions needed"
-          aside={<Link to="/register" className="xbtn">See all risks</Link>}
-          className="xdecs"
-        >
-          <p className="xc-lede">The first step RiskPredict suggests for each of your highest risks. Exposure cut is the yearly spend it takes out of the risk.</p>
-          {risks.isPending ? (
-            <div className="sk" style={{ height: 200 }} />
-          ) : decisions.length === 0 ? (
-            <p className="xnone">Nothing needs a decision. New risks are checked as the feeds run.</p>
-          ) : (
-            <div className="xtable" role="table" aria-label="Decisions needed">
-              <div className="xthead" role="row">
-                <span role="columnheader">Recommendation</span>
-                <span role="columnheader">Exposure cut</span>
-                <span role="columnheader">Owner</span>
-                <span role="columnheader">Target date</span>
-                <span role="columnheader">Status</span>
-              </div>
-              {decisions.map((d) => (
-                <DecisionRow key={d.risk.id} d={d} currency={spend.currency} onEnter={() => prefetchRiskDetail(qc, ws, d.risk.id)} />
               ))}
             </div>
           )}
@@ -457,13 +513,13 @@ export function Executive() {
         </Card>
 
         <p className="xfoot">
-          Scores, risks, feeds, routes and advice are live. The trend, each kind’s score a month ago, owners, target dates, status{spend.live ? '' : ' and spend'} are sample data for the demo.
+          Scores, risks, feeds, routes and the spend with each supplier are live. Each risk’s sentence and step are worded from its kind and place; open a risk to see the reports behind it. The trend, each kind’s score a month ago, owners, target dates, status{spend.live ? '' : ' and the total spend'} are sample data for the demo.
         </p>
       </main>
 
       {/* right: the live feed and the data feeds */}
-      <aside className="xside" aria-label="Live feed">
-        <Card id="x-feed" title="Live feed" aside={<Link to="/register" className="xbtn">All {fmtInt(storyCount)} risks</Link>} className="xfeed">
+      <aside className="xside" aria-label="Risks to your business">
+        <Card id="x-feed" title="Risks to your business" aside={<Link to="/register" className="xbtn">All {fmtInt(storyCount)} risks</Link>} className="xfeed">
           {risks.isPending ? (
             <div className="sk" style={{ height: 300 }} />
           ) : feed.length === 0 ? (
@@ -472,7 +528,7 @@ export function Executive() {
             <div className="xf-list rp-rows" ref={feedMotion.ref}>
               {feed.map((r) => (
                 <div key={r.id} {...feedMotion.row(r.id)}>
-                  <FeedItem r={r} now={now} />
+                  <FeedItem r={r} now={now} spendBy={spendBy} />
                 </div>
               ))}
             </div>

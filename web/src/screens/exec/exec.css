@@ -11,10 +11,15 @@
 .xerr { grid-column: 1 / -1; padding: 48px; max-width: 560px; }
 
 /* --- the rail ------------------------------------------------------------------------------ */
+/* One screen tall: the figures scroll inside it, the ask box stays at its foot in view. */
 .xrail {
-  grid-area: rail; position: sticky; top: 0; min-height: calc(100vh - 52px); box-sizing: border-box;
-  display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 24px;
+  grid-area: rail; position: sticky; top: 0; height: calc(100vh - 52px); height: calc(100dvh - 52px); box-sizing: border-box;
+  display: flex; flex-direction: column; padding: 0 0 20px;
   box-shadow: inset -0.5px 0 0 var(--sep);
+}
+.xr-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  display: flex; flex-direction: column; gap: 20px; padding: 20px 24px 16px;
 }
 .xr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .xlive { display: inline-flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font); color: var(--tx2); }
@@ -49,7 +54,7 @@
 .xk-n { font: 650 22px/26px var(--font); letter-spacing: -0.016em; white-space: nowrap; }
 .xk-n small { font: 500 15px/20px var(--font); color: var(--tx2); }
 
-.xr-ask { margin-top: auto; display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+.xr-ask { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 24px 0; box-shadow: inset 0 0.5px 0 var(--sep); }
 .xa-lead { margin: 0; font: 500 14px/20px var(--font); }
 .xa-lead span { color: var(--tx2); font-weight: 400; }
 .xa-sug { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -62,6 +67,20 @@
 .xa-box input::placeholder { color: var(--tx2); }
 .xa-go { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--pri); color: var(--on-pri); cursor: pointer; transition: opacity var(--d1) var(--ease); }
 .xa-go:disabled { opacity: 0.3; cursor: default; }
+
+/* --- the biggest risk: a sentence, three facts and the step ------------------------------- */
+.xtop { gap: 16px; }
+.xtp { display: flex; align-items: flex-start; gap: 20px; }
+.xtp .xr-n { font-size: 20px; line-height: 24px; }
+.xtp .xr-track, .xtp .xr-arc { stroke-width: 3.5; }
+.xtp-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.xtp-say { margin: 0; max-width: 30em; font: 650 24px/30px var(--font); letter-spacing: -0.02em; text-wrap: balance; }
+.xtp-facts { margin: 0; display: flex; flex-wrap: wrap; gap: 10px 36px; }
+.xtp-facts div { display: flex; flex-direction: column; gap: 2px; }
+.xtp-facts dt { font: 400 13px/18px var(--font); color: var(--tx2); }
+.xtp-facts dd { margin: 0; font: 600 15px/20px var(--font); }
+.xtp-do { margin: 0; display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 12px; background: var(--fill); font: 500 15px/22px var(--font); text-wrap: pretty; }
+.xtp-do span { font: 400 13px/18px var(--font); color: var(--tx2); }
 
 /* --- cards --------------------------------------------------------------------------------- */
 .xmid { grid-area: mid; min-width: 0; display: flex; flex-direction: column; }
@@ -105,6 +124,7 @@
 .xd-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .xd-step { font: 500 14px/20px var(--font); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .xd-src { font: 400 13px/18px var(--font); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xd-lvl { font-weight: 600; }
 .xd-cut { text-align: right; font: 500 14px/20px var(--font); }
 .xd-own, .xd-due, .xd-st { font: 400 14px/20px var(--font); }
 .xd-own.none { color: var(--high-text); font-weight: 500; }
@@ -166,6 +186,7 @@
 .x-arrive .xmid .xcard:nth-child(1) { animation-delay: 120ms; }
 .x-arrive .xmid .xcard:nth-child(2) { animation-delay: 200ms; }
 .x-arrive .xmid .xcard:nth-child(3) { animation-delay: 280ms; }
+.x-arrive .xmid .xcard:nth-child(4) { animation-delay: 360ms; }
 .x-arrive .xside .xcard:nth-child(1) { animation-delay: 160ms; }
 .x-arrive .xside .xcard:nth-child(2) { animation-delay: 320ms; }
 .x-arrive .xr-ask { animation-delay: 480ms; }
@@ -187,11 +208,24 @@
 @media (max-width: 760px) {
   .xpage { display: flex; flex-direction: column; align-items: stretch; }
   .xpage > * { min-width: 0; }
-  .xrail { position: static; min-height: 0; padding: 16px 16px 8px; gap: 16px; box-shadow: none; }
+  /* the page scrolls as one; the ask box rides at the foot of the screen */
+  .xpage { padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .xrail { position: static; height: auto; padding: 0 0 8px; box-shadow: none; }
+  .xr-body { overflow: visible; padding: 16px 16px 8px; gap: 16px; }
+  .xr-ask { padding: 12px 16px 0; }
+  .xa-box {
+    position: fixed; z-index: 6; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bar) 86%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+    box-shadow: inset 0 0 0 0.5px var(--sep), 0 10px 30px rgb(0 0 0 / 0.14);
+  }
+  /* a moving parent would carry the fixed box with it, so it only fades in */
+  .x-arrive .xr-ask { animation-name: x-fade; }
+  .xtp { gap: 14px; }
+  .xtp-say { font-size: 20px; line-height: 26px; }
+  .xtp-facts { gap: 8px 24px; }
   .xh { font-size: 24px; line-height: 30px; }
   .xt-plot { height: 132px; }
   .xkpi { padding: 12px 0; }
-  .xr-ask { margin-top: 4px; }
   .xcard { padding: 16px; }
   .xch { flex-wrap: wrap; }
   .xpage > * { flex: none; }

@@ -360,8 +360,11 @@ test.describe('active workspace', () => {
 
   test('executive brief', async ({ page }, info) => {
     await page.goto('/executive');
-    await expect(page.getByRole('heading', { level: 1, name: /^Posture is \d+, up \d+ this month\./ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Overall risk is \d+ of 100, up \d+ this month\./ })).toBeVisible();
+    await expect(page.getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Decisions needed' })).toBeVisible();
+    // the ask box is in view without scrolling
+    await expect(page.getByRole('textbox', { name: 'Ask about a risk' })).toBeInViewport();
     await expect(page.getByRole('heading', { name: 'Data feeds' })).toBeVisible();
     await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
     // no map on this screen; let the arrival finish (reduced motion skips it)
