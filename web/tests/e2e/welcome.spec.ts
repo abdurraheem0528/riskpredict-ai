@@ -34,7 +34,14 @@ test('landing page', async ({ page }, info) => {
     await page.keyboard.press('Escape');
   }
 
-  await page.screenshot({ path: `${process.env.SHOT_DIR ?? 'screenshots'}/${info.project.name}/welcome-1-full.png`, fullPage: true, animations: 'disabled' });
+  // one picture per section (a full-page capture of a page this long stitches badly); the
+  // sticky header would cover the top of each, so it stays at the top for these
+  await page.addStyleTag({ content: '.top { position: static !important; }' });
+  const parts = page.locator('main > section, body > footer');
+  const n = await parts.count();
+  for (let i = 1; i < n; i++) {
+    await parts.nth(i).screenshot({ path: `${process.env.SHOT_DIR ?? 'screenshots'}/${info.project.name}/welcome-${String(i).padStart(2, '0')}.png`, animations: 'disabled' });
+  }
 });
 
 test.describe('with motion', () => {
