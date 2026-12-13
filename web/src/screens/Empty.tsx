@@ -19,8 +19,10 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
   const placed = usePlaced(events.data);
   const feeds = feedSummary(health.data);
   const usable = (providers.data?.items ?? []).filter((p) => p.available);
-  const named = usable.filter((p) => p.kind !== 'upload').map((p) => p.name);
-  const tools = usable.some((p) => p.kind === 'upload') ? [named.length ? `${named.join(', ')} or upload a file` : 'Upload a file'] : named;
+  // The first three tools by name, so the line stays one line however many the server offers.
+  const all = usable.filter((p) => p.kind !== 'upload').map((p) => p.name);
+  const named = all.length > 3 ? [`${all.slice(0, 3).join(', ')} and ${all.length - 3} more tools`] : all;
+  const tools = usable.some((p) => p.kind === 'upload') ? [named.length ? `${named.join(', ')}${all.length > 3 ? ',' : ''} or upload a file` : 'Upload a file'] : named;
   const step = pending ? 2 : 1;
   const editor = canEdit(role);
   // the whole globe behind the card

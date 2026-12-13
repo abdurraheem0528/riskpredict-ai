@@ -69,7 +69,8 @@ describe('screens', () => {
     // the down feed is named for hover and keyboard focus
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('NewsData: paused by its rate limit (daily limit reached)');
     expect(screen.getByText(/what 10 global feeds see/)).toBeInTheDocument();
-    expect(screen.getByText('Google Sheets, Airtable or upload a file')).toBeInTheDocument();
+    // six tools: three by name, so the line stays short
+    expect(screen.getByText('Google Sheets, QuickBooks, Zoho Books and 3 more tools, or upload a file')).toBeInTheDocument();
     // Register and Scenarios wait for a source; one blue button.
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByText('Risks').closest('.ib')).toHaveAttribute('aria-disabled', 'true');
@@ -491,7 +492,7 @@ describe('screens', () => {
   it('Connect: tools come from the API', async () => {
     server.use(http.get(`${API}/v1/connections/providers`, () => HttpResponse.json({ items: [{ id: 'google_sheets', name: 'Google Sheets', kind: 'direct', available: false }] })));
     boot('/connect');
-    expect(await screen.findByText('Not set up on this server')).toBeInTheDocument();
+    expect(await screen.findByText('Needs setup')).toBeInTheDocument();
     expect(screen.queryByText('Airtable')).not.toBeInTheDocument();
   });
 });

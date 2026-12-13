@@ -79,7 +79,7 @@ def test_composio_connect_browse_source_and_sync(client, owner_db, fake_http, se
     bases = client.get(f"/v1/connections/{cid}/browse", headers=hdr(me)).json()["items"]
     assert bases == [{"id": "appB", "name": "Ops", "kind": "base", "selectable": False}]
     tables = client.get(f"/v1/connections/{cid}/browse", headers=hdr(me), params={"parent_id": "appB"}).json()["items"]
-    assert tables == [{"id": "tblS", "name": "Sites", "kind": "table", "selectable": True}]
+    assert tables == [{"id": "tblS", "name": "Sites", "kind": "table", "selectable": True, "external_id": "appB"}]
 
     src = client.post("/v1/sources", headers=hdr(me), json={"connection_id": cid, "external_id": "appB", "external_table_id": "tblS"})
     assert src.status_code == 201, src.text
@@ -98,6 +98,198 @@ def test_composio_connect_browse_source_and_sync(client, owner_db, fake_http, se
 
     assert client.delete(f"/v1/connections/{cid}", headers=hdr(me)).status_code == 204
     assert state["deleted"] == ["/api/v3.1/connected_accounts/ca_new"]
+
+
+@pytest.fixture
+def fresh_composio():
+    """Composio's auth configs and tool schemas are cached per process; each test starts clean."""
+    composio._auth_configs.clear()
+    composio._tool_params.clear()
+    yield
+    composio._auth_configs.clear()
+    composio._tool_params.clear()
+
+
+def composio_app(fake, app: str, tools: dict, schemas: dict, existing_config: str | None = None):
+    """A Composio-managed app: its auth config is found (``existing_config``) or made, sign-in is
+    linked, the account is active, and each tool answers from ``tools`` (a dict or a function of
+    the arguments). Returns the arguments each tool was called with."""
+    calls: dict[str, list[dict]] = {}
+    made: list[dict] = []
+
+    def configs(req):
+        assert req.url.params["toolkit_slug"] == app
+        items = [{"id": existing_config, "status": "ENABLED", "toolkit": {"slug": app}}] if existing_config else []
+        return httpx.Response(200, json={"items": items})
+
+    def make(req):
+        made.append(json.loads(req.content))
+        return httpx.Response(
+            201, json={"toolkit": {"slug": app}, "auth_config": {"id": f"ac_{app}", "is_composio_managed": True}}
+        )
+
+    def link(req):
+        assert json.loads(req.content)["auth_config_id"] == (existing_config or f"ac_{app}")
+        return httpx.Response(
+            201, json={"connected_account_id": f"ca_{app}", "redirect_url": "https://connect.composio.dev/link/y"}
+        )
+
+    def schema(req):
+        slug = req.url.path.rsplit("/", 1)[1]
+        if slug not in schemas:
+            return httpx.Response(404, json={"error": "no such tool"})
+        return httpx.Response(
+            200,
+            json={"slug": slug, "input_parameters": {"type": "object", "properties": {k: {} for k in schemas[slug]}}},
+        )
+
+    def tool(req):
+        slug = req.url.path.rsplit("/", 1)[1]
+        args = json.loads(req.content)["arguments"]
+        calls.setdefault(slug, []).append(args)
+        answer = tools[slug]
+        return httpx.Response(
+            200, json={"data": answer(args) if callable(answer) else answer, "successful": True, "error": None}
+        )
+
+    fake.on("GET", f"{COMPOSIO}/auth_configs", configs)
+    fake.on("POST", f"{COMPOSIO}/auth_configs", make)
+    fake.on("POST", f"{COMPOSIO}/connected_accounts/link", link)
+    fake.on(
+        "GET",
+        f"{COMPOSIO}/connected_accounts/",
+        lambda r: httpx.Response(200, json={"id": f"ca_{app}", "status": "ACTIVE"}),
+    )
+    fake.on("GET", f"{COMPOSIO}/tools/", schema)
+    fake.on("POST", f"{COMPOSIO}/tools/execute/", tool)
+    return calls, made
+
+
+def connect_app(client, me, app: str) -> str:
+    r = client.post("/v1/connections/composio", headers=hdr(me), json={"app": app})
+    assert r.status_code == 201, r.text
+    cid = r.json()["connection_id"]
+    assert client.get(f"/v1/connections/{cid}", headers=hdr(me)).json()["status"] == "active"
+    return cid
+
+
+def test_composio_quickbooks_suppliers_with_a_managed_sign_in(client, owner_db, fake_http, settings, fresh_composio):
+    vendors = {"QueryResponse": {"Vendor": [
+        {"Id": "56", "DisplayName": "Formosa Microcircuits", "BillAddr": {"City": "Hsinchu", "Country": "Taiwan"},
+         "Balance": 1200.0, "Active": True},
+        {"Id": "57", "DisplayName": "Pearl River PCB", "BillAddr": {"City": "Shenzhen", "Country": "China"}, "Balance": 0},
+    ], "startPosition": 1, "maxResults": 2}}  # fmt: skip
+    calls, made = composio_app(fake_http, "quickbooks", {"QUICKBOOKS_QUERY_VENDORS": vendors},
+                               {"QUICKBOOKS_QUERY_VENDORS": ["query", "max_results", "start_position"]})  # fmt: skip
+    me = sign_up(client)
+    providers = {p["id"]: p for p in client.get("/v1/connections/providers", headers=hdr(me)).json()["items"]}
+    # Composio-managed sign-in: no auth config needed in the settings. Xero needs the company's own app.
+    assert providers["composio:quickbooks"] == {
+        "id": "composio:quickbooks",
+        "name": "QuickBooks",
+        "kind": "composio",
+        "available": True,
+    }
+    assert providers["composio:excel"]["available"] and providers["composio:zoho_books"]["available"]
+    assert providers["composio:xero"]["available"] is False
+    assert client.post("/v1/connections/composio", headers=hdr(me), json={"app": "xero"}).status_code == 422
+
+    cid = connect_app(client, me, "quickbooks")
+    assert made == [
+        {
+            "toolkit": {"slug": "quickbooks"},
+            "auth_config": {"type": "use_composio_managed_auth", "name": "RiskPredict QuickBooks"},
+        }
+    ]
+
+    top = client.get(f"/v1/connections/{cid}/browse", headers=hdr(me)).json()
+    assert top["title"] == "What to read"
+    assert [(i["id"], i["name"], i["selectable"], i["external_id"]) for i in top["items"]] == [
+        ("vendors", "Suppliers", True, "default"), ("bills", "Bills", True, "default"),
+        ("purchase_orders", "Purchase orders", True, "default")]  # fmt: skip
+
+    src = client.post(
+        "/v1/sources",
+        headers=hdr(me),
+        json={"connection_id": cid, "external_id": "default", "external_table_id": "vendors"},
+    )
+    assert src.status_code == 201, src.text
+    src = src.json()
+    assert src["name"] == "Suppliers (QuickBooks)"
+    names = [c["name"] for c in src["columns"]]
+    assert names[:4] == ["Id", "DisplayName", "BillAddr.City", "BillAddr.Country"]
+    # arguments fitted to the tool's schema: its own names, nothing it does not take
+    assert calls["QUICKBOOKS_QUERY_VENDORS"][0] == {
+        "query": "SELECT * FROM Vendor MAXRESULTS 1000",
+        "max_results": 200,
+        "start_position": 1,
+    }
+
+    spec = {
+        "entity_kind": "supplier",
+        "columns": [{"column": "DisplayName", "field": "name"}, {"column": "BillAddr.Country", "field": "country"}],
+    }
+    assert client.post(f"/v1/sources/{src['id']}/mapping/confirm", headers=hdr(me), json=spec).status_code == 200
+    ent = client.get("/v1/entities", headers=hdr(me), params={"q": "formosa"}).json()["items"][0]
+    assert ent["name"] == "Formosa Microcircuits" and ent["lineage"]["row_key"] == "56"
+
+
+def test_composio_excel_workbook_and_worksheet(client, owner_db, fake_http, settings, fresh_composio):
+    grid = {
+        "address": "Suppliers!A1:B4",
+        "values": [["Supplier", "Country"], ["Formosa", "Taiwan"], ["", ""], ["Pearl River", "China"]],
+    }
+    calls, made = composio_app(
+        fake_http, "excel",
+        {"EXCEL_LIST_FILES": {"value": [{"id": "F2", "name": "notes.docx"}, {"id": "F1", "name": "Suppliers.xlsx"}]},
+         "EXCEL_LIST_WORKSHEETS": {"value": [{"id": "{B}", "name": "Old", "position": 1}, {"id": "{A}", "name": "Suppliers", "position": 0}]},
+         "EXCEL_GET_WORKSHEET_USED_RANGE": grid},
+        {"EXCEL_LIST_WORKSHEETS": ["item_id"], "EXCEL_GET_WORKSHEET_USED_RANGE": ["item_id", "worksheet_name"]},
+        existing_config="ac_xl",
+    )  # fmt: skip
+    me = sign_up(client)
+    cid = connect_app(client, me, "excel")
+    assert made == []  # the project's existing Excel auth config is used
+    top = client.get(f"/v1/connections/{cid}/browse", headers=hdr(me)).json()
+    assert top == {
+        "title": "Workbooks",
+        "items": [{"id": "F1", "name": "Suppliers.xlsx", "kind": "workbook", "selectable": False}],
+    }
+    sheets = client.get(f"/v1/connections/{cid}/browse", headers=hdr(me), params={"parent_id": "F1"}).json()
+    assert sheets["title"] == "Worksheets"
+    assert [(i["id"], i["external_id"]) for i in sheets["items"]] == [("Suppliers", "F1"), ("Old", "F1")]
+    assert calls["EXCEL_LIST_WORKSHEETS"] == [{"item_id": "F1"}]
+
+    src = client.post(
+        "/v1/sources",
+        headers=hdr(me),
+        json={"connection_id": cid, "external_id": "F1", "external_table_id": "Suppliers"},
+    )
+    assert src.status_code == 201, src.text
+    src = src.json()
+    assert src["name"] == "Suppliers (Excel)"
+    assert [(c["name"], c["samples"]) for c in src["columns"]] == [
+        ("Supplier", ["Formosa", "Pearl River"]),
+        ("Country", ["Taiwan", "China"]),
+    ]
+    assert calls["EXCEL_GET_WORKSHEET_USED_RANGE"][0] == {"item_id": "F1", "worksheet_name": "Suppliers"}
+
+
+def test_composio_answers_to_rows():
+    from api.core import composio_apps as ca
+
+    # Zoho: the organisation's id goes under the tool's own name; vendors only.
+    answer = {"code": 0, "contacts": [
+        {"contact_id": "9001", "contact_name": "Anatolia Cables", "contact_type": "vendor", "tags": [{"name": "tier 1"}], "billing_address": {"country": "Turkey"}},
+        {"contact_id": "9002", "contact_name": "A customer", "contact_type": "customer"},
+    ], "page_context": {"page": 1, "has_more_page": False}}  # fmt: skip
+    rows = ca.to_rows(ca.records(answer), (("contact_type", "vendor"),))
+    assert [rid for rid, _ in rows.rows] == ["9001"]
+    assert rows.rows[0][1]["billing_address.country"] == "Turkey" and rows.rows[0][1]["tags"] == "tier 1"
+    assert ca._has_more(answer) is False
+    # the largest list wins over a short one beside it
+    assert len(ca.records({"meta": [{"a": 1}], "data": {"items": [{"x": 1}, {"x": 2}]}})) == 2
+    assert ca.flatten({"a": {"b": {"c": 1.0}}, "ok": True, "n": None}) == {"a.b.c": "1", "ok": "true", "n": ""}
 
 
 def test_composio_expiry_webhook_marks_the_connection(client, owner_db, fake_http, settings):
@@ -192,9 +384,19 @@ def test_feed_lists_series_and_health(client, feeds):
     assert len(page["items"]) == 2 and page["next_cursor"]
     rest = client.get("/v1/feeds/events", headers=h, params={"limit": 10, "cursor": page["next_cursor"]}).json()
     assert len(rest["items"]) == 3 and rest["next_cursor"] is None
-    assert [e["raw_id"] for e in client.get("/v1/feeds/events", headers=h, params={"software": "PyPI:requests"}).json()["items"]] == ["GHSA-1"]
-    assert [e["source"] for e in client.get("/v1/feeds/events", headers=h, params={"type": "hazard."}).json()["items"]] == ["usgs", "gdacs"]
-    assert client.get("/v1/feeds/events", headers=h, params={"event_type": "sanctions"}).json()["items"][0]["tag"]["event_type"] == "sanctions"
+    assert [
+        e["raw_id"]
+        for e in client.get("/v1/feeds/events", headers=h, params={"software": "PyPI:requests"}).json()["items"]
+    ] == ["GHSA-1"]
+    assert [
+        e["source"] for e in client.get("/v1/feeds/events", headers=h, params={"type": "hazard."}).json()["items"]
+    ] == ["usgs", "gdacs"]
+    assert (
+        client.get("/v1/feeds/events", headers=h, params={"event_type": "sanctions"}).json()["items"][0]["tag"][
+            "event_type"
+        ]
+        == "sanctions"
+    )
     one = client.get("/v1/feeds/events/ofac/x:designation:2026", headers=h).json()
     assert one["title"] == "ACME TRADING"
     assert client.get("/v1/feeds/events/ofac/missing", headers=h).status_code == 404
@@ -226,8 +428,13 @@ def test_workspace_delete_removes_everything(client, owner_db):
 
     me = sign_up(client)
     seed_workspace(owner_db, me["workspace_id"], "d")
-    assert client.patch(f"/v1/workspaces/{me['workspace_id']}", headers=hdr(me), json={"base_currency": "XXZ"}).status_code == 422
-    w = client.patch(f"/v1/workspaces/{me['workspace_id']}", headers=hdr(me), json={"base_currency": "EUR", "alert_min_score": 40}).json()
+    assert (
+        client.patch(f"/v1/workspaces/{me['workspace_id']}", headers=hdr(me), json={"base_currency": "XXZ"}).status_code
+        == 422
+    )
+    w = client.patch(
+        f"/v1/workspaces/{me['workspace_id']}", headers=hdr(me), json={"base_currency": "EUR", "alert_min_score": 40}
+    ).json()
     assert w["base_currency"] == "EUR" and w["alert_min_score"] == 40
     assert client.delete(f"/v1/workspaces/{me['workspace_id']}", headers=hdr(me)).status_code == 204
     for t in ("workspaces", "connections", "entities", "risks", "alerts", "memberships"):
@@ -300,7 +507,10 @@ def test_key_ring_parsing():
 
 
 def test_composio_account_id_locations():
-    assert composio.account_id_of({"type": "composio.trigger.message", "metadata": {"connected_account_id": "ca_1"}}) == "ca_1"
+    assert (
+        composio.account_id_of({"type": "composio.trigger.message", "metadata": {"connected_account_id": "ca_1"}})
+        == "ca_1"
+    )
     assert composio.account_id_of({"type": "composio.connected_account.expired", "data": {"id": "ca_2"}}) == "ca_2"
     assert composio.account_id_of({"type": "github_commit_event", "data": {"connection_id": "ca_3"}}) == "ca_3"
     assert composio.account_id_of({"type": "x"}) is None

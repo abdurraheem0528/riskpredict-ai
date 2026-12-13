@@ -31,7 +31,8 @@ export function handlers(state: FixtureState = 'active', opts: { slow?: boolean;
     }),
     http.get(u('/v1/connections/providers'), () => HttpResponse.json({ items: F.providers })),
     http.get(u('/v1/connections'), () => HttpResponse.json({ items: active ? [F.connection] : [] })),
-    http.get(u('/v1/connections/:id'), () => HttpResponse.json(F.connection)),
+    http.get(u('/v1/connections/:id/browse'), () => HttpResponse.json(F.qbBrowse)),
+    http.get(u('/v1/connections/:id'), ({ params }) => HttpResponse.json(params.id === F.QB_CONN ? F.qbConnection : F.connection)),
     http.post(u('/v1/uploads/spreadsheet'), ({ request }) => {
       const name = (new URL(request.url).searchParams.get('file_name') ?? 'Upload').replace(/\.[^.]+$/, '');
       return HttpResponse.json({ ...F.uploadSource, name }, { status: 201 });
