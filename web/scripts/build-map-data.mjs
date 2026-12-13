@@ -6,13 +6,13 @@
 //   NGA World Port Index, Pub 150 (US Government work, public domain) → ports.json
 //   UNECE UN/LOCODE code list (free to use) → the ports' display names in ports.json, and the
 //     positions of the few standard port codes no WPI row fits (LOCODE_PLACED)
-//   Eurostat SeaRoute's MARNET maritime network, 100 km resolution (EUPL-1.2) → lanes.json
+//   Eurostat SeaRoute's MARNET maritime network, 10 km resolution (EUPL-1.2) → lanes.json
 //
 // Usage: node scripts/build-map-data.mjs [--wpi path/to/UpdatedPub150.csv] [--ne path/to/ne_50m_admin_0_countries.geojson]
-//                                        [--locode path/to/code-list.csv] [--marnet path/to/marnet_plus_100km.gpkg]
+//                                        [--locode path/to/code-list.csv] [--marnet path/to/marnet_plus_10km.gpkg] [--lane-km 10] [--via-eps 1]
 //        node scripts/build-map-data.mjs --ports-only [--wpi path/to/UpdatedPub150.csv] [--locode path/to/code-list.csv]
 //        node scripts/build-map-data.mjs --port-names-only [--locode path/to/code-list.csv]
-//        node scripts/build-map-data.mjs --lanes-only [--marnet path/to/marnet_plus_100km.gpkg]
+//        node scripts/build-map-data.mjs --lanes-only [--marnet path/to/marnet_plus_10km.gpkg] [--lane-km 10] [--via-eps 1]
 // Without the flags it downloads them from the URLs below. Needs `npx` (mapshaper 0.6), and
 // Node 22.13 or later for the lanes (it reads MARNET's GeoPackage with node:sqlite).
 // --ports-only rebuilds just ports.json (also after a change to PORT_ALIASES or LOCODE_PLACED).
@@ -229,7 +229,8 @@ function addPortNames(ports, list) {
 // lanes.json is the network the dashboard draws declared routes on (src/map/lanes.ts): a
 // route is the shortest path through it from its origin port, through each declared
 // chokepoint in order, to its destination port. Source: Eurostat's MARNET maritime network
-// at 100 km resolution, from the SeaRoute project (EUPL-1.2), itself derived from the Oak
+// at 10 km resolution (so a lane stays on the water and reaches its ports when the map is
+// zoomed in; the 100 km network was off by tens of km there), from the SeaRoute project (EUPL-1.2), itself derived from the Oak
 // Ridge National Laboratory CTA Global Shipping Lane Network (2000) and AIS data.
 //
 // Kept: the largest connected part, with the ±180° meridian joined, the Arctic passages
@@ -239,7 +240,7 @@ function addPortNames(ports, list) {
 // canal; segments across ±180° are unwrapped first); then only the edges on a
 // shortest path between two of the network's port ends or gates (the main lanes, not the
 // open-ocean lattice between them); coordinates in 1/100°, the vertices inside an edge
-// simplified (Douglas–Peucker, 0.05°).
+// simplified (Douglas–Peucker, 0.01°).
 //
 // Format (all coordinates integers in 1/100 degree):
 //   nodes   [x0, y0, dx1, dy1, …]  node i = the running sum of pairs 0..i (nodes in Morton order)
@@ -247,13 +248,13 @@ function addPortNames(ports, list) {
 //           the k-th pair listed)
 //   via     { "<edge k>": [x, y, …] }  the vertices between the edge's two nodes, from the lower index
 //   gates   { "<chokepoint id>": [node, x, y, radius_km] }  centre and radius as in chokepoints.json
-const MARNET_URL =
-  'https://raw.githubusercontent.com/eurostat/searoute/master/modules/core/src/main/resources/marnet/marnet_plus_100km.gpkg';
+const LANE_KM = Number(arg('--lane-km') ?? 10); // MARNET resolution: 5, 10, 20, 50 or 100 km
+const MARNET_URL = `https://raw.githubusercontent.com/eurostat/searoute/master/modules/core/src/main/resources/marnet/marnet_plus_${LANE_KM}km.gpkg`;
 const CHOKEPOINTS_PATH = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'engine', 'data', 'chokepoints.json');
 const LANE_DROP_PASS = new Set(['northwest', 'northeast']);
 const LANE_MIN_LAT = -60;
 const GATE_SNAP_KM = 25; // a node this close to a chokepoint's centre is its gate; else one is added
-const VIA_EPS = 5; // Douglas–Peucker tolerance, 1/100°
+const VIA_EPS = Number(arg('--via-eps') ?? 1); // Douglas–Peucker tolerance, 1/100°
 // Checks on the result. The longest real edge is 3,611 km (MARNET's Southern Ocean lane from
 // 150°W 50°S toward Cape Horn), and a gate's edges are short legs through its strait or canal
 // (393 km at most). A segment across ±180° read as flat lon/lat makes edges of 6,000 km or more
@@ -509,7 +510,7 @@ function buildLanes(lines, chokepoints) {
   if (problems.length) throw new Error(`lanes: ${problems.join('; ')}`);
   return {
     json: {
-      about: 'Sea-lane network for drawing declared routes (web/src/map/lanes.ts). Derived from Eurostat SeaRoute MARNET, 100 km resolution, licensed under the EUPL-1.2 (text in EUPL-1.2.txt beside this file; see ATTRIBUTION.md); built by web/scripts/build-map-data.mjs. Approximate: for drawing, not navigation.',
+      about: `Sea-lane network for drawing declared routes (web/src/map/lanes.ts). Derived from Eurostat SeaRoute MARNET, ${LANE_KM} km resolution, licensed under the EUPL-1.2 (text in EUPL-1.2.txt beside this file; see ATTRIBUTION.md); built by web/scripts/build-map-data.mjs. Approximate: for drawing, not navigation.`,
       licence: 'EUPL-1.2',
       scale: 100,
       nodes: outNodes,
@@ -526,7 +527,7 @@ function buildLanes(lines, chokepoints) {
 }
 
 async function writeLanes() {
-  const path = arg('--marnet') ?? (await fetchTo(MARNET_URL, join(tmp, 'marnet_plus_100km.gpkg')));
+  const path = arg('--marnet') ?? (await fetchTo(MARNET_URL, join(tmp, `marnet_plus_${LANE_KM}km.gpkg`)));
   const { chokepoints } = JSON.parse(readFileSync(CHOKEPOINTS_PATH, 'utf8'));
   const { json, stats } = buildLanes(await readMarnet(path), chokepoints);
   const text = JSON.stringify(json);

@@ -61,10 +61,13 @@ export function km(a: LonLat, b: LonLat): number {
   return 12742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
+/** The longest straight piece of a decoded edge (km): MARNET's open-sea edges run to 3,600 km. */
+export const PIECE_KM = 100;
+
 export function decodeNetwork(f: LanesFile): Network {
   const s = f.scale || 100;
-  const n = f.nodes.length / 2;
-  const x = new Float64Array(n), y = new Float64Array(n);
+  let n = f.nodes.length / 2;
+  let x = new Float64Array(n), y = new Float64Array(n);
   let px = 0, py = 0;
   for (let i = 0; i < n; i++) {
     px += f.nodes[2 * i];
@@ -72,21 +75,54 @@ export function decodeNetwork(f: LanesFile): Network {
     x[i] = px / s;
     y[i] = py / s;
   }
-  const A: number[] = [], B: number[] = [];
+  const A0: number[] = [], B0: number[] = [];
   for (let i = 0, p = 0; i < n; i++) {
     const c = f.adj[p++];
     for (let t = 0; t < c; t++) {
-      A.push(i);
-      B.push(i + f.adj[p++]);
+      A0.push(i);
+      B0.push(i + f.adj[p++]);
     }
   }
-  const m = A.length;
-  const via: (LonLat[] | undefined)[] = new Array(m);
+  const via0: (LonLat[] | undefined)[] = new Array(A0.length);
   for (const [k, flat] of Object.entries(f.via)) {
     const pts: LonLat[] = [];
     for (let i = 0; i < flat.length; i += 2) pts.push([flat[i] / s, flat[i + 1] / s]);
-    via[Number(k)] = pts;
+    via0[Number(k)] = pts;
   }
+  // Every edge cut into pieces of at most PIECE_KM, each cut a node: a port then snaps to the
+  // lane passing it, not to a node a few hundred km along it (MARNET's long straight edges).
+  const xs = Array.from(x), ys = Array.from(y);
+  const A: number[] = [], B: number[] = [];
+  const via: (LonLat[] | undefined)[] = [];
+  for (let k = 0; k < A0.length; k++) {
+    const line: LonLat[] = [[x[A0[k]], y[A0[k]]], ...(via0[k] ?? []), [x[B0[k]], y[B0[k]]]];
+    let prev = A0[k];
+    for (let i = 1; i < line.length; i++) {
+      const [ax, ay] = line[i - 1], [bx, by] = line[i];
+      let dx = bx - ax;
+      dx -= 360 * Math.round(dx / 360);
+      const cuts = Math.ceil(km(line[i - 1], line[i]) / PIECE_KM);
+      for (let c = 1; c <= cuts; c++) {
+        let next: number;
+        if (c === cuts && i === line.length - 1) next = B0[k];
+        else {
+          let px2 = ax + (dx * c) / cuts;
+          px2 -= 360 * Math.round(px2 / 360);
+          next = xs.length;
+          xs.push(px2);
+          ys.push(ay + ((by - ay) * c) / cuts);
+        }
+        A.push(prev);
+        B.push(next);
+        via.push(undefined);
+        prev = next;
+      }
+    }
+  }
+  n = xs.length;
+  x = Float64Array.from(xs);
+  y = Float64Array.from(ys);
+  const m = A.length;
   const deg = new Int32Array(n + 1);
   for (let k = 0; k < m; k++) {
     deg[A[k] + 1]++;
@@ -147,7 +183,8 @@ export function nearestNode(net: Network, p: LonLat): { node: number; km: number
   return { node: best, km: bd };
 }
 
-const MAX_TREES = 48;
+// About 0.6 MB a tree on the 10 km network (35,000 nodes once its edges are cut).
+const MAX_TREES = 24;
 function tree(net: Network, src: number) {
   const hit = net.trees.get(src);
   if (hit) return hit;
@@ -217,8 +254,12 @@ export function shortestPath(net: Network, a: number, b: number): Step[] | null 
 
 // --- routes -----------------------------------------------------------------------------------
 
-/** A port this close to its snapped node is joined to the lane by a short straight leg. */
-export const PORT_LEG_KM = 60;
+/**
+ * A port this close to its snapped node is joined to the lane by a straight leg, so the line
+ * reaches the port's dot when the map is zoomed in (MARNET's lanes stay offshore: Kaohsiung is
+ * about 50 km from the nearest, Penang about 150 km).
+ */
+export const PORT_LEG_KM = 400;
 
 export type ChokepointPlaces = Record<string, { at: LonLat; radiusKm?: number | null }>;
 export type RoutePath = {
@@ -388,17 +429,25 @@ export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: 
 
 const blockedNets = new WeakMap<Network, Map<string, Network>>();
 
-/** The network with the gates of `closed` chokepoints cut out (their nodes cannot be crossed). */
-function withoutGates(net: Network, closed: readonly string[], extra?: ChokepointPlaces): Network {
-  const key = [...closed].sort().join(',');
+/**
+ * The network with `closed` chokepoints cut out: every node within their circle, not only the
+ * gate (on the 10 km network a strait has lanes beside the gate's), except the nodes in `keep`
+ * (a route's own ends, when a port sits inside a circle).
+ */
+function withoutGates(net: Network, closed: readonly string[], extra: ChokepointPlaces | undefined, keep: readonly number[]): Network {
+  const key = `${[...closed].sort().join(',')}|${[...keep].sort((a, b) => a - b).join(',')}`;
   let byKey = blockedNets.get(net);
   if (!byKey) blockedNets.set(net, (byKey = new Map()));
   const hit = byKey.get(key);
   if (hit) return hit;
-  const blocked = new Set(closed.flatMap((id) => {
+  const blocked = new Set<number>();
+  for (const id of closed) {
     const g = gateFor(net, id, extra);
-    return g ? [g.node] : [];
-  }));
+    if (!g) continue;
+    blocked.add(g.node);
+    for (let i = 0; i < net.x.length; i++) if (km(g.at, [net.x[i], net.y[i]]) <= g.radiusKm) blocked.add(i);
+  }
+  for (const k of keep) blocked.delete(k);
   const weight = net.weight.slice();
   for (let u = 0; u < net.x.length; u++) {
     for (let a = net.start[u]; a < net.start[u + 1]; a++) if (blocked.has(u) || blocked.has(net.to[a])) weight[a] = Infinity;
@@ -418,7 +467,8 @@ function withoutGates(net: Network, closed: readonly string[], extra?: Chokepoin
 export function reroute(net: Network, r: RouteInput, closed: ReadonlySet<string>, extra?: ChokepointPlaces): RoutePath | null {
   if (!closed.size) return null;
   const list = [...closed];
-  const p = routePath(withoutGates(net, list, extra), r.origin, [], r.dest, extra);
+  const keep = [nearestNode(net, r.origin).node, nearestNode(net, r.dest).node];
+  const p = routePath(withoutGates(net, list, extra, keep), r.origin, [], r.dest, extra);
   return p && !p.passes.some((c) => closed.has(c)) ? p : null;
 }
 
