@@ -12,7 +12,7 @@ import { allCentroids, loadGazetteer } from './geo';
 import { FONT, addLabelImages, loadMapFonts } from './labels';
 import { SLOTS, slotId } from './slots';
 import { OCEANS, TILES_ATTRIBUTION, TILES_URL, oceanLayer, tileLayers, tilePaint } from './tiles';
-import { IMAGERY_CREDIT, IMAGERY_LABEL_PAINT, basePaint, countryLabelPoints, graticule, imageryBase, skyFor, splitBorders } from './basemap';
+import { IMAGERY_CREDIT, IMAGERY_LABEL_PAINT, basePaint, countryLabelPoints, graticule, imageryBase, seaPaint, skyFor, splitBorders, worldOnly } from './basemap';
 import type { ImageryState } from './imagery';
 import { getProjection, projectionSpec, subscribeProjection, type Projection } from './projection';
 import { WORLD, fullDisc, getRamps, markLoaded, noteInput, projectionApplied, setSwitching, subscribeRamps, updateRamps } from './camera';
@@ -45,7 +45,7 @@ function style(proj: Projection): StyleSpecification {
       clabels: { type: 'geojson', data: EMPTY, attribution: IMAGERY_CREDIT },
     },
     layers: [
-      { id: 'sea', type: 'background', paint: { 'background-color': P.sea } },
+      { id: 'sea', type: 'background', paint: { 'background-color': seaPaint(P) as never } },
       {
         id: 'grat', type: 'line', source: 'grat',
         layout: { visibility: proj === 'globe' ? 'visible' : 'none' },
@@ -54,15 +54,15 @@ function style(proj: Projection): StyleSpecification {
       { id: 'land', type: 'fill', source: 'countries', paint: { 'fill-color': P.land, 'fill-antialias': true } },
       ...tileLayers(P),
       oceanLayer(P),
-      { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': P.border, 'line-width': 0.5 } },
-      { id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': P.coast, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 1] } },
+      { id: 'borders', type: 'line', source: 'borders', paint: { 'line-color': P.border, 'line-width': 0.5, 'line-opacity': worldOnly(1) as never } },
+      { id: 'coast', type: 'line', source: 'coast', paint: { 'line-color': P.coast, 'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.6, 5, 1], 'line-opacity': worldOnly(1) as never } },
       {
         id: 'clabels', type: 'symbol', source: 'clabels', minzoom: 1.6,
         layout: {
           visibility: 'none', 'text-field': ['get', 'name'], 'text-font': [FONT], 'text-max-width': 7, 'text-padding': 8,
           'text-size': ['interpolate', ['linear'], ['zoom'], 1.6, 9, 4, 11, 6, 13],
         },
-        paint: IMAGERY_LABEL_PAINT,
+        paint: { ...IMAGERY_LABEL_PAINT, 'text-opacity': worldOnly(1) as never },
       },
       {
         // Country names on the vector map, from the tiles: small spaced capitals, the largest
@@ -300,10 +300,21 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
         };
         m.on('resize', onResize);
 
+        // The street map's tiles: if they fail, the background stays the sea when zoomed in (it
+        // turns to land only for the tiles' water to draw the sea on).
+        let tilesOk = true;
+        const onError = (e: { sourceId?: string }) => {
+          if (e.sourceId !== 'ofm' || !tilesOk) return;
+          tilesOk = false;
+          if (m.getLayer('sea')) m.setPaintProperty('sea', 'background-color', seaPaint(palette(), false));
+        };
+        m.on('error', onError);
+        offs.push(() => m.off('error', onError));
+
         // Theme: recolour the base layers and the sky in place.
         offs.push(onThemeChange(() => {
           const P = palette();
-          for (const [layer, prop, value] of [...basePaint(P), ...tilePaint(P)]) if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
+          for (const [layer, prop, value] of [...basePaint(P, tilesOk), ...tilePaint(P)]) if (m.getLayer(layer)) m.setPaintProperty(layer, prop, value);
           applyBase();
           m.setSky(skyFor(P));
           addLabelImages(m, true);

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  DASH, buildLanes, decodeNetwork, km, routeInputs, routePath, unwrap,
+  DASH, buildLanes, decodeNetwork, km, nearestNode, routeInputs, routePath, unwrap,
   type LanesFile, type Network,
 } from '../../src/map/lanes';
 import { __setGazetteer, type LonLat } from '../../src/map/geo';
@@ -61,19 +61,22 @@ describe('a route through a small network', () => {
   //   3 ── 4 ── 5
   const net = decodeNetwork(file([[0, 1], [1, 1], [2, 1], [0, 0], [1, 0], [2, 0]], [[0, 1], [1, 2], [0, 3], [3, 4], [4, 5], [5, 2]], { south: [4, 50], north: [1, 50] }));
 
+  // Edges are cut into pieces of at most PIECE_KM (new nodes from 6 on): the file's nodes in order.
+  const own = (steps: { to: number }[]) => steps.map((s) => s.to).filter((i) => i < 6);
+
   it('takes the shortest path when nothing is declared', () => {
     const p = routePath(net, [0, 1], [], [2, 1])!;
-    expect(p.steps.map((s) => s.to)).toEqual([1, 2]);
+    expect(own(p.steps)).toEqual([1, 2]);
     expect(p.passes).toEqual(['north']);
   });
 
   it('goes through each declared chokepoint, in the declared order', () => {
     const p = routePath(net, [0, 1], ['south'], [2, 1])!;
-    expect(p.steps.map((s) => s.to)).toEqual([3, 4, 5, 2]);
+    expect(own(p.steps)).toEqual([3, 4, 5, 2]);
     expect(p.via).toEqual(['south']);
     expect(p.passes).toEqual(['south']);
     const q = routePath(net, [0, 1], ['north', 'south'], [2, 0])!;
-    const order = q.steps.map((s) => s.to);
+    const order = own(q.steps);
     expect(order.indexOf(1)).toBeLessThan(order.indexOf(4));
     expect(q.passes).toEqual(['north', 'south']);
   });
@@ -104,6 +107,27 @@ describe('the real network (public/map/lanes.json)', () => {
     }
   });
 
+  // Zoomed in, a lane must reach its ports' dots: MARNET stays offshore (Kaohsiung is about 50 km
+  // from it, Penang about 150 km), so the line starts and ends with a straight leg to the port.
+  it.each([
+    ['Kaohsiung', KAOHSIUNG],
+    ['Penang', PENANG],
+    ['Yantian', YANTIAN],
+    ['Shanghai', SHANGHAI],
+    ['Los Angeles', LOS_ANGELES],
+  ])('starts the lane at the port itself: %s', (_name, at) => {
+    const p = routePath(real, at, [], ROTTERDAM)!;
+    expect(p.coords[0][1]).toBe(at[1]);
+    expect(((p.coords[0][0] - at[0]) % 360 + 360) % 360).toBe(0);
+    expect(p.coords.at(-1)![1]).toBe(ROTTERDAM[1]);
+  });
+
+  it('snaps a port to the lane passing it, not to a node far along it', () => {
+    // Penang: the Malacca lane passes about 150 km off; its nearest node was 265 km away.
+    expect(nearestNode(real, PENANG).km).toBeLessThan(170);
+    expect(nearestNode(real, KAOHSIUNG).km).toBeLessThan(60);
+  });
+
   it('has no edge the wrong way round the world', () => {
     // The longest real edge is MARNET's 3,611 km Southern Ocean lane toward Cape Horn; an edge
     // across ±180° read as flat lon/lat is 6,000 km or more (scripts/build-map-data.mjs).
@@ -124,7 +148,7 @@ describe('the real network (public/map/lanes.json)', () => {
   // Published sea distances (Port of Rotterdam, Suez Canal Authority): Singapore → Rotterdam
   // 8,288 nmi (15,349 km) by Suez and 11,755 nmi (21,770 km) by the Cape. Kaohsiung is about
   // 1,600 nmi (3,000 km) before Singapore, Penang about 350 nmi (650 km) after it. MARNET at
-  // 100 km runs a few per cent long.
+  // 10 km runs a few per cent long.
   it.each([
     ['Kaohsiung', KAOHSIUNG, ['singapore', 'malacca', 'bab_el_mandeb', 'suez', 'gibraltar', 'dover'], 17000, 20500],
     ['Penang', PENANG, ['malacca', 'bab_el_mandeb', 'suez', 'gibraltar', 'dover'], 14500, 16500],

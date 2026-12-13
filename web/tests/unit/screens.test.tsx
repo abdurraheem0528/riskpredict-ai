@@ -93,10 +93,10 @@ describe('screens', () => {
     expect(document.body.textContent).not.toMatch(/signals matched|open stories|same country|noisy-OR/);
   });
 
-  it('Executive: posture, four figures, decisions, kinds, chokepoints, the live feed and data feeds', async () => {
+  it('Executive: overall risk, four figures, the biggest risk, decisions, kinds, chokepoints, risks to the business and data feeds', async () => {
     boot('/executive');
     const brief = await screen.findByRole('complementary', { name: 'Executive brief' });
-    const h1 = await within(brief).findByRole('heading', { level: 1, name: /^Posture is \d+, up \d+ this month\./ });
+    const h1 = await within(brief).findByRole('heading', { level: 1, name: /^Overall risk is \d+ of 100, up \d+ this month\./ });
     expect(h1).toBeInTheDocument();
     for (const k of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) expect(within(brief).getByText(k)).toBeInTheDocument();
     // the range switch changes the sentence
@@ -106,15 +106,26 @@ describe('screens', () => {
     expect(within(brief).getByRole('textbox', { name: 'Ask about a risk' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
 
     const mid = screen.getByRole('main');
+    // the biggest risk, said as a risk to the business, not a headline
+    const topCard = within(mid).getByRole('region', { name: 'Biggest risk to your business' });
+    expect(within(topCard).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeInTheDocument();
+    expect(within(topCard).getByText('7 suppliers and 8 routes')).toBeInTheDocument();
+    expect(await within(topCard).findByText(/^Ask your carriers for transit times/)).toBeInTheDocument();
+    expect(topCard.textContent).not.toMatch(/Houthis/);
     expect(within(mid).getByRole('heading', { name: 'Score by kind of risk' })).toBeInTheDocument();
     const table = within(mid).getByRole('table', { name: 'Decisions needed' });
     const rows = within(table).getAllByRole('row').filter((r) => r.hasAttribute('href'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThanOrEqual(5);
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
+    // each decision asks for its own step
+    const steps = rows.map((r) => r.querySelector('.xd-step')?.textContent);
+    expect(new Set(steps).size).toBe(steps.length);
     expect(within(mid).getByRole('heading', { name: 'Spend through each chokepoint' })).toBeInTheDocument();
 
-    const side = screen.getByRole('complementary', { name: 'Live feed' });
+    const side = screen.getByRole('complementary', { name: 'Risks to your business' });
+    expect(within(side).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
+    expect(side.textContent).not.toMatch(/Dutch Government Lobbies/);
     expect(within(side).getByRole('heading', { name: 'Data feeds' })).toBeInTheDocument();
     expect(within(side).getAllByRole('link').some((a) => a.getAttribute('href') === `/risks/${risks[0].id}`)).toBe(true);
     // what is sample data says so

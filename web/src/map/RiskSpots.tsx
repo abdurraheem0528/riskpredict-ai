@@ -32,7 +32,7 @@ export function RiskSpots({ spots, ring = false }: { spots: readonly RiskSpot[];
       el.className = ring ? 'mring' : 'mspot';
       el.append(document.createElement('i'), document.createElement('i'));
       root.append(el);
-      recs.current.set(s.id, new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0' }).setLngLat(s.at).addTo(map));
+      recs.current.set(s.id, new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0', subpixelPositioning: true }).setLngLat(s.at).addTo(map));
     }
   }, [map, lib, spots, ring]);
   useEffect(() => {

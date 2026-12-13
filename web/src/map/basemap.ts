@@ -88,10 +88,34 @@ export function skyFor(P: Palette): SkySpecification {
   };
 }
 
+/**
+ * Zoomed in past these levels, the detailed street map (OpenStreetMap, ./tiles) takes over from
+ * the world base (Natural Earth 1:50m polygons, the 4096 px satellite imagery): their coasts and
+ * borders are generalised by kilometres, so dots and lanes at their true positions looked off
+ * them. The world base fades out from DETAIL_FROM and is gone at DETAIL_AT.
+ */
+export const DETAIL_FROM = 5;
+export const DETAIL_AT = 6.5;
+/** A value that holds for the world view and fades to 0 as the street map takes over. */
+export const worldOnly = (v: number): unknown => ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, v, DETAIL_AT, 0];
+/** How much of the world base shows at a zoom: 1 out to DETAIL_FROM, 0 from DETAIL_AT. */
+export function worldShare(zoom: number): number {
+  const t = Math.min(1, Math.max(0, (zoom - DETAIL_FROM) / (DETAIL_AT - DETAIL_FROM)));
+  return 1 - t * t * (3 - 2 * t);
+}
+/**
+ * The background: the sea for the world view; land once the street map is in, whose water
+ * polygons then draw the sea with OpenStreetMap's exact coastline. Without the tiles (they
+ * failed to load) it stays the sea, under the Natural Earth land.
+ */
+export function seaPaint(P: Palette, tiles = true): unknown {
+  return tiles ? ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, P.sea, DETAIL_AT, P.land] : P.sea;
+}
+
 /** Base layer paint that follows the theme: [layer, property, value]. */
-export function basePaint(P: Palette): [string, string, unknown][] {
+export function basePaint(P: Palette, tiles = true): [string, string, unknown][] {
   return [
-    ['sea', 'background-color', P.sea],
+    ['sea', 'background-color', seaPaint(P, tiles)],
     ['grat', 'line-color', P.grat],
     ['land', 'fill-color', P.land],
     ['borders', 'line-color', P.border],
@@ -106,18 +130,19 @@ export const IMAGERY_LABEL_PAINT = { 'text-color': '#ffffff', 'text-halo-color':
 export const IMAGERY_CREDIT = 'Imagery: NASA Earth Observatory (Blue Marble, Black Marble)';
 
 /**
- * The base layers over the satellite imagery, or back to the vector globe: no land fill (the
- * imagery covers the sea background), thin white borders, no coastline and no graticule, and
+ * The base layers over the satellite imagery, or back to the vector globe: the land fill kept
+ * under the imagery (it shows once the imagery fades out when zoomed in), thin white borders, no coastline and no graticule, and
  * the country names shown. [layer, 'paint' | 'layout', property, value].
  */
 export function imageryBase(on: boolean, P: Palette, globe: boolean): [string, 'paint' | 'layout', string, unknown][] {
   return on
     ? [
-        ['land', 'layout', 'visibility', 'none'],
+        // The land stays under the imagery: the imagery fades out as the map zooms in.
+        ['land', 'layout', 'visibility', 'visible'],
         ['coast', 'layout', 'visibility', 'none'],
         ['grat', 'layout', 'visibility', 'none'],
         ['borders', 'paint', 'line-color', '#ffffff'],
-        ['borders', 'paint', 'line-opacity', 0.26],
+        ['borders', 'paint', 'line-opacity', worldOnly(0.26)],
         ['clabels', 'layout', 'visibility', 'visible'],
         ['cnames', 'layout', 'visibility', 'none'],
       ]
@@ -126,7 +151,7 @@ export function imageryBase(on: boolean, P: Palette, globe: boolean): [string, '
         ['coast', 'layout', 'visibility', 'visible'],
         ['grat', 'layout', 'visibility', globe ? 'visible' : 'none'],
         ['borders', 'paint', 'line-color', P.border],
-        ['borders', 'paint', 'line-opacity', 1],
+        ['borders', 'paint', 'line-opacity', worldOnly(1)],
         ['clabels', 'layout', 'visibility', 'none'],
         ['cnames', 'layout', 'visibility', 'visible'],
       ];

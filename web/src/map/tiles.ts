@@ -7,6 +7,7 @@ import type { ExpressionSpecification, LayerSpecification } from 'maplibre-gl';
 import type { FeatureCollection, Point } from 'geojson';
 import type { Palette } from '../lib/theme';
 import { FONT, FONT_SEMIBOLD } from './labels';
+import { DETAIL_AT, DETAIL_FROM } from './basemap';
 
 export const TILES_URL = 'https://tiles.openfreemap.org/planet';
 export const TILES_ATTRIBUTION =
@@ -53,6 +54,12 @@ export function tileLayers(P: Palette): LayerSpecification[] {
       filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
       layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-color': P.road, 'line-width': roadW(0.6, 8), 'line-opacity': fade(5, 7) as never },
+    },
+    {
+      // Country borders from OpenStreetMap, taking over from the generalised Natural Earth ones.
+      id: 'ofm-boundary', type: 'line', source: SRC, 'source-layer': 'boundary', minzoom: DETAIL_FROM,
+      filter: ['all', ['==', ['get', 'admin_level'], 2], ['!=', ['get', 'maritime'], 1]],
+      paint: { 'line-color': P.border, 'line-width': ['interpolate', ['linear'], ['zoom'], DETAIL_FROM, 0.6, 12, 1.4] as never, 'line-opacity': fade(DETAIL_FROM, DETAIL_AT) as never },
     },
     {
       id: 'ofm-road-name', type: 'symbol', source: SRC, 'source-layer': 'transportation_name', minzoom: 13,
@@ -104,6 +111,7 @@ export function tilePaint(P: Palette): [string, string, unknown][] {
     ['ofm-road-minor', 'line-color', P.road],
     ['ofm-road-major-case', 'line-color', P.roadCase],
     ['ofm-road-major', 'line-color', P.road],
+    ['ofm-boundary', 'line-color', P.border],
     ['ofm-road-name', 'text-color', P.tx2],
     ['ofm-road-name', 'text-halo-color', P.land],
     ['ofm-park-name', 'text-color', P.placeText],

@@ -1,7 +1,7 @@
 // The map look's pure parts: base geometry, framing, pills, tint, projection choice.
 import { describe, expect, it, beforeEach } from 'vitest';
 import type { FeatureCollection, Point, Polygon } from 'geojson';
-import { graticule, splitBorders, skyFor, basePaint } from '../../src/map/basemap';
+import { graticule, splitBorders, skyFor, basePaint, imageryBase, seaPaint, worldShare, DETAIL_AT, DETAIL_FROM } from '../../src/map/basemap';
 import { densestGroup, globeFraming, rampsFor, sheetPadding, wrap180, boxOfPoints, type LonLat } from '../../src/map/camera';
 import {
   countryScores, pillPlace, placeSiteLabels, shownLevel, shownScore, siteLabelBox, siteLabelOrder, tintOpacity, topEntities, withAlpha,
@@ -39,6 +39,31 @@ describe('base map', () => {
     expect(sky['sky-color']).toBe('#000001');
     expect(sky['atmosphere-blend']).toEqual(['interpolate', ['linear'], ['zoom'], 0, 0.12, 3, 0.12 * 0.8, 5, 0]);
     expect(basePaint(P).map(([l]) => l)).toEqual(['sea', 'grat', 'land', 'borders', 'coast', 'cnames', 'cnames']);
+  });
+});
+
+describe('zooming in: the street map takes over from the world base', () => {
+  it('shows the world base out to DETAIL_FROM and none of it from DETAIL_AT', () => {
+    expect(worldShare(0)).toBe(1);
+    expect(worldShare(DETAIL_FROM)).toBe(1);
+    expect(worldShare((DETAIL_FROM + DETAIL_AT) / 2)).toBeCloseTo(0.5);
+    expect(worldShare(DETAIL_AT)).toBe(0);
+    expect(worldShare(14)).toBe(0);
+    for (let z = 0; z < 10; z += 0.25) expect(worldShare(z + 0.25)).toBeLessThanOrEqual(worldShare(z));
+  });
+
+  it('turns the background to land for the tiles\' water, and keeps the sea if the tiles failed', () => {
+    const P = palette();
+    expect(seaPaint(P)).toEqual(['interpolate', ['linear'], ['zoom'], DETAIL_FROM, P.sea, DETAIL_AT, P.land]);
+    expect(seaPaint(P, false)).toBe(P.sea);
+    expect(basePaint(P, false)[0]).toEqual(['sea', 'background-color', P.sea]);
+  });
+
+  it('keeps the land under the imagery and fades the Natural Earth borders out', () => {
+    const on = imageryBase(true, palette(), true);
+    expect(on).toContainEqual(['land', 'layout', 'visibility', 'visible']);
+    const op = on.find(([l, , p]) => l === 'borders' && p === 'line-opacity')![3];
+    expect(op).toEqual(['interpolate', ['linear'], ['zoom'], DETAIL_FROM, 0.26, DETAIL_AT, 0]);
   });
 });
 

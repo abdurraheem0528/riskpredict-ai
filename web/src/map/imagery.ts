@@ -11,6 +11,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MlMap } from 'maplibre-gl';
 import { subsolar, unit } from '../lib/sun';
 import { tween, type Tween } from '../lib/motion';
+import { worldShare } from './basemap';
 
 export type ImageryState = 'loading' | 'on' | 'failed' | 'unsupported';
 
@@ -257,7 +258,10 @@ export function createImagery(map: MlMap, onState: (s: ImageryState) => void): I
       void load();
     },
     render(context, args: CustomRenderMethodInput) {
-      if (!gl || context !== gl || !tex.day || opacity <= 0 || !vao) return;
+      // At 4096 px for the world (about 10 km a pixel) the imagery is blurred and its coasts sit
+      // kilometres off when zoomed in: it fades out there and the street map shows instead.
+      const shown = opacity * worldShare(map.getZoom());
+      if (!gl || context !== gl || !tex.day || shown <= 0 || !vao) return;
       const key = args.shaderData.variantName;
       if (!progs.has(key)) progs.set(key, compile(gl, args.shaderData.vertexShaderPrelude, args.shaderData.define));
       const prog = progs.get(key);
@@ -278,7 +282,7 @@ export function createImagery(map: MlMap, onState: (s: ImageryState) => void): I
       gl.uniformMatrix4fv(u.u_projection_fallback_matrix, false, P.fallbackMatrix as Float32Array);
       gl.uniform3f(u.u_sun, sun[0], sun[1], sun[2]);
       gl.uniform4fv(u.u_cam, camera(map, globe));
-      gl.uniform1f(u.u_opacity, opacity);
+      gl.uniform1f(u.u_opacity, shown);
       gl.uniform1f(u.u_has_night, tex.night ? 1 : 0);
       gl.uniform1f(u.u_has_water, tex.water ? 1 : 0);
       const bind = (unitNo: number, t: WebGLTexture | null, name: string) => {

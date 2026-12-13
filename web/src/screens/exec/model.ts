@@ -1,7 +1,7 @@
 // The Executive screen's numbers, as pure functions (tested in tests/unit/exec.test.ts).
 // Live inputs come from the API; anything from ./demo is sample data and is marked so.
 import type { Risk } from '../../api/queries';
-import { CATEGORY_ORDER, levelOf, type RiskCategory } from '../../lib/format';
+import { CATEGORY_ORDER, hazardName, kindWord, levelOf, listWords, placeWords, type EntityKind, type RiskCategory } from '../../lib/format';
 import { spendOf } from '../../map/straits';
 import * as demo from './demo';
 
@@ -13,11 +13,11 @@ export function postureOf(stories: readonly Pick<Risk, 'score'>[]): number {
 
 const RANGE_WORD: Record<demo.Range, string> = { 7: 'this week', 30: 'this month', 90: 'in 90 days' };
 
-/** "Posture is 25, up 7 this month." The change comes from the sample trend (demo.RISE). */
+/** "Overall risk is 25 of 100, up 7 this month." The change comes from the sample trend (demo.RISE). */
 export function postureLine(posture: number, range: demo.Range): string {
   const d = posture ? Math.round(posture - Math.max(1, posture - demo.RISE[range])) : 0;
   const change = d === 0 ? 'no change' : `${d > 0 ? 'up' : 'down'} ${Math.abs(d)}`;
-  return `Posture is ${posture}, ${change} ${RANGE_WORD[range]}.`;
+  return `Overall risk is ${posture} of 100, ${change} ${RANGE_WORD[range]}.`;
 }
 
 export type KindScore = { c: RiskCategory; score: number; before: number; n: number };
@@ -121,5 +121,173 @@ export const levelWord = (score: number) => ({ low: 'Low', med: 'Medium', high: 
 
 export const humanize = (id: string) =>
   id.split('_').map((w, i) => (i === 0 || !['of', 'el', 'the'].includes(w) ? w[0].toUpperCase() + w.slice(1) : w)).join(' ');
+
+// --- each risk as a statement to an executive -----------------------------------------------
+// The Risk manager shows the reports behind a risk; the Executive screen says what the risk
+// means for the business: what could go wrong, what it reaches, what that is worth a year and
+// the one thing to do about it. Built from the live risk; the wording is fixed by kind of risk.
+
+type StoryRisk = Pick<Risk, 'category' | 'where' | 'entity' | 'lead' | 'title' | 'score' | 'story'>;
+type Named = { name: string; kind?: EntityKind | null };
+
+/** The entities a story reaches: the row's own first, then the rest of the story, each once. */
+function reached(r: StoryRisk): Named[] {
+  const seen = new Set<string>();
+  const out: Named[] = [];
+  for (const e of [r.entity, ...r.story.entities]) {
+    if (seen.has(e.id)) continue;
+    seen.add(e.id);
+    out.push({ name: e.name, kind: e.kind ?? null });
+  }
+  return out;
+}
+
+/** The suppliers a story reaches (all kinds when it reaches none), up to `max` names. */
+function namesOf(r: StoryRisk, max = 2): string[] {
+  const all = reached(r);
+  const sup = all.filter((e) => e.kind === 'supplier');
+  return (sup.length ? sup : all).slice(0, max).map((e) => e.name);
+}
+
+/** "Formosa Microcircuits", "Hanbit Display and 6 other suppliers": who to call. */
+export function whoWords(r: StoryRisk): string {
+  const all = reached(r);
+  const sup = all.filter((e) => e.kind === 'supplier');
+  const pool = sup.length ? sup : all;
+  const total = sup.length ? Math.max(sup.length, r.story.kind_counts?.supplier ?? 0) : Math.max(all.length, r.story.entity_count ?? 0);
+  if (!pool.length) return 'the suppliers involved';
+  if (total <= 2) return listWords(pool.slice(0, 2).map((e) => e.name));
+  const rest = total - 1;
+  if (sup.length) return `${pool[0].name} and ${rest} other ${kindWord('supplier', rest)}`;
+  return `${pool[0].name} and ${rest} ${rest === 1 ? 'other' : 'others'}`;
+}
+
+/** "8 routes and 7 suppliers", "your Eindhoven plant": what the risk reaches, in a phrase. */
+export function reachWords(r: StoryRisk): string {
+  const counts = r.story.kind_counts ?? {};
+  const kinds = Object.entries(counts).filter(([, n]) => n > 0) as [EntityKind, number][];
+  if (!kinds.length || (kinds.length === 1 && kinds[0][1] === 1)) return namesOf(r, 1)[0] ?? 'one of your sites';
+  const order: EntityKind[] = ['supplier', 'site', 'route', 'customer'];
+  kinds.sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0]));
+  return listWords(kinds.map(([k, n]) => `${n} ${kindWord(k, n)}`));
+}
+
+const where = (r: StoryRisk, country: (iso3: string) => string) => (r.where ? placeWords(r.where, country) : null);
+const CURRENCY_WORDS: Record<string, string> = {
+  TWD: 'Taiwan dollar', CNY: 'Chinese yuan', JPY: 'yen', KRW: 'won', EUR: 'euro', USD: 'US dollar', GBP: 'pound',
+  INR: 'rupee', MYR: 'ringgit', VND: 'dong', THB: 'baht', SGD: 'Singapore dollar', PKR: 'Pakistani rupee', MXN: 'peso',
+};
+/** "EUR/TWD" → "Taiwan dollar": the currency the business pays in, in words. */
+const ccy = (pair: string) => {
+  const c = pair.split('/').pop() ?? pair;
+  return CURRENCY_WORDS[c] ?? c;
+};
+const buysThere = (r: StoryRisk) => reached(r).some((e) => e.kind === 'supplier');
+
+/**
+ * What could go wrong, to the business, in one sentence: "Shipments through Bab el-Mandeb may
+ * be delayed or rerouted." Never a news headline.
+ */
+export function riskStatement(r: StoryRisk, country: (iso3: string) => string = (c) => c): string {
+  const at = where(r, country);
+  const mt = r.where?.match_type;
+  const who = namesOf(r, 1)[0];
+  switch (r.category) {
+    case 'logistics':
+      if (mt === 'chokepoint') return `Shipments through ${at} may be delayed or rerouted.`;
+      if (mt === 'port') return `Goods moving through ${at} may be held up.`;
+      if (at) return `Shipments to and from ${at} may be held up.`;
+      break;
+    case 'trade_policy':
+      if (at) return buysThere(r) ? `New trade rules in ${at} could block or delay parts you buy there.` : `New trade rules in ${at} could hold up goods at ${/^\d/.test(reachWords(r)) ? 'your ' : ''}${reachWords(r)}.`;
+      break;
+    case 'sanctions':
+      if (mt === 'sanctions_name') return `${r.where!.label} is on a sanctions list, so paying them could break the law.`;
+      if (at) return `Sanctions in ${at} could stop you buying from suppliers there.`;
+      break;
+    case 'cyber':
+      if (mt === 'software') return `A flaw in ${r.where!.label} could let attackers into your systems.`;
+      if (at) return `Cyber attacks in ${at} could stop suppliers there from working.`;
+      break;
+    case 'geopolitical':
+      if (mt === 'chokepoint') return `Conflict near ${at} could close the route your goods take.`;
+      if (at) return `Tension in ${at} could cut off the supply you get from there.`;
+      break;
+    case 'natural_hazard': {
+      const what = hazardName(r.lead?.type);
+      const place = mt === 'geo_radius' ? `near ${r.entity.city || r.where!.label}` : mt === 'country' ? `in ${at}` : `near ${at}`;
+      if (at || mt === 'geo_radius') return `${/^[AEIOU]/.test(what) ? 'An' : 'A'} ${what.toLowerCase()} ${place} could stop work${who ? ` at ${who}` : ''}.`;
+      break;
+    }
+    case 'labour':
+      if (at) return `Strikes in ${at} could stop deliveries.`;
+      break;
+    case 'financial':
+      if (mt === 'currency') return `A swing in the ${ccy(r.where!.match_value)} could raise what you pay suppliers.`;
+      break;
+  }
+  return `${r.title.replace(/\.$/, '')}.`;
+}
+
+/**
+ * The one thing to do, worded for this risk and the names it reaches. Each kind of risk asks
+ * for a different step, so five risks never read as one sentence five times.
+ */
+export function riskAction(r: StoryRisk, country: (iso3: string) => string = (c) => c): string {
+  const at = where(r, country);
+  const mt = r.where?.match_type;
+  const who = whoWords(r);
+  switch (r.category) {
+    case 'logistics':
+      if (mt === 'chokepoint') return `Check how many weeks of stock you hold from ${who}, and ask your forwarder for a route that avoids ${at}.`;
+      if (mt === 'port') return `Ask your forwarder whether goods from ${who} can leave from another port.`;
+      return `Confirm ship dates with ${who} and hold extra stock until they firm up.`;
+    case 'trade_policy':
+      if (!buysThere(r)) return `Ask your customs broker which goods at ${who} the new rules cover, and how long clearance will take.`;
+      return `Check whether parts from ${who} fall under the new rules, and line up a second source.`;
+    case 'sanctions':
+      if (mt === 'sanctions_name') return `Hold payments to ${r.where!.label} until your legal team clears them.`;
+      return `Screen ${who} and their owners against the latest sanctions lists before the next payment.`;
+    case 'cyber':
+      if (mt === 'software') return `Ask IT whether you run ${r.where!.label} and to patch it this week.`;
+      return `Ask ${who} to confirm their systems are running and how they would ship if attacked.`;
+    case 'geopolitical':
+      return `List the parts only ${who} can make, and qualify a second source outside ${at ?? 'the region'}.`;
+    case 'natural_hazard':
+      return `Ask ${who} whether the site is damaged and when it can ship again.`;
+    case 'labour':
+      return `Bring forward urgent orders from ${who}, or book another carrier before the strike.`;
+    case 'financial':
+      return mt === 'currency' ? `Ask finance whether to hedge next quarter’s payments in the ${ccy(r.where!.match_value)}.` : 'Ask finance how this changes what you pay suppliers.';
+    default:
+      return `Ask ${who} how they are affected and when they expect to know more.`;
+  }
+}
+
+/**
+ * The step to show for a risk: the engine's advice when a model wrote it and no other row says
+ * the same, else the worded step above. `taken` holds the steps already shown.
+ */
+export function chooseStep(r: StoryRisk, advice: { text: string; source: string } | null | undefined, taken: ReadonlySet<string>, country?: (iso3: string) => string): string {
+  const own = advice?.source === 'groq' ? firstStep(advice.text) : null;
+  if (own && !taken.has(own)) return own;
+  return riskAction(r, country);
+}
+
+/** Yearly spend with the suppliers a story reaches, when they share one currency; else null. */
+export function storySpend(r: Pick<Risk, 'entity' | 'story'>, spendBy: ReadonlyMap<string, { spend: number | null; currency: string | null }>): { total: number; currency: string } | null {
+  const ids = new Set([r.entity.id, ...r.story.entities.map((e) => e.id)]);
+  let total = 0;
+  const cur = new Set<string | null>();
+  for (const id of ids) {
+    const s = spendBy.get(id);
+    if (s?.spend && s.spend > 0) {
+      total += s.spend;
+      cur.add(s.currency);
+    }
+  }
+  if (!total || cur.size !== 1 || cur.has(null)) return null;
+  return { total, currency: [...cur][0]! };
+}
 
 export { spendOf };
