@@ -1315,7 +1315,7 @@ export interface components {
             type: "invoice" | "purchase_order" | "other";
             /** @default  */
             number: string;
-            /** @description The seller */
+            /** @description The seller, never the buyer */
             supplier: string;
             /** @default  */
             supplier_country: string;

@@ -1995,7 +1995,7 @@ components:
         file_name: {type: string, maxLength: 200, default: ""}
         type: {type: string, enum: [invoice, purchase_order, other], default: other}
         number: {type: string, maxLength: 60, default: ""}
-        supplier: {type: string, maxLength: 200, description: The seller, never the buyer}
+        supplier: {type: string, maxLength: 200, description: "The seller, never the buyer"}
         supplier_country: {type: string, maxLength: 80, default: ""}
         supplier_city: {type: string, maxLength: 80, default: ""}
         issue_date: {type: string, maxLength: 10, default: ""}
