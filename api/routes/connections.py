@@ -60,6 +60,8 @@ def list_providers(ctx: UserCtx) -> dict:
         for app, name in sorted(composio.APP_NAMES.items()):
             items.append({"id": f"composio:{app}", "name": name, "kind": "composio",
                           "available": app in s.composio_auth_configs})  # fmt: skip
+    # Files need no sign-in and no credentials on the server (migration 080).
+    items.append({"id": "upload", "name": "Upload files", "kind": "upload", "available": True})
     return {"items": items}
 
 
@@ -289,7 +291,7 @@ def browse(connection_id: UUID, ctx: WsCtx, parent_id: Annotated[str | None, Que
     with ctx.tx() as conn:
         row = _load(conn, connection_id)
     if not row["provider"].startswith("composio:"):
-        raise conflict("Google Sheets uses the Google Picker instead", code="conflict")
+        raise conflict("only tools connected through Composio are browsed", code="conflict")
     if row["status"] != "active":
         raise conflict("the connection is not active", code="connection_not_active")
     ref = ConnectionRef.from_row(row)

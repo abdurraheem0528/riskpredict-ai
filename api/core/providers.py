@@ -1,4 +1,5 @@
-"""Reading a source's rows from its tool (Google Sheets directly, Airtable via Composio).
+"""Reading a source's rows from its tool (Google Sheets directly, Airtable via Composio), or
+from an uploaded file's stored rows.
 
 Shared by the API (creating a source, previewing a mapping) and the worker
 (syncs). Row contents stay in memory and are never logged.
@@ -157,6 +158,14 @@ def read_google(settings: Settings, conn: ConnectionRef, spreadsheet_id: str, gi
         raise UpstreamNotFound("that tab is not in the spreadsheet")
     limit = None if max_rows is None else header_row + max_rows
     grid = google.values(token, spreadsheet_id, tab.title, max_rows=limit)
+    name = meta.title if len(meta.tabs) == 1 else f"{meta.title} / {tab.title}"
+    url = f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit#gid={tab.gid}"
+    return grid_table(grid, header_row, max_rows, name[:300] or "Sheet", url)
+
+
+def grid_table(grid: list[list[str]], header_row: int, max_rows: int | None, name: str, url: str | None) -> Table:
+    """A table from rows of text cells: row ``header_row`` (1-based) names the columns, the rows
+    under it are the data (blank rows skipped; ``row_number`` is the row in the grid)."""
     head = grid[header_row - 1] if len(grid) >= header_row else []
     body = grid[header_row : header_row + (max_rows or MAX_ROWS)]
     width = max([len(head), *(len(r) for r in body)] or [0])
@@ -167,9 +176,22 @@ def read_google(settings: Settings, conn: ConnectionRef, spreadsheet_id: str, gi
             continue
         rows.append(RawRow(row_number=header_row + 1 + i, record_id=None,
                            values={header[j]: r[j] for j in range(min(len(r), width))}))  # fmt: skip
-    name = meta.title if len(meta.tabs) == 1 else f"{meta.title} / {tab.title}"
-    url = f"https://docs.google.com/spreadsheets/d/{spreadsheet_id}/edit#gid={tab.gid}"
-    return Table(name=name[:300] or "Sheet", url=url, columns=_columns(header, rows), rows=rows, header=header)
+    return Table(name=name, url=url, columns=_columns(header, rows), rows=rows, header=header)
+
+
+def read_upload(db: Any, conn: ConnectionRef, upload_id: str, header_row: int, max_rows: int | None = None) -> Table:
+    """An uploaded file's stored rows (migration 080). ``db`` has ``workspace_tx`` (the API's or
+    the worker's database)."""
+    if db is None:
+        raise UpstreamUnavailable("the upload", "uploaded rows are read from the database")
+    with db.workspace_tx(conn.workspace_id) as c:
+        row = c.execute("SELECT name, grid FROM biz.uploads WHERE id::text = %s AND connection_id = %s",
+                        (upload_id, conn.id)).fetchone()  # fmt: skip
+    if row is None:
+        from api.core.errors import UpstreamNotFound
+
+        raise UpstreamNotFound("that upload is gone")
+    return grid_table(row["grid"] or [], header_row, max_rows, row["name"], None)
 
 
 def read_composio(settings: Settings, conn: ConnectionRef, base_id: str, table_id: str,
@@ -197,10 +219,13 @@ def read_composio(settings: Settings, conn: ConnectionRef, base_id: str, table_i
 
 
 def read(settings: Settings, conn: ConnectionRef, kind: str, external_id: str, external_table_id: str,
-         header_row: int, max_rows: int | None = None, *, first_pick: bool = False) -> Table:  # fmt: skip
+         header_row: int, max_rows: int | None = None, *, first_pick: bool = False, db: Any = None) -> Table:  # fmt: skip
     """The table as it is now. ``first_pick`` (adding a source only, never the worker): a Google
     sheet that answers 404 is read again over about 5 s, while Google's grant for a sheet picked
-    moments after it was created comes through (``google.FIRST_PICK_WAITS``)."""
+    moments after it was created comes through (``google.FIRST_PICK_WAITS``). ``db``: where an
+    uploaded file's rows are kept (kind ``upload``)."""
+    if kind == "upload":
+        return read_upload(db, conn, external_id, header_row, max_rows)
     if kind == "google_sheet":
         return read_google(settings, conn, external_id, external_table_id, header_row, max_rows, first_pick=first_pick)
     return read_composio(settings, conn, external_id, external_table_id, max_rows)

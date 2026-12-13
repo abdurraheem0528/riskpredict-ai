@@ -98,6 +98,8 @@ DEFAULT_GROQ_ADVICE_MODEL = "openai/gpt-oss-20b"
 # per-model budget), to keep the two apart; set it to `off` (or unset GROQ_API_KEY) to switch
 # the assistant off.
 DEFAULT_GROQ_CHAT_MODEL = "openai/gpt-oss-120b"
+# Reads uploaded invoices and purchase orders (page images): a vision model on Groq's free plan.
+DEFAULT_GROQ_VISION_MODEL = "qwen/qwen3.8-27b"
 
 
 CHAT_OFF = ("off", "none", "disabled")
@@ -148,6 +150,7 @@ class Settings:
     groq_mapping_model: str = ""
     groq_advice_model: str = ""
     groq_chat_model: str = ""
+    groq_vision_model: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     # The assistant on Azure OpenAI (Microsoft Foundry): its v1 endpoint, e.g.
     # https://<resource>.openai.azure.com/openai/v1, a key, and the deployment name. When all are
@@ -159,7 +162,7 @@ class Settings:
     # Live web search for the assistant (api/core/websearch.py): off unless PARALLEL_API_KEY is set.
     parallel_api_key: str = ""
     parallel_base_url: str = "https://api.parallel.ai"
-    expected_schema_version: str = "070_assistant"
+    expected_schema_version: str = "080_uploads"
     db_max_connections: int = 5
     db_max_idle_seconds: int = 60
     # work done inside a request (serverless: no background loop); Vercel stops at 300 s
@@ -207,7 +210,8 @@ class Settings:
             groq_mapping_model=_env("GROQ_MAPPING_MODEL") or DEFAULT_GROQ_MAPPING_MODEL,
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
-            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "070_assistant"),
+            groq_vision_model=chat_model(_env("GROQ_VISION_MODEL") or DEFAULT_GROQ_VISION_MODEL),
+            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "080_uploads"),
             db_max_connections=_int("DB_MAX_CONNECTIONS", 5),
             inline_budget_seconds=_int("INLINE_BUDGET_SECONDS", 240),
             webhook_budget_seconds=_int("WEBHOOK_BUDGET_SECONDS", 20),
@@ -243,6 +247,7 @@ class Settings:
             "groq_mapping": bool(self.groq_api_key and self.groq_mapping_model),
             "groq_advice": bool(self.groq_api_key and self.groq_advice_model),
             "groq_chat": bool(self.groq_api_key and self.groq_chat_model),
+            "groq_vision": bool(self.groq_api_key and self.groq_vision_model),
             "azure_chat": self.azure_chat_enabled,
             "web_search": bool(self.parallel_api_key),
         }

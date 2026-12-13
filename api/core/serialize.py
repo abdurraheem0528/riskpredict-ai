@@ -126,6 +126,8 @@ def connection(row: dict) -> dict:
 def _provider_name(provider: str) -> str:
     if provider == "google_sheets":
         return "Google Sheets"
+    if provider == "upload":
+        return "Uploaded files"
     return provider.split(":", 1)[-1].replace("_", " ").title()
 
 

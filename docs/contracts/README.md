@@ -54,9 +54,11 @@ Redocly, generates TypeScript types with `openapi-typescript`, and type-checks t
 9. **Scoring is deterministic:** `score = 100 × L × I` is a generated column. Groq
    (`openai/gpt-oss-120b` for mapping and the assistant, `openai/gpt-oss-20b` for advice
    by default; the free plan's models: `GROQ_MAPPING_MODEL`, `GROQ_ADVICE_MODEL`,
-   `GROQ_CHAT_MODEL`) does four things only: suggest column mappings (the user confirms
-   them), word the advice text, word the assistant's replies from the engine's results
-   (see "The assistant" below), and, since engine 1.4.0, suggest an importance *label*
+   `GROQ_CHAT_MODEL`; `qwen/qwen3.8-27b` for reading documents, `GROQ_VISION_MODEL`) does
+   five things only: suggest column mappings (the user confirms them), word the advice text,
+   word the assistant's replies from the engine's results (see "The assistant" below), read
+   uploaded invoices and purchase orders (the user checks and corrects what it read before
+   anything is saved; see "Uploads" below), and, since engine 1.4.0, suggest an importance *label*
    (low/medium/high/critical) for a supplier row that has no criticality
    (`attrs.importance_ai`, `api/core/importance.py`). A level a person sets always wins over
    the label, and the engine turns either into a weight with the same fixed table
@@ -149,6 +151,36 @@ briefing are backed by `api/assistant/` and `api/routes/assistant.py`.
   is cached until the stories change and regenerated at most once a minute per workspace.
   When Groq is off, out of quota or down, messages answer `503 assistant_unavailable` and the
   briefing uses its template. `GROQ_CHAT_MODEL=off` switches the assistant off.
+
+## Uploads (`/v1/uploads/*`, migration `080_uploads`)
+
+A small business often has nothing to connect: its suppliers live in a spreadsheet, or only
+in the invoices and purchase orders it receives. It can upload them.
+
+* **One `upload` connection per workspace**, made on the first upload and always `active`
+  (nothing to sign in to). Each upload is a source of kind `upload` whose `external_id` is
+  its `biz.uploads` id. Deleting the source deletes the upload; deleting the connection
+  deletes every upload and everything read from them.
+* **Spreadsheets** (`POST /v1/uploads/spreadsheet`, the raw file as the body, at most 4 MB):
+  CSV (any common delimiter and encoding) or Excel `.xlsx`, parsed in the request with the
+  standard library, first sheet with data, at most 10,000 rows and 100 columns. Older `.xls`
+  files are refused with a `detail` that says to save as `.xlsx` or CSV.
+* **Invoices and purchase orders** (`POST /v1/uploads/documents/read`, then
+  `POST /v1/uploads/documents`): the browser turns PDF pages into images (photos are shrunk)
+  and sends up to 3 pages of one file at a time. The vision model says which documents are
+  on them: type, number, supplier (the seller, never the buyer), its country and city, dates,
+  items, total and currency. Nothing is stored at this step. The person checks and corrects
+  the result, and on save the documents become **one row per supplier**: spend is the sum of
+  its invoices in its most used currency (or of its purchase orders when it has no invoice);
+  the next delivery is the earliest delivery date from today on, with that document's total
+  when it is in the same currency (risk-engine.md, value weight).
+* **Only the grid is stored** (`biz.uploads.grid`, text cells, header first). Files and page
+  images are never kept, and nothing logs a cell, a page or a reply.
+* **Downstream is unchanged.** Mapping suggest, preview, confirm and sync read the stored
+  grid like any connected tool's table; the document columns map themselves with the
+  heuristics.
+* **Limits.** 20 document reads a minute and 300 a day per workspace; a read that the model
+  cannot answer is `503 upstream_unavailable` and the person can try again.
 
 ## Environment variables
 

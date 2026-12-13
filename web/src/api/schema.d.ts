@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Liveness, plus the latest applied migration (read once at startup)
-         * @description Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `070_assistant`) is not applied, requests that use the database answer `503`.
+         * @description Never queries the database, so health checks do not wake Neon. `schema_version` is `unknown` until this API instance has served a request that used the database (serverless instances are short-lived). While `EXPECTED_SCHEMA_VERSION` (default `080_uploads`) is not applied, requests that use the database answer `503`.
          */
         get: operations["getHealth"];
         put?: never;
@@ -384,9 +384,69 @@ export interface paths {
         put?: never;
         /**
          * Add a picked sheet tab or table (editor)
-         * @description Reads the header row and up to 5 sample values per column (from the first 200 rows), stores them in `columns`, and makes a mapping suggestion before answering (Groq, else heuristics; event `mapping.suggested`), so a new source usually comes back as `mapping_suggested`. A Google spreadsheet the user did not pick with the Picker is `404`; an inactive connection is `409 connection_not_active`.
+         * @description Uploaded files are added with `POST /v1/uploads/spreadsheet` or `/v1/uploads/documents`; on the `upload` connection this answers `409`. Reads the header row and up to 5 sample values per column (from the first 200 rows), stores them in `columns`, and makes a mapping suggestion before answering (Groq, else heuristics; event `mapping.suggested`), so a new source usually comes back as `mapping_suggested`. A Google spreadsheet the user did not pick with the Picker is `404`; an inactive connection is `409 connection_not_active`.
          */
         post: operations["createSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/uploads/spreadsheet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a CSV or Excel file as a source (editor)
+         * @description The file is the raw request body (at most 4 MB). The first sheet with data is read (header row first, at most 10,000 rows and 100 columns) and stored as text cells; the file itself is not kept. It becomes a source of kind `upload` under the workspace's `upload` connection (made on first use), with a mapping suggested as for `createSource`. A file that cannot be read (an older `.xls`, a PDF, an empty sheet) is `422 validation_failed` with a `detail` that says what to do.
+         */
+        post: operations["uploadSpreadsheet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/uploads/documents/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read invoices and purchase orders from page images (editor)
+         * @description Up to 3 page images of one file (the browser renders PDF pages to JPEG; photos are sent as they are, shrunk). A vision model (`GROQ_VISION_MODEL`) says which documents are on them. Nothing is stored; the person checks the result and saves it with `saveDocuments`. 20 reads a minute and 300 a day per workspace (`429`); `503 upstream_unavailable` when the model cannot be reached.
+         */
+        post: operations["readDocuments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/uploads/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save checked invoices and purchase orders as a source (editor)
+         * @description The documents become one row per supplier (columns Supplier, Country, City, What they make, Spend, Spend currency, Next delivery due, Next delivery value, Notes): spend is the sum of its invoices in its most used currency (or of its purchase orders when it has no invoice); the next delivery is the earliest delivery date from today on, with that document's total when it is in the same currency. Stored like a spreadsheet upload, with a mapping suggested. Every document needs its supplier (`422`).
+         */
+        post: operations["saveDocuments"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1189,9 +1249,10 @@ export interface components {
         };
         Provider: {
             /**
-             * @description `google_sheets` or `composio:<app>`
+             * @description `google_sheets`, `composio:<app>`, or `upload` (files the person uploads; always available)
              * @example google_sheets
              * @example composio:airtable
+             * @example upload
              */
             id: string;
             /**
@@ -1200,7 +1261,7 @@ export interface components {
              */
             name: string;
             /** @enum {string} */
-            kind: "direct" | "composio";
+            kind: "direct" | "composio" | "upload";
             /** @description false when the server lacks the credentials for it */
             available: boolean;
         };
@@ -1243,6 +1304,36 @@ export interface components {
             /** @enum {string} */
             scope: "https://www.googleapis.com/auth/drive.file";
         };
+        /** @description One invoice or purchase order, as read or as the person corrected it. Dates are `YYYY-MM-DD` or empty. */
+        UploadDocument: {
+            /** @default  */
+            file_name: string;
+            /**
+             * @default other
+             * @enum {string}
+             */
+            type: "invoice" | "purchase_order" | "other";
+            /** @default  */
+            number: string;
+            /** @description The seller, never the buyer */
+            supplier: string;
+            /** @default  */
+            supplier_country: string;
+            /** @default  */
+            supplier_city: string;
+            /** @default  */
+            issue_date: string;
+            /** @default  */
+            delivery_date: string;
+            /** @default  */
+            items: string;
+            total?: number | null;
+            /**
+             * @description ISO 4217 code or empty
+             * @default
+             */
+            currency: string;
+        };
         SourceColumn: {
             index: number;
             name: string;
@@ -1256,7 +1347,7 @@ export interface components {
             /** Format: uuid */
             connection_id: string;
             /** @enum {string} */
-            kind: "google_sheet" | "composio_table";
+            kind: "google_sheet" | "composio_table" | "upload";
             external_id: string;
             external_table_id: string;
             name: string;
@@ -3316,6 +3407,119 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    uploadSpreadsheet: {
+        parameters: {
+            query: {
+                /** @description The file's name; its extension says CSV or Excel */
+                file_name: string;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    readDocuments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    pages: {
+                        file_name: string;
+                        /** @description `data:image/jpeg|png|webp;base64,...`, at most 1.5 MB decoded */
+                        image: string;
+                    }[];
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        documents: components["schemas"]["UploadDocument"][];
+                        model: string;
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    saveDocuments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name: string;
+                    files?: {
+                        name: string;
+                        /** @default 1 */
+                        pages?: number;
+                    }[];
+                    documents: components["schemas"]["UploadDocument"][];
+                    model?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Source"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             422: components["responses"]["Unprocessable"];
         };
     };

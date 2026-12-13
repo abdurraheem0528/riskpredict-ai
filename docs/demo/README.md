@@ -9,3 +9,14 @@ each supplier (engine 1.4.0, contracts decision 9). Fill a cell in to set the le
 a level you set always wins. Upload it as a sheet source, or paste it into a Google Sheet.
 
 Every name in it is fictional.
+
+## Invoices and purchase orders
+
+`invoices/` holds eight made-up PDFs from the same suppliers: six invoices (two from Formosa
+Microcircuits) and two purchase orders that Kestrel Components sent. On Connect, pick
+**Upload files**, then drop them all on **Invoices and purchase orders**. Each page is read,
+you check what was read, and saving makes one row per supplier: spend is the sum of its
+invoices, the next delivery is its earliest delivery date from today on. Their delivery dates
+match the supplier sheet above.
+
+Every name, number and address in them is fictional.

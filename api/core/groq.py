@@ -1,11 +1,14 @@
-"""Groq for exactly four jobs (contracts decision 9):
+"""Groq for exactly five jobs (contracts decision 9):
 
 1. suggesting a column mapping, which the user then confirms,
 2. wording the advice text for a risk,
 3. wording the assistant's replies and briefing (``chat_tools``; ``api/assistant``), whose
    numbers come only from the database and the engine and are checked in code, and
 4. suggesting an importance label for a supplier with no criticality (``api/core/importance``;
-   engine 1.4.0): a label the engine weighs with its fixed table, and a person can override.
+   engine 1.4.0): a label the engine weighs with its fixed table, and a person can override,
+5. reading uploaded invoices and purchase orders (``vision_json``; ``api/core/uploads``, model
+   ``GROQ_VISION_MODEL``, default ``qwen/qwen3.8-27b``): what each document says, which the
+   person checks and can correct before it is stored.
 
 Groq never produces a number that is stored as a score. Model ids come from
 ``GROQ_MAPPING_MODEL`` / ``GROQ_ADVICE_MODEL`` / ``GROQ_CHAT_MODEL`` (defaults:
@@ -366,6 +369,39 @@ def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list
 
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
+
+
+VISION_MAX_TOKENS = 4000
+VISION_IMAGE_TOKENS = 1600  # a page image, roughly, for pacing (Groq counts images as tokens too)
+
+
+def vision_json(settings: Settings, model: str, prompt: str, text: str, images: list[str], *,
+                timeout: float = 45) -> dict:  # fmt: skip
+    """Read page images (``data:image/...;base64,`` URLs, at most 3: Groq's limit per request)
+    into a JSON object (job 5: reading uploaded invoices and purchase orders, which a person
+    then checks before anything is stored). The images are sent and dropped; nothing is
+    logged but a short reason."""
+    if not settings.groq_api_key or not model:
+        raise GroqUnavailable("not configured")
+    _pace(model, len(prompt + text) // 3 + VISION_IMAGE_TOKENS * len(images) + VISION_MAX_TOKENS,
+          may_wait=True, purpose="mapping", max_wait=15)  # fmt: skip
+    content: list[dict] = [{"type": "text", "text": text}]
+    content += [{"type": "image_url", "image_url": {"url": url}} for url in images]
+    body = _body(model, [{"role": "system", "content": prompt}, {"role": "user", "content": content}], VISION_MAX_TOKENS)
+    body["response_format"] = {"type": "json_object"}
+    message, finish = _post(settings, model, body, timeout)
+    reply = message.get("content")
+    if not isinstance(reply, str) or not reply.strip():
+        raise _empty(finish)
+    reply = re.sub(r"(?s)<think>.*?</think>", "", reply).strip()
+    m = _FENCE.match(reply)
+    try:
+        data = json.loads(m.group(1) if m else reply)
+    except ValueError:
+        raise GroqUnavailable("reply was not JSON") from None
+    if not isinstance(data, dict):
+        raise GroqUnavailable("reply was not a JSON object")
+    return data
 
 
 def chat_json(settings: Settings, model: str, messages: list[dict]) -> dict:

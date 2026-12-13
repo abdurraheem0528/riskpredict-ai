@@ -27,6 +27,7 @@ export const tokens = (): S['Tokens'] => ({
 export const providers: S['Provider'][] = [
   { id: 'google_sheets', name: 'Google Sheets', kind: 'direct', available: true },
   { id: 'composio:airtable', name: 'Airtable', kind: 'composio', available: true },
+  { id: 'upload', name: 'Upload files', kind: 'upload', available: true },
 ];
 
 const FEEDS = ['gdelt', 'newsdata', 'cisa_kev', 'nvd', 'portwatch', 'gdacs', 'usgs', 'fred', 'ofac', 'osv'];
@@ -755,3 +756,25 @@ export const capeCase = chokepointPage({
     'Check which supplier and customer contracts put the extra freight, bunker and insurance costs of the longer route on you.',
   ],
 });
+
+// --- uploads ----------------------------------------------------------------------------
+export const uploadSource: S['Source'] = { ...sourcePending, kind: 'upload', external_table_id: '', name: 'Invoices and orders', row_count: 3 };
+const udoc = (d: Partial<S['UploadDocument']> & Pick<S['UploadDocument'], 'supplier'>): S['UploadDocument'] => ({
+  file_name: '', type: 'invoice', number: '', supplier_country: '', supplier_city: '', issue_date: '', delivery_date: '', items: '', total: null, currency: 'USD', ...d,
+});
+/** What the vision model reads from a file, by its name (the demo PDFs in docs/demo/invoices). */
+export function readDocuments(fileName: string): S['UploadDocument'][] {
+  const f = fileName;
+  if (/formosa/i.test(f)) {
+    const two = /24163/.test(f);
+    return [udoc({ file_name: f, number: two ? 'FMC-24163' : 'FMC-24117', supplier: 'Formosa Microcircuits Co., Ltd.', supplier_country: 'Taiwan', supplier_city: 'Hsinchu', issue_date: two ? '2026-12-05' : '2026-11-28', delivery_date: two ? '2027-01-08' : '2026-12-23', total: two ? 205500 : 360660, items: 'microcontrollers' })];
+  }
+  if (/pearl/i.test(f)) return [udoc({ file_name: f, number: 'PR-88210', supplier: '', supplier_country: 'China', supplier_city: 'Shenzhen', delivery_date: '2026-12-19', total: 240000, items: 'printed circuit boards' })];
+  if (/penang/i.test(f)) return [udoc({ file_name: f, number: 'PSA/2026/5521', supplier: 'Penang Semicon Assembly Sdn. Bhd.', supplier_country: 'Malaysia', supplier_city: 'Penang', delivery_date: '2026-12-27', total: 310800, items: 'packaged chips' })];
+  if (/lumen/i.test(f)) return [udoc({ file_name: f, type: 'purchase_order', number: 'KC-PO-7741', supplier: 'Shenzhen Lumen Optics Technology Co., Ltd.', supplier_country: 'China', supplier_city: 'Shenzhen', delivery_date: '2026-12-28', total: 270900, items: 'camera modules' })];
+  if (/haiphong/i.test(f)) return [udoc({ file_name: f, type: 'purchase_order', number: 'KC-PO-7752', supplier: 'Haiphong Cable & Harness Co., Ltd.', supplier_country: 'Vietnam', supplier_city: 'Haiphong', delivery_date: '2026-12-17', total: 59700, items: 'wiring harnesses' })];
+  return [
+    udoc({ file_name: f, number: 'AN-24117', supplier: 'Anatolia Fasteners', supplier_country: 'Turkey', supplier_city: 'Izmir', issue_date: '2098-11-28', delivery_date: '2099-01-23', total: 360660, items: 'fasteners' }),
+    udoc({ file_name: f, number: 'AN-24163', supplier: 'Anatolia Fasteners', supplier_country: 'Turkey', supplier_city: 'Izmir', delivery_date: '2099-02-08', total: 205500, items: 'fasteners' }),
+  ];
+}

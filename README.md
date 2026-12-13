@@ -142,11 +142,12 @@ expose to the browser.
 | `GROQ_API_KEY` | | ✓ | ✓ | | Groq free tier |
 | `GROQ_MAPPING_MODEL` / `GROQ_ADVICE_MODEL` | | ✓ | ✓ | | Groq model ids; default `openai/gpt-oss-120b` / `openai/gpt-oss-20b` (the free plan's models; Llama was retired for free accounts). Configurable because Groq renames models |
 | `GROQ_CHAT_MODEL` | | ✓ | | | The assistant's Groq model; default `openai/gpt-oss-120b`; `off` switches the assistant off (the briefing uses its template, messages answer 503). A repository variable, not a secret |
+| `GROQ_VISION_MODEL` | | ✓ | | | Groq model that reads uploaded invoices and purchase orders; default `qwen/qwen3.8-27b` (takes images). A repository variable, not a secret |
 | `WORKER_DB_INTERVAL_SECONDS` / `SOURCE_RECHECK_SECONDS` | | | optional | | The loop's database pass (default 1800) and re-read (default 900), docker compose only |
 | `WORKER_ONCE_BUDGET_SECONDS` | | | optional | | Time budget of `python -m worker --once` (default 480; the job's timeout is 10 min) |
 | `INLINE_BUDGET_SECONDS` / `WEBHOOK_BUDGET_SECONDS` | | optional | | | Work done inside a request: sync and scoring (default 240, under Vercel's 300 s) and webhook processing (default 20) |
 | `ADVICE_PER_RUN` | | | optional | | Groq advice calls per engine run (default 20); on the worker's runs, advice of an older prompt version is worded again in the calls left |
-| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default `070_assistant`); pool size (default 5) |
+| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default `080_uploads`); pool size (default 5) |
 | `VITE_API_URL` | | | | ✓ (public) | The API base URL baked into the dashboard build (the older name `VITE_API_BASE_URL` also works) |
 
 ## Public sources (step 1, no API keys)

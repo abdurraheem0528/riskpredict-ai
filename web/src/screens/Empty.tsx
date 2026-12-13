@@ -18,7 +18,9 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
   const providers = useProviders();
   const placed = usePlaced(events.data);
   const feeds = feedSummary(health.data);
-  const tools = (providers.data?.items ?? []).filter((p) => p.available).map((p) => p.name);
+  const usable = (providers.data?.items ?? []).filter((p) => p.available);
+  const named = usable.filter((p) => p.kind !== 'upload').map((p) => p.name);
+  const tools = usable.some((p) => p.kind === 'upload') ? [named.length ? `${named.join(', ')} or upload a file` : 'Upload a file'] : named;
   const step = pending ? 2 : 1;
   const editor = canEdit(role);
   // the whole globe behind the card

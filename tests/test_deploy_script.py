@@ -234,6 +234,7 @@ def test_groq_models_default_to_the_free_plan_models_and_follow_the_variables(d,
     env = env_of(fv)
     assert env["GROQ_MAPPING_MODEL"] == "openai/gpt-oss-120b" and env["GROQ_ADVICE_MODEL"] == "openai/gpt-oss-20b"
     assert env["GROQ_CHAT_MODEL"] == "openai/gpt-oss-120b"
+    assert env["GROQ_VISION_MODEL"] == "qwen/qwen3.8-27b"  # reads uploaded invoices (API only)
     monkeypatch.setenv("GROQ_ADVICE_MODEL", "openai/gpt-oss-120b")
     up(d)
     assert env_of(fv)["GROQ_ADVICE_MODEL"] == "openai/gpt-oss-120b"
@@ -241,7 +242,7 @@ def test_groq_models_default_to_the_free_plan_models_and_follow_the_variables(d,
     up(d)
     assert env_of(fv)["GROQ_CHAT_MODEL"] == "off"
     # the worker reads the mapping and advice models from Vercel too (the assistant runs in the API only)
-    assert set(d.GROQ_MODEL_DEFAULTS) - {"GROQ_CHAT_MODEL"} <= set(d.WORKER_KEYS)
+    assert set(d.GROQ_MODEL_DEFAULTS) - {"GROQ_CHAT_MODEL", "GROQ_VISION_MODEL"} <= set(d.WORKER_KEYS)
 
 
 def test_rerun_keeps_secrets_and_role_and_adds_optional_ones(d, fake, monkeypatch, capsys):

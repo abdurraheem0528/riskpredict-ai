@@ -1,0 +1,105 @@
+/* Upload files (src/screens/Upload.tsx): the drop zones on Connect, and "Check what we read".
+   The one moving moment is the scan line over a page while it is read; the rest only answers
+   the person's own actions. */
+
+/* drop zones */
+.drops { display: flex; flex-direction: column; gap: 8px; }
+.dropw { display: flex; flex-direction: column; gap: 6px; }
+.drop {
+  position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+  min-height: 64px; padding: 10px 14px 10px 12px; box-sizing: border-box; border-radius: var(--r-ctl);
+  background: var(--hover); box-shadow: inset 0 0 0 1px var(--rule); cursor: pointer;
+  transition: background-color var(--d1) var(--ease), box-shadow var(--d2) var(--ease), transform var(--d2) var(--ease);
+}
+.drop:hover { background: var(--press); }
+.drop:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+.drop.over { background: var(--accent-tint); box-shadow: inset 0 0 0 1.5px var(--accent); transform: scale(1.01); }
+.drop.busy { cursor: progress; }
+.drop .dic { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: var(--r-ctl); background: var(--solid); box-shadow: var(--sh-sm); color: var(--ink); }
+.drop .dtx { display: flex; flex-direction: column; min-width: 0; }
+.drop .dtx b { font-size: 14px; line-height: 20px; font-weight: 600; }
+.drop .dtx span { font-size: 12px; line-height: 16px; color: var(--tx2); }
+.drop .dgo { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink); }
+
+.uplist { display: flex; flex-direction: column; gap: 4px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.uprow { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 13px; line-height: 18px; }
+.uprow .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uprow.ask { justify-content: space-between; color: var(--tx2); }
+
+/* Check what we read */
+.dreview {
+  position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 21;
+  width: 1040px; max-width: calc(100% - 32px); height: min(720px, calc(100% - 48px));
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto; box-sizing: border-box;
+  border-radius: 16px; background: var(--solid); color: var(--ink); font-family: var(--font); box-shadow: var(--sh-overlay);
+  overflow: hidden; animation: drIn var(--d3) var(--ease);
+}
+@keyframes drIn { from { opacity: 0; transform: translate(-50%, calc(-50% + 12px)) scale(0.985); } }
+.drhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 20px 14px 24px; border-bottom: 1px solid var(--rule); }
+.drbody { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 0; }
+.drfoot { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding: 14px 20px 16px 24px; border-top: 1px solid var(--rule); }
+.dname { display: flex; flex-direction: column; gap: 6px; width: 280px; max-width: 100%; }
+.dname .inp { height: 40px; }
+.dacts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.dacts .err { margin-right: 8px; }
+
+/* the files, each with its first page */
+.dfiles { list-style: none; margin: 0; padding: 12px; display: flex; flex-direction: column; gap: 4px; overflow: auto; border-right: 1px solid var(--rule); background: var(--hover); scrollbar-width: thin; }
+.dfile { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px; border-radius: var(--r-row); }
+.dthumb { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 44px; height: 58px; border-radius: 4px; overflow: hidden; background: var(--solid); box-shadow: var(--sh-sm); color: var(--off); }
+.dthumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; }
+.dfile.waiting .dthumb { opacity: 0.55; }
+.dfile.failed .dthumb { box-shadow: 0 0 0 1.5px var(--crit-fill); }
+/* the scan line: a soft band that sweeps the page while it is read */
+.dthumb .scan { position: absolute; left: 0; right: 0; top: 0; height: 40%; background: linear-gradient(180deg, transparent, color-mix(in srgb, var(--live) 22%, transparent) 70%, color-mix(in srgb, var(--live) 70%, transparent) 96%, transparent); animation: scan 1.4s var(--ease) infinite; pointer-events: none; }
+@keyframes scan { from { transform: translateY(-100%); } to { transform: translateY(250%); } }
+.dfmeta { display: flex; flex-direction: column; min-width: 0; font-size: 12px; line-height: 16px; color: var(--tx2); }
+.dfmeta b { font-size: 13px; line-height: 18px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dfile.done .dfmeta > span:last-child { color: var(--live-text); }
+
+/* the documents */
+.ddocs { overflow: auto; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
+.dsups { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
+.dsup b { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsup { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 10px; border-radius: 13px; background: var(--fill); font-size: 12px; line-height: 16px; font-weight: 500; max-width: 260px; }
+.dsup i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--solid); color: var(--tx2); font-variant-numeric: tabular-nums; }
+.drow { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--rule); animation: drowIn var(--d3) var(--ease) both; }
+@keyframes drowIn { from { opacity: 0; transform: translateY(8px); } }
+.drtop { display: flex; align-items: center; gap: 8px; margin-right: -4px; }
+.dtype { display: inline-flex; align-items: center; height: 20px; padding: 0 6px; border-radius: var(--r-tag); font-size: 11px; line-height: 14px; font-weight: 600; letter-spacing: 0.02em; background: var(--fill-2); color: var(--tx2); }
+.dtype.invoice { background: var(--ink); color: var(--on-ink); }
+.dsrc { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+.dfield { grid-column: span var(--span, 2); display: flex; flex-direction: column; justify-content: center; height: 46px; padding: 0 10px; box-sizing: border-box; border-radius: var(--r-row); background: var(--fill); transition: background-color var(--d1) var(--ease), box-shadow var(--d1) var(--ease); cursor: text; min-width: 0; }
+.dfield > span { font-size: 11px; line-height: 14px; color: var(--tx2); }
+.dfield input, .dfield select { width: 100%; min-width: 0; height: 22px; padding: 0; border: 0; background: transparent; font: 500 14px/20px var(--font); color: var(--ink); outline: none; font-variant-numeric: tabular-nums; }
+.dfield select { margin-left: -2px; cursor: pointer; }
+.dfield input::placeholder { color: var(--off); font-weight: 400; }
+.dfield:focus-within { background: var(--solid); box-shadow: 0 0 0 1.5px var(--accent); }
+.dfield:has([aria-invalid='true']) { background: var(--crit-tint); box-shadow: 0 0 0 1.5px var(--crit-fill); }
+.dghost { display: flex; flex-direction: column; gap: 10px; }
+.dghost i { display: block; height: 118px; border-radius: var(--r-ctl); background: var(--fill); animation: ghost 1.6s ease-in-out infinite; }
+.dghost i + i { opacity: 0.6; }
+@keyframes ghost { 50% { opacity: 0.45; } }
+
+@media (max-width: 900px) {
+  .dreview { left: 0; right: 0; top: auto; bottom: 0; transform: none; width: auto; max-width: none; height: calc(100% - 24px); border-radius: 16px 16px 0 0; animation-name: drUp; }
+  @keyframes drUp { from { transform: translateY(24px); opacity: 0; } }
+  .drbody { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .dfiles { flex-direction: row; overflow: auto hidden; border-right: 0; border-bottom: 1px solid var(--rule); padding: 8px 12px; }
+  .dfile { grid-template-columns: 36px 140px; }
+  .dthumb { width: 36px; height: 48px; }
+  .dgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dsups { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px 4px; }
+  .dsup { max-width: 220px; }
+  .dfield { grid-column: span 1; }
+  .dfield.wide { grid-column: span 2; }
+  .drfoot { flex-direction: column; align-items: stretch; }
+  .dname { width: auto; }
+  .dacts .b { flex: 1; }
+  .dacts .err { flex-basis: 100%; margin: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dthumb .scan { display: none; }
+  .dghost i { animation: none; }
+}

@@ -195,6 +195,16 @@ The same migration adds `biz.workspaces.interests` (`text[]`, `NULL` = every cat
 them (`ON DELETE CASCADE`), and the worker never reads a chat's contents. A connection with
 `app.user_id` set (the API) cannot use `prune`.
 
+## Tables added for uploads (`080_uploads.sql`)
+
+| Table | Scoped by | `rp_app` | Holds |
+|---|---|---|---|
+| `biz.uploads` | `workspace_id`, forced RLS (policy `tenant`) | SELECT, INSERT, DELETE | the rows read from an uploaded spreadsheet or from checked invoices and purchase orders, as a grid of text cells; deleted with its connection |
+
+The same migration lets `biz.connections.provider` be `upload` (one per workspace, never a
+token or a Composio account) and `biz.sources.kind` be `upload`. The two unnamed CHECK
+constraints from 006 that it replaces are found by their text, then dropped.
+
 ## Rules for later migrations
 
 * Number new files from the next free number. `jobs.migrate` applies any file it
