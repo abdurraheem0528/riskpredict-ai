@@ -49,7 +49,7 @@ export function RowBody({ r, vt }: { r: Risk; vt?: boolean }) {
         <span className="rp" data-vt-title={vt ? r.id : undefined}>{rowPlace(r)}</span>
         <span className="rh">{rowHeadline(r)}</span>
         <span className="rr">{reachLine(r)}</span>
-        {rowReason(r) && <span className="rw" title={r.reason ?? undefined}>{rowReason(r)}</span>}
+        {rowReason(r) && <span className="rwhy" title={r.reason ?? undefined}>{rowReason(r)}</span>}
       </span>
       <span className="rs">
         <CountUp value={r.score} format={(n) => scoreText(n)} className="tnum" style={{ fontSize: 17, lineHeight: '20px', fontWeight: 600 }} />
