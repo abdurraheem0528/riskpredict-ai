@@ -309,6 +309,61 @@
         </article>
       </div>
     </section>
+
+    <!-- SECTION 3: TERMINAL / INTEGRATION SETUP BANNER -->
+    <section id="integrations" class="container setup-section" aria-label="Setup in minutes">
+      <div class="setup-head">
+        <div class="section-head">
+          <h2 class="section-title">
+            <span class="line-white">Your risks, wired in minutes</span>
+            <span class="line-muted">Three commands from connect to alert</span>
+          </h2>
+        </div>
+
+        <a href="#docs" class="setup-link">Explore integrations <span aria-hidden="true">→</span></a>
+      </div>
+
+      <div class="studio-backdrop">
+        <svg class="studio-grain" aria-hidden="true">
+          <filter id="studioGrain">
+            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#studioGrain)" />
+        </svg>
+
+        <div class="terminal-window">
+          <div class="terminal-head">
+            <div class="terminal-brand">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                <line x1="12" y1="3" x2="12" y2="21" />
+                <line x1="4.5" y1="7.5" x2="19.5" y2="16.5" />
+                <line x1="19.5" y1="7.5" x2="4.5" y2="16.5" />
+              </svg>
+              <span>Aegis</span>
+            </div>
+            <div class="terminal-meta">
+              <button type="button" id="copyTermBtn" class="mono copy-term-btn" title="Copy commands">copy</button>
+              <span class="mono">zsh</span>
+            </div>
+          </div>
+
+          <div class="terminal-body mono">
+            <div class="code-grid">
+              <span class="ln">1</span><span class="c"># Connect your suppliers, sites, and routes</span>
+              <span class="ln">2</span><span><span class="cmd">aegis</span> <span class="arg">connect --source</span> <span class="str">"Suppliers.xlsx"</span> <span class="arg">--sync</span> <span class="cmd">live</span></span>
+              <span class="ln">3</span><span>&nbsp;</span>
+              <span class="ln">4</span><span class="c"># Score exposure across global risk feeds</span>
+              <span class="ln">5</span><span><span class="cmd">aegis</span> <span class="arg">score --feeds</span> <span class="str">sanctions,shipping,cyber,trade</span></span>
+              <span class="ln">6</span><span>&nbsp;</span>
+              <span class="ln">7</span><span class="c"># Ask Aegis or simulate a disruption</span>
+              <span class="ln">8</span><span><span class="cmd">aegis</span> <span class="arg">ask</span> <span class="str">"What happens to our Taiwan suppliers and EU routes</span></span>
+              <span class="ln">9</span><span class="str">if Bab el-Mandeb closes for 30 days?"</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script src="./script.js"></script>

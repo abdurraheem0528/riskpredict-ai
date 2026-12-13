@@ -154,4 +154,22 @@ if (copyBtn) {
   });
 }
 
+const copyTermBtn = document.getElementById('copyTermBtn');
+if (copyTermBtn) {
+  copyTermBtn.addEventListener('click', () => {
+    const snippet = [
+      'aegis connect --source "Suppliers.xlsx" --sync live',
+      'aegis score --feeds sanctions,shipping,cyber,trade',
+      'aegis ask "What happens to our Taiwan suppliers and EU routes if Bab el-Mandeb closes for 30 days?"',
+    ].join('\n');
+    if (navigator.clipboard) navigator.clipboard.writeText(snippet).catch(() => {});
+    copyTermBtn.textContent = 'copied';
+    copyTermBtn.classList.add('copied');
+    setTimeout(() => {
+      copyTermBtn.textContent = 'copy';
+      copyTermBtn.classList.remove('copied');
+    }, 1200);
+  });
+}
+
 render();
