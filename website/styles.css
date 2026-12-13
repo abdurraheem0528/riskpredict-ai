@@ -894,7 +894,7 @@ a {
 /* Section 3: Terminal Setup Banner */
 .setup-section {
   padding-top: 48px;
-  padding-bottom: 120px;
+  padding-bottom: 112px;
 }
 
 .setup-head {
@@ -1080,4 +1080,128 @@ a {
 
 .code-grid .str {
   color: #a1a1aa;
+}
+
+/* Pre-footer CTA */
+.prefooter-section {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding-top: 84px;
+  padding-bottom: 84px;
+}
+
+.prefooter-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+@media (min-width: 640px) {
+  .prefooter-inner {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
+/* Footer (Polar 2x2 Minimalist Grid) */
+.site-footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 76px 0 72px;
+}
+
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 56px;
+}
+
+@media (min-width: 768px) {
+  .footer-grid {
+    grid-template-columns: 5fr 7fr;
+    gap: 32px;
+  }
+}
+
+.footer-brand-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 56px;
+}
+
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 26px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  color: #ffffff;
+  width: fit-content;
+}
+
+.footer-legal {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.footer-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #ffffff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.4);
+  padding-bottom: 4px;
+  transition: border-color 0.15s ease;
+}
+
+.footer-cta:hover {
+  border-color: #ffffff;
+}
+
+.footer-cta span {
+  font-size: 12px;
+}
+
+.footer-legal p {
+  margin: 0;
+  font-size: 13px;
+  color: #6e6e76;
+}
+
+.footer-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 40px;
+  row-gap: 56px;
+}
+
+.footer-col h3 {
+  margin: 0 0 16px;
+  font-size: 13px;
+  font-weight: 400;
+  color: #6e6e76;
+}
+
+.footer-col ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 13.5px;
+  color: #e4e4e7;
+}
+
+.footer-col a {
+  transition: color 0.15s ease;
+}
+
+.footer-col a:hover {
+  color: #ffffff;
 }
