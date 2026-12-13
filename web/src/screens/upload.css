@@ -59,7 +59,7 @@
 
 /* the documents */
 .ddocs { overflow: auto; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
-.dsups { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
+.dsups { flex: none; display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 4px; }
 .dsup b { font-weight: inherit; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsup { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 4px 0 10px; border-radius: 13px; background: var(--fill); font-size: 12px; line-height: 16px; font-weight: 500; max-width: 260px; }
 .dsup i { font-style: normal; display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; background: var(--solid); color: var(--tx2); font-variant-numeric: tabular-nums; }
