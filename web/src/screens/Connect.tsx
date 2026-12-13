@@ -1,6 +1,7 @@
 // design/project/Connect.dc.html — Sources. The tiles are GET /v1/connections/providers
-// (Google Sheets directly, others through Composio), never a fixed list. Google uses OAuth
-// then the Google Picker; Composio uses its hosted sign-in, then browsing bases and tables.
+// (Google Sheets directly, others through Composio, and uploaded files), never a fixed list.
+// Google uses OAuth then the Google Picker; Composio uses its hosted sign-in, then browsing
+// bases and tables; "Upload files" opens the drop zones (src/screens/Upload.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useBrowse, useConnection, useConnections, useMapEntities, useProviders, useSources, type Connection, type S } from '../api/queries';
@@ -18,9 +19,11 @@ import { usePlaced } from '../map/data';
 import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
+import { UploadPanel } from './Upload';
 
 const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'mapping_suggested';
 // Monograms as the Connect design draws them; other tools use their initials.
+const UPLOAD = 'upload';
 const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL' };
 const monogram = (name: string) => {
   const known = MONOGRAMS[name.toLowerCase().replace(/[^a-z]/g, '')];
@@ -73,7 +76,9 @@ export function Connect() {
   }, [connections.data]);
 
   const items = (providers.data?.items ?? []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
-  const selConn = (connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null;
+  const selConn = selected === UPLOAD ? (byProvider.get(UPLOAD) ?? null) : ((connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null);
+  // Uploads have no sign-in: the tile opens the drop zones, and the connection is made with the first file.
+  const uploading = selected === UPLOAD || selConn?.provider === UPLOAD;
   const admin = canAdmin(role);
 
   const start = useMutation({
@@ -92,6 +97,10 @@ export function Connect() {
 
   const onTile = (p: S['Provider']) => {
     const c = byProvider.get(p.id);
+    if (p.kind === 'upload') {
+      setSelected(c?.id ?? UPLOAD);
+      return;
+    }
     if (c && c.status !== 'pending') {
       setSelected(c.id);
       return;
@@ -134,15 +143,16 @@ export function Connect() {
           <div className="tiles">
             {items.map((p) => {
               const c = byProvider.get(p.id);
-              const on = !!c && selConn?.id === c.id;
-              let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : 'Bases and tables' };
+              const on = p.kind === 'upload' ? uploading : !!c && selConn?.id === c.id;
+              let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : 'Bases and tables' };
               if (!p.available) sub = { text: 'Not set up on this server' };
+              else if (p.kind === 'upload') sub = c?.source_count ? { text: plural(c.source_count, 'file') } : sub;
               else if (c?.status === 'active') sub = { text: 'Connected · live', tone: 'tx-live' };
               else if (c?.status === 'needs_reauth' || c?.status === 'error') sub = { text: 'Needs reconnecting', tone: 'tx-danger' };
               else if (c?.status === 'pending') sub = { text: 'Waiting for sign-in' };
               return (
                 <button key={p.id} type="button" className={`ctile${on ? ' on' : ''}`} aria-pressed={on} disabled={!p.available || (start.isPending && start.variables?.id === p.id)} onClick={() => onTile(p)}>
-                  <span className={`mg${c?.status === 'active' ? ' on' : ''}`}>{monogram(p.name)}</span>
+                  <span className={`mg${c?.status === 'active' ? ' on' : ''}`}>{p.kind === 'upload' ? <Icon name="upload" size={16} stroke={1.75} /> : monogram(p.name)}</span>
                   <span style={{ minWidth: 0 }}>
                     <b>{p.name}</b>
                     <span className={`s${sub.tone ? ` ${sub.tone}` : ''}`}>{start.isPending && start.variables?.id === p.id ? 'Opening sign-in…' : sub.text}</span>
@@ -155,14 +165,22 @@ export function Connect() {
         <span className="t12" style={{ marginTop: 'auto' }}>
           {admin ? 'More tools connect through Composio as the server adds them.' : 'Only admins connect tools. Editors pick sheets and confirm how they are read.'}
         </span>
-        {selConn && (
+        {uploading ? (
+          <div className="fold">
+            <UploadPanel conn={selConn} sources={sources.data?.items ?? []} compact />
+          </div>
+        ) : selConn && (
           <div className="fold">
             <ConnectionPanel conn={selConn} sources={sources.data?.items ?? []} compact />
           </div>
         )}
       </aside>
 
-      {selConn && (
+      {uploading ? (
+        <section className="side above glass" aria-label="Upload files">
+          <UploadPanel conn={selConn} sources={sources.data?.items ?? []} />
+        </section>
+      ) : selConn && (
         <section className="side above glass" aria-label={`${selConn.display_name} connection`}>
           <ConnectionPanel conn={selConn} sources={sources.data?.items ?? []} />
         </section>

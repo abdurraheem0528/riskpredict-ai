@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { http, HttpResponse } from 'msw';
 import type { Page } from '@playwright/test';
 import { test, expect, mapSettled, noSheetScroll, sheetBodyHeight, shot, openBriefing } from './fixtures';
@@ -195,6 +196,36 @@ test.describe('active workspace', () => {
     await expect(page.getByText('Step 1 of 3')).toHaveCount(0);
     await mapSettled(page);
     await shot(page, '2-connect', info.project.name);
+  });
+
+  test('upload: drop zones, then invoices and orders read and checked', async ({ page }, info) => {
+    await page.goto('/connect');
+    await page.getByRole('button', { name: /Upload files/ }).click();
+    // the side panel on a wide window, the fold of the sheet on a narrow one
+    const zones = page.locator('.side .drops, .fold .drops').filter({ visible: true });
+    await expect(zones.getByText('CSV or Excel (.xlsx), up to 4 MB')).toBeVisible();
+    await mapSettled(page);
+    await shot(page, '2b-upload', info.project.name);
+
+    const demo = (f: string) => fileURLToPath(new URL(`../../../docs/demo/invoices/${f}`, import.meta.url));
+    await zones.locator('input[multiple]').setInputFiles([
+      demo('invoice-formosa-microcircuits-FMC-24117.pdf'),
+      demo('invoice-formosa-microcircuits-FMC-24163.pdf'),
+      demo('invoice-pearl-river-pcb-PR-88210.pdf'),
+      demo('invoice-penang-semicon-PSA-5521.pdf'),
+      demo('po-KC-PO-7741-shenzhen-lumen-optics.pdf'),
+    ]);
+    const dialog = page.getByRole('dialog', { name: 'Check what we read' });
+    // drawn with pdf.js from the real files, then read (the reading is the fixture)
+    await expect(dialog.getByText('5 documents from 3 suppliers. Fix anything misread, then save.')).toBeVisible({ timeout: 30_000 });
+    await expect(dialog.locator('.dthumb img')).toHaveCount(5);
+    await dialog.getByRole('button', { name: 'Save 5 documents' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Name the supplier on 1 document to save.');
+    await shot(page, '2c-check-documents', info.project.name);
+
+    await dialog.getByRole('region', { name: 'Invoice PR-88210' }).getByLabel('Supplier').fill('Pearl River PCB Works Co., Ltd.');
+    await dialog.getByRole('button', { name: 'Save 5 documents' }).click();
+    await expect(page).toHaveURL(new RegExp(`/sources/${PENDING}/confirm$`));
   });
 
   test('sources is the connect screen', async ({ page }) => {

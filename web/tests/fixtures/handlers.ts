@@ -32,6 +32,18 @@ export function handlers(state: FixtureState = 'active', opts: { slow?: boolean;
     http.get(u('/v1/connections/providers'), () => HttpResponse.json({ items: F.providers })),
     http.get(u('/v1/connections'), () => HttpResponse.json({ items: active ? [F.connection] : [] })),
     http.get(u('/v1/connections/:id'), () => HttpResponse.json(F.connection)),
+    http.post(u('/v1/uploads/spreadsheet'), ({ request }) => {
+      const name = (new URL(request.url).searchParams.get('file_name') ?? 'Upload').replace(/\.[^.]+$/, '');
+      return HttpResponse.json({ ...F.uploadSource, name }, { status: 201 });
+    }),
+    http.post(u('/v1/uploads/documents/read'), async ({ request }) => {
+      const b = (await request.json()) as { pages: { file_name: string }[] };
+      return HttpResponse.json({ documents: F.readDocuments(b.pages[0]?.file_name ?? ''), model: 'groq:vision-test' });
+    }),
+    http.post(u('/v1/uploads/documents'), async ({ request }) => {
+      const b = (await request.json()) as { name: string };
+      return HttpResponse.json({ ...F.uploadSource, name: b.name }, { status: 201 });
+    }),
     http.get(u('/v1/sources'), () => HttpResponse.json({ items: active ? [F.sourceActive, F.sourcePending] : [] })),
     http.get(u('/v1/sources/:id'), ({ params }) => HttpResponse.json(params.id === F.PENDING ? F.sourcePending : F.sourceActive)),
     http.get(u('/v1/sources/:id/mapping'), () => HttpResponse.json({ suggested: F.suggestion, confirmed: null, fields: F.fields })),
