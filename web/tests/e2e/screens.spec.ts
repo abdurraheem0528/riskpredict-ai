@@ -383,7 +383,7 @@ test.describe('active workspace', () => {
   test('risks for one entity', async ({ page }, info) => {
     const e = entities.find((x) => x.name === 'Formosa Microcircuits')!;
     await page.goto(`/register?entity=${e.id}`);
-    await expect(page.getByLabel('Risks').getByTitle('Formosa Microcircuits')).toBeVisible();
+    await expect(page.getByLabel('Risks').getByTitle('Formosa Microcircuits', { exact: true })).toBeVisible();
     await expect(page.getByText('One entity')).toHaveCount(0);
     await mapSettled(page);
     await shot(page, '5-risks-entity', info.project.name);
