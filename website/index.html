@@ -85,7 +85,7 @@
         </div>
       </div>
 
-      <!-- LAYERED 3-PANEL DARK DASHBOARD SHOWCASE -->
+      <!-- LAYERED 3-PANEL #111111 DASHBOARD SHOWCASE -->
       <div class="showcase-wrap">
         <div class="showcase">
 
@@ -118,6 +118,19 @@
                 <div class="feed-row"><span class="mono sym">#</span><span>Trade Policy</span></div>
                 <div class="feed-sub">Tariffs &amp; export rules</div>
               </button>
+
+              <div class="feed-ambient a1">
+                <div class="feed-row"><span class="mono sym">÷</span><span>Port Congestion</span></div>
+                <div class="feed-sub">Average wait hours</div>
+              </div>
+              <div class="feed-ambient a2">
+                <div class="feed-row"><span class="mono sym">#</span><span>Natural Hazards</span></div>
+                <div class="feed-sub">USGS &amp; GDACS</div>
+              </div>
+              <div class="feed-ambient a3">
+                <div class="feed-row"><span class="mono sym">#</span><span>FX Volatility</span></div>
+                <div class="feed-sub">Currency anomalies</div>
+              </div>
             </div>
           </aside>
 
@@ -131,7 +144,7 @@
                 </p>
               </div>
               <button type="button" class="dots-btn" aria-label="More options">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
               </button>
             </div>
 
@@ -157,18 +170,57 @@
               </div>
             </div>
 
-            <div class="chart-area">
-              <div class="y-axis" aria-hidden="true">
-                <span>3.6K</span>
-                <span>2.7K</span>
-                <span>1.8K</span>
-                <span>0.9K</span>
-              </div>
-              <div class="plot-area">
-                <div class="grid-lines" aria-hidden="true">
-                  <span></span><span></span><span></span><span></span>
+            <div class="chart-wrap">
+              <div class="chart-area">
+                <div class="y-axis" aria-hidden="true">
+                  <span>3.6K</span>
+                  <span>2.7K</span>
+                  <span>1.8K</span>
+                  <span>0.9K</span>
+                  <span>0</span>
                 </div>
-                <div id="chartBars" class="chart-bars"></div>
+                <div class="plot-area">
+                  <div class="grid-lines" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span class="base"></span>
+                  </div>
+                  <div id="chartBars" class="chart-bars"></div>
+                </div>
+              </div>
+              <div class="x-axis" aria-hidden="true">
+                <span>Dec 7</span>
+                <span>Dec 9</span>
+                <span>Dec 11</span>
+                <span>Dec 13</span>
+              </div>
+            </div>
+
+            <div class="entities-block">
+              <div class="entities-heading">Top exposed entities</div>
+              <div class="entities-table">
+                <div class="entities-head">
+                  <span>Entity</span>
+                  <span>Risk stream</span>
+                  <span class="num">Score</span>
+                  <span class="num">Annual spend</span>
+                </div>
+                <div class="entities-row">
+                  <span class="ent-name"><i class="ent-dot">F</i>Formosa Micro</span>
+                  <span class="ent-stream">Taiwan Sanctions</span>
+                  <span class="num">25.6</span>
+                  <span class="num muted">$4.2M</span>
+                </div>
+                <div class="entities-row fade-1">
+                  <span class="ent-name"><i class="ent-dot">H</i>Hanbit Display</span>
+                  <span class="ent-stream">Bab el-Mandeb</span>
+                  <span class="num">61.0</span>
+                  <span class="num muted">$2.8M</span>
+                </div>
+                <div class="entities-row fade-2">
+                  <span class="ent-name"><i class="ent-dot">P</i>Penang Semicon</span>
+                  <span class="ent-stream">Trade Policy</span>
+                  <span class="num">34.2</span>
+                  <span class="num muted">$1.9M</span>
+                </div>
               </div>
             </div>
           </div>
@@ -178,7 +230,7 @@
             <div class="insp-head">
               <div id="inspTitle" class="insp-title">Taiwan Sanctions</div>
               <button type="button" id="copyBtn" class="copy-btn" title="Copy feed ID" aria-label="Copy feed ID">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <rect x="9" y="9" width="13" height="13" rx="2" />
                   <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
                 </svg>

@@ -10,7 +10,7 @@ const FEEDS = {
     scope: 'All 9 categories',
     match: 'score >= 20.0',
     impacts: ['Formosa Microcircuits', 'Hanbit Display', 'Atlas Rotterdam'],
-    bars: [[42, 68], [58, 52], [44, 71], [62, 48], [76, 65], [64, 79], [72, 60]],
+    bars: [[42, 68], [58, 52], [44, 71], [62, 48], [76, 65], [64, 79], [72, 60], [54, 42]],
   },
   taiwan: {
     title: 'Taiwan Sanctions',
@@ -23,7 +23,7 @@ const FEEDS = {
     scope: 'HS 8542',
     match: 'entity = formosa.micro',
     impacts: ['Formosa Microcircuits', 'Kaohsiung → Rotterdam', 'Microcontroller BOM'],
-    bars: [[48, 72], [84, 76], [42, 49], [74, 44], [86, 80], [60, 74], [82, 70]],
+    bars: [[48, 76], [72, 82], [90, 84], [46, 52], [78, 48], [72, 50], [92, 86], [70, 44]],
   },
   bab: {
     title: 'Bab el-Mandeb',
@@ -36,7 +36,7 @@ const FEEDS = {
     scope: '8 EU routes',
     match: 'strait = bab_el_mandeb',
     impacts: ['Hanbit → Rotterdam', 'Penang → Hamburg', 'Busan → Antwerp'],
-    bars: [[66, 58], [78, 86], [90, 72], [68, 82], [94, 88], [80, 64], [92, 84]],
+    bars: [[66, 58], [78, 86], [90, 72], [68, 82], [94, 88], [80, 64], [92, 84], [76, 62]],
   },
   cyber: {
     title: 'Cyber Advisories',
@@ -49,7 +49,7 @@ const FEEDS = {
     scope: 'Tier 1 software',
     match: 'severity = critical',
     impacts: ['ERP Gateway', 'EDI Logistics Portal', 'Supplier SSO'],
-    bars: [[32, 44], [52, 38], [64, 58], [40, 52], [58, 46], [70, 62], [48, 54]],
+    bars: [[32, 44], [52, 38], [64, 58], [40, 52], [58, 46], [70, 62], [48, 54], [42, 36]],
   },
   trade: {
     title: 'Trade Policy',
@@ -62,7 +62,7 @@ const FEEDS = {
     scope: 'NL & TWN customs',
     match: 'country IN (NLD, TWN)',
     impacts: ['Eindhoven Assembly', 'Rotterdam Hub', 'Customs Duty Tier'],
-    bars: [[54, 48], [62, 70], [48, 58], [78, 66], [64, 72], [72, 60], [66, 76]],
+    bars: [[54, 48], [62, 70], [48, 58], [78, 66], [64, 72], [72, 60], [66, 76], [58, 50]],
   },
 };
 
