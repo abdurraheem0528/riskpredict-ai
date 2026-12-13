@@ -315,7 +315,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           aria-label="Conversation"
           onScroll={(e) => setFaded(e.currentTarget.scrollTop > 4)}
         >
-          {briefing.isPending ? (
+          {brief && (briefing.isPending ? (
             <div className="cbrief" aria-busy="true">
               <span className="sk" style={{ height: 30, width: '70%' }} />
               <span className="sk" style={{ height: 66 }} />
@@ -325,7 +325,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
             <ErrorState error={briefing.error} retry={() => void briefing.refetch()} />
           ) : b ? (
             <BriefingView b={b} ws={ws} hint={hasEntities && workspace.interests === null} />
-          ) : null}
+          ) : null)}
           {entries.map((e) =>
             e.k === 'user' ? (
               <div key={e.id} className="cuser"><p>{e.text}</p></div>
