@@ -317,7 +317,10 @@ export function DocumentsReview({ files, onClose }: { files: File[]; onClose: ()
             found += res.documents.length;
             const key = it.key;
             setModel(res.model);
-            setDocs((ds) => [...ds, ...res.documents.map((d) => ({ ...d, file_name: d.file_name || it.file.name, key: nextKey(), fileKey: key }))]);
+            const add = res.documents.map((d) => ({ ...d, file_name: d.file_name || it.file.name, key: nextKey(), fileKey: key }));
+            // A document that needs a supplier named goes to the top, where it is seen first. Placed on
+            // arrival only, so nothing moves while someone types.
+            setDocs((ds) => [...add.filter((d) => !d.supplier.trim()), ...ds, ...add.filter((d) => d.supplier.trim())]);
           }
           patch(it.key, { status: 'done', found });
         } catch (e) {
@@ -420,7 +423,7 @@ export function DocumentsReview({ files, onClose }: { files: File[]; onClose: ()
             {suppliers.length > 0 && (
               <div className="dsups" aria-label="Rows this makes">
                 {suppliers.map(([s, n]) => (
-                  <span key={s} className="dsup">{s}<i>{n}</i></span>
+                  <span key={s} className="dsup" title={s}><b>{s}</b><i>{n}</i></span>
                 ))}
               </div>
             )}
@@ -457,9 +460,9 @@ export function DocumentsReview({ files, onClose }: { files: File[]; onClose: ()
   );
 }
 
-function Field({ label, span, children }: { label: string; span: number; children: ReactNode }) {
+function Field({ label, span, phoneWide, children }: { label: string; span: number; phoneWide?: boolean; children: ReactNode }) {
   return (
-    <label className={`dfield${span >= 6 ? ' wide' : ''}`} style={{ '--span': span } as CSSProperties}>
+    <label className={`dfield${span >= 6 || phoneWide ? ' wide' : ''}`} style={{ '--span': span } as CSSProperties}>
       <span>{label}</span>
       {children}
     </label>
@@ -497,7 +500,7 @@ function DocRow({ d, n, flag, onEdit, onDrop }: { d: Doc; n: number; flag: boole
         <Field label="City" span={3}>
           <input value={d.supplier_city} maxLength={80} onChange={(e) => onEdit({ supplier_city: e.target.value })} />
         </Field>
-        <Field label="Delivery" span={3}>
+        <Field label="Delivery" span={3} phoneWide>
           <input type="date" value={d.delivery_date} onChange={(e) => onEdit({ delivery_date: e.target.value })} />
         </Field>
         <Field label="Total" span={2}>

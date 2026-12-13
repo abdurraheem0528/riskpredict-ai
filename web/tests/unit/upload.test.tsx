@@ -116,9 +116,10 @@ describe('uploads', () => {
     expect(saved!.name).toBe('Invoices and orders');
     expect(saved!.model).toBe('groq:vision-test');
     expect(saved!.files).toEqual([{ name: 'anatolia.pdf', pages: 1 }, { name: 'pearl-river.pdf', pages: 1 }]);
+    // the document that needed a supplier was shown first
     expect(saved!.documents.map((d) => [d.supplier, d.number, d.total])).toEqual([
-      ['Anatolia Fasteners', 'AN-24117', 360660],
       ['Pearl River Boards', 'PR-88210', 241500],
+      ['Anatolia Fasteners', 'AN-24117', 360660],
     ]);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
