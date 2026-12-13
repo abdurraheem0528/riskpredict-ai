@@ -201,8 +201,8 @@ test.describe('active workspace', () => {
   test('connect: an accounting tool, then what to read from it', async ({ page, network }, info) => {
     network.use(http.get(`${API}/v1/connections`, () => HttpResponse.json({ items: [connection, qbConnection] })));
     await page.goto('/connect');
-    await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers, bills, orders');
-    await expect(page.getByRole('button', { name: /^XL\s*Excel/ })).toContainText('Workbooks on OneDrive');
+    await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers and orders');
+    await expect(page.getByRole('button', { name: /^XL\s*Excel/ })).toContainText('OneDrive workbooks');
     await page.getByRole('button', { name: /QuickBooks/ }).click();
     const panel = page.locator('.side, .fold').filter({ visible: true });
     await panel.getByRole('button', { name: 'Choose what to read' }).click();

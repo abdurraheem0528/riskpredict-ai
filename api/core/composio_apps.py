@@ -68,7 +68,7 @@ def _q(entity: str) -> tuple[tuple[str, ...], Any]:
 
 def _zoho(prefix: str, slug: str, name: str) -> App:
     return App(
-        slug=slug, name=name, subtitle="Suppliers, bills, orders", title="Organisations",
+        slug=slug, name=name, subtitle="Suppliers and orders", title="Organisations",
         orgs_tool=f"{prefix}_LIST_ORGANIZATIONS",
         datasets=(
             Dataset("vendors", "Suppliers", f"{prefix}_LIST_CONTACTS", extra=((("contact_type",), "vendor"),),
@@ -83,7 +83,7 @@ APPS: dict[str, App] = {
     a.slug: a
     for a in (
         App(
-            slug="quickbooks", name="QuickBooks", subtitle="Suppliers, bills, orders", title="What to read",
+            slug="quickbooks", name="QuickBooks", subtitle="Suppliers and orders", title="What to read",
             datasets=(
                 Dataset("vendors", "Suppliers", "QUICKBOOKS_QUERY_VENDORS", extra=(_q("Vendor"),)),
                 Dataset("bills", "Bills", "QUICKBOOKS_QUERY_BILLS", extra=(_q("Bill"),)),
@@ -92,7 +92,7 @@ APPS: dict[str, App] = {
             ),
         ),
         App(
-            slug="xero", name="Xero", subtitle="Suppliers, bills, orders", title="What to read", managed=False,
+            slug="xero", name="Xero", subtitle="Suppliers and orders", title="What to read", managed=False,
             datasets=(
                 Dataset("vendors", "Suppliers", "XERO_GET_CONTACTS", extra=((("where",), "IsSupplier==true"),),
                         keep=(("IsSupplier", "true"),)),
@@ -103,7 +103,7 @@ APPS: dict[str, App] = {
         ),
         _zoho("ZOHO_BOOKS", "zoho_books", "Zoho Books"),
         _zoho("ZOHO_INVENTORY", "zoho_inventory", "Zoho Inventory"),
-        App(slug="excel", name="Excel", subtitle="Workbooks on OneDrive", title="Workbooks", excel=True),
+        App(slug="excel", name="Excel", subtitle="OneDrive workbooks", title="Workbooks", excel=True),
     )
 }  # fmt: skip
 

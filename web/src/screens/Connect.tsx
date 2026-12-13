@@ -28,8 +28,8 @@ const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'map
 const UPLOAD = 'upload';
 const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL', zoho_books: 'ZB', zoho_inventory: 'ZI' };
 // What each tool is read for, under its name on the tile.
-const ACCOUNTING = 'Suppliers, bills, orders';
-const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'Workbooks on OneDrive', airtable: 'Bases and tables' };
+const ACCOUNTING = 'Suppliers and orders';
+const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'OneDrive workbooks', airtable: 'Bases and tables' };
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
 const monogram = (name: string) => {
   const known = MONOGRAMS[name.toLowerCase().replace(/[^a-z]/g, '')];
