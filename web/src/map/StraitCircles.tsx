@@ -52,7 +52,7 @@ function placeChips(map: MlMap, recs: Map<string, Rec>) {
   }
 }
 
-function build(c: StraitCircle, onHover: (id: string | null) => void): HTMLDivElement {
+function build(c: StraitCircle, onHover: (id: string | null) => void, onPick: (id: string) => void): HTMLDivElement {
   const root = document.createElement('div');
   root.className = 'mk';
   root.setAttribute('aria-hidden', 'true');
@@ -99,22 +99,23 @@ function build(c: StraitCircle, onHover: (id: string | null) => void): HTMLDivEl
   el.append(tip);
   el.addEventListener('mouseenter', () => onHover(c.id));
   el.addEventListener('mouseleave', () => onHover(null));
-  // A tap (touch) toggles; a click with a mouse is the same as the hover it follows.
   el.addEventListener('click', (e) => {
     e.stopPropagation();
-    onHover(el.classList.contains('lit') ? null : c.id);
+    onPick(c.id);
   });
   root.append(el);
   root.style.zIndex = '1';
   return root;
 }
 
-export function StraitCircles({ circles, lit, onHover }: { circles: readonly StraitCircle[]; lit: string | null; onHover: (id: string | null) => void }) {
+export function StraitCircles({ circles, lit, onHover, onPick }: { circles: readonly StraitCircle[]; lit: string | null; onHover: (id: string | null) => void; onPick: (id: string) => void }) {
   const { map, lib } = useMap();
   const recs = useRef(new Map<string, Rec>());
   const hoverRef = useRef(onHover);
+  const pickRef = useRef(onPick);
   useEffect(() => {
     hoverRef.current = onHover;
+    pickRef.current = onPick;
   });
 
   useEffect(() => {
@@ -133,7 +134,7 @@ export function StraitCircles({ circles, lit, onHover }: { circles: readonly Str
         continue;
       }
       old?.m.remove();
-      const root = build(c, (id) => hoverRef.current(id));
+      const root = build(c, (id) => hoverRef.current(id), (id) => pickRef.current(id));
       const m = new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0', subpixelPositioning: true }).setLngLat(c.at).addTo(map);
       const el = root.firstElementChild as HTMLSpanElement;
       recs.current.set(c.id, { m, el, chip: el.querySelector('.schip') as HTMLSpanElement, key, at: c.at, r: c.r });

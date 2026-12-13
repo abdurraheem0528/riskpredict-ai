@@ -9,7 +9,7 @@ import { useGeoJson } from './layers';
 import { useFocus } from './focus';
 import { usePalette } from '../lib/theme';
 import { D3, onFrame, tween } from '../lib/motion';
-import { DASH, DASH_STEP_MS, type Lanes } from './lanes';
+import { DASH, DASH_STEP_MS, seaLaneOpacity, type Lanes } from './lanes';
 
 const WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1, 1, 5, 1.5];
 const SEL_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 1, 1.6, 5, 2.4];
@@ -46,12 +46,12 @@ export function LanesLayer({ lanes, selected }: { lanes: Lanes | null; selected?
     'lanes',
     network as FeatureCollection | null,
     [
-      { id: 'lanes-base', type: 'line', layout: ROUND, paint: { 'line-color': P.lane, 'line-opacity': 0.35, 'line-width': WIDTH } },
+      { id: 'lanes-base', type: 'line', layout: ROUND, paint: { 'line-color': P.lane, 'line-opacity': seaLaneOpacity(0.35), 'line-width': WIDTH } },
       {
         id: 'lanes-flow',
         type: 'line',
         layout: { 'line-join': 'round' },
-        paint: { 'line-color': P.lane, 'line-opacity': 0.55, 'line-width': WIDTH, 'line-dasharray': DASH[0], 'line-dasharray-transition': NO_TRANSITION },
+        paint: { 'line-color': P.lane, 'line-opacity': seaLaneOpacity(0.55), 'line-width': WIDTH, 'line-dasharray': DASH[0], 'line-dasharray-transition': NO_TRANSITION },
       },
     ],
     {},
@@ -104,7 +104,7 @@ export function LanesLayer({ lanes, selected }: { lanes: Lanes | null; selected?
     if (!map) return;
     const set = (o: number) => {
       try {
-        if (map.getLayer('lanes-sel')) map.setPaintProperty('lanes-sel', 'line-opacity', o);
+        if (map.getLayer('lanes-sel')) map.setPaintProperty('lanes-sel', 'line-opacity', seaLaneOpacity(o));
       } catch {
         /* not added yet, or the map was removed */
       }

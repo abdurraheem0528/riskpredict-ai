@@ -337,7 +337,7 @@ export function EntityMap({
     <>
       {tint && <CountryTint data={fc} />}
       <Pills data={fc} top={top} show={pills !== false} onPick={(id) => pick.current?.(id)} />
-      <Sites data={fc} home={home} />
+      <Sites data={fc} home={home} pick={pick} clickable={!!onPick} />
     </>
   );
 }
@@ -577,7 +577,7 @@ export function placeSiteLabels(items: readonly { id: string; box: [number, numb
 }
 
 /** The business's sites: 10 px rounded ink squares with a land outline and a label from the pill zoom. */
-function Sites({ data, home = false }: { data: EntityFc | null; home?: boolean }) {
+function Sites({ data, home = false, pick, clickable }: { data: EntityFc | null; home?: boolean; pick: { current?: (id: string) => void }; clickable: boolean }) {
   const { map, lib } = useMap();
   const P = usePalette();
   const sites = useMemo(() => siteLabelOrder((data?.features ?? []).filter((f) => f.properties.kind === 'site')), [data]);
@@ -611,6 +611,12 @@ function Sites({ data, home = false }: { data: EntityFc | null; home?: boolean }
         sq.addEventListener('mouseleave', () => {
           if (getFocus().hovered === id) setHovered(null, 'map');
         });
+        sq.addEventListener('click', (e) => {
+          if (!pick.current) return;
+          e.stopPropagation();
+          setSelected(id, 'map');
+          pick.current(id);
+        });
         const m = new lib.Marker({ element: root, anchor: 'center', opacityWhenCovered: '0', subpixelPositioning: true }).setLngLat(at).addTo(map);
         root.style.zIndex = '2';
         r = { m, sq, lab, at };
@@ -620,13 +626,14 @@ function Sites({ data, home = false }: { data: EntityFc | null; home?: boolean }
         r.at = at;
       }
       r.lab.textContent = f.properties.name;
+      r.sq.classList.toggle('map-point-pickable', clickable);
       const isHome = home && f === sites[0];
       r.sq.classList.toggle('home', isHome);
       // The house sits over a nearby site's square (Rotterdam is 40 km from Eindhoven).
       (r.sq.parentElement as HTMLElement).style.zIndex = isHome ? '3' : '2';
     }
     placeLabels(map, sites, recs.current);
-  }, [map, lib, sites, many, home]);
+  }, [map, lib, sites, many, home, pick, clickable]);
 
   // Labels that would land on each other: the more critical site keeps its label, re-checked
   // after every move (two sites 90 km apart share one spot at world zoom and part as it zooms in).

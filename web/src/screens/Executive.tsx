@@ -37,6 +37,7 @@ import {
   chokeRows, chooseStep, kindScores, levelWord, money, postureLine, postureOf, reachWords, riskStatement, shortAgo, spendAtRisk, spendOf,
   storySpend, suppliersExposed, yearlySpend,
 } from './exec/model';
+import { Ring, RiskFeedRow, riskSpendByEntity, type SpendBy } from './RiskFeed';
 import './exec/exec.css';
 
 type Alert = S['Alert'];
@@ -63,27 +64,6 @@ export function byKind(counts: Partial<Record<string, number>> | undefined, stor
 }
 
 // --- small parts ----------------------------------------------------------------------------
-
-/** A score in a ring: the arc is the score out of 100, in its level's colour. */
-function Ring({ score, size = 36 }: { score: number; size?: number }) {
-  const lvl = levelOf(score);
-  const r = size / 2 - 2.5;
-  const c = 2 * Math.PI * r;
-  return (
-    <span className="xring" style={{ width: size, height: size }} data-lvl={lvl}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
-        <circle cx={size / 2} cy={size / 2} r={r} className="xr-track" />
-        <circle
-          cx={size / 2} cy={size / 2} r={r} className="xr-arc"
-          strokeDasharray={`${(c * Math.min(100, score)) / 100} ${c}`}
-          style={{ ['--c' as string]: `${c}` }}
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
-        />
-      </svg>
-      <span className="xr-n tnum">{scoreText(score)}</span>
-    </span>
-  );
-}
 
 function Delta({ d, flat = 'no change' }: { d: number; flat?: string }) {
   if (d === 0) return <span className="xdelta flat">{flat}</span>;
@@ -193,30 +173,6 @@ export function importanceWords(i: Risk['importance'] | undefined): string | nul
   return `${level}, ${i.source === 'ai' ? 'rated by AI' : 'set by you'}`;
 }
 
-type SpendBy = ReadonlyMap<string, { spend: number | null; currency: string | null }>;
-
-/** "Reaches 7 suppliers and 8 routes, $7.3M a year": what a risk touches and what that is worth. */
-function exposureLine(r: Risk, spendBy: SpendBy): string {
-  const s = storySpend(r, spendBy);
-  return `Reaches ${reachWords(r)}${s ? `, ${money(s.total, s.currency)} a year` : ''}`;
-}
-
-function FeedItem({ r, now, spendBy }: { r: Risk; now: number; spendBy: SpendBy }) {
-  const qc = useQueryClient();
-  const { workspace } = useSession();
-  const said = riskStatement(r, countryName);
-  return (
-    <Link to={`/risks/${r.id}`} className="xfeed-i" onPointerEnter={() => prefetchRiskDetail(qc, workspace.id, r.id)}>
-      <Ring score={r.score} />
-      <span className="xf-t">
-        <span className="xf-h" title={said}>{said}</span>
-        <span className="xf-s">{exposureLine(r, spendBy)}</span>
-      </span>
-      <span className="xf-w tnum">{shortAgo(r.last_seen_at, now)}</span>
-    </Link>
-  );
-}
-
 /** The biggest risk, said plainly: what could go wrong, how serious, what it reaches and is worth, what to do. */
 function TopRisk({ r, step, spendBy, onEnter }: { r: Risk; step: string; spendBy: SpendBy; onEnter: () => void }) {
   const s = storySpend(r, spendBy);
@@ -309,10 +265,7 @@ export function Executive() {
     [list.data],
   );
   const spend = yearlySpend(suppliers, workspace.base_currency || 'USD');
-  const spendBy: SpendBy = useMemo(
-    () => new Map((list.data?.items ?? []).map((e) => [e.id, { spend: spendOf(e.exposure.annual_spend), currency: e.exposure.spend_currency ?? null }])),
-    [list.data],
-  );
+  const spendBy = useMemo(() => riskSpendByEntity(list.data?.items), [list.data]);
   const storyAt = useMemo(() => {
     const m = new Map<string, number>();
     for (const r of stories) if (r.where?.match_type === 'chokepoint') m.set(r.where.match_value, Math.max(m.get(r.where.match_value) ?? 0, r.score));
@@ -534,7 +487,7 @@ export function Executive() {
             <div className="xf-list rp-rows" ref={feedMotion.ref}>
               {feed.map((r) => (
                 <div key={r.id} {...feedMotion.row(r.id)}>
-                  <FeedItem r={r} now={now} spendBy={spendBy} />
+                  <RiskFeedRow r={r} now={now} spendBy={spendBy} />
                 </div>
               ))}
             </div>

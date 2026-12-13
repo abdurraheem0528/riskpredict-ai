@@ -22,21 +22,29 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
 import { UploadPanel } from './Upload';
+import airtableLogo from '../assets/source-logos/airtable.svg';
+import excelLogo from '../assets/source-logos/excel.svg';
+import sheetsLogo from '../assets/source-logos/google-sheets.svg';
+import quickbooksLogo from '../assets/source-logos/quickbooks.svg';
+import xeroLogo from '../assets/source-logos/xero.svg';
+import zohoBooksLogo from '../assets/source-logos/zoho-books.svg';
+import zohoInventoryLogo from '../assets/source-logos/zoho-inventory.svg';
 
 const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'mapping_suggested';
-// Monograms as the Connect design draws them; other tools use their initials.
 const UPLOAD = 'upload';
-const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL', zoho_books: 'ZB', zoho_inventory: 'ZI' };
+const LOGOS: Partial<Record<string, string>> = {
+  google_sheets: sheetsLogo,
+  'composio:quickbooks': quickbooksLogo,
+  'composio:xero': xeroLogo,
+  'composio:zoho_books': zohoBooksLogo,
+  'composio:zoho_inventory': zohoInventoryLogo,
+  'composio:excel': excelLogo,
+  'composio:airtable': airtableLogo,
+};
 // What each tool is read for, under its name on the tile.
 const ACCOUNTING = 'Suppliers, bills';
 const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'OneDrive files', airtable: 'Bases and tables' };
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
-const monogram = (name: string) => {
-  const known = MONOGRAMS[name.toLowerCase().replace(/[^a-z]/g, '')];
-  if (known) return known;
-  const words = name.split(/\s+/).filter(Boolean);
-  return (words.length > 1 ? words.map((w) => w[0]).join('') : name).slice(0, 2).toUpperCase();
-};
 
 export function Connect() {
   const { workspace, role } = useSession();
@@ -149,6 +157,7 @@ export function Connect() {
           <div className="tiles">
             {items.map((p) => {
               const c = byProvider.get(p.id);
+              const logo = LOGOS[p.id];
               const on = p.kind === 'upload' ? uploading : !!c && selConn?.id === c.id;
               let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : SUBTITLES[appOf(p.id)] ?? 'Tables' };
               if (!p.available) sub = { text: 'Needs setup' };
@@ -158,7 +167,9 @@ export function Connect() {
               else if (c?.status === 'pending') sub = { text: 'Waiting for sign-in' };
               return (
                 <button key={p.id} type="button" className={`ctile${on ? ' on' : ''}`} aria-pressed={on} disabled={!p.available || (start.isPending && start.variables?.id === p.id)} onClick={() => onTile(p)}>
-                  <span className={`mg${c?.status === 'active' ? ' on' : ''}`}>{p.kind === 'upload' ? <Icon name="upload" size={16} stroke={1.75} /> : monogram(p.name)}</span>
+                  <span className="mg" aria-hidden="true">
+                    {logo ? <img src={logo} alt="" width={20} height={20} /> : <Icon name={p.kind === 'upload' ? 'upload' : 'sources'} size={16} stroke={1.75} />}
+                  </span>
                   <span style={{ minWidth: 0 }}>
                     <b>{p.name}</b>
                     <span className={`s${sub.tone ? ` ${sub.tone}` : ''}`}>{start.isPending && start.variables?.id === p.id ? 'Opening sign-in…' : sub.text}</span>

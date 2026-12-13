@@ -192,6 +192,9 @@ test.describe('active workspace', () => {
     await page.goto('/connect');
     await expect(page.getByRole('heading', { name: 'Connect a source' })).toBeVisible();
     await expect(page.getByText('Connected · live')).toBeVisible();
+    const logos = page.locator('.ctile img');
+    await expect(logos).toHaveCount(7);
+    await expect.poll(() => logos.evaluateAll((images) => images.every((el) => (el as HTMLImageElement).naturalWidth > 0))).toBe(true);
     // a source is live: this is where tools are managed, not step 1 of the first flow
     await expect(page.getByText('Step 1 of 3')).toHaveCount(0);
     await mapSettled(page);
@@ -202,7 +205,7 @@ test.describe('active workspace', () => {
     network.use(http.get(`${API}/v1/connections`, () => HttpResponse.json({ items: [connection, qbConnection] })));
     await page.goto('/connect');
     await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers, bills');
-    await expect(page.getByRole('button', { name: /^XL\s*Excel/ })).toContainText('OneDrive files');
+    await expect(page.getByRole('button', { name: /^Excel/ })).toContainText('OneDrive files');
     await page.getByRole('button', { name: /QuickBooks/ }).click();
     const panel = page.locator('.side, .fold').filter({ visible: true });
     await panel.getByRole('button', { name: 'Choose what to read' }).click();
@@ -329,6 +332,18 @@ test.describe('active workspace', () => {
     await page.mouse.move(5, 300);
     await expect(page.locator('.mapbox[data-hover-routes]')).toHaveCount(0);
     await expect(page.locator('.mstrait.dim')).toHaveCount(0);
+    await bab.locator('.disc').click();
+    const details = page.getByRole('region', { name: 'Bab el-Mandeb' });
+    await expect(details.getByRole('link', { name: 'View risk' })).toBeVisible();
+    await details.getByRole('button', { name: 'Close map details' }).click();
+    await expect(details).toHaveCount(0);
+
+    const site = page.locator('.msite.home');
+    const siteName = await site.locator('.slab').textContent();
+    await site.click();
+    const siteDetails = page.getByRole('region', { name: siteName! });
+    await expect(siteDetails).toBeVisible();
+    await siteDetails.getByRole('button', { name: 'Close map details' }).click();
 
     // a supplier (under a red story spot): its route drawn
     let found = false;
@@ -396,11 +411,14 @@ test.describe('active workspace', () => {
 
   test('risks', async ({ page }, info) => {
     await page.goto('/risks');
-    await expect(page.getByRole('heading', { name: 'Risks', exact: true })).toBeVisible();
-    await expect(page.getByText('18 touch your business.', { exact: false })).toBeVisible();
-    await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Risks to your business', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Filter and sort risks' })).toHaveText('All 18 risks');
+    await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
     await shot(page, '5-risks', info.project.name);
+    await page.getByRole('button', { name: 'Close risks' }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByRole('complementary', { name: 'Risks' })).toHaveCount(0);
   });
 
   test('executive brief', async ({ page }, info) => {
@@ -441,14 +459,14 @@ test.describe('active workspace', () => {
     test.skip(info.project.name !== 'desktop', 'one width is enough');
     test.slow();
     await page.goto('/register');
-    await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
-    const row = page.getByRole('link', { name: /^Trade policy in the Netherlands/ });
+    const row = page.getByRole('link', { name: /New trade rules in the Netherlands/ });
     await row.hover();
     await row.click();
     await expect(page.getByText('What to do')).toBeVisible();
     await page.goBack();
-    await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
   });
 
@@ -631,7 +649,7 @@ test.describe('active workspace', () => {
     const long = `${risks[0].title}: a long headline from the feed that runs well past the width of the palette`;
     network.use(http.get(`${API}/v1/risks`, () => HttpResponse.json({ items: [{ ...risks[0], title: long }, ...risks.slice(1)], next_cursor: null })));
     await page.goto('/risks');
-    await expect(page.getByRole('link', { name: /^Trade policy in the Netherlands/ })).toBeVisible();
+    await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await page.keyboard.press('ControlOrMeta+k');
     const dialog = page.getByRole('dialog', { name: 'Jump to' });
     await expect(dialog).toBeVisible();

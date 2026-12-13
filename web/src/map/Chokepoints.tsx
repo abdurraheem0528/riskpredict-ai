@@ -27,11 +27,14 @@ export function useChokepoints(): Chokepoint[] {
   );
 }
 
-export function Chokepoints({ laneCounts = {}, only = null, unlabelled = null }: { laneCounts?: Record<string, number>; only?: Set<string> | null; unlabelled?: ReadonlySet<string> | null }) {
+export function Chokepoints({ laneCounts = {}, only = null, unlabelled = null, onPick }: { laneCounts?: Record<string, number>; only?: Set<string> | null; unlabelled?: ReadonlySet<string> | null; onPick?: (id: string) => void }) {
   const { map, lib } = useMap();
   const all = useChokepoints();
   const list = useMemo(() => (only ? all.filter((c) => only.has(c.id)) : all), [all, only]);
   const recs = useRef(new Map<string, { m: Marker; el: HTMLSpanElement; lab: HTMLSpanElement | null; key: string }>());
+  const pick = useRef(onPick);
+  useEffect(() => { pick.current = onPick; }, [onPick]);
+  const clickable = !!onPick;
 
   useEffect(() => {
     if (!map || !lib) return;
@@ -43,7 +46,7 @@ export function Chokepoints({ laneCounts = {}, only = null, unlabelled = null }:
     for (const c of list) {
       const active = c.status === 'watch' || c.status === 'disrupted';
       const text = active && !unlabelled?.has(c.id) ? chokeLabel(c.name, laneCounts[c.id]) : '';
-      const key = `${c.status}|${text}`;
+      const key = `${c.status}|${text}|${clickable}`;
       let r = recs.current.get(c.id);
       if (r && r.key === key) continue;
       r?.m.remove();
@@ -52,6 +55,13 @@ export function Chokepoints({ laneCounts = {}, only = null, unlabelled = null }:
       root.setAttribute('aria-hidden', 'true');
       const el = document.createElement('span');
       el.className = `mcp${active ? ` cp-on${c.status === 'disrupted' ? ' cp-hi' : ''}` : ''}`;
+      if (clickable) {
+        el.classList.add('map-point-pickable');
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          pick.current?.(c.id);
+        });
+      }
       const dia = document.createElement('i');
       dia.className = 'dia';
       el.append(dia);
@@ -73,7 +83,7 @@ export function Chokepoints({ laneCounts = {}, only = null, unlabelled = null }:
       r = { m, el, lab, key };
       recs.current.set(c.id, r);
     }
-  }, [map, lib, list, laneCounts, unlabelled]);
+  }, [map, lib, list, laneCounts, unlabelled, clickable]);
 
   useEffect(() => {
     const rs = recs.current;
