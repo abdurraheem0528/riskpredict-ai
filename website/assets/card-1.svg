@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" fill="none">
+  <defs>
+    <radialGradient id="bg1" cx="65%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#131316"/>
+      <stop offset="100%" stop-color="#040405"/>
+    </radialGradient>
+    <linearGradient id="rim1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d4d4d8"/>
+      <stop offset="45%" stop-color="#52525b"/>
+      <stop offset="100%" stop-color="#18181b"/>
+    </linearGradient>
+    <linearGradient id="face1" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#222226"/>
+      <stop offset="55%" stop-color="#121215"/>
+      <stop offset="100%" stop-color="#09090b"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="640" fill="url(#bg1)"/>
+  <g transform="translate(380 -10) rotate(26)">
+    <rect width="270" height="190" rx="20" fill="url(#face1)" stroke="url(#rim1)" stroke-width="2.5"/>
+    <text x="26" y="148" fill="#52525b" font-family="Geist, -apple-system, sans-serif" font-size="24" font-weight="500">Shipping</text>
+  </g>
+  <g transform="translate(275 340) rotate(-42)">
+    <rect width="290" height="200" rx="20" fill="url(#face1)" stroke="url(#rim1)" stroke-width="2.5"/>
+    <text x="30" y="160" fill="#3f3f46" font-family="Geist, -apple-system, sans-serif" font-size="26" font-weight="500">Sanctions</text>
+  </g>
+  <g transform="translate(155 215) rotate(11)">
+    <rect width="290" height="205" rx="20" fill="url(#face1)" stroke="url(#rim1)" stroke-width="2.8"/>
+    <g transform="translate(32 34)" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round">
+      <line x1="12" y1="2" x2="12" y2="22"/>
+      <line x1="3.5" y1="7" x2="20.5" y2="17"/>
+      <line x1="20.5" y1="7" x2="3.5" y2="17"/>
+    </g>
+    <text x="30" y="164" fill="#63636b" font-family="Geist, -apple-system, sans-serif" font-size="28" font-weight="400">Live Feeds</text>
+  </g>
+  <g transform="translate(24 445) rotate(28)">
+    <rect width="260" height="185" rx="20" fill="url(#face1)" stroke="url(#rim1)" stroke-width="2.5"/>
+  </g>
+</svg>

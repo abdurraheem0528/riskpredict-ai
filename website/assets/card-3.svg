@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" fill="none">
+  <defs>
+    <radialGradient id="bg3" cx="50%" cy="40%" r="72%">
+      <stop offset="0%" stop-color="#111114"/>
+      <stop offset="100%" stop-color="#040405"/>
+    </radialGradient>
+    <linearGradient id="edge3" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#e4e4e7"/>
+      <stop offset="45%" stop-color="#71717a"/>
+      <stop offset="100%" stop-color="#18181b"/>
+    </linearGradient>
+    <linearGradient id="card3" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1c1c20"/>
+      <stop offset="100%" stop-color="#08080a"/>
+    </linearGradient>
+  </defs>
+  <rect width="640" height="640" fill="url(#bg3)"/>
+  <g transform="translate(360 110) rotate(40)" opacity="0.35">
+    <rect width="380" height="320" rx="26" fill="url(#card3)" stroke="url(#edge3)" stroke-width="1.8"/>
+    <text x="34" y="46" fill="#71717a" font-family="Geist, -apple-system, sans-serif" font-size="22">21.0  Low</text>
+  </g>
+  <g transform="translate(310 150) rotate(40)" opacity="0.58">
+    <rect width="390" height="330" rx="26" fill="url(#card3)" stroke="url(#edge3)" stroke-width="2"/>
+    <text x="34" y="48" fill="#a1a1aa" font-family="Geist, -apple-system, sans-serif" font-size="25">38.5  <tspan fill="#71717a">Low</tspan></text>
+  </g>
+  <g transform="translate(250 200) rotate(40)" opacity="0.82">
+    <rect width="400" height="340" rx="26" fill="url(#card3)" stroke="url(#edge3)" stroke-width="2.2"/>
+    <text x="34" y="50" fill="#d4d4d8" font-family="Geist, -apple-system, sans-serif" font-size="28">61.0  <tspan fill="#71717a">High</tspan></text>
+  </g>
+  <g transform="translate(180 260) rotate(40)">
+    <rect width="420" height="360" rx="28" fill="url(#card3)" stroke="url(#edge3)" stroke-width="2.6"/>
+    <text x="36" y="54" fill="#ffffff" font-family="Geist, -apple-system, sans-serif" font-size="31" font-weight="500">84.2  <tspan fill="#a1a1aa" font-weight="400">Critical</tspan></text>
+    <g transform="translate(36 86)" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round">
+      <line x1="14" y1="2" x2="14" y2="26"/>
+      <line x1="4" y1="8" x2="24" y2="20"/>
+      <line x1="24" y1="8" x2="4" y2="20"/>
+    </g>
+  </g>
+</svg>

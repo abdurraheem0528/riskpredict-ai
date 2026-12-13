@@ -163,7 +163,8 @@ a {
   line-height: 1.15;
 }
 
-.hero-title span {
+.hero-title span,
+.section-title span {
   display: block;
 }
 
@@ -648,7 +649,7 @@ a {
   color: #a1a1aa;
 }
 
-/* Right Inspector Panel (#111111, borderless, crisp left-edge overlap shadow only) */
+/* Right Inspector Panel */
 .panel-right {
   margin-top: 16px;
   border-radius: 14px;
@@ -767,7 +768,6 @@ a {
   color: #52525b;
 }
 
-/* Smooth Polar Bottom Dissolve into #090909 */
 .bottom-fade {
   display: none;
 }
@@ -790,4 +790,103 @@ a {
     );
     z-index: 35;
   }
+}
+
+/* Section 2: 3-Card Feature Showcase */
+.features-section {
+  padding-top: 112px;
+  padding-bottom: 112px;
+}
+
+.section-head {
+  max-width: 680px;
+}
+
+.section-title {
+  margin: 0;
+  font-size: clamp(32px, 4vw, 44px);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+}
+
+.features-grid {
+  margin-top: 52px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 24px;
+}
+
+@media (min-width: 768px) {
+  .features-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.feature-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.feature-media {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  border-radius: 14px;
+  background: #050506;
+  overflow: hidden;
+}
+
+.feature-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.feature-card:hover .feature-media img {
+  transform: scale(1.03);
+}
+
+.feature-body {
+  margin-top: 24px;
+}
+
+.feature-body h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+
+.feature-body p {
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  font-weight: 400;
+  line-height: 1.58;
+  color: #7a7a82;
+}
+
+.feature-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: 14px;
+  font-weight: 400;
+  color: #ffffff;
+  transition: color 0.15s ease;
+}
+
+.feature-link:hover {
+  color: #d4d4d8;
+}
+
+.feature-link span {
+  transition: transform 0.2s ease;
+}
+
+.feature-card:hover .feature-link span {
+  transform: translateX(3px);
 }
