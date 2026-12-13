@@ -362,7 +362,7 @@ export function Executive() {
   const topChoke = top?.where?.match_type === 'chokepoint' ? (names.get(top.where.match_value) ?? top.where.label) : null;
   const suggestions = [
     'Brief me on today’s risks',
-    ...(top ? [`Why is ${rowPlace(top)} at ${scoreText(top.score)}?`] : []),
+    ...(top ? [`Why is ${top.where?.label ?? rowPlace(top)} at ${scoreText(top.score)}?`] : []),
     topChoke ? `What if ${topChoke} closes for a month?` : 'What should I do first?',
   ];
   const totalShare = spend.total ? atRisk / spend.total : 0;

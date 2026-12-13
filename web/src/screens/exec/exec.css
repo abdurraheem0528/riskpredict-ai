@@ -122,8 +122,8 @@
 .xdec:hover { background: var(--hover); }
 .xdec:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .xd-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.xd-step { font: 500 14px/20px var(--font); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.xd-src { font: 400 13px/18px var(--font); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xd-step { font: 500 14px/20px var(--font); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.xd-src { font: 400 13px/18px var(--font); color: var(--tx2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .xd-lvl { font-weight: 600; }
 .xd-cut { text-align: right; font: 500 14px/20px var(--font); }
 .xd-own, .xd-due, .xd-st { font: 400 14px/20px var(--font); }
@@ -151,14 +151,14 @@
 
 /* --- the right column ---------------------------------------------------------------------- */
 .xfeed .xf-list { display: flex; flex-direction: column; margin: 0 -12px; }
-.xfeed-i { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background-color var(--d1) var(--ease); }
+.xfeed-i { display: flex; align-items: flex-start; gap: 12px; min-height: 58px; padding: 8px 12px; border-radius: 10px; color: var(--ink); text-decoration: none; transition: background-color var(--d1) var(--ease); }
 .xfeed-i:hover { background: var(--hover); }
 .xfeed-i:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .xf-list > div:first-child .xfeed-i { background: var(--fill); }
 .xf-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.xf-h { font: 500 14px/20px var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xf-h { font: 500 14px/20px var(--font); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-wrap: pretty; }
 .xf-s { font: 400 13px/18px var(--font); color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.xf-w { flex: none; font: 400 12px/16px var(--font); color: var(--tx2); }
+.xf-w { flex: none; padding-top: 2px; font: 400 12px/16px var(--font); color: var(--tx2); }
 
 .xbars { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
 .xbars i { height: 20px; border-radius: 3px; background: var(--live); opacity: 0.85; }
