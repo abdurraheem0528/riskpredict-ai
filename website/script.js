@@ -1,104 +1,157 @@
-// Mobile menu toggle
-const mobileToggle = document.getElementById('mobileToggle');
-const mobileMenu = document.getElementById('mobileMenu');
-
-if (mobileToggle && mobileMenu) {
-  mobileToggle.addEventListener('click', () => {
-    const open = mobileMenu.hidden;
-    mobileMenu.hidden = !open;
-    mobileToggle.setAttribute('aria-expanded', String(open));
-  });
-}
-
-// Interactive map risk pins -> update white Supplier Risk Score card
-const pins = document.querySelectorAll('.map-pin');
-const cardSupplier = document.getElementById('cardSupplier');
-const cardMeta = document.getElementById('cardMeta');
-const cardScore = document.getElementById('cardScore');
-const cardLevel = document.getElementById('cardLevel');
-const cardDot = document.getElementById('cardDot');
-const cardBar = document.getElementById('cardBar');
-
-function attachPulse(pin, color) {
-  document.querySelectorAll('.pulse-ring').forEach((el) => el.remove());
-  ['', 'delay-1', 'delay-2'].forEach((delay) => {
-    const ring = document.createElement('span');
-    ring.className = delay ? `pulse-ring ${delay}` : 'pulse-ring';
-    ring.style.borderColor = color;
-    pin.prepend(ring);
-  });
-}
-
-pins.forEach((pin) => {
-  pin.addEventListener('click', () => {
-    pins.forEach((p) => p.classList.remove('active'));
-    pin.classList.add('active');
-
-    const score = Number(pin.dataset.score);
-    const color = pin.dataset.color || '#F25430';
-    attachPulse(pin, color);
-
-    if (cardSupplier) cardSupplier.textContent = pin.dataset.supplier || '';
-    if (cardMeta) cardMeta.textContent = pin.dataset.meta || '';
-    if (cardScore) cardScore.textContent = String(score);
-    if (cardLevel) cardLevel.textContent = pin.dataset.level || '';
-    if (cardDot) cardDot.style.backgroundColor = color;
-    if (cardBar) {
-      cardBar.style.width = `${score}%`;
-      cardBar.style.backgroundColor = color;
-    }
-  });
-});
-
-// Lightweight modal for demo / video / status previews
-const modal = document.getElementById('modal');
-const modalTitle = document.getElementById('modalTitle');
-const modalBody = document.getElementById('modalBody');
-const closeModalBtn = document.getElementById('closeModal');
-const dismissModalBtn = document.getElementById('dismissModal');
-
-const MODAL_COPY = {
-  demo: {
-    title: 'Book a demo',
-    body: 'Connect this button to your booking link (Calendly / Cal.com) or RiskPredict AI onboarding URL.',
+const FEEDS = {
+  exposure: {
+    title: 'Supplier Exposure',
+    code: 'workspace.index',
+    metric: { '24h': '31', '7d': '31', '30d': '48', '90d': '94', '12m': '312' },
+    unit: 'open stories',
+    delta: '↗ 4.2%',
+    signal: 'engine.score',
+    received: '2m ago',
+    scope: 'All 9 categories',
+    match: 'score >= 20.0',
+    impacts: ['Formosa Microcircuits', 'Hanbit Display', 'Atlas Rotterdam'],
+    bars: [[42, 68], [58, 52], [44, 71], [62, 48], [76, 65], [64, 79], [72, 60]],
   },
-  expert: {
-    title: 'Talk to an expert',
-    body: 'Connect this CTA to your scheduling link, contact form, or direct RiskPredict AI sign-up flow.',
+  taiwan: {
+    title: 'Taiwan Sanctions',
+    code: 'taiwan.sanctions',
+    metric: { '24h': '2,140', '7d': '14,820', '30d': '61,490', '90d': '184,210', '12m': '642,900' },
+    unit: 'signals',
+    delta: '↗ 7.6%',
+    signal: 'sanctions.tw',
+    received: '5m ago',
+    scope: 'HS 8542',
+    match: 'entity = formosa.micro',
+    impacts: ['Formosa Microcircuits', 'Kaohsiung → Rotterdam', 'Microcontroller BOM'],
+    bars: [[48, 72], [84, 76], [42, 49], [74, 44], [86, 80], [60, 74], [82, 70]],
   },
-  video: {
-    title: 'Product Walkthrough Video',
-    body: 'Embed your RiskPredict AI product demo video (YouTube, Loom, or MP4) inside this player modal.',
+  bab: {
+    title: 'Bab el-Mandeb',
+    code: 'chokepoint.redsea',
+    metric: { '24h': '3,410', '7d': '22,940', '30d': '98,120', '90d': '274,500', '12m': '918,400' },
+    unit: 'signals',
+    delta: '↗ 14.3%',
+    signal: 'ais.chokepoint',
+    received: '1m ago',
+    scope: '8 EU routes',
+    match: 'strait = bab_el_mandeb',
+    impacts: ['Hanbit → Rotterdam', 'Penang → Hamburg', 'Busan → Antwerp'],
+    bars: [[66, 58], [78, 86], [90, 72], [68, 82], [94, 88], [80, 64], [92, 84]],
   },
-  status: {
-    title: 'RiskPredict AI Live Feeds',
-    body: 'Monitoring global supply-chain, sanctions, maritime chokepoint, trade policy, hazard, and cyber risk feeds.',
+  cyber: {
+    title: 'Cyber Advisories',
+    code: 'kev.vendor_cve',
+    metric: { '24h': '640', '7d': '4,390', '30d': '19,200', '90d': '54,100', '12m': '210,800' },
+    unit: 'advisories',
+    delta: '↗ 3.1%',
+    signal: 'cisa.kev',
+    received: '18m ago',
+    scope: 'Tier 1 software',
+    match: 'severity = critical',
+    impacts: ['ERP Gateway', 'EDI Logistics Portal', 'Supplier SSO'],
+    bars: [[32, 44], [52, 38], [64, 58], [40, 52], [58, 46], [70, 62], [48, 54]],
+  },
+  trade: {
+    title: 'Trade Policy',
+    code: 'tariffs.eu_us',
+    metric: { '24h': '1,180', '7d': '8,640', '30d': '34,900', '90d': '112,300', '12m': '408,500' },
+    unit: 'notices',
+    delta: '↗ 5.4%',
+    signal: 'wto.tariff',
+    received: '12m ago',
+    scope: 'NL & TWN customs',
+    match: 'country IN (NLD, TWN)',
+    impacts: ['Eindhoven Assembly', 'Rotterdam Hub', 'Customs Duty Tier'],
+    bars: [[54, 48], [62, 70], [48, 58], [78, 66], [64, 72], [72, 60], [66, 76]],
   },
 };
 
-function closeModal() {
-  if (modal) modal.hidden = true;
+const TF_SCALE = { '24h': 0.85, '7d': 1.0, '30d': 0.92, '90d': 1.05, '12m': 0.96 };
+
+let currentFeed = 'taiwan';
+let currentTf = '7d';
+
+const chartBars = document.getElementById('chartBars');
+const mainTitle = document.getElementById('mainTitle');
+const mainEventCode = document.getElementById('mainEventCode');
+const mainMetric = document.getElementById('mainMetric');
+const mainUnit = document.getElementById('mainUnit');
+const mainDelta = document.getElementById('mainDelta');
+const inspTitle = document.getElementById('inspTitle');
+const inspSignal = document.getElementById('inspSignal');
+const inspReceived = document.getElementById('inspReceived');
+const inspScope = document.getElementById('inspScope');
+const inspMatch = document.getElementById('inspMatch');
+const inspImpacts = document.getElementById('inspImpacts');
+
+function render() {
+  const f = FEEDS[currentFeed];
+  const scale = TF_SCALE[currentTf];
+
+  if (mainTitle) mainTitle.textContent = f.title;
+  if (mainEventCode) mainEventCode.textContent = f.code;
+  if (mainMetric) mainMetric.textContent = f.metric[currentTf];
+  if (mainUnit) mainUnit.textContent = f.unit;
+  if (mainDelta) mainDelta.textContent = f.delta;
+
+  if (inspTitle) inspTitle.textContent = f.title;
+  if (inspSignal) inspSignal.textContent = f.signal;
+  if (inspReceived) inspReceived.textContent = f.received;
+  if (inspScope) inspScope.textContent = f.scope;
+  if (inspMatch) inspMatch.textContent = f.match;
+  if (inspImpacts) {
+    inspImpacts.innerHTML = f.impacts
+      .map((item) => `<li><span>◇</span>${item}</li>`)
+      .join('');
+  }
+
+  if (chartBars) {
+    chartBars.innerHTML = f.bars
+      .map(([blue, slate]) => {
+        const bH = Math.min(96, Math.round(blue * scale));
+        const sH = Math.min(96, Math.round(slate * scale));
+        return `<div class="bar-pair"><div class="bar-fill primary" style="height:${bH}%"></div><div class="bar-fill secondary" style="height:${sH}%"></div></div>`;
+      })
+      .join('');
+  }
 }
 
-document.querySelectorAll('[data-modal]').forEach((trigger) => {
-  trigger.addEventListener('click', (e) => {
-    e.preventDefault();
-    const key = trigger.getAttribute('data-modal');
-    const copy = MODAL_COPY[key];
-    if (!copy || !modal || !modalTitle || !modalBody) return;
-    modalTitle.textContent = copy.title;
-    modalBody.textContent = copy.body;
-    modal.hidden = false;
+document.querySelectorAll('.feed-item').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.feed-item').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentFeed = btn.dataset.key;
+    render();
   });
 });
 
-if (closeModalBtn) closeModalBtn.addEventListener('click', closeModal);
-if (dismissModalBtn) dismissModalBtn.addEventListener('click', closeModal);
-if (modal) {
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) closeModal();
+document.querySelectorAll('.tf-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tf-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTf = btn.dataset.tf;
+    render();
+  });
+});
+
+const feedSearch = document.getElementById('feedSearch');
+if (feedSearch) {
+  feedSearch.addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll('.feed-item').forEach((btn) => {
+      btn.style.display = btn.textContent.toLowerCase().includes(q) ? '' : 'none';
+    });
   });
 }
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeModal();
-});
+
+const copyBtn = document.getElementById('copyBtn');
+if (copyBtn) {
+  copyBtn.addEventListener('click', () => {
+    const code = FEEDS[currentFeed]?.code || '';
+    if (navigator.clipboard && code) navigator.clipboard.writeText(code).catch(() => {});
+    copyBtn.classList.add('copied');
+    setTimeout(() => copyBtn.classList.remove('copied'), 900);
+  });
+}
+
+render();

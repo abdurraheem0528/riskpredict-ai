@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>RiskPredict AI — Map-First Supply Chain, Market &amp; Cyber Risk Intelligence</title>
-  <meta name="description" content="RiskPredict AI is the map-first supplier risk platform that ranks supply-chain, market, and cyber risk against your internal data, helping you quantify disruption impact and act on what matters." />
+  <title>RiskPredict AI — Risk intelligence for the AI era</title>
+  <meta name="description" content="Meet RiskPredict. Map-first supply chain, market, sanctions, and cyber risk intelligence for the AI era." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
@@ -15,270 +15,204 @@
   <!-- HEADER -->
   <header class="site-header">
     <div class="container header-inner">
-      <!-- Brand Logo -->
-      <a href="/" class="brand" aria-label="RiskPredict AI Home">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9" />
-            <path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5" />
-            <circle cx="12" cy="12" r="2" fill="currentColor" />
-            <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5" />
-            <path d="M19.1 4.9C23 8.8 23 15.1 19.1 19" />
-          </svg>
-        </span>
-        <span class="brand-name">RiskPredict<span class="brand-accent">AI</span></span>
+      <a href="/" class="brand" aria-label="RiskPredict Home">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <line x1="12" y1="3" x2="12" y2="21" />
+          <line x1="4.5" y1="7.5" x2="19.5" y2="16.5" />
+          <line x1="19.5" y1="7.5" x2="4.5" y2="16.5" />
+        </svg>
+        <span class="brand-name">RiskPredict</span>
       </a>
 
-      <!-- Primary Navigation -->
       <nav class="nav" aria-label="Primary Navigation">
-        <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false">
-            Products
-            <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="dropdown">
-            <a href="#risk-map" class="dropdown-link">
-              <strong>Interactive Risk Map</strong>
-              <span>Live supply-chain &amp; chokepoint globe</span>
-            </a>
-            <a href="#assistant" class="dropdown-link">
-              <strong>AI Risk Assistant</strong>
-              <span>Instant answers grounded in live feeds</span>
-            </a>
-            <a href="#scenarios" class="dropdown-link">
-              <strong>What-If Scenarios</strong>
-              <span>Simulate port &amp; strait closures</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false">
-            Platform
-            <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="dropdown">
-            <a href="#engine" class="dropdown-link">
-              <strong>Risk Scoring Engine</strong>
-              <span>Deterministic 0–100 supplier exposure</span>
-            </a>
-            <a href="#connectors" class="dropdown-link">
-              <strong>Data Connectors</strong>
-              <span>Google Sheets, invoices &amp; ERP sync</span>
-            </a>
-            <a href="#feeds" class="dropdown-link">
-              <strong>Real-Time Web &amp; Feeds</strong>
-              <span>Sanctions, hazards, cyber &amp; trade signals</span>
-            </a>
-          </div>
-        </div>
-
-        <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false">
-            Solutions
-            <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="dropdown compact">
-            <a href="#supply-chain" class="dropdown-link">Supply Chain Resilience</a>
-            <a href="#sanctions" class="dropdown-link">Sanctions &amp; Trade Policy</a>
-            <a href="#maritime" class="dropdown-link">Maritime &amp; Route Disruption</a>
-            <a href="#cyber" class="dropdown-link">Cyber &amp; Supplier Exposure</a>
-          </div>
-        </div>
-
-        <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false">
-            Resources
-            <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="dropdown compact">
-            <a href="#methodology" class="dropdown-link">Risk Methodology</a>
-            <a href="#api" class="dropdown-link">API Documentation</a>
-            <a href="#chokepoints" class="dropdown-link">Live Global Chokepoints</a>
-          </div>
-        </div>
-
-        <div class="nav-item">
-          <button type="button" class="nav-trigger" aria-expanded="false">
-            Company
-            <svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </button>
-          <div class="dropdown compact">
-            <a href="#about" class="dropdown-link">About RiskPredict AI</a>
-            <a href="#security" class="dropdown-link">Security &amp; Compliance</a>
-            <a href="#contact" class="dropdown-link">Contact</a>
-          </div>
-        </div>
+        <a href="#features" class="nav-link active">Features</a>
+        <a href="#docs" class="nav-link">Docs</a>
+        <a href="#blog" class="nav-link">Blog</a>
+        <a href="#company" class="nav-link">Company</a>
       </nav>
 
-      <!-- Header Right Actions -->
       <div class="header-actions">
-        <span class="lang-code">EN</span>
-        <a href="/sign-in" class="btn btn-outline btn-sm">Login</a>
-        <a href="#contact" class="btn btn-lime btn-sm" data-modal="expert">Talk to an expert</a>
-        <button type="button" class="mobile-toggle" id="mobileToggle" aria-label="Toggle menu" aria-expanded="false">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg>
-        </button>
+        <a href="/sign-in" class="signin-link">Sign in</a>
+        <a href="/sign-up" class="btn-pill btn-sm">
+          Get Started
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+        </a>
       </div>
-    </div>
-
-    <!-- Mobile Navigation Drawer -->
-    <div class="mobile-menu" id="mobileMenu" hidden>
-      <a href="#products">Products</a>
-      <a href="#platform">Platform</a>
-      <a href="#solutions">Solutions</a>
-      <a href="#resources">Resources</a>
-      <a href="#company">Company</a>
     </div>
   </header>
 
   <!-- HERO SECTION -->
-  <main class="hero-wrap">
-    <section class="container hero-grid" aria-label="Hero">
-      <!-- Left Column -->
+  <main class="hero-main">
+    <section class="container hero-section" aria-label="Hero">
       <div class="hero-copy">
         <h1 class="hero-title">
-          Disruption costs you<br />
-          time and money. We<br />
-          save you both.
+          <span class="line-white">Meet RiskPredict</span>
+          <span class="line-muted">Risk intelligence for the AI era</span>
         </h1>
 
-        <p class="hero-subtitle">
-          RiskPredict AI is the map-first supplier risk platform that ranks supply-chain, market, and cyber risk against your internal data, helping you quantify disruption impact and act on what matters. You protect only what is exposed: in hours, not weeks.
-        </p>
+        <div class="hero-actions">
+          <a href="/sign-up" class="btn-pill btn-lg">
+            Get Started
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+          </a>
 
-        <div class="hero-ctas">
-          <a href="#demo" class="btn btn-lime btn-lg" data-modal="demo">Book a demo</a>
-          <button type="button" class="btn btn-outline btn-lg" data-modal="video">
-            <svg class="play-icon" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><polygon points="2,1 11,6 2,11"/></svg>
-            Watch the full video
-          </button>
+          <div class="integrations">
+            <span>Integrate with</span>
+            <div class="integration-icons">
+              <span title="Google Sheets &amp; Tables" aria-label="Google Sheets &amp; Tables">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <line x1="3" y1="9" x2="21" y2="9" />
+                  <line x1="3" y1="15" x2="21" y2="15" />
+                  <line x1="9" y1="3" x2="9" y2="21" />
+                </svg>
+              </span>
+              <span title="Parallel Live Web &amp; Global Feeds" aria-label="Parallel Live Web &amp; Global Feeds">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3.6 9h16.8M3.6 15h16.8" />
+                  <path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+              </span>
+              <span title="ERP, Invoices &amp; API" aria-label="ERP, Invoices &amp; API">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
+                  <path d="M3 7l9 5 9-5M12 22V12" />
+                </svg>
+              </span>
+            </div>
+          </div>
         </div>
       </div>
 
-      <!-- Right Column: Visual Risk Map Card -->
-      <div class="hero-visual">
-        <div class="map-card">
-          <svg class="map-svg" viewBox="0 0 540 530" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-            <rect width="540" height="530" fill="#101213" />
-            <g stroke="#ffffff" stroke-opacity="0.025" stroke-width="1">
-              <line x1="0" y1="130" x2="540" y2="130" />
-              <line x1="0" y1="265" x2="540" y2="265" />
-              <line x1="0" y1="400" x2="540" y2="400" />
-              <line x1="180" y1="0" x2="180" y2="530" />
-              <line x1="360" y1="0" x2="360" y2="530" />
-            </g>
-            <path d="M170 -10 L355 -10 L345 28 C332 45 292 64 252 60 C222 57 195 36 178 16 Z" fill="#1B1E20" stroke="#282D30" stroke-width="1" />
-            <path d="M550 55 L550 540 L215 540 L225 490 C248 442 290 402 330 355 C365 314 398 258 430 218 C462 178 492 128 525 82 Z" fill="#191C1E" stroke="#262B2E" stroke-width="1.2" />
-            <path d="M550 165 L550 470 L390 470 C410 410 448 340 482 282 C505 242 528 202 550 165 Z" fill="#1E2124" stroke="#292E32" stroke-width="1" />
-            <path d="M295 350 Q 380 265 495 110" stroke="#F25430" stroke-opacity="0.22" stroke-width="1.5" stroke-dasharray="4 5" />
-          </svg>
+      <!-- LAYERED 3-PANEL DARK DASHBOARD SHOWCASE -->
+      <div class="showcase-wrap">
+        <div class="showcase">
 
-          <h2 class="map-headline">
-            You can see<br />the risk.
-          </h2>
+          <!-- Left Recessed Panel -->
+          <aside class="panel-left" aria-label="Risk feeds">
+            <div class="panel-heading">Risk Feeds</div>
+            <div class="search-box">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <input type="text" id="feedSearch" placeholder="Search risks" aria-label="Search risks" />
+            </div>
 
-          <!-- Interactive Risk Pins -->
-          <button type="button" class="map-pin active" style="left:69%;top:44%;background:#F25430;"
-            data-supplier="Formosa Microcircuits" data-meta="Kaohsiung · Tier 1" data-score="87" data-level="High" data-color="#F25430"
-            aria-label="Formosa Microcircuits, Tier 1, score 87 High">
-            <span class="pulse-ring"></span>
-            <span class="pulse-ring delay-1"></span>
-            <span class="pulse-ring delay-2"></span>
-            <span class="pin-label">T1</span>
-          </button>
+            <div class="feed-list" id="feedList">
+              <button type="button" class="feed-item" data-key="exposure">
+                <div class="feed-row"><span class="mono sym">Σ</span><span>Supplier Exposure</span></div>
+                <div class="feed-sub">Weighted risk index</div>
+              </button>
+              <button type="button" class="feed-item active" data-key="taiwan">
+                <div class="feed-row"><span class="mono sym">#</span><span>Taiwan Sanctions</span></div>
+                <div class="feed-sub">Signals · 25.6 Low</div>
+              </button>
+              <button type="button" class="feed-item" data-key="bab">
+                <div class="feed-row"><span class="mono sym">#</span><span>Bab el-Mandeb</span></div>
+                <div class="feed-sub">Shipping · 61.0 High</div>
+              </button>
+              <button type="button" class="feed-item" data-key="cyber">
+                <div class="feed-row"><span class="mono sym">#</span><span>Cyber Advisories</span></div>
+                <div class="feed-sub">CVE &amp; vendor alerts</div>
+              </button>
+              <button type="button" class="feed-item" data-key="trade">
+                <div class="feed-row"><span class="mono sym">#</span><span>Trade Policy</span></div>
+                <div class="feed-sub">Tariffs &amp; export rules</div>
+              </button>
+            </div>
+          </aside>
 
-          <button type="button" class="map-pin" style="left:72.5%;top:41.5%;background:#F59E0B;"
-            data-supplier="Sinochem Substrates" data-meta="Shenzhen · Tier 3" data-score="64" data-level="High" data-color="#F59E0B"
-            aria-label="Sinochem Substrates, Tier 3, score 64 High">T3</button>
-
-          <button type="button" class="map-pin" style="left:76%;top:39%;background:#F59E0B;"
-            data-supplier="Hanbit Display" data-meta="Busan · Tier 2" data-score="54" data-level="Medium" data-color="#F59E0B"
-            aria-label="Hanbit Display, Tier 2, score 54 Medium">T2</button>
-
-          <button type="button" class="map-pin" style="left:87%;top:27%;background:#F59E0B;"
-            data-supplier="Gulf Coatings LLC" data-meta="Jebel Ali · Tier 1" data-score="68" data-level="High" data-color="#F59E0B"
-            aria-label="Gulf Coatings LLC, Tier 1, score 68 High">T1</button>
-
-          <button type="button" class="map-pin" style="left:95%;top:15%;background:#F25430;"
-            data-supplier="Strait Logistics Co." data-meta="Bab el-Mandeb · Tier 2" data-score="82" data-level="Critical" data-color="#F25430"
-            aria-label="Strait Logistics Co., Tier 2, score 82 Critical">T2</button>
-
-          <button type="button" class="map-pin" style="left:62%;top:53%;background:#F25430;"
-            data-supplier="Penang Semicon Assembly" data-meta="Penang · Tier 1" data-score="79" data-level="High" data-color="#F25430"
-            aria-label="Penang Semicon Assembly, Tier 1, score 79 High">T1</button>
-
-          <button type="button" class="map-pin" style="left:97%;top:48%;background:#A3E635;"
-            data-supplier="Nordic Port Terminals" data-meta="Rotterdam · Tier 1" data-score="24" data-level="Low" data-color="#84CC16"
-            aria-label="Nordic Port Terminals, Tier 1, score 24 Low">T1</button>
-
-          <!-- Floating White Supplier Risk Score Card -->
-          <div class="score-card">
-            <div class="score-card-top">
+          <!-- Center Main Panel -->
+          <div class="panel-center">
+            <div class="center-head">
               <div>
-                <div class="score-label">Supplier risk score</div>
-                <div class="score-supplier" id="cardSupplier">Formosa Microcircuits</div>
+                <h2 id="mainTitle">Taiwan Sanctions</h2>
+                <p class="center-sub">
+                  Tracks <code id="mainEventCode" class="mono code-chip">taiwan.sanctions</code> signals
+                </p>
               </div>
-              <div class="score-meta" id="cardMeta">Kaohsiung · Tier 1</div>
+              <button type="button" class="dots-btn" aria-label="More options">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>
+              </button>
             </div>
 
-            <div class="score-row">
-              <span class="score-value" id="cardScore">87</span>
-              <span class="score-pill">
-                <span class="score-dot" id="cardDot"></span>
-                <span id="cardLevel">High</span>
-              </span>
+            <div class="metric-row">
+              <div>
+                <div class="metric-label">Signals matched</div>
+                <div class="metric-value-wrap">
+                  <span id="mainMetric" class="metric-value">14,820</span>
+                  <span id="mainUnit" class="metric-unit">signals</span>
+                </div>
+                <div class="metric-delta">
+                  <span id="mainDelta" class="delta-up">↗ 7.6%</span>
+                  <span>vs previous 7 days</span>
+                </div>
+              </div>
+
+              <div class="tf-group" role="group" aria-label="Time range">
+                <button type="button" class="tf-btn" data-tf="24h">24h</button>
+                <button type="button" class="tf-btn active" data-tf="7d">7d</button>
+                <button type="button" class="tf-btn" data-tf="30d">30d</button>
+                <button type="button" class="tf-btn" data-tf="90d">90d</button>
+                <button type="button" class="tf-btn" data-tf="12m">12m</button>
+              </div>
             </div>
 
-            <div class="score-track">
-              <div class="score-fill" id="cardBar" style="width:87%;background:#F25430;"></div>
+            <div class="chart-area">
+              <div class="y-axis" aria-hidden="true">
+                <span>3.6K</span>
+                <span>2.7K</span>
+                <span>1.8K</span>
+                <span>0.9K</span>
+              </div>
+              <div class="plot-area">
+                <div class="grid-lines" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+                <div id="chartBars" class="chart-bars"></div>
+              </div>
             </div>
           </div>
 
-          <button type="button" class="video-pill" data-modal="video">
-            <svg class="play-icon sm" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><polygon points="2,1 11,6 2,11"/></svg>
-            Play full video
-          </button>
+          <!-- Right Overlapping Inspector Card -->
+          <div class="panel-right">
+            <div class="insp-head">
+              <div id="inspTitle" class="insp-title">Taiwan Sanctions</div>
+              <button type="button" id="copyBtn" class="copy-btn" title="Copy feed ID" aria-label="Copy feed ID">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </button>
+            </div>
+
+            <dl class="insp-dl">
+              <div><dt>Last signal</dt><dd id="inspSignal" class="mono">sanctions.tw</dd></div>
+              <div><dt>Received</dt><dd id="inspReceived">5m ago</dd></div>
+              <div><dt>Scoring</dt><dd><span class="dim">#</span> Noisy-OR</dd></div>
+              <div><dt>Scope</dt><dd id="inspScope">HS 8542</dd></div>
+              <div><dt>Updated</dt><dd>Dec 13, 2026</dd></div>
+            </dl>
+
+            <div class="insp-section">
+              <div class="insp-label">Matches</div>
+              <div id="inspMatch" class="mono match-chip">entity = formosa.micro</div>
+            </div>
+
+            <div class="insp-section">
+              <div class="insp-label">Impacts</div>
+              <ul id="inspImpacts" class="insp-list">
+                <li><span>◇</span>Formosa Microcircuits</li>
+                <li><span>◇</span>Kaohsiung → Rotterdam</li>
+                <li><span>◇</span>Microcontroller BOM</li>
+              </ul>
+            </div>
+          </div>
+
         </div>
+        <div class="bottom-fade" aria-hidden="true"></div>
       </div>
     </section>
   </main>
-
-  <!-- TRUST BAR -->
-  <footer class="trust-bar">
-    <div class="container trust-inner">
-      <p>Trusted by supply-chain &amp; risk teams worldwide</p>
-    </div>
-  </footer>
-
-  <!-- Corner Badge -->
-  <button type="button" class="corner-badge" data-modal="status" aria-label="RiskPredict AI Live Status">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4" />
-      <path d="M14 13.12c0 2.38 0 6.38-1 8.88" />
-      <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02" />
-      <path d="M2 12a10 10 0 0 1 18-6" />
-      <path d="M2 16h.01" />
-      <path d="M21.8 16c.2-2 .131-5.354 0-6" />
-      <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2" />
-      <path d="M8.65 22c.21-.66.45-1.32.57-2" />
-      <path d="M9 6.8a6 6 0 0 1 9 5.2v2" />
-    </svg>
-  </button>
-
-  <!-- Modal -->
-  <div class="modal-backdrop" id="modal" hidden>
-    <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-      <div class="modal-head">
-        <h3 id="modalTitle">RiskPredict AI</h3>
-        <button type="button" class="modal-close" id="closeModal" aria-label="Close">✕</button>
-      </div>
-      <p id="modalBody" class="modal-body"></p>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-outline btn-sm" id="dismissModal">Close</button>
-      </div>
-    </div>
-  </div>
 
   <script src="./script.js"></script>
 </body>
