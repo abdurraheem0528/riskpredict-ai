@@ -111,6 +111,19 @@
 .mring { position: relative; display: block; width: 0; height: 0; }
 .mring i { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; box-sizing: border-box; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
 .mring i + i { display: none; }
+.msite.map-point-pickable { cursor: pointer; }
+.mapbox.zd .mcp.map-point-pickable { pointer-events: auto; cursor: pointer; }
+.mspot.map-point-pickable { width: 20px; height: 20px; pointer-events: auto; cursor: pointer; }
+.mspot.map-point-pickable i { inset: 4px auto auto 4px; pointer-events: none; }
+.map-point-details { position: absolute; z-index: 3; top: 68px; left: 20px; width: min(300px, calc(100% - 40px)); box-sizing: border-box; max-height: 42vh; overflow: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 10px 14px 14px; border-radius: var(--r-sheet); }
+.map-point-details header { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.map-point-details h2 { margin: 0; font: 600 16px/22px var(--font); }
+.map-point-details .ib { flex: none; margin-right: -4px; }
+.map-point-details p, .map-point-details ul { margin: 0; font: 400 13px/18px var(--font); color: var(--tx2); }
+.map-point-details ul { padding-left: 18px; }
+@media (max-width: 760px) {
+  .map-point-details { top: 60px; left: 12px; width: min(300px, calc(100% - 24px)); max-height: min(36vh, calc(100% - 72px)); }
+}
 
 /* --- map controls: one capsule at the bottom right --- */
 .mctl {

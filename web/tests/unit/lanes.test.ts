@@ -107,8 +107,7 @@ describe('the real network (public/map/lanes.json)', () => {
     }
   });
 
-  // Zoomed in, a lane must reach its ports' dots: MARNET stays offshore (Kaohsiung is about 50 km
-  // from it, Penang about 150 km), so the line starts and ends with a straight leg to the port.
+  // The route model keeps the declared ports while map overlays draw the offshore network.
   it.each([
     ['Kaohsiung', KAOHSIUNG],
     ['Penang', PENANG],
@@ -120,6 +119,18 @@ describe('the real network (public/map/lanes.json)', () => {
     expect(p.coords[0][1]).toBe(at[1]);
     expect(((p.coords[0][0] - at[0]) % 360 + 360) % 360).toBe(0);
     expect(p.coords.at(-1)![1]).toBe(ROTTERDAM[1]);
+  });
+
+  it('draws only mapped shipping lanes, with no straight port connectors', () => {
+    const origin: LonLat = [55.04, 25.02]; // Jebel Ali
+    const path = routePath(real, origin, [], ROTTERDAM)!;
+    expect(path.originLeg).not.toBeNull();
+    expect(path.destLeg).not.toBeNull();
+    const lanes = buildLanes(real, [{ id: 'jebel-ali', origin, dest: ROTTERDAM, chokepoints: [] }]);
+    const route = lanes.routes.get('jebel-ali')!.geometry.coordinates;
+    expect(route).toEqual(path.coords.slice(1, -1));
+    expect(lanes.network.features.flatMap((f) => f.geometry.coordinates)).not.toContainEqual(origin);
+    expect(lanes.counts.hormuz).toBe(1);
   });
 
   it('snaps a port to the lane passing it, not to a node far along it', () => {

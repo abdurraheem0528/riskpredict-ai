@@ -141,48 +141,40 @@ describe('screens', () => {
 
   it('Risks tab: counts stories', async () => {
     server.use(http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ ...summary, story_count: 41, open_count: 66, story_scores: [72, 61, ...Array(39).fill(12)] })));
-    boot('/register');
-    expect(await screen.findByRole('heading', { name: 'Risks' })).toBeInTheDocument();
-    const nav = screen.getByRole('navigation', { name: 'Main' });
+    boot('/');
+    const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(await within(nav).findByTitle('41 risks')).toHaveTextContent('41');
-    expect(within(nav).getByRole('link', { name: /^Risks/ })).toHaveAttribute('href', '/register');
+    const risksLink = await within(nav).findByRole('link', { name: /^Risks/ });
+    expect(risksLink).toHaveAttribute('href', '/register');
+    await userEvent.click(risksLink);
+    expect(await screen.findByRole('heading', { name: 'Risks to your business' })).toBeInTheDocument();
   });
 
-  it('Risks: one row per place, category chips with counts on one row, and the sort menu', async () => {
+  it('Risks: shows the Executive risk feed, with filters and a way back to the map', async () => {
     boot('/risks');
-    expect(await screen.findByRole('heading', { name: 'Risks' })).toBeInTheDocument();
-    // The fixtures' clock is floored to the minute when they load (tests/fixtures/data.ts), so the
-    // 4-minute-old scoring run reads "5 min ago" if the test runs across a minute boundary.
-    expect(screen.getByText(/^18 touch your business\. Checked [45] min ago\.$/)).toBeInTheDocument();
-    await screen.findByText('Shipping through Bab el-Mandeb');
-    const listed = [...document.querySelectorAll<HTMLElement>('a.rrow')];
-    expect(listed).toHaveLength(18);
-    expect(listed[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
-    expect(within(listed[0]).getByText('Shipping through Bab el-Mandeb')).toBeInTheDocument();
-    expect(within(listed[1]).getByText('Trade policy in the Netherlands')).toBeInTheDocument();
-    expect(within(listed[1]).getByText('Dutch Government Lobbies Against US Chip Export Bill')).toBeInTheDocument();
-    expect(within(listed[1]).getByText('2 sites, in Eindhoven and Rotterdam')).toBeInTheDocument();
-    expect(within(listed[2]).getByText('Sanctions in Malaysia')).toBeInTheDocument();
-    expect(within(listed[2]).getByText('Penang Semicon Assembly')).toBeInTheDocument();
-    expect(within(listed[3]).getByText('Cyber threats in Taiwan')).toBeInTheDocument();
-    expect(within(listed[4]).getByText('Sanctions in China')).toBeInTheDocument();
-    expect(within(listed[5]).getByText('Shipping in Malaysia')).toBeInTheDocument();
-    // chips: All, then the categories with their story counts
-    const chips = screen.getByRole('group', { name: 'Category' });
-    expect(within(chips).getByRole('button', { name: 'All 18' })).toHaveAttribute('aria-pressed', 'true');
-    expect(within(chips).getByRole('button', { name: 'Shipping 4' })).toBeInTheDocument();
-    // the sort button opens the two choices
-    await userEvent.click(screen.getByRole('button', { name: 'Highest first' }));
-    const menu = screen.getByRole('menu', { name: 'Sort' });
-    expect(within(menu).getAllByRole('menuitemradio').map((b) => b.textContent)).toEqual(['Highest first', 'Newest first']);
-    await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Newest first' }));
-    expect(screen.getByRole('button', { name: 'Newest first' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Risks to your business' })).toBeInTheDocument();
+    await screen.findByText('Shipments through Bab el-Mandeb may be delayed or rerouted.');
+    const panel = screen.getByRole('complementary', { name: 'Risks' });
+    const rows = within(panel).getAllByRole('link');
+    expect(rows).toHaveLength(18);
+    expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
+    expect(within(rows[1]).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Reaches 2 sites')).toBeInTheDocument();
+    const filters = within(panel).getByRole('button', { name: 'Filter and sort risks' });
+    expect(filters).toHaveTextContent('All 18 risks');
+    await userEvent.click(filters);
+    expect(within(panel).getByRole('option', { name: 'Shipping' })).toBeInTheDocument();
+    await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Sort' }), '-last_seen_at');
+    expect(within(panel).getByRole('combobox', { name: 'Sort' })).toHaveValue('-last_seen_at');
+    await userEvent.click(within(panel).getByRole('button', { name: 'Close risks' }));
+    expect(window.location.pathname).toBe('/');
+    expect(screen.queryByRole('complementary', { name: 'Risks' })).not.toBeInTheDocument();
   });
 
   it('Risks: /register is the same list', async () => {
     boot('/register');
-    expect(await screen.findByRole('heading', { name: 'Risks' })).toBeInTheDocument();
-    expect(await screen.findByText('Shipping through Bab el-Mandeb')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Risks to your business' })).toBeInTheDocument();
+    expect(await screen.findByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeInTheDocument();
   });
 
   it('Home: /overview opens the briefing', async () => {
@@ -206,7 +198,7 @@ describe('screens', () => {
       http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ open_count: 0, by_category: {}, by_status: {}, max_score: null, top: [], last_scored_at: null, feeds_as_of: null })),
     );
     boot('/register');
-    expect(await screen.findByText('No risks touch you yet')).toBeInTheDocument();
+    expect(await screen.findByText('No open risks. New ones appear here as the feeds find them.')).toBeInTheDocument();
   });
 
   it('Main: a failed load offers a retry', async () => {

@@ -7,24 +7,27 @@
 //   - a red pulse where an open story sits; the home site's white house pin;
 //   - an answer's `focus`: the globe fits and rings those places and keeps those entities
 //     bright; a scenario card turns on the what-if state (closed straits, the reroute).
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Feature, LineString } from 'geojson';
 import { useDisruptions, useEntities, useMapEntities, useRisks } from '../api/queries';
 import { useSession } from '../app/Session';
 import { useMap } from '../map/MapRoot';
 import { fitTo, sheetPadding, useIdleRotation, useOpeningMove, type LonLat } from '../map/camera';
-import { EntityMap } from '../map/EntityLayers';
+import { EntityMap, pillPlace } from '../map/EntityLayers';
 import { Chokepoints, useChokepoints } from '../map/Chokepoints';
 import { storyPills } from '../map/StoryPills';
-import { routeInputs, reroute, chokepointPlaces, useLanes, useNetwork, type RouteInput } from '../map/lanes';
-import { setHovered, useFocus, clearFocus } from '../map/focus';
-import { countryPoint, portPoint } from '../map/geo';
+import { routeInputs, reroute, chokepointPlaces, seaLaneCoords, useLanes, useNetwork, type RouteInput } from '../map/lanes';
+import { setSelected, useFocus, clearFocus } from '../map/focus';
+import { countryPoint, portName, portPoint } from '../map/geo';
 import { useGazetteer, usePlaced } from '../map/data';
 import { StraitCircles, type StraitCircle } from '../map/StraitCircles';
 import { RouteDraw } from '../map/RouteDraw';
 import { RiskSpots, type RiskSpot } from '../map/RiskSpots';
 import { sizeStraits, spendOf, straitRadius, straitValueText, type StraitRoute } from '../map/straits';
 import { ChatPanel, type Applied } from '../assistant/ChatPanel';
+import { KINDS, plural, scoreText } from '../lib/format';
+import { Link, navigate } from '../lib/router';
+import { Icon } from '../ui/Icon';
 
 export const PANEL = 424;
 const pad = () => sheetPadding('right', PANEL);
@@ -38,6 +41,20 @@ export function closedBy(applied: Applied | null): Set<string> {
   const out = new Set<string>();
   for (const s of applied?.scenario?.shocks ?? []) if (s.type === 'event' && s.chokepoints) for (const c of s.chokepoints) out.add(c);
   return out;
+}
+
+function MapPointDetails({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <section className="map-point-details glass" aria-labelledby="map-point-title">
+      <header>
+        <h2 id="map-point-title">{title}</h2>
+        <button type="button" className="ib" title="Close map details" aria-label="Close map details" onClick={onClose}>
+          <Icon name="close" size={18} />
+        </button>
+      </header>
+      {children}
+    </section>
+  );
 }
 
 export function Home() {
@@ -55,14 +72,16 @@ export function Home() {
   const stories = useRisks(ws, { group: 'story', limit: 50, sort: '-score' });
   const focus = useFocus();
   const [applied, setApplied] = useState<Applied | null>(null);
-  const [lit, setLit] = useState<string | null>(null);
+  const [hoveredStrait, setHoveredStrait] = useState<string | null>(null);
+  const [pickedChokepoint, setPickedChokepoint] = useState<string | null>(null);
+  const lit = hoveredStrait ?? pickedChokepoint;
 
   useEffect(() => () => clearFocus(), []);
 
   // The camera: the opening move frames every entity (not only the densest group).
   const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
   useOpeningMove(map, points, 'home', pad, true);
-  useIdleRotation(map, !applied && !lit && !focus.hovered);
+  useIdleRotation(map, !applied && !lit && !focus.hovered && !focus.selected);
 
   // --- routes, suppliers and their ports ---
   const features = entities.data?.features;
@@ -89,7 +108,7 @@ export function Home() {
       const p = reroute(net, r, closed, extra);
       // Drawn only where the lane logic itself goes round the Cape with the strait shut.
       if (!p || !p.passes.includes(CAPE)) continue;
-      out.set(r.id, { passes: p.passes, line: { type: 'Feature', id: r.id, properties: { id: r.id }, geometry: { type: 'LineString', coordinates: p.coords } } });
+      out.set(r.id, { passes: p.passes, line: { type: 'Feature', id: r.id, properties: { id: r.id }, geometry: { type: 'LineString', coordinates: seaLaneCoords(p) } } });
     }
     return out;
   }, [net, closed, lanes, inputs, extra]);
@@ -152,8 +171,8 @@ export function Home() {
   );
   const hoverIds = useMemo(() => {
     if (lit) return circles.find((c) => c.id === lit) ? [...(lanes?.passes ?? [])].filter(([id, p]) => p.includes(lit) || rerouted.get(id)?.passes.includes(lit)).map(([id]) => id) : [];
-    return routesFor(focus.hovered);
-  }, [lit, circles, lanes, rerouted, routesFor, focus.hovered]);
+    return routesFor(focus.hovered ?? focus.selected);
+  }, [lit, circles, lanes, rerouted, routesFor, focus.hovered, focus.selected]);
   const hoverLines = useMemo(() => hoverIds.flatMap((id) => lineOf(id) ?? []), [hoverIds, lineOf]);
   const whatIfLines = useMemo(() => [...rerouted.values()].map((r) => r.line), [rerouted]);
 
@@ -163,13 +182,14 @@ export function Home() {
     if (hoverIds.length) {
       const ports = new Set(hoverIds.map((r) => portOf.get(r)).filter(Boolean));
       const keep = new Set<string>(hoverIds);
-      if (focus.hovered) keep.add(focus.hovered);
+      const entity = focus.hovered ?? focus.selected;
+      if (entity) keep.add(entity);
       for (const s of suppliers) if (s.port && ports.has(s.port)) keep.add(s.id);
       return keep;
     }
     if (applied?.focus.entity_ids.length) return new Set(applied.focus.entity_ids);
     return null;
-  }, [hoverIds, portOf, focus.hovered, suppliers, applied]);
+  }, [hoverIds, portOf, focus.hovered, focus.selected, suppliers, applied]);
 
   // --- risk spots: where open stories sit ---
   const placedById = useMemo(
@@ -184,7 +204,7 @@ export function Home() {
       const key = p.at.map((v) => v.toFixed(2)).join(',');
       if (seen.has(key)) continue;
       seen.add(key);
-      out.push({ id: key, at: p.at });
+      out.push({ id: p.id, at: p.at, entityId: p.chokepoint ? undefined : p.focus });
     }
     return out.slice(0, 12);
   }, [stories.data, chokepoints, placedById]);
@@ -213,17 +233,46 @@ export function Home() {
   }, [map, ringKey]);
 
   const color = closed.size ? ORANGE : WHITE;
+  const entity = focus.selected ? placedById.get(focus.selected)?.props : undefined;
+  const entityPlace = entity ? pillPlace(entity) : null;
+  const routePorts = entity?.kind === 'route' ? entity.ports?.map(portName).join(' → ') : null;
+  const circle = circles.find((c) => c.id === pickedChokepoint);
+  const chokepoint = chokepoints.find((c) => c.id === pickedChokepoint);
+  const chokepointName = circle?.name ?? chokepoint?.name;
+  const chokepointRisk = pickedChokepoint ? stories.data?.pages.flatMap((p) => p.items).find((r) =>
+    r.where?.match_type === 'chokepoint' && r.where.match_value === pickedChokepoint,
+  ) : null;
+
+  const pickChokepoint = (id: string) => {
+    setSelected(null);
+    setPickedChokepoint(id);
+  };
 
   return (
     <>
       <RouteDraw id="whatif-routes" lines={whatIfLines} color={ORANGE} />
       <RouteDraw id="hover-routes" lines={hoverLines} color={color} />
-      <EntityMap data={placed?.fc ?? null} dimmed={dimmed} pills={false} home onPick={(id) => setHovered(id, 'map')} />
-      <Chokepoints only={others} />
-      <StraitCircles circles={circles} lit={lit} onHover={setLit} />
-      <RiskSpots spots={spots} />
+      <EntityMap data={placed?.fc ?? null} dimmed={dimmed} pills={false} home onPick={() => setPickedChokepoint(null)} />
+      <Chokepoints only={others} onPick={pickChokepoint} />
+      <StraitCircles circles={circles} lit={lit} onHover={setHoveredStrait} onPick={pickChokepoint} />
+      <RiskSpots spots={spots} onPick={(id) => navigate(`/risks/${id}`)} />
       <RiskSpots spots={rings} ring />
 
+      {entity && (
+        <MapPointDetails title={entity.name} onClose={() => setSelected(null)}>
+          <p>{KINDS[entity.kind]?.one ?? entity.kind}{(routePorts || (entityPlace && entityPlace !== entity.name)) && ` · ${routePorts || entityPlace}`}</p>
+          <p>{entity.open_risk_count ? `${plural(entity.open_risk_count, 'open risk')}${entity.max_score == null ? '' : ` · Highest score ${scoreText(entity.max_score)}`}` : 'No open risks'}</p>
+          {!!entity.open_risk_count && <Link to={`/register?entity=${encodeURIComponent(entity._id)}`} className="xbtn">View risks</Link>}
+        </MapPointDetails>
+      )}
+      {chokepointName && (
+        <MapPointDetails title={chokepointName} onClose={() => setPickedChokepoint(null)}>
+          <p>{circle?.closed ? 'Closed in this scenario' : chokepoint?.status === 'disrupted' ? 'Disrupted' : chokepoint?.status === 'watch' ? 'Under watch' : 'Shipping chokepoint'}{circle && ` · ${circle.value}`}</p>
+          {circle?.via && <p>{circle.via}</p>}
+          {!!circle?.routes.length && <ul>{circle.routes.slice(0, 5).map((route, i) => <li key={i}>{route}</li>)}</ul>}
+          {chokepointRisk && <Link to={`/risks/${chokepointRisk.id}`} className="xbtn">View risk</Link>}
+        </MapPointDetails>
+      )}
       <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />
     </>
   );

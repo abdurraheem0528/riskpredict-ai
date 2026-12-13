@@ -9,6 +9,7 @@ import type { ExpressionSpecification } from 'maplibre-gl';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
 import { useMap } from './MapRoot';
 import { useGeoJson } from './layers';
+import { seaLaneOpacity } from './lanes';
 import { D2, EASE, LINEAR, tween, type Tween } from '../lib/motion';
 
 export const DRAW_MS = 750;
@@ -25,7 +26,7 @@ export function RouteDraw({ id, lines, color }: { id: string; lines: readonly Fe
   useGeoJson(
     id,
     fc,
-    [{ id, type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': 2, 'line-gradient': gradient(color, 0) } }],
+    [{ id, type: 'line', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-width': 2, 'line-opacity': seaLaneOpacity(1), 'line-gradient': gradient(color, 0) } }],
     { lineMetrics: true },
     undefined,
     'lanes',

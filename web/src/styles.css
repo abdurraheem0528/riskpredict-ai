@@ -457,7 +457,7 @@ button.cap:hover { box-shadow: inset 0 0 0 48px var(--hover); }
 .ctile:disabled { cursor: default; color: var(--off); }
 .ctile:disabled:hover { background: var(--hover); }
 .mg { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 9px; background: var(--solid); box-shadow: 0 0 0 1px var(--sep); font-size: 11px; line-height: 14px; font-weight: 600; color: var(--tx2); }
-.mg.on { color: var(--ink); }
+.mg img { display: block; object-fit: contain; }
 .ctile b { display: block; font-size: 13px; line-height: 18px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ctile .s { display: block; font-size: 12px; line-height: 16px; color: var(--tx2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 

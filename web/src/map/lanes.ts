@@ -7,6 +7,7 @@
 // destination of the first route that uses it, so the lanes never stack into a solid trunk.
 import { useEffect, useMemo, useState } from 'react';
 import type { Feature, FeatureCollection, LineString } from 'geojson';
+import type { ExpressionSpecification } from 'maplibre-gl';
 import { portPoint, type LonLat } from './geo';
 import { useGazetteer } from './data';
 
@@ -19,6 +20,10 @@ import { useGazetteer } from './data';
 export const DASH: [number, number, number, number][] = [];
 for (let s = 0.5; s <= 10; s += 0.5) DASH.push(s <= 8 ? [0, s, 2, 8 - s] : [s - 8, 8, 2 - (s - 8), 0]);
 export const DASH_STEP_MS = 80;
+
+/** The regional maritime network has no street or terminal-level geometry. */
+export const seaLaneOpacity = (opacity: number): ExpressionSpecification =>
+  ['interpolate', ['linear'], ['zoom'], 7, opacity, 10, 0];
 
 // --- the network ----------------------------------------------------------------------------
 
@@ -382,6 +387,11 @@ export function routePath(net: Network, origin: LonLat, chokepoints: readonly st
 
 // --- all the lanes of a workspace -----------------------------------------------------------
 
+/** Strip the approximate links between the declared ports and the mapped shipping lane. */
+export function seaLaneCoords(path: RoutePath): LonLat[] {
+  return path.coords.slice(path.originLeg ? 1 : 0, path.destLeg ? -1 : undefined);
+}
+
 export type RouteInput = { id: string; origin: LonLat; dest: LonLat; chokepoints: readonly string[] };
 export type Lanes = {
   /** Every drawn stretch once, pointing toward the destination of the first route using it. */
@@ -402,12 +412,13 @@ export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: 
   const passes = new Map<string, string[]>();
   const forward = new Map<number, boolean>(); // edge → walked A → B
   const users = new Map<number, number>();
-  const legs = new Map<string, LonLat[]>();
   let conflicts = 0;
   for (const r of inputs) {
     const p = routePath(net, r.origin, r.chokepoints, r.dest, extra);
-    if (!p || p.coords.length < 2) continue;
-    routes.set(r.id, { type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates: p.coords } });
+    if (!p) continue;
+    const coordinates = seaLaneCoords(p);
+    if (coordinates.length < 2) continue;
+    routes.set(r.id, { type: 'Feature', properties: { id: r.id }, geometry: { type: 'LineString', coordinates } });
     passes.set(r.id, p.passes);
     for (const id of p.passes) counts[id] = (counts[id] ?? 0) + 1;
     for (const s of p.steps) {
@@ -416,13 +427,8 @@ export function buildLanes(net: Network, inputs: readonly RouteInput[], extra?: 
       else if (forward.get(s.edge) !== fwd) conflicts++;
       users.set(s.edge, (users.get(s.edge) ?? 0) + 1);
     }
-    // A port's short leg to the network, once whichever way it is walked (the first way).
-    for (const leg of [p.originLeg, p.destLeg]) {
-      const key = leg?.map((c) => c.join(',')).sort().join(';');
-      if (leg && key && !legs.has(key)) legs.set(key, leg);
-    }
   }
-  return { network: chains(net, forward, users, [...legs.values()]), routes, counts, passes, conflicts };
+  return { network: chains(net, forward, users), routes, counts, passes, conflicts };
 }
 
 // --- a lane with chokepoints closed ---------------------------------------------------------
@@ -473,7 +479,7 @@ export function reroute(net: Network, r: RouteInput, closed: ReadonlySet<string>
 }
 
 /** The chosen directed edges merged into as few lines as possible (each edge once). */
-function chains(net: Network, forward: Map<number, boolean>, users: Map<number, number>, legs: LonLat[][]): Lanes['network'] {
+function chains(net: Network, forward: Map<number, boolean>, users: Map<number, number>): Lanes['network'] {
   const out = new Map<number, [number, number][]>(); // node → [edge, next node]
   const indeg = new Map<number, number>();
   for (const [e, fwd] of forward) {
@@ -500,7 +506,6 @@ function chains(net: Network, forward: Map<number, boolean>, users: Map<number, 
   for (const [u, list] of out) if (!through(u)) for (const s of list) if (!done.has(s[0])) walk(u, s);
   // What is left are closed loops.
   for (const [u, list] of out) for (const s of list) if (!done.has(s[0])) walk(u, s);
-  for (const leg of legs) features.push({ type: 'Feature', properties: { routes: 1 }, geometry: { type: 'LineString', coordinates: unwrap(leg) } });
   return { type: 'FeatureCollection', features };
 }
 
