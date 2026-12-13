@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from api import auth, events, work
 from api.context import StateDep, UserCtx, WsCtx, audit
-from api.core import composio, crypto, google
+from api.core import composio, composio_apps, crypto, google
 from api.core import serialize as ser
 from api.core.errors import Problem, UpstreamUnavailable, bad_request, conflict, not_found
 from api.core.providers import CONNECTION_COLUMNS, ConnectionRef, google_access_token, google_refresh_token
@@ -57,9 +57,9 @@ def list_providers(ctx: UserCtx) -> dict:
     s = ctx.settings
     items = [{"id": "google_sheets", "name": "Google Sheets", "kind": "direct", "available": s.google_enabled}]
     if s.composio_enabled:
-        for app, name in sorted(composio.APP_NAMES.items()):
-            items.append({"id": f"composio:{app}", "name": name, "kind": "composio",
-                          "available": app in s.composio_auth_configs})  # fmt: skip
+        ready = set(composio.available_apps(s))
+        for app, name in composio.APP_NAMES.items():
+            items.append({"id": f"composio:{app}", "name": name, "kind": "composio", "available": app in ready})
     # Files need no sign-in and no credentials on the server (migration 080).
     items.append({"id": "upload", "name": "Upload files", "kind": "upload", "available": True})
     return {"items": items}
@@ -295,8 +295,18 @@ def browse(connection_id: UUID, ctx: WsCtx, parent_id: Annotated[str | None, Que
     if row["status"] != "active":
         raise conflict("the connection is not active", code="connection_not_active")
     ref = ConnectionRef.from_row(row)
-    if ref.app != "airtable":
+    account = ref.composio_connected_account_id or ""
+    if composio_apps.is_app(ref.app):
+        title, items = composio_apps.browse(ctx.settings, ref.app, account, ctx.workspace_id, parent_id)
+    elif ref.app == "airtable":
+        title = "Tables" if parent_id else "Bases"
+        items = composio.airtable_browse(ctx.settings, account, ctx.workspace_id, parent_id)
+    else:
         raise conflict(f"browsing {ref.app} is not supported yet")
-    items = composio.airtable_browse(ctx.settings, ref.composio_connected_account_id or "", ctx.workspace_id, parent_id)
-    return {"items": [{"id": i.id, "name": i.name, "kind": i.kind, "selectable": i.selectable} for i in items]}
-
+    # A selectable item at the top level has no parent to name its source by: "default"
+    # (QuickBooks and Xero read one company per connection).
+    return {
+        "title": title,
+        "items": [{"id": i.id, "name": i.name, "kind": i.kind, "selectable": i.selectable,
+                   **({"external_id": parent_id or "default"} if i.selectable else {})} for i in items],
+    }  # fmt: skip

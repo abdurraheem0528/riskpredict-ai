@@ -362,7 +362,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List bases/tables in a Composio connection (Google uses the Picker instead) */
+        /**
+         * List what can be read in a Composio connection (Google uses the Picker instead)
+         * @description At most two levels. Items with `selectable: false` open the next level (pass their id as
+         *     `parent_id`): Airtable bases, Zoho organisations, Excel workbooks. A selectable item becomes a
+         *     source with `external_id` = the item's `external_id` and `external_table_id` = its `id`:
+         *     Airtable tables, a Zoho organisation's suppliers, bills or purchase orders, an Excel worksheet,
+         *     or, at the top level, QuickBooks' and Xero's suppliers, bills or purchase orders.
+         */
         get: operations["browseConnection"];
         put?: never;
         post?: never;
@@ -3304,7 +3311,7 @@ export interface operations {
     browseConnection: {
         parameters: {
             query?: {
-                /** @description Omit for top level (e.g. Airtable bases); a base id lists its tables */
+                /** @description Omit for top level (e.g. Airtable bases); a base, organisation or workbook id lists what is in it */
                 parent_id?: string;
             };
             header: {
@@ -3325,13 +3332,17 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
+                        /** @description What this level lists, e.g. Bases, Organisations, Workbooks, What to read */
+                        title?: string;
                         items: {
                             id: string;
                             name: string;
                             /** @enum {string} */
-                            kind: "base" | "table";
+                            kind: "base" | "table" | "company" | "workbook" | "sheet";
                             /** @description true when it can become a source */
                             selectable: boolean;
+                            /** @description Selectable items: the source's external_id (the parent's id, or "default" at the top level) */
+                            external_id?: string;
                         }[];
                     };
                 };

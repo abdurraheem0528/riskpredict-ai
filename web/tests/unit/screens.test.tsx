@@ -69,7 +69,8 @@ describe('screens', () => {
     // the down feed is named for hover and keyboard focus
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('NewsData: paused by its rate limit (daily limit reached)');
     expect(screen.getByText(/what 10 global feeds see/)).toBeInTheDocument();
-    expect(screen.getByText('Google Sheets, Airtable or upload a file')).toBeInTheDocument();
+    // six tools: three by name, so the line stays short
+    expect(screen.getByText('Google Sheets, QuickBooks, Zoho Books and 3 more tools, or upload a file')).toBeInTheDocument();
     // Register and Scenarios wait for a source; one blue button.
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByText('Risks').closest('.ib')).toHaveAttribute('aria-disabled', 'true');

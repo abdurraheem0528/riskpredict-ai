@@ -1,7 +1,9 @@
 // design/project/Connect.dc.html — Sources. The tiles are GET /v1/connections/providers
 // (Google Sheets directly, others through Composio, and uploaded files), never a fixed list.
 // Google uses OAuth then the Google Picker; Composio uses its hosted sign-in, then browsing
-// bases and tables; "Upload files" opens the drop zones (src/screens/Upload.tsx).
+// what the tool holds (Airtable bases and tables; QuickBooks, Xero and Zoho suppliers, bills and
+// purchase orders; Excel workbooks and worksheets); "Upload files" opens the drop zones
+// (src/screens/Upload.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useBrowse, useConnection, useConnections, useMapEntities, useProviders, useSources, type Connection, type S } from '../api/queries';
@@ -24,7 +26,11 @@ import { UploadPanel } from './Upload';
 const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'mapping_suggested';
 // Monograms as the Connect design draws them; other tools use their initials.
 const UPLOAD = 'upload';
-const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL' };
+const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL', zoho_books: 'ZB', zoho_inventory: 'ZI' };
+// What each tool is read for, under its name on the tile.
+const ACCOUNTING = 'Suppliers, bills, orders';
+const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'Workbooks on OneDrive', airtable: 'Bases and tables' };
+const appOf = (provider: string) => provider.replace(/^composio:/, '');
 const monogram = (name: string) => {
   const known = MONOGRAMS[name.toLowerCase().replace(/[^a-z]/g, '')];
   if (known) return known;
@@ -144,7 +150,7 @@ export function Connect() {
             {items.map((p) => {
               const c = byProvider.get(p.id);
               const on = p.kind === 'upload' ? uploading : !!c && selConn?.id === c.id;
-              let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : 'Bases and tables' };
+              let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : SUBTITLES[appOf(p.id)] ?? 'Tables' };
               if (!p.available) sub = { text: 'Not set up on this server' };
               else if (p.kind === 'upload') sub = c?.source_count ? { text: plural(c.source_count, 'file') } : sub;
               else if (c?.status === 'active') sub = { text: 'Connected · live', tone: 'tx-live' };
@@ -272,7 +278,7 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
   const addBtn = editor && live && (google || !browsing) ? (
     <button type="button" className={`b ${primary ? 'sec2' : 'pri'}`} style={{ flex: 1, minWidth: 0 }} disabled={busy} onClick={() => (google ? pick.mutate() : setBrowsing(true))}>
       {busy && <span className="spin" />}
-      {google ? (mine.length ? 'Add a sheet' : 'Pick a sheet') : 'Choose a table'}
+      {google ? (mine.length ? 'Add a sheet' : 'Pick a sheet') : appOf(conn.provider) === 'excel' ? 'Choose a worksheet' : appOf(conn.provider) === 'airtable' ? 'Choose a table' : 'Choose what to read'}
     </button>
   ) : null;
 
@@ -360,29 +366,36 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
   );
 }
 
-function Browse({ conn, onPick, onCancel }: { conn: Connection; onPick: (base: string, table: string) => void; onCancel: () => void }) {
+function Browse({ conn, onPick, onCancel }: { conn: Connection; onPick: (externalId: string, table: string) => void; onCancel: () => void }) {
   const { workspace } = useSession();
-  const [base, setBase] = useState<{ id: string; name: string } | null>(null);
-  const list = useBrowse(workspace.id, conn.id, base?.id);
+  // The open level (a base, organisation or workbook); null at the top.
+  const [open, setOpen] = useState<{ id: string; name: string; auto: boolean } | null>(null);
+  const list = useBrowse(workspace.id, conn.id, open?.id);
+  const items = list.data?.items;
+  // One organisation or workbook only: open it, so the first thing seen is what to read.
+  useEffect(() => {
+    if (!open && items?.length === 1 && !items[0].selectable) setOpen({ id: items[0].id, name: items[0].name, auto: true });
+  }, [open, items]);
+  const back = open && !open.auto;
   return (
     <div style={{ display: 'flex', flexDirection: 'column', paddingTop: 14, borderTop: '1px solid var(--rule)', maxHeight: 260, overflow: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span className="lbl">{base ? base.name : 'Bases'}</span>
-        <button type="button" className="b plain bsm" onClick={() => (base ? setBase(null) : onCancel())}>
-          {base ? 'All bases' : 'Cancel'}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <span className="lbl" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{open ? open.name : list.data?.title ?? 'Tables'}</span>
+        <button type="button" className="b plain bsm" onClick={() => (back ? setOpen(null) : onCancel())}>
+          {back ? 'Back' : 'Cancel'}
         </button>
       </div>
       {list.isPending && <SkeletonRows n={3} h={36} />}
       {list.isError && <ErrorState error={list.error} retry={() => void list.refetch()} />}
       {list.isSuccess && list.data.items.length === 0 && <span className="t13" style={{ padding: '8px 0' }}>Nothing here to read.</span>}
-      {list.data?.items.map((it) => (
+      {items?.map((it) => (
         <button
           key={it.id}
           type="button"
           className="mi"
           style={{ margin: '0 -12px' }}
           disabled={it.kind === 'table' && !it.selectable}
-          onClick={() => (it.kind === 'base' ? setBase({ id: it.id, name: it.name }) : base && onPick(base.id, it.id))}
+          onClick={() => (it.selectable ? onPick(it.external_id ?? open?.id ?? 'default', it.id) : setOpen({ id: it.id, name: it.name, auto: false }))}
         >
           <span>{it.name}</span>
           <Icon name="chev" size={14} stroke={2} />
