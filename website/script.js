@@ -84,7 +84,7 @@ const inspScope = document.getElementById('inspScope');
 const inspMatch = document.getElementById('inspMatch');
 const inspImpacts = document.getElementById('inspImpacts');
 
-function render() {
+function render(animateBars = false) {
   const f = FEEDS[currentFeed];
   const scale = TF_SCALE[currentTf];
 
@@ -113,6 +113,15 @@ function render() {
         return `<div class="bar-pair"><div class="bar-fill primary" style="height:${bH}%"></div><div class="bar-fill secondary" style="height:${sH}%"></div></div>`;
       })
       .join('');
+
+    if (animateBars && typeof gsap !== 'undefined') {
+      gsap.from('#chartBars .bar-fill', {
+        scaleY: 0,
+        duration: 0.55,
+        stagger: 0.02,
+        ease: 'power3.out',
+      });
+    }
   }
 }
 
@@ -121,7 +130,7 @@ document.querySelectorAll('.feed-item').forEach((btn) => {
     document.querySelectorAll('.feed-item').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     currentFeed = btn.dataset.key;
-    render();
+    render(true);
   });
 });
 
@@ -130,7 +139,7 @@ document.querySelectorAll('.tf-btn').forEach((btn) => {
     document.querySelectorAll('.tf-btn').forEach((b) => b.classList.remove('active'));
     btn.classList.add('active');
     currentTf = btn.dataset.tf;
-    render();
+    render(true);
   });
 });
 
@@ -154,22 +163,123 @@ if (copyBtn) {
   });
 }
 
-const copyTermBtn = document.getElementById('copyTermBtn');
-if (copyTermBtn) {
-  copyTermBtn.addEventListener('click', () => {
-    const snippet = [
-      'aegis connect --source "Suppliers.xlsx" --sync live',
-      'aegis score --feeds sanctions,shipping,cyber,trade',
-      'aegis ask "What happens to our Taiwan suppliers and EU routes if Bab el-Mandeb closes for 30 days?"',
-    ].join('\n');
-    if (navigator.clipboard) navigator.clipboard.writeText(snippet).catch(() => {});
-    copyTermBtn.textContent = 'copied';
-    copyTermBtn.classList.add('copied');
-    setTimeout(() => {
-      copyTermBtn.textContent = 'copy';
-      copyTermBtn.classList.remove('copied');
-    }, 1200);
+// Interactive integrations hub tiles
+const intTiles = document.querySelectorAll('.int-tile');
+const intLog = document.getElementById('intLog');
+intTiles.forEach((tile) => {
+  tile.addEventListener('click', () => {
+    intTiles.forEach((t) => t.classList.remove('active'));
+    tile.classList.add('active');
+    if (intLog && tile.dataset.log) {
+      intLog.textContent = tile.dataset.log;
+      if (typeof gsap !== 'undefined') {
+        gsap.fromTo(intLog, { opacity: 0.35, y: 3 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out' });
+      }
+    }
+  });
+});
+
+render(false);
+
+// GSAP 3 + ScrollTrigger Motion Choreography
+if (typeof gsap !== 'undefined') {
+  if (typeof ScrollTrigger !== 'undefined') {
+    gsap.registerPlugin(ScrollTrigger);
+  }
+
+  const mm = gsap.matchMedia();
+  mm.add('(prefers-reduced-motion: no-preference)', () => {
+    // 1. Hero entrance timeline
+    const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+    heroTl
+      .from('.site-header', { y: -12, opacity: 0, duration: 0.6 })
+      .from('.hero-stagger', { y: 20, opacity: 0, duration: 0.75, stagger: 0.1 }, '-=0.35')
+      .from('#heroPanelCenter', { y: 30, scale: 0.985, opacity: 0, duration: 0.85 }, '-=0.45')
+      .from('#heroPanelLeft', { x: 26, y: 18, opacity: 0, duration: 0.85 }, '-=0.65')
+      .from('#heroPanelRight', { x: -24, y: 20, opacity: 0, duration: 0.85 }, '-=0.72')
+      .from('#chartBars .bar-fill', { scaleY: 0, duration: 0.7, stagger: 0.025, ease: 'power3.out' }, '-=0.55');
+
+    // 2. Subtle desktop scroll parallax on overlapping hero panels
+    if (typeof ScrollTrigger !== 'undefined' && window.innerWidth >= 1024) {
+      gsap.to('#heroPanelLeft', {
+        y: 26,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '.showcase-wrap',
+          start: 'top 70%',
+          end: 'bottom top',
+          scrub: true,
+        },
+      });
+      gsap.to('#heroPanelRight', {
+        y: -28,
+        ease: 'none',
+        scrollTrigger: {
+          trigger: '.showcase-wrap',
+          start: 'top 70%',
+          end: 'bottom top',
+          scrub: true,
+        },
+      });
+    }
+
+    // 3. Scroll-triggered section headings, prefooter & footer
+    if (typeof ScrollTrigger !== 'undefined') {
+      gsap.utils.toArray('.gsap-fade').forEach((el) => {
+        gsap.from(el, {
+          y: 22,
+          opacity: 0,
+          duration: 0.8,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 86%',
+            once: true,
+          },
+        });
+      });
+
+      // 4. Staggered 3D studio feature cards
+      gsap.from('.gsap-card', {
+        y: 28,
+        scale: 0.975,
+        opacity: 0,
+        duration: 0.85,
+        stagger: 0.12,
+        ease: 'power3.out',
+        scrollTrigger: {
+          trigger: '.features-grid',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      // 5. Integrations studio banner + staggered connector tiles
+      gsap.from('.gsap-banner', {
+        y: 26,
+        scale: 0.98,
+        opacity: 0,
+        duration: 0.85,
+        ease: 'power3.out',
+        scrollTrigger: {
+          trigger: '.gsap-banner',
+          start: 'top 84%',
+          once: true,
+        },
+      });
+
+      gsap.from('.int-tile', {
+        y: 14,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.055,
+        ease: 'power2.out',
+        scrollTrigger: {
+          trigger: '#integrationsGrid',
+          start: 'top 85%',
+          once: true,
+        },
+      });
+    }
   });
 }
-
-render();
