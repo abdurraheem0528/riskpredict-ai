@@ -12,6 +12,10 @@ REST API v3.1 (checked against docs.composio.dev, Nov 2026):
 * ``POST /tools/execute/{TOOL_SLUG}`` {connected_account_id, user_id, arguments}
   → {data, successful, error}
 * ``POST /trigger_instances/{SLUG}/upsert`` {connected_account_id, user_id}
+* ``GET /auth_configs?toolkit_slug=`` → {items: [{id, status, is_composio_managed, toolkit: {slug}}]}
+* ``POST /auth_configs`` {toolkit: {slug}, auth_config: {type: use_composio_managed_auth, name}}
+  → {auth_config: {id, ...}}
+* ``GET /tools/{TOOL_SLUG}`` → {input_parameters: {properties, required}, ...}
 
 Webhooks are signed with ``webhook-id``, ``webhook-timestamp`` and
 ``webhook-signature: v1,<base64 HMAC-SHA256>`` over
@@ -40,9 +44,20 @@ from api.core.errors import UpstreamAuthError, UpstreamNotFound, UpstreamUnavail
 SERVICE = "Composio"
 TOLERANCE_SECONDS = 300
 
-# Apps we can read rows from. A provider is offered only when it is listed here
-# and has an auth config in COMPOSIO_AUTH_CONFIGS.
-APP_NAMES = {"airtable": "Airtable"}
+# Apps we can read rows from. A provider is offered when it is listed here and either has an
+# auth config in COMPOSIO_AUTH_CONFIGS or is in MANAGED: Composio signs people in with its own
+# OAuth app, and the auth config is found or made on first use (``auth_config_for``).
+APP_NAMES = {  # in the order the Connect screen lists them
+    "quickbooks": "QuickBooks",
+    "xero": "Xero",
+    "zoho_books": "Zoho Books",
+    "zoho_inventory": "Zoho Inventory",
+    "excel": "Excel",
+    "airtable": "Airtable",
+}
+# Xero has no Composio-managed app: it needs the company's own Xero developer app, set up as an
+# auth config in Composio and named in COMPOSIO_AUTH_CONFIGS (``xero:ac_...``).
+MANAGED = frozenset({"airtable", "quickbooks", "zoho_books", "zoho_inventory", "excel"})
 
 
 def user_id_for(workspace_id: UUID | str) -> str:
@@ -73,7 +88,87 @@ def _send(settings: Settings, method: str, path: str, **kw) -> httpx.Response:
 def available_apps(settings: Settings) -> list[str]:
     if not settings.composio_enabled:
         return []
-    return sorted(a for a in settings.composio_auth_configs if a in APP_NAMES)
+    return sorted(a for a in APP_NAMES if a in settings.composio_auth_configs or a in MANAGED)
+
+
+_auth_configs: dict[str, str] = {}
+
+
+def auth_config_for(settings: Settings, app: str) -> str:
+    """The auth config people sign in through: the one named in COMPOSIO_AUTH_CONFIGS, else the
+    project's existing one for the toolkit, else a new Composio-managed one (managed apps only)."""
+    if explicit := settings.composio_auth_configs.get(app):
+        return explicit
+    if app not in MANAGED:
+        raise UpstreamUnavailable(SERVICE, f"no Composio auth config for {app}")
+    if hit := _auth_configs.get(app):
+        return hit
+    found = _send(settings, "GET", "/auth_configs", params={"toolkit_slug": app, "limit": 50}).json()
+    live = [
+        c for c in (found.get("items") or [])
+        if isinstance(c, dict) and c.get("id") and str(c.get("status") or "ENABLED").upper() == "ENABLED"
+        and str((c.get("toolkit") or {}).get("slug") or app).lower() == app
+    ]  # fmt: skip
+    live.sort(key=lambda c: not c.get("is_composio_managed"))
+    if live:
+        ac = str(live[0]["id"])
+    else:
+        made = _send(settings, "POST", "/auth_configs", json={
+            "toolkit": {"slug": app},
+            "auth_config": {"type": "use_composio_managed_auth", "name": f"RiskPredict {APP_NAMES.get(app, app)}"},
+        }).json()  # fmt: skip
+        ac = str((made.get("auth_config") or {}).get("id") or "")
+        if not ac:
+            raise UpstreamUnavailable(SERVICE, f"Composio did not set up sign-in for {app}")
+    _auth_configs[app] = ac
+    return ac
+
+
+# --- tool arguments ------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ToolParams:
+    properties: frozenset[str]
+    required: frozenset[str]
+
+
+_tool_params: dict[str, ToolParams] = {}
+
+
+def tool_params(settings: Settings, slug: str) -> ToolParams | None:
+    """The argument names a tool takes, from its published input schema (cached). None when
+    Composio cannot say."""
+    if hit := _tool_params.get(slug):
+        return hit
+    try:
+        data = _send(settings, "GET", f"/tools/{quote(slug, safe='')}").json()
+    except (UpstreamUnavailable, UpstreamNotFound):
+        return None
+    schema = data.get("input_parameters") or data.get("parameters") or {}
+    if not isinstance(schema, dict):
+        return None
+    props = schema.get("properties") or {}
+    params = ToolParams(frozenset(props) if isinstance(props, dict) else frozenset(),
+                        frozenset(x for x in schema.get("required") or [] if isinstance(x, str)))  # fmt: skip
+    _tool_params[slug] = params
+    return params
+
+
+def fit_args(settings: Settings, slug: str, wanted: list[tuple[tuple[str, ...], Any, bool]]) -> dict:
+    """Arguments for a tool from ``(names it may go by, value, needed)``: each value goes under
+    the first name the tool's schema has. When the schema is unknown, needed values go under
+    their first name and optional ones are left out."""
+    params = tool_params(settings, slug)
+    args: dict[str, Any] = {}
+    for names, value, needed in wanted:
+        if params is not None and params.properties:
+            name = next((n for n in names if n in params.properties), None)
+            if name is not None and name not in args:
+                args[name] = value
+        elif needed:
+            args.setdefault(names[0], value)
+    return args
 
 
 @dataclass(frozen=True)
@@ -84,9 +179,7 @@ class Link:
 
 
 def create_link(settings: Settings, app: str, workspace_id: UUID | str, callback_url: str) -> Link:
-    auth_config = settings.composio_auth_configs.get(app)
-    if not auth_config:
-        raise UpstreamUnavailable(SERVICE, f"no Composio auth config for {app}")
+    auth_config = auth_config_for(settings, app)
     resp = _send(
         settings,
         "POST",

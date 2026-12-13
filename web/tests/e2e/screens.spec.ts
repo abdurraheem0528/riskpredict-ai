@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { http, HttpResponse } from 'msw';
 import type { Page } from '@playwright/test';
 import { test, expect, mapSettled, noSheetScroll, sheetBodyHeight, shot, openBriefing } from './fixtures';
-import { API, PENDING, WORST_HEADLINES, capeCase, entities, hormuzCase, risks, worstCase } from '../fixtures/data';
+import { API, PENDING, WORST_HEADLINES, capeCase, connection, entities, hormuzCase, qbConnection, risks, worstCase } from '../fixtures/data';
 
 /** Lines of text in a box of the given line height. */
 const lines = (box: { height: number } | null, lh: number) => Math.round((box?.height ?? 0) / lh);
@@ -196,6 +196,20 @@ test.describe('active workspace', () => {
     await expect(page.getByText('Step 1 of 3')).toHaveCount(0);
     await mapSettled(page);
     await shot(page, '2-connect', info.project.name);
+  });
+
+  test('connect: an accounting tool, then what to read from it', async ({ page, network }, info) => {
+    network.use(http.get(`${API}/v1/connections`, () => HttpResponse.json({ items: [connection, qbConnection] })));
+    await page.goto('/connect');
+    await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers, bills');
+    await expect(page.getByRole('button', { name: /^XL\s*Excel/ })).toContainText('OneDrive files');
+    await page.getByRole('button', { name: /QuickBooks/ }).click();
+    const panel = page.locator('.side, .fold').filter({ visible: true });
+    await panel.getByRole('button', { name: 'Choose what to read' }).click();
+    await expect(panel.getByText('What to read')).toBeVisible();
+    for (const name of ['Suppliers', 'Bills', 'Purchase orders']) await expect(panel.getByRole('button', { name })).toBeVisible();
+    await mapSettled(page);
+    await shot(page, '2d-accounting', info.project.name);
   });
 
   test('upload: drop zones, then invoices and orders read and checked', async ({ page }, info) => {

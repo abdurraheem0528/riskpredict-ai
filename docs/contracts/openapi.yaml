@@ -595,11 +595,17 @@ paths:
     get:
       tags: [connections]
       operationId: browseConnection
-      summary: List bases/tables in a Composio connection (Google uses the Picker instead)
+      summary: List what can be read in a Composio connection (Google uses the Picker instead)
+      description: |
+        At most two levels. Items with `selectable: false` open the next level (pass their id as
+        `parent_id`): Airtable bases, Zoho organisations, Excel workbooks. A selectable item becomes a
+        source with `external_id` = the item's `external_id` and `external_table_id` = its `id`:
+        Airtable tables, a Zoho organisation's suppliers, bills or purchase orders, an Excel worksheet,
+        or, at the top level, QuickBooks' and Xero's suppliers, bills or purchase orders.
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
         - {$ref: "#/components/parameters/ConnectionIdPath"}
-        - {name: parent_id, in: query, description: "Omit for top level (e.g. Airtable bases); a base id lists its tables", schema: {type: string}}
+        - {name: parent_id, in: query, description: "Omit for top level (e.g. Airtable bases); a base, organisation or workbook id lists what is in it", schema: {type: string}}
       responses:
         "200":
           description: OK
@@ -609,6 +615,7 @@ paths:
                 type: object
                 required: [items]
                 properties:
+                  title: {type: string, description: "What this level lists, e.g. Bases, Organisations, Workbooks, What to read"}
                   items:
                     type: array
                     items:
@@ -617,8 +624,9 @@ paths:
                       properties:
                         id: {type: string}
                         name: {type: string}
-                        kind: {type: string, enum: [base, table]}
+                        kind: {type: string, enum: [base, table, company, workbook, sheet]}
                         selectable: {type: boolean, description: true when it can become a source}
+                        external_id: {type: string, description: "Selectable items: the source's external_id (the parent's id, or \"default\" at the top level)"}
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
 

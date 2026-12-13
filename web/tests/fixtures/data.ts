@@ -26,6 +26,11 @@ export const tokens = (): S['Tokens'] => ({
 
 export const providers: S['Provider'][] = [
   { id: 'google_sheets', name: 'Google Sheets', kind: 'direct', available: true },
+  { id: 'composio:quickbooks', name: 'QuickBooks', kind: 'composio', available: true },
+  { id: 'composio:xero', name: 'Xero', kind: 'composio', available: false },
+  { id: 'composio:zoho_books', name: 'Zoho Books', kind: 'composio', available: true },
+  { id: 'composio:zoho_inventory', name: 'Zoho Inventory', kind: 'composio', available: true },
+  { id: 'composio:excel', name: 'Excel', kind: 'composio', available: true },
   { id: 'composio:airtable', name: 'Airtable', kind: 'composio', available: true },
   { id: 'upload', name: 'Upload files', kind: 'upload', available: true },
 ];
@@ -593,6 +598,19 @@ const CATEGORIES_TEXT: Record<S['RiskCategory'], string> = {
 export const connection: S['Connection'] = {
   id: CONN, provider: 'google_sheets', display_name: 'Google Sheets', status: 'active', status_reason: null,
   account_label: 'ops@kestrel.test', source_count: 2, watch: { expires_at: iso(-6 * D), renew_after: iso(-5 * D) }, created_at: iso(20 * D), updated_at: iso(H),
+};
+// A QuickBooks company connected through Composio, nothing read from it yet.
+export const QB_CONN = '7d1f3c2a-0000-4000-8000-0000000000c3';
+export const qbConnection: S['Connection'] = {
+  ...connection, id: QB_CONN, provider: 'composio:quickbooks', display_name: 'QuickBooks', account_label: null, source_count: 0, watch: null, created_at: iso(H),
+};
+export const qbBrowse = {
+  title: 'What to read',
+  items: [
+    { id: 'vendors', name: 'Suppliers', kind: 'table' as const, selectable: true, external_id: 'default' },
+    { id: 'bills', name: 'Bills', kind: 'table' as const, selectable: true, external_id: 'default' },
+    { id: 'purchase_orders', name: 'Purchase orders', kind: 'table' as const, selectable: true, external_id: 'default' },
+  ],
 };
 const col = (index: number, name: string, samples: string[]): S['SourceColumn'] => ({ index, name, samples });
 export const sourceActive: S['Source'] = {

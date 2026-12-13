@@ -1,5 +1,5 @@
-"""Reading a source's rows from its tool (Google Sheets directly, Airtable via Composio), or
-from an uploaded file's stored rows.
+"""Reading a source's rows from its tool (Google Sheets directly; Airtable, accounting tools and
+Excel via Composio), or from an uploaded file's stored rows.
 
 Shared by the API (creating a source, previewing a mapping) and the worker
 (syncs). Row contents stay in memory and are never logged.
@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
-from api.core import composio, crypto, google
+from api.core import composio, composio_apps, crypto, google
 from api.core.config import Settings
 from api.core.errors import UpstreamAuthError, UpstreamUnavailable
 from api.core.mapping import RawRow
@@ -195,10 +195,20 @@ def read_upload(db: Any, conn: ConnectionRef, upload_id: str, header_row: int, m
 
 
 def read_composio(settings: Settings, conn: ConnectionRef, base_id: str, table_id: str,
-                  max_rows: int | None = None) -> Table:  # fmt: skip
+                  max_rows: int | None = None, header_row: int = 1) -> Table:  # fmt: skip
+    account = conn.composio_connected_account_id or ""
+    if composio_apps.is_app(conn.app):
+        got = composio_apps.read(
+            settings, conn.app, account, conn.workspace_id, base_id, table_id, max_rows or MAX_ROWS
+        )
+        if got.grid is not None:  # Excel: a worksheet, read like a Google Sheet
+            return grid_table(got.grid, header_row, max_rows, got.name, got.url)
+        assert got.rows is not None
+        header = got.rows.header
+        rows = [RawRow(row_number=None, record_id=rid, values=vals) for rid, vals in got.rows.rows]
+        return Table(name=got.name, url=got.url, columns=_columns(header, rows), rows=rows, header=header)
     if conn.app != "airtable":
         raise UpstreamUnavailable(composio.SERVICE, f"reading {conn.app} is not supported yet")
-    account = conn.composio_connected_account_id or ""
     tables = composio.airtable_tables(settings, account, conn.workspace_id, base_id)
     meta = next((t for t in tables if t.get("id") == table_id or t.get("name") == table_id), None)
     if meta is None:
@@ -228,7 +238,7 @@ def read(settings: Settings, conn: ConnectionRef, kind: str, external_id: str, e
         return read_upload(db, conn, external_id, header_row, max_rows)
     if kind == "google_sheet":
         return read_google(settings, conn, external_id, external_table_id, header_row, max_rows, first_pick=first_pick)
-    return read_composio(settings, conn, external_id, external_table_id, max_rows)
+    return read_composio(settings, conn, external_id, external_table_id, max_rows, header_row)
 
 
 def row_url(source_url: str | None, kind: str, row_number: int | None, row_key: str) -> str | None:
