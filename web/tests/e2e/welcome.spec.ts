@@ -39,7 +39,7 @@ test('landing page', async ({ page }, info) => {
   await page.addStyleTag({ content: '.top { position: static !important; }' });
   const parts = page.locator('main > section, body > footer');
   const n = await parts.count();
-  for (let i = 1; i < n; i++) {
+  for (let i = 0; i < n; i++) {
     await parts.nth(i).screenshot({ path: `${process.env.SHOT_DIR ?? 'screenshots'}/${info.project.name}/welcome-${String(i).padStart(2, '0')}.png`, animations: 'disabled' });
   }
 });
