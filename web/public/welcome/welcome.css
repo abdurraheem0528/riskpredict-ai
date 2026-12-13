@@ -403,9 +403,9 @@ h3 { font-size: 21px; line-height: 1.25; font-weight: 580; letter-spacing: -0.01
   .panel { grid-template-columns: 1fr; min-height: 0; }
   /* the story stacks: lines, then a band of the chart, then the card, so nothing overlaps */
   .story { aspect-ratio: auto; display: flex; flex-direction: column; }
-  .story-lines { position: relative; padding-bottom: 0; }
-  .chart { position: relative; inset: auto; height: 210px; margin-top: -8px; }
-  .risk-card { position: relative; right: auto; bottom: auto; width: auto; margin: -24px 14px 14px; }
+  .story-lines { position: relative; order: 1; padding-bottom: 0; }
+  .chart { position: relative; order: 2; inset: auto; height: 200px; }
+  .risk-card { position: relative; order: 3; right: auto; bottom: auto; width: auto; margin: -20px 14px 14px; }
   .rank li { grid-template-columns: 8em 1fr 2em; }
   .match-list li { flex-direction: column; align-items: flex-start; gap: 2px; }
   .match-list .to { text-align: left; }
