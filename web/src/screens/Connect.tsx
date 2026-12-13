@@ -28,8 +28,8 @@ const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'map
 const UPLOAD = 'upload';
 const MONOGRAMS: Record<string, string> = { airtable: 'AT', notion: 'NO', quickbooks: 'QB', xero: 'XE', salesforce: 'SF', hubspot: 'HS', excel: 'XL', zoho_books: 'ZB', zoho_inventory: 'ZI' };
 // What each tool is read for, under its name on the tile.
-const ACCOUNTING = 'Suppliers and orders';
-const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'OneDrive workbooks', airtable: 'Bases and tables' };
+const ACCOUNTING = 'Suppliers, bills';
+const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'OneDrive files', airtable: 'Bases and tables' };
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
 const monogram = (name: string) => {
   const known = MONOGRAMS[name.toLowerCase().replace(/[^a-z]/g, '')];
@@ -151,7 +151,7 @@ export function Connect() {
               const c = byProvider.get(p.id);
               const on = p.kind === 'upload' ? uploading : !!c && selConn?.id === c.id;
               let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : SUBTITLES[appOf(p.id)] ?? 'Tables' };
-              if (!p.available) sub = { text: 'Not set up on this server' };
+              if (!p.available) sub = { text: 'Needs setup' };
               else if (p.kind === 'upload') sub = c?.source_count ? { text: plural(c.source_count, 'file') } : sub;
               else if (c?.status === 'active') sub = { text: 'Connected · live', tone: 'tx-live' };
               else if (c?.status === 'needs_reauth' || c?.status === 'error') sub = { text: 'Needs reconnecting', tone: 'tx-danger' };

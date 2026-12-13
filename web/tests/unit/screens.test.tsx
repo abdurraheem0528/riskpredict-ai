@@ -492,7 +492,7 @@ describe('screens', () => {
   it('Connect: tools come from the API', async () => {
     server.use(http.get(`${API}/v1/connections/providers`, () => HttpResponse.json({ items: [{ id: 'google_sheets', name: 'Google Sheets', kind: 'direct', available: false }] })));
     boot('/connect');
-    expect(await screen.findByText('Not set up on this server')).toBeInTheDocument();
+    expect(await screen.findByText('Needs setup')).toBeInTheDocument();
     expect(screen.queryByText('Airtable')).not.toBeInTheDocument();
   });
 });
