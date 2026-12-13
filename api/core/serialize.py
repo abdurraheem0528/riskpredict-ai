@@ -209,6 +209,7 @@ def entity(row: dict) -> dict:
             "spend_currency": row["spend_currency"],
             "revenue_share": float(row["revenue_share"]) if row["revenue_share"] is not None else None,
             "criticality": row["criticality"],
+            "importance": entity_importance(row),
         },
         "attrs": row["attrs"] or {},
         "lineage": {
@@ -480,6 +481,31 @@ def risk(row: dict) -> dict:
         "story": story(row),
         "where": where(row),
         "lead": lead(row),
+        **impact_basis(row),
+    }
+
+
+def entity_importance(row: dict) -> dict:
+    """``{level, source, why}``: the level a person set, else the AI's suggestion (engine 1.4.0)."""
+    if row.get("criticality"):
+        return {"level": row["criticality"], "source": "set", "why": None}
+    ai = (row.get("attrs") or {}).get("importance_ai")
+    if isinstance(ai, dict) and ai.get("level") in ("low", "medium", "high", "critical"):
+        return {"level": ai["level"], "source": "ai", "why": ai.get("why") or None}
+    return {"level": None, "source": "default", "why": None}
+
+
+def impact_basis(row: dict) -> dict:
+    """``reason`` (engine 1.4.0: one plain line on why the business is exposed) and
+    ``importance`` ({level, source}: set by a person, suggested by AI, or not set) from the
+    risk's factors; both null on a risk scored before 1.4.0."""
+    factors = row.get("factors") if isinstance(row.get("factors"), dict) else {}
+    imp = factors.get("impact") if isinstance(factors.get("impact"), dict) else {}
+    reason = factors.get("reason")
+    source = imp.get("importance_source")
+    return {
+        "reason": reason if isinstance(reason, str) and reason else None,
+        "importance": {"level": imp.get("criticality"), "source": source} if source in ("set", "ai", "default") else None,
     }
 
 

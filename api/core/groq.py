@@ -1,9 +1,11 @@
-"""Groq for exactly three jobs (contracts decision 9):
+"""Groq for exactly four jobs (contracts decision 9):
 
 1. suggesting a column mapping, which the user then confirms,
-2. wording the advice text for a risk, and
+2. wording the advice text for a risk,
 3. wording the assistant's replies and briefing (``chat_tools``; ``api/assistant``), whose
-   numbers come only from the database and the engine and are checked in code.
+   numbers come only from the database and the engine and are checked in code, and
+4. suggesting an importance label for a supplier with no criticality (``api/core/importance``;
+   engine 1.4.0): a label the engine weighs with its fixed table, and a person can override.
 
 Groq never produces a number that is stored as a score. Model ids come from
 ``GROQ_MAPPING_MODEL`` / ``GROQ_ADVICE_MODEL`` / ``GROQ_CHAT_MODEL`` (defaults:

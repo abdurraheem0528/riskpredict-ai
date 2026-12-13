@@ -17,6 +17,7 @@ import logging
 import re
 import unicodedata
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal, InvalidOperation
 from typing import Any, Callable, Iterable
 
@@ -47,7 +48,7 @@ FIELDS: dict[str, tuple[str, tuple[str, ...], bool]] = {
     "ports": ("Ports (UN/LOCODE)", ("supplier", "site", "route", "port"), True),
     "route_origin_port": ("Route origin port", ("route",), False),
     "route_destination_port": ("Route destination port", ("route",), False),
-    "via_chokepoints": ("Via chokepoints", ("route",), True),
+    "via_chokepoints": ("Via chokepoints", ("route", "supplier", "site"), True),
     "currency": ("Currency (ISO 4217)", ("supplier", "customer", "currency"), False),
     "currencies": ("Currencies (ISO 4217)", ("supplier", "customer", "currency"), True),
     "hs_code": ("HS code", ("supplier", "commodity"), True),
@@ -57,6 +58,10 @@ FIELDS: dict[str, tuple[str, tuple[str, ...], bool]] = {
     "spend_currency": ("Spend currency", ("supplier",), False),
     "revenue_share": ("Revenue share", ("customer",), False),
     "criticality": ("Criticality", ALL, False),
+    "makes": ("What they make", ("supplier",), False),
+    "sole_source": ("Only supplier (yes/no)", ("supplier",), False),
+    "next_delivery_due": ("Next delivery due", ("supplier",), False),
+    "next_delivery_value": ("Next delivery value", ("supplier",), False),
     "notes": ("Notes", ALL, False),
     "ignore": ("Ignore", ALL, False),
 }
@@ -113,8 +118,9 @@ def validate_spec(spec: Any, column_names: Iterable[str], *, suggestion: bool = 
         item: dict[str, Any] = {"column": col, "field": fld}
         ccy = c.get("currency")
         if ccy is not None:
-            if fld != "annual_spend":
-                errors.append({"field": f"{p}/currency", "message": "only an annual_spend column has a currency"})
+            if fld not in ("annual_spend", "next_delivery_value"):
+                errors.append({"field": f"{p}/currency",
+                               "message": "only an annual_spend or next_delivery_value column has a currency"})
             elif not isinstance(ccy, str) or not codes.is_currency(ccy):
                 errors.append({"field": f"{p}/currency", "message": "not an ISO 4217 currency code"})
             else:
@@ -164,7 +170,11 @@ _RULES: list[tuple[str, str, str]] = [
     (r" (country|nation|iso3|country code) ", "country", "header names a country"),
     (r" (origin|from port|pol|port of loading|load port|loading port) ", "route_origin_port", "header names the origin port"),
     (r" (destination|to port|pod|port of discharge|discharge port|dest) ", "route_destination_port", "header names the destination port"),
-    (r" (chokepoints?|via) ", "via_chokepoints", "header names chokepoints"),
+    (r" (only supplier|sole source|single source|sole supplier|single supplier|only source|sole sourced|single sourced) ", "sole_source", "header asks whether it is the only supplier"),
+    (r" (next delivery value|delivery value|shipment value|next shipment value|order value|po value) ", "next_delivery_value", "header names the next delivery's value"),
+    (r" (next delivery|next delivery due|delivery due|next shipment|shipment due|due date|eta|delivery date|arrival date) ", "next_delivery_due", "header names when the next delivery is due"),
+    (r" (what they make|what it makes|makes|part|parts|component|components|part supplied|parts supplied) ", "makes", "header names what the supplier makes"),
+    (r" (chokepoints?|via|route via|ships via) ", "via_chokepoints", "header names chokepoints"),
     (r" (purl|cpe|package|packages|library|dependency|software) ", "software", "header names software packages"),
     (r" (unlocode|locode|ports) ", "ports", "header names ports"),
     (r" port ", "port", "header names a port"),
@@ -259,7 +269,7 @@ def heuristic_suggest(columns: list[dict]) -> dict:
             field_name, reason, conf = "ignore", "another column already has this field", 0.2
         used.add(field_name)
         item = {"column": name, "field": field_name, "confidence": conf, "reason": reason}
-        if field_name == "annual_spend" and (ccy := header_currency(name)):
+        if field_name in ("annual_spend", "next_delivery_value") and (ccy := header_currency(name)):
             item.update(currency=ccy, reason=f"{reason}; currency from the header: {ccy}")
         out.append(item)
     if "name" not in used:
@@ -288,9 +298,12 @@ Entity kinds: supplier, site, customer, route, port, currency, commodity, softwa
 when a column holds the kind per row (then map it to "kind").
 Fields: name, kind, row_key, country, countries, city, address, lat, lon, port, ports, route_origin_port,
 route_destination_port, via_chokepoints, currency, currencies, hs_code, commodity, software, annual_spend,
-spend_currency, revenue_share, criticality, notes, ignore.
+spend_currency, revenue_share, criticality, makes, sole_source, next_delivery_due, next_delivery_value, notes, ignore.
+Suppliers only: "makes" is what the supplier makes for the business (a part or product name), "sole_source" is a
+yes/no column saying it is the only supplier of that, "next_delivery_due" is a date, "next_delivery_value" an amount;
+"via_chokepoints" also fits a supplier's column naming the straits or canals its goods pass.
 Exactly one column is "name". Map every column; use "ignore" for columns that fit no field.
-When an annual_spend header names its currency (for example "Annual spend (USD)", "Spend in EUR", "Spend €")
+When an annual_spend or next_delivery_value header names its currency (for example "Annual spend (USD)", "Spend in EUR", "Spend €")
 and no column holds the spend currency, add "currency": "<ISO 4217 code>" to that column.
 Use only the headers and samples given. Do not invent columns."""
 
@@ -343,7 +356,8 @@ def suggest(settings: Settings, columns: list[dict]) -> tuple[dict, str]:
 # 2: the spend currency is read from an "Annual spend (USD)" header.
 # 3: a row with a city and no latitude/longitude is placed at the city (GeoNames), not left
 #    for the dashboard to place at its port.
-APPLY_RULES_VERSION = 3
+# 4: suppliers' makes, sole_source, next delivery and via chokepoints (engine 1.4.0).
+APPLY_RULES_VERSION = 4
 
 
 @dataclass
@@ -414,6 +428,33 @@ def _number(value: str) -> Decimal | None:
     try:
         return Decimal(s)
     except InvalidOperation:
+        return None
+
+
+_YES_NO = {"yes": True, "y": True, "true": True, "1": True, "only": True, "sole": True, "single": True,
+           "no": False, "n": False, "false": False, "0": False}  # fmt: skip
+_MONTHS = {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}
+
+
+def _date(value: str) -> str | None:
+    """A delivery date as ``YYYY-MM-DD``: ISO, ``23 Dec 2026``, ``Dec 23, 2026``, or a sheet's
+    ``12/23/2026`` (month first unless the first number can only be a day)."""
+    s = value.strip()
+    m = re.fullmatch(r"(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ].*)?", s)
+    if m:
+        y, mo, d = int(m[1]), int(m[2]), int(m[3])
+    elif m := re.fullmatch(r"(\d{1,2})[ -]([A-Za-z]{3,9})\.?,?[ -](\d{4})", s):
+        y, mo, d = int(m[3]), _MONTHS.get(m[2][:3].casefold(), 0), int(m[1])
+    elif m := re.fullmatch(r"([A-Za-z]{3,9})\.? (\d{1,2}),? (\d{4})", s):
+        y, mo, d = int(m[3]), _MONTHS.get(m[1][:3].casefold(), 0), int(m[2])
+    elif m := re.fullmatch(r"(\d{1,2})[/.](\d{1,2})[/.](\d{4})", s):
+        a, b, y = int(m[1]), int(m[2]), int(m[3])
+        mo, d = (b, a) if a > 12 else (a, b)
+    else:
+        return None
+    try:
+        return date(y, mo, d).isoformat()
+    except ValueError:
         return None
 
 
@@ -586,6 +627,29 @@ def apply(
                         e.criticality = cr
                     else:
                         problem(row, col, v, "not low, medium, high or critical")
+                elif fld == "makes":
+                    e.attrs["makes"] = _clean_text(v)[:200]
+                elif fld == "sole_source":
+                    yn = _YES_NO.get(v.strip().casefold())
+                    if yn is None:
+                        problem(row, col, v, "not yes or no")
+                    else:
+                        e.attrs["sole_source"] = yn
+                elif fld == "next_delivery_due":
+                    d = _date(v)
+                    if d is None:
+                        problem(row, col, v, "not a date (use 2026-12-23)")
+                    else:
+                        e.attrs["next_delivery_due"] = d
+                elif fld == "next_delivery_value":
+                    n = _number(v)
+                    if n is None:
+                        problem(row, col, v, "not a number")
+                    else:
+                        e.attrs["next_delivery_value"] = float(n.quantize(Decimal("0.01")))
+                        ccy = c.get("currency") or header_currency(col)
+                        if ccy:
+                            e.attrs["next_delivery_currency"] = ccy
                 elif fld == "notes":
                     notes.append(_clean_text(v)[:1000])
         if notes:

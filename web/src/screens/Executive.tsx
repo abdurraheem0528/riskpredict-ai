@@ -186,6 +186,13 @@ function DecisionRow({ d, currency, onEnter }: { d: Decision; currency: string; 
   );
 }
 
+/** "Critical, rated by AI" / "High, set by you"; null when nobody rated it. */
+export function importanceWords(i: Risk['importance'] | undefined): string | null {
+  if (!i?.level || i.source === 'default') return null;
+  const level = i.level[0].toUpperCase() + i.level.slice(1);
+  return `${level}, ${i.source === 'ai' ? 'rated by AI' : 'set by you'}`;
+}
+
 type SpendBy = ReadonlyMap<string, { spend: number | null; currency: string | null }>;
 
 /** "Reaches 7 suppliers and 8 routes, $7.3M a year": what a risk touches and what that is worth. */
@@ -214,14 +221,17 @@ function FeedItem({ r, now, spendBy }: { r: Risk; now: number; spendBy: SpendBy 
 function TopRisk({ r, step, spendBy, onEnter }: { r: Risk; step: string; spendBy: SpendBy; onEnter: () => void }) {
   const s = storySpend(r, spendBy);
   const lvl = levelOf(r.score);
+  const imp = importanceWords(r.importance);
   return (
     <Card id="x-top" title="Biggest risk to your business" className="xtop" aside={<Link to={`/risks/${r.id}`} className="xbtn" onPointerEnter={onEnter}>See why</Link>}>
       <div className="xtp" data-lvl={lvl}>
         <Ring score={r.score} size={64} />
         <div className="xtp-t">
           <p className="xtp-say">{riskStatement(r, countryName)}</p>
+          {r.reason && <p className="xtp-why"><span>Why it matters to you</span>{r.reason}</p>}
           <dl className="xtp-facts">
             <div><dt>How serious</dt><dd><span className={`tx-${lvl}`}>{levelWord(r.score)}</span>, <span className="tnum">{scoreText(r.score)}</span> of 100</dd></div>
+            {imp && <div><dt>How much you rely on {r.entity.name}</dt><dd>{imp}</dd></div>}
             <div><dt>What it reaches</dt><dd>{reachWords(r)}</dd></div>
             {s && <div><dt>Yearly spend with them</dt><dd className="tnum">{money(s.total, s.currency)}</dd></div>}
           </dl>
@@ -329,7 +339,7 @@ export function Executive() {
     return {
       risk: r,
       step,
-      why: `${riskStatement(r, countryName).replace(/\.$/, '')}${s ? `, ${money(s.total, s.currency)} a year with them` : ''}.`,
+      why: r.reason ?? `${riskStatement(r, countryName).replace(/\.$/, '')}${s ? `, ${money(s.total, s.currency)} a year with them` : ''}.`,
       loading: !!details[i]?.isPending && !det,
       meta,
       cut: atRisk * meta.cutShare,

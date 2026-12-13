@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from functools import lru_cache
-from typing import Any
+from typing import Any, Mapping
 
 from engine.models import Anomaly, Entity, FeedEvent, rfc3339
 from engine.places import port_label
@@ -518,17 +519,29 @@ def how_scored(category: str, entity: Entity, items, likelihood: float, impact_f
         })  # fmt: skip
     f = impact_factors
     crit = f["criticality"] or "not set"
+    if f.get("importance_source") == "ai":
+        crit += ", suggested by AI"
     if f["exposure_share"] is None:
-        base = f"criticality {f['criticality_weight']} ({crit}; exposure unknown)"
+        base = f"importance {f['criticality_weight']} ({crit}; exposure unknown)"
     else:
-        base = (f"(0.5 × criticality {f['criticality_weight']} ({crit}) + 0.5 × exposure {f['exposure_norm']} "
+        base = (f"(0.5 × importance {f['criticality_weight']} ({crit}) + 0.5 × exposure {f['exposure_norm']} "
                 f"(share {f['exposure_share'] * 100:.1f} %))")  # fmt: skip
-    steps.append({
-        "label": "Impact",
-        "formula": f"{f['category_multiplier']} ({category.replace('_', ' ')}) × {base} = {_f3(f['value'])}"
-                   + (", kept within 0.05–1" if clamped else ""),
-        "value": f["value"],
-    })  # fmt: skip
+    if f.get("sole_source") is not None:
+        s_ = config.sole_source_share
+        dep = config.sole_source_dependence if f["sole_source"] else config.other_source_dependence
+        base = (f"({1 - s_:g} × {base} + {s_:g} × dependence {dep:g} "
+                f"({'only supplier' if f['sole_source'] else 'other suppliers exist'}))")  # fmt: skip
+    ship = f.get("shipment") or {}
+    if ship.get("boost"):
+        i0 = f["value"] - ship["boost"]
+        formula = (f"{f['category_multiplier']} ({category.replace('_', ' ')}) × {base} = {_f3(i0)}"
+                   + (", kept within 0.05–1" if clamped else "")
+                   + f"; delivery due {ship['due']}: + (1 − {_f3(i0)}) × {config.shipment_boost:g} × urgency "
+                     f"{_f3(ship['urgency'])} × value {_f3(ship['value_weight'])} = {_f3(f['value'])}")  # fmt: skip
+    else:
+        formula = (f"{f['category_multiplier']} ({category.replace('_', ' ')}) × {base} = {_f3(f['value'])}"
+                   + (", kept within 0.05–1" if clamped else ""))  # fmt: skip
+    steps.append({"label": "Impact", "formula": formula, "value": f["value"]})
     score = round(100 * likelihood * f["value"], 1)
     steps.append({"label": "Score", "formula": f"100 × {_f3(likelihood)} × {_f3(f['value'])} = {score:.1f}", "value": score})
     src = top.event.source if top.event is not None else f"{top.anomaly.series} {top.anomaly.method}"
@@ -553,3 +566,68 @@ def how_scored(category: str, entity: Entity, items, likelihood: float, impact_f
         "item_count": len(items),
         "steps": steps,
     }
+
+
+# --- reason (engine 1.4.0, risk-engine.md §6) ------------------------------------------
+
+_CCY_SIGNS = {"USD": "$", "EUR": "€", "GBP": "£", "JPY": "¥"}
+
+
+def _money(value: float, ccy: str | None) -> str:
+    if value >= 1_000_000:
+        amount = f"{value / 1_000_000:.1f}".removesuffix(".0") + "M"
+    elif value >= 1_000:
+        amount = f"{value / 1_000:.0f}k"
+    else:
+        amount = f"{value:.0f}"
+    sign = _CCY_SIGNS.get((ccy or "").upper())
+    return f"{sign}{amount}" if sign else f"{amount} {ccy}".strip() if ccy else amount
+
+
+def _makes(entity: Entity) -> str | None:
+    m = entity.attrs.get("makes") if isinstance(entity.attrs, Mapping) else None
+    if isinstance(m, str) and m.strip():
+        m = m.strip()
+        return m[:1].lower() + m[1:] if m[:1].isupper() and m[1:2].islower() else m
+    return _product(entity)
+
+
+def reason(category: str, entity: Entity, top, impact_factors: dict) -> str:
+    """One plain line on why this matters to the business, shown beside the score:
+    "Formosa Microcircuits is your only source of microcontrollers (31% of your spend),
+    and a $380k delivery due 23 Dec passes Bab el-Mandeb." """
+    f = impact_factors
+    share, sole, source = f.get("exposure_share"), f.get("sole_source"), f.get("importance_source")
+    ship = f.get("shipment") or None
+    if ship is not None and not ship.get("boost"):
+        ship = None
+    if source == "default" and share is None and sole is None and ship is None:
+        return f"{entity.name} has no importance or spend set, so it's scored as medium."
+    makes = _makes(entity)
+    if sole is True:
+        who = f"{entity.name} is your only source of {makes}" if makes else f"{entity.name} is your only supplier for what it makes"
+    elif makes and entity.kind == "supplier":
+        who = f"{entity.name} supplies your {makes}"
+    else:
+        who = entity.name
+    notes: list[str] = []
+    if share is not None:
+        what = "revenue" if entity.kind == "customer" else "spend"
+        pct = share * 100
+        notes.append(f"{pct:.0f}% of your {what}" if pct >= 1 else f"under 1% of your {what}")
+    if sole is False:
+        notes.append("others can supply it too")
+    if source == "set" and f.get("criticality"):
+        notes.append(f"you rated it {f['criticality']}")
+    elif source == "ai" and f.get("criticality"):
+        notes.append(f"rated {f['criticality']} by AI")
+    line = who + (f" ({'; '.join(notes)})" if notes else "")
+    if ship is not None:
+        due = datetime.fromisoformat(ship["due"])
+        when = f"{due.day} {due.strftime('%b')}"
+        what = f"a {_money(ship['value'], ship.get('currency'))} delivery" if ship.get("value") else "a delivery"
+        via = f" through {_choke_name(top.match_value)}" if top.match_type == "chokepoint" else ""
+        if who == entity.name and not notes:
+            return f"{entity.name} has {what} due {when}{via}."
+        line += f", and {what} is due {when}{via}"
+    return line + "."

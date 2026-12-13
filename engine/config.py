@@ -163,6 +163,22 @@ class EngineConfig:
     )
     impact_min: float = 0.05
     impact_max: float = 1.0
+    # Engine 1.4.0: what the business knows about a supplier beyond spend (§6).
+    # Only supplier (attrs.sole_source true/false): base = (1 − s)·base + s·dependence.
+    sole_source_share: float = 0.25  # s
+    sole_source_dependence: float = 1.0  # the only supplier of what it makes
+    other_source_dependence: float = 0.25  # others can make it too
+    # A delivery due soon (attrs.next_delivery_due) raises the impact of a risk that can
+    # stop it: I = I0 + (1 − I0) × boost × urgency × value_weight.
+    shipment_categories: frozenset[str] = frozenset(
+        {"logistics", "natural_hazard", "geopolitical", "labour", "trade_policy", "sanctions"}
+    )
+    shipment_boost: float = 0.5
+    shipment_full_days: float = 21.0  # urgency 1 when due within this many days
+    shipment_zero_days: float = 45.0  # … falling linearly to 0 here; a past date counts 0
+    shipment_value_scale: float = 4.0  # value_weight = clamp(0.5 + 4 × value / annual_spend, 0.5, 1)
+    shipment_value_floor: float = 0.5
+    shipment_value_unknown: float = 0.75
     # --- watch terms (§7) -------------------------------------------------------------
     watch_gdelt_max: int = 5
     watch_name_min_length: int = 4

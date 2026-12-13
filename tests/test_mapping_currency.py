@@ -78,7 +78,7 @@ def test_the_spec_validates_the_currency():
         {"column": "Supplier", "field": "name"}, {"column": "Annual spend (USD)", "field": "annual_spend", "currency": "usd$"},
         {"column": "Country", "field": "country", "currency": "USD"},
     ]}, names)  # fmt: skip
-    assert [e["message"] for e in errors] == ["not an ISO 4217 currency code", "only an annual_spend column has a currency"]
+    assert [e["message"] for e in errors] == ["not an ISO 4217 currency code", "only an annual_spend or next_delivery_value column has a currency"]
 
 
 def test_rows_re_sync_once_after_the_rules_change():

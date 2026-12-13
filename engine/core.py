@@ -28,7 +28,7 @@ from engine.reference import (
     chokepoint_by_alias, chokepoint_id, chokepoints, hs_keywords, keyword_in, lane_for_country,
 )
 
-ENGINE_VERSION = "1.3.8"
+ENGINE_VERSION = "1.4.0"
 
 # §5.1: which keys each entity kind is matched on. Routes declare their chokepoints;
 # suppliers, sites and ports get them inferred from their port or position (§5.9).
@@ -613,11 +613,8 @@ class _Assessor:
             items = items[: cfg.max_evidence]
             entity, category = items[0].entity, items[0].category
             likelihood = S.likelihood([i.p for i in items], cfg)
-            impact, ifac = S.impact(entity, category, shares.get(entity.id), cfg)
-            raw = cfg.category_multipliers[category] * (
-                ifac["criticality_weight"] if ifac["exposure_norm"] is None
-                else 0.5 * ifac["criticality_weight"] + 0.5 * ifac["exposure_norm"]
-            )  # fmt: skip
+            impact, ifac = S.impact(entity, category, shares.get(entity.id), cfg, self.now)
+            clamped = ifac.pop("clamped")
             uncapped = None
             if all(i.market_only for i in items) and 100 * likelihood * impact > cfg.market_only_score_cap:
                 uncapped = likelihood
@@ -630,7 +627,7 @@ class _Assessor:
                     else texts.anomaly_snapshot(i.anomaly, i.detail)
                 )  # fmt: skip
             out.append(self._assessment(fp, entity, category, items, likelihood, impact, ifac,
-                                        clamped=not (cfg.impact_min <= raw <= cfg.impact_max),
+                                        clamped=clamped,
                                         uncapped=uncapped))  # fmt: skip
         out.sort(key=lambda a: (-a.score, a.fingerprint))
         return out
@@ -675,6 +672,8 @@ class _Assessor:
             # so lists and counts can show it once (§5.9).
             "story": f"{category}|{items[0].key}",
             "explain": texts.how_scored(category, entity, items, likelihood, ifac, clamped, uncapped, self.cfg),
+            # Engine 1.4.0: one plain line on why the business is exposed (§6), shown beside the score.
+            "reason": texts.reason(category, entity, items[0], ifac),
         }
         matched_c = [i.match_value for i in items if i.match_type == "country"]
         matched_p = [i.match_value for i in items if i.match_type == "port"]

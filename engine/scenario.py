@@ -32,6 +32,7 @@ from uuid import UUID
 from engine.config import DEFAULT_CONFIG, EngineConfig
 from engine.core import ENGINE_VERSION, assess
 from engine.models import Anomaly, Assessment, Entity, FeedEvent, FeedSnapshot, rfc3339
+from engine import scoring as S
 from engine.scoring import CATEGORIES
 
 MAX_SHOCKS = 20
@@ -360,7 +361,7 @@ def entity_exposures(assessments: Sequence[Assessment]) -> dict[UUID, float]:
 
 
 def _weight(e: Entity, config: EngineConfig) -> float:
-    return config.criticality_weights.get(e.criticality or "", config.default_criticality_weight)
+    return S.importance(e, config)[1]  # a level a person set, else the AI's suggestion (1.4.0)
 
 
 def _index(exposures: Mapping[UUID, float], entities: Sequence[Entity], config: EngineConfig) -> float:

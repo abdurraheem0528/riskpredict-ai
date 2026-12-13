@@ -17,7 +17,7 @@ from uuid import UUID
 from psycopg.types.json import Jsonb
 
 from api import events
-from api.core import composio, crypto, google, mapping, providers
+from api.core import composio, crypto, google, importance, mapping, providers
 from api.core.config import Settings
 from api.core.db import Database
 from api.core.errors import Problem, UpstreamAuthError
@@ -301,6 +301,7 @@ def sync_source(ctx: Ctx, ws: UUID, source_id: UUID, table: Table | None = None)
         return _sync_failed(ctx, ws, src, ref, exc)
     result = mapping.apply(m["mapping"], table.rows)
     keep = {e.row_key for e in result.entities}
+    _rate_importance(ctx, ws, source_id, m["id"], result.entities)
     upserted = deleted = 0
     with ctx.db.workspace_tx(ws) as conn:
         if conn.execute("SELECT 1 FROM biz.sources WHERE id = %s AND status = 'active' FOR UPDATE", (source_id,)).fetchone() is None:
@@ -330,6 +331,27 @@ def sync_source(ctx: Ctx, ws: UUID, source_id: UUID, table: Table | None = None)
     log.info("source synced: %d rows, %d upserted, %d deleted, %d problems", len(table.rows), upserted, deleted,
              result.problem_count)  # fmt: skip
     return SyncResult(source_id, ok=True, upserted=upserted, deleted=deleted, problems=result.problem_count)
+
+
+def _rate_importance(ctx: Ctx, ws: UUID, source_id: UUID, mapping_id: UUID, rows: list[mapping.EntityRow]) -> None:
+    """AI importance for the supplier rows about to be written (api/core/importance.py), outside
+    the write transaction because it may call the model. Rows that will not be written keep the
+    rating they have."""
+    with ctx.db.workspace_tx(ws) as conn:
+        existing = {r["source_row_key"]: r for r in conn.execute(
+            "SELECT source_row_key, source_row_hash, mapping_id, source_row_number, attrs -> 'importance_ai' AS ai"
+            " FROM biz.entities WHERE source_id = %s", (source_id,)).fetchall()}  # fmt: skip
+    changed = [e for e in rows
+               if (old := existing.get(e.row_key)) is None or old["source_row_hash"] != e.row_hash
+               or old["mapping_id"] != mapping_id or old["source_row_number"] != e.row_number]  # fmt: skip
+    previous = {k: r["ai"] for k, r in existing.items() if r["ai"]}
+    try:
+        n = importance.suggest(ctx.settings, changed, previous)
+    except Exception:  # never let a rating stop a sync
+        log.exception("importance rating failed")
+        return
+    if n:
+        log.info("importance rated for %d suppliers", n)
 
 
 def _sync_failed(ctx: Ctx, ws: UUID, src: dict, ref: ConnectionRef, exc: Problem) -> SyncResult:

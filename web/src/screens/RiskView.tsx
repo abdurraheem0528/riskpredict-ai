@@ -258,6 +258,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
           )}
         </div>
         <ScoreScale score={r.score} />
+        {r.reason && <p className="t14" style={{ margin: '2px 0 0', textWrap: 'pretty' }}><span className="lbl" style={{ display: 'block', marginBottom: 2 }}>Why it matters to you</span>{r.reason}</p>}
       </div>
 
       <Receipt rows={receipt(r, countryName)} large />

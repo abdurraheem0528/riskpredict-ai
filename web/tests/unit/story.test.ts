@@ -212,7 +212,7 @@ describe('the receipt', () => {
     expect(likelyReason(d, country)).toBe('An unusual move in EUR/TWD');
     const share = { ...d, factors: { ...d.factors, impact: { ...d.factors.impact, exposure_share: 0.15 } } };
     expect(impactReason(share)).toBe('Financial, on 15% of your spend');
-    expect(impactReason({ ...d, factors: { ...d.factors, impact: { ...d.factors.impact, criticality: null } } })).toBe('Financial, with a supplier you have not rated');
+    expect(impactReason({ ...d, factors: { ...d.factors, impact: { ...d.factors.impact, criticality: null, exposure_share: null } } })).toBe('Financial, with a supplier you have not rated');
   });
   it('counts only what the latest run linked', () => {
     const d = riskDetail(risks[1]);
