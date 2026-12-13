@@ -167,6 +167,20 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     [ws, chatId, pending, until],
   );
 
+  // A question asked elsewhere (the Executive screen sends /?ask=…): ask it once, then drop it
+  // from the address so a reload does not ask again.
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    const url = new URL(window.location.href);
+    const q = url.searchParams.get('ask');
+    if (!q) return;
+    asked.current = true;
+    url.searchParams.delete('ask');
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
+    send(q);
+  }, [send]);
+
   const reset = useCallback(() => {
     pending?.ctrl.abort();
     setPending(null);
