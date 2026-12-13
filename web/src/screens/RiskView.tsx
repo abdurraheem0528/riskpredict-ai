@@ -35,7 +35,7 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows, Spark } from '../ui/parts';
 import { ScoreScale } from '../ui/ScoreScale';
 import { Grab } from '../ui/Grab';
-import { Receipt, rowPlace } from '../ui/rows';
+import { Receipt, rowPlace, rowReason } from '../ui/rows';
 
 type Status = 'open' | 'acknowledged' | 'mitigating' | 'dismissed';
 const STATUS_TEXT: Record<S['RiskStatus'], string> = {
@@ -258,7 +258,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
           )}
         </div>
         <ScoreScale score={r.score} />
-        {r.reason && <p className="t14" style={{ margin: '2px 0 0', textWrap: 'pretty' }}><span className="lbl" style={{ display: 'block', marginBottom: 2 }}>Why it matters to you</span>{r.reason}</p>}
+        {r.reason && rowReason(r) && <p className="t14" style={{ margin: '2px 0 0', textWrap: 'pretty' }}><span className="lbl" style={{ display: 'block', marginBottom: 2 }}>Why it matters to you</span>{r.reason}</p>}
       </div>
 
       <Receipt rows={receipt(r, countryName)} large />

@@ -22,7 +22,7 @@ import { Link, navigate } from '../lib/router';
 import { CATEGORIES, CATEGORY_ORDER, LEVELS, feedName, fmtDate, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
 import { isLive } from '../lib/feeds';
 import { motionOff } from '../lib/motion';
-import { rowPlace } from '../ui/rows';
+import { rowPlace, rowReason } from '../ui/rows';
 import { countryName } from '../map/geo';
 import { Icon } from '../ui/Icon';
 import { useChokepoints } from '../map/Chokepoints';
@@ -228,7 +228,7 @@ function TopRisk({ r, step, spendBy, onEnter }: { r: Risk; step: string; spendBy
         <Ring score={r.score} size={64} />
         <div className="xtp-t">
           <p className="xtp-say">{riskStatement(r, countryName)}</p>
-          {r.reason && <p className="xtp-why"><span>Why it matters to you</span>{r.reason}</p>}
+          {r.reason && rowReason(r) && <p className="xtp-why"><span>Why it matters to you</span>{r.reason}</p>}
           <dl className="xtp-facts">
             <div><dt>How serious</dt><dd><span className={`tx-${lvl}`}>{levelWord(r.score)}</span>, <span className="tnum">{scoreText(r.score)}</span> of 100</dd></div>
             {imp && <div><dt>How much you rely on {r.entity.name}</dt><dd>{imp}</dd></div>}
@@ -339,7 +339,7 @@ export function Executive() {
     return {
       risk: r,
       step,
-      why: r.reason ?? `${riskStatement(r, countryName).replace(/\.$/, '')}${s ? `, ${money(s.total, s.currency)} a year with them` : ''}.`,
+      why: (rowReason(r) && r.reason) || `${riskStatement(r, countryName).replace(/\.$/, '')}${s ? `, ${money(s.total, s.currency)} a year with them` : ''}.`,
       loading: !!details[i]?.isPending && !det,
       meta,
       cut: atRisk * meta.cutShare,

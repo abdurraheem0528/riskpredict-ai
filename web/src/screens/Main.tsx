@@ -10,7 +10,7 @@ import { useSession } from '../app/Session';
 import { useDismiss, useWorkspaceState } from '../app/TopBar';
 import { Link, navigate, useLocation } from '../lib/router';
 import { CATEGORIES, CATEGORY_ORDER, fmtInt, levelOf, plural, scoreText, type RiskCategory } from '../lib/format';
-import { rowHeadline, rowPlace } from '../ui/rows';
+import { rowHeadline, rowPlace, rowReason } from '../ui/rows';
 import { reachLine } from '../lib/story';
 import { useMap } from '../map/MapRoot';
 import { fitTo, moveTo, sheetPadding, useOpeningMove, type LonLat } from '../map/camera';
@@ -49,7 +49,7 @@ export function RowBody({ r, vt }: { r: Risk; vt?: boolean }) {
         <span className="rp" data-vt-title={vt ? r.id : undefined}>{rowPlace(r)}</span>
         <span className="rh">{rowHeadline(r)}</span>
         <span className="rr">{reachLine(r)}</span>
-        {r.reason && <span className="rw" title={r.reason}>{r.reason}</span>}
+        {rowReason(r) && <span className="rw" title={r.reason ?? undefined}>{rowReason(r)}</span>}
       </span>
       <span className="rs">
         <CountUp value={r.score} format={(n) => scoreText(n)} className="tnum" style={{ fontSize: 17, lineHeight: '20px', fontWeight: 600 }} />

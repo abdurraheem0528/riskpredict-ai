@@ -223,7 +223,8 @@ type Story = {
 const news = (title: string, source: string, h: number, slug: string): Story['lead'] => [title, source, h, `https://news.example.test/${slug}`, 'news'];
 export const STORIES: Story[] = [
   { category: 'logistics', where: ['chokepoint', 'bab_el_mandeb', 'Bab el-Mandeb'], lead: news('Houthis Strike Saudi Ports on Red Sea', 'newsdata', 6, 'red-sea'),
-    reach: [...ROUTES.map((r): [string, number] => [r, 34]), ...LANE_SUPPLIERS.map((r): [string, number] => [r, 22])], L: 0.68, I: 0.5, title: 'Shipping disruption news at Bab el-Mandeb on route Busan to Rotterdam' },
+    // engine 1.4.0: the only-source suppliers with a delivery due soon now outrank the routes
+    reach: [...LANE_SUPPLIERS.map((r, k): [string, number] => [r, [34, 31, 29, 27, 22, 24, 22][k]]).sort((a, b) => b[1] - a[1]), ...ROUTES.map((r): [string, number] => [r, 20])], L: 0.68, I: 0.5, title: 'Shipping disruption news at Bab el-Mandeb affecting Formosa Microcircuits' },
   { category: 'trade_policy', where: ['country', 'NLD', 'the Netherlands'], lead: news('Dutch Government Lobbies Against US Chip Export Bill', 'newsdata', 9, 'dutch-lobby'),
     reach: [['Atlas Eindhoven Assembly Plant', 30], ['Atlas Rotterdam Distribution Centre', 15]], L: 0.5, I: 0.6, title: 'Trade policy news in Netherlands affecting Atlas Eindhoven Assembly Plant' },
   { category: 'sanctions', where: ['country', 'MYS', 'Malaysia'], lead: news('No deals with US-blacklisted firms, Malaysian companies told after Cabinet briefing on chip curbs', 'newsdata', 14, 'my-curbs'),
