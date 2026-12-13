@@ -1,0 +1,17 @@
+# Throwaway: prints the public input and output fields of the Composio tools the connect step uses.
+# Prints no key, account or connection.
+name: composio-probe
+on:
+  push:
+    branches: [tmp/composio-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 .github/composio_probe.py
+        env:
+          COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
