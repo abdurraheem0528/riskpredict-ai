@@ -93,19 +93,32 @@ describe('screens', () => {
     expect(document.body.textContent).not.toMatch(/signals matched|open stories|same country|noisy-OR/);
   });
 
-  it('Executive: one sentence, three figures, the top risks, kinds and what changed', async () => {
+  it('Executive: posture, four figures, decisions, kinds, chokepoints, the live feed and data feeds', async () => {
     boot('/executive');
     const brief = await screen.findByRole('complementary', { name: 'Executive brief' });
-    expect(await within(brief).findByRole('heading', { level: 1, name: /^18 risks touch your business\./ })).toBeInTheDocument();
-    expect(within(brief).getByText('Open risks')).toBeInTheDocument();
-    const top = within(brief).getByRole('region', { name: 'Needs a decision' });
-    const rows = within(top).getAllByRole('link').filter((a) => a.getAttribute('href')?.startsWith('/risks/'));
+    const h1 = await within(brief).findByRole('heading', { level: 1, name: /^Posture is \d+, up \d+ this month\./ });
+    expect(h1).toBeInTheDocument();
+    for (const k of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) expect(within(brief).getByText(k)).toBeInTheDocument();
+    // the range switch changes the sentence
+    const range = within(brief).getByRole('group', { name: 'Trend range' });
+    await userEvent.click(within(range).getByRole('button', { name: '7d' }));
+    expect(within(brief).getByRole('heading', { level: 1, name: /this week\.$/ })).toBeInTheDocument();
+    expect(within(brief).getByRole('textbox', { name: 'Ask about a risk' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
+
+    const mid = screen.getByRole('main');
+    expect(within(mid).getByRole('heading', { name: 'Score by kind of risk' })).toBeInTheDocument();
+    const table = within(mid).getByRole('table', { name: 'Decisions needed' });
+    const rows = within(table).getAllByRole('row').filter((r) => r.hasAttribute('href'));
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThanOrEqual(5);
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
-    expect(within(brief).getByRole('region', { name: 'Where it comes from' })).toBeInTheDocument();
-    const changed = within(brief).getByRole('region', { name: 'What changed' });
-    expect(await within(changed).findByText('Shipping through Bab el-Mandeb rose to 34')).toBeInTheDocument();
+    expect(within(mid).getByRole('heading', { name: 'Spend through each chokepoint' })).toBeInTheDocument();
+
+    const side = screen.getByRole('complementary', { name: 'Live feed' });
+    expect(within(side).getByRole('heading', { name: 'Data feeds' })).toBeInTheDocument();
+    expect(within(side).getAllByRole('link').some((a) => a.getAttribute('href') === `/risks/${risks[0].id}`)).toBe(true);
+    // what is sample data says so
+    expect(screen.getByText(/are sample data for the demo\./)).toBeInTheDocument();
     // the view switch knows where it is, and goes back to the Risk manager
     const view = screen.getByRole('group', { name: 'View' });
     expect(within(view).getByRole('button', { name: 'Executive' })).toHaveAttribute('aria-pressed', 'true');

@@ -162,6 +162,9 @@ export function useRisk(ws: string, id: string | null) {
 
 const riskDetailFn = (ws: string, id: string) => () => unwrap(api.GET('/v1/risks/{risk_id}', { params: { header: wsh(ws), path: { risk_id: id } } }));
 
+/** A risk's detail as a query (useQueries): the same cache entry as useRisk. */
+export const riskDetailQuery = (ws: string, id: string) => ({ queryKey: [ws, 'risk', id], queryFn: riskDetailFn(ws, id), staleTime: 60_000 });
+
 /** The risk's detail, fresh from the API (the live sequence reads its evidence), into the same cache entry. */
 export function fetchRiskDetail(qc: QueryClient, ws: string, id: string): Promise<RiskDetail> {
   return qc.fetchQuery({ queryKey: [ws, 'risk', id], staleTime: 0, queryFn: riskDetailFn(ws, id) });

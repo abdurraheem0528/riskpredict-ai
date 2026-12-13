@@ -1,40 +1,45 @@
-// The Executive brief: the same workspace as the Risk manager, read for a leader in a minute.
-// One sentence says where things stand, three figures back it, then the stories that need a
-// decision, where the risk comes from by kind, and what changed most recently. The globe
-// behind it is the Risk manager's (lanes, chokepoints, entities, a pill per top story), so
-// moving between the two views keeps the same world. Every number comes from the API; when
-// there is nothing to say, it says so.
-import { useEffect, useMemo } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
-import { prefetchRiskDetail, useAlerts, useDisruptions, useMapEntities, useRiskSummary, useRisks, type Risk, type S } from '../api/queries';
+// The Executive screen: the same workspace as the Risk manager, read as one page of cards.
+// Left: where things stand (posture and its trend, four figures) and a way to ask. Middle:
+// the score of each kind of risk, the decisions the top risks call for, and the chokepoints
+// the routes pass with the spend through each. Right: the live feed of risks and the data
+// feeds behind them. The Risk manager keeps the map; this page has none.
+//
+// Live from the API: every risk, score, feed, route, supplier and the advice behind each
+// decision. Sample, from ./exec/demo (the API has none yet): the posture trend, each kind's
+// score a month ago, owners, target dates and status on decisions, and spend where it cannot
+// be added up in one currency. The page says so in its footnote.
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useQueries, useQueryClient } from '@tanstack/react-query';
+import {
+  prefetchRiskDetail, riskDetailQuery, useAlerts, useDisruptions, useEntities, useFeedHealth, useMapEntities, useRiskSummary, useRisks,
+  type Risk, type RiskDetail, type S,
+} from '../api/queries';
 import { useSession } from '../app/Session';
-import { Link } from '../lib/router';
-import { CATEGORIES, CATEGORY_ORDER, LEVELS, ago, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
-import { rowPlace } from '../ui/rows';
-import { useMap } from '../map/MapRoot';
-import { sheetPadding, useOpeningMove, type LonLat } from '../map/camera';
-import { EntityMap } from '../map/EntityLayers';
-import { Chokepoints, useChokepoints } from '../map/Chokepoints';
-import { StoryPills, storyPills } from '../map/StoryPills';
-import { LanesLayer } from '../map/LanesLayer';
+import { Link, navigate } from '../lib/router';
+import { CATEGORIES, CATEGORY_ORDER, LEVELS, feedName, fmtDate, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
+import { isLive } from '../lib/feeds';
+import { motionOff } from '../lib/motion';
+import { rowHeadline, rowPlace } from '../ui/rows';
+import { Icon } from '../ui/Icon';
+import { useChokepoints } from '../map/Chokepoints';
 import { useLanes } from '../map/lanes';
-import { MapControls } from '../map/MapControls';
-import { clearFocus, setHovered } from '../map/focus';
-import { useGazetteer, usePlaced } from '../map/data';
-import { ErrorState, SkeletonRows } from '../ui/parts';
+import { useGazetteer } from '../map/data';
+import { ErrorState } from '../ui/parts';
 import { CountUp } from '../live/CountUp';
-import { LiveLine, useNow } from '../live/LiveDot';
+import { useNow } from '../live/LiveDot';
 import { useListMotion } from '../live/presence';
-import { Grab } from '../ui/Grab';
-import { RowBody, boxOf } from './Main';
-
-const SHEET = 440;
-const TOP = 5;
-const CHANGES = 6;
+import * as demo from './exec/demo';
+import {
+  chokeRows, firstStep, kindScores, levelWord, money, postureLine, postureOf, shortAgo, spendAtRisk, spendOf, suppliersExposed, yearlySpend,
+} from './exec/model';
+import './exec/exec.css';
 
 type Alert = S['Alert'];
+const FEED_ROWS = 8;
 
-/** The brief's opening sentence, from the risks (one per story) as the Risks list ranks them. */
+// --- kept from the first Executive brief (tests/unit/lib.test.ts) ---------------------------
+
+/** One sentence on how many risks touch the business and the most serious one. */
 export function headline(stories: number, top: Pick<Risk, 'score'> | undefined, place: string | undefined): { lead: string; detail: string | null } {
   if (!stories || !top) return { lead: 'Nothing touches your business right now.', detail: null };
   const lead = `${fmtInt(stories)} ${stories === 1 ? 'risk touches' : 'risks touch'} your business.`;
@@ -52,40 +57,179 @@ export function byKind(counts: Partial<Record<string, number>> | undefined, stor
     .sort((a, b) => (b.top ?? -1) - (a.top ?? -1) || b.n - a.n);
 }
 
-function KindRow({ c, n, top, total }: { c: RiskCategory; n: number; top: number | null; total: number }) {
-  const lvl: Level = top == null ? 'low' : levelOf(top);
-  const share = total ? Math.max(0.04, n / total) : 0;
+// --- small parts ----------------------------------------------------------------------------
+
+/** A score in a ring: the arc is the score out of 100, in its level's colour. */
+function Ring({ score, size = 36 }: { score: number; size?: number }) {
+  const lvl = levelOf(score);
+  const r = size / 2 - 2.5;
+  const c = 2 * Math.PI * r;
   return (
-    <div className="xkind">
-      <span className="xkn">{CATEGORIES[c].name}</span>
-      <span className="xkb" aria-hidden="true">
-        <i style={{ width: `${share * 100}%`, background: `var(--${lvl}-fill)` }} />
-      </span>
-      <span className="xkc tnum">{fmtInt(n)}</span>
-      <span className={`xkt tnum tx-${lvl}`} title="Highest score of this kind">{top == null ? '–' : scoreText(top)}</span>
+    <span className="xring" style={{ width: size, height: size }} data-lvl={lvl}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={r} className="xr-track" />
+        <circle
+          cx={size / 2} cy={size / 2} r={r} className="xr-arc"
+          strokeDasharray={`${(c * Math.min(100, score)) / 100} ${c}`}
+          style={{ ['--c' as string]: `${c}` }}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </svg>
+      <span className="xr-n tnum">{scoreText(score)}</span>
+    </span>
+  );
+}
+
+function Delta({ d, flat = 'no change' }: { d: number; flat?: string }) {
+  if (d === 0) return <span className="xdelta flat">{flat}</span>;
+  return (
+    <span className={`xdelta ${d > 0 ? 'up' : 'down'}`}>
+      <Icon name={d > 0 ? 'up' : 'down'} size={11} stroke={2.25} />
+      <span className="tnum">{Math.abs(d)}</span>
+    </span>
+  );
+}
+
+function Card({ id, title, aside, children, className = '' }: { id: string; title: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`xcard ${className}`} aria-labelledby={id}>
+      <header className="xch">
+        <h2 id={id}>{title}</h2>
+        {aside}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+/** The posture trend: a line over the range, today's point labelled. The series is sample data. */
+function Trend({ series, range, today }: { series: readonly number[]; range: demo.Range; today: number }) {
+  const vals = series.slice(series.length - 1 - range);
+  const lo = Math.max(0, Math.floor((Math.min(...vals) - 6) / 10) * 10);
+  const hi = Math.min(100, Math.ceil((Math.max(...vals) + 6) / 10) * 10);
+  const W = 100;
+  const H = 100;
+  const x = (i: number) => (i / (vals.length - 1)) * W;
+  const y = (v: number) => H - ((v - lo) / (hi - lo || 1)) * H;
+  const d = vals.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(2)},${y(v).toFixed(2)}`).join('');
+  const area = `${d}L${W},${H}L0,${H}Z`;
+  const ticks = [hi, Math.round((hi + lo) / 2), lo];
+  const start = new Date(Date.now() - range * 86_400_000);
+  const ty = (y(vals[vals.length - 1]) / H) * 100;
+  return (
+    <figure className="xtrend" aria-label={`Posture over the last ${range} days, from ${Math.round(vals[0])} to ${today}`}>
+      <div className="xt-plot">
+        <div className="xt-grid" aria-hidden="true">
+          {ticks.map((t) => <span key={t} className="tnum">{t}</span>)}
+        </div>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+          <defs>
+            <linearGradient id="xt-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="currentColor" stopOpacity="0.16" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path d={area} fill="url(#xt-fill)" className="xt-area" />
+          <path d={d} className="xt-line" pathLength={1} vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className="xt-today" style={{ top: `${ty}%` }}>
+          <i aria-hidden="true" />
+          <b className="tnum">{today} today</b>
+        </span>
+      </div>
+      <figcaption className="xt-x tnum">
+        <span>{fmtDate(start)}</span>
+        <span>Today</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function Kpi({ label, sub, value, delta, tone }: { label: string; sub: ReactNode; value: ReactNode; delta?: ReactNode; tone?: Level }) {
+  return (
+    <div className="xkpi">
+      <div>
+        <dt>{label}</dt>
+        <dd className="xk-sub">{sub}</dd>
+      </div>
+      <dd className="xk-v">
+        <span className={`xk-n tnum${tone ? ` tx-${tone}` : ''}`}>{value}</span>
+        {delta}
+      </dd>
     </div>
   );
 }
 
-const SEV_DOT: Record<Alert['severity'], string> = { info: 'dot-info', warning: 'dot-warn', critical: 'rdot' };
+const STATUS_TEXT: Record<demo.DecisionStatus, string> = { not_started: 'Not started', in_progress: 'In progress', in_review: 'In review' };
 
-function ChangeRow({ a, now }: { a: Alert; now: number }) {
-  const body = (
-    <>
-      <span className={`xcd ${SEV_DOT[a.severity]}`} aria-hidden="true" />
-      <span className="xct">{a.title}</span>
-      <span className="xcw tnum">{ago(a.created_at, now)}</span>
-    </>
-  );
-  return a.risk_id ? (
-    <Link to={`/risks/${a.risk_id}`} className="xchg">{body}</Link>
-  ) : (
-    <div className="xchg">{body}</div>
+type Decision = { risk: Risk; step: string | null; loading: boolean; meta: demo.DecisionMeta; cut: number; due: Date };
+
+function DecisionRow({ d, currency, onEnter }: { d: Decision; currency: string; onEnter: () => void }) {
+  return (
+    <Link to={`/risks/${d.risk.id}`} className="xdec" role="row" onPointerEnter={onEnter}>
+      <span className="xd-what" role="cell">
+        <span className="xd-step">{d.loading ? <span className="sk" style={{ width: '70%', height: 14, display: 'inline-block' }} /> : d.step ?? `Review ${rowPlace(d.risk)}`}</span>
+        <span className="xd-src">{rowPlace(d.risk)}, <span className={`tnum tx-${levelOf(d.risk.score)}`}>{scoreText(d.risk.score)}</span></span>
+      </span>
+      <span className="xd-cut tnum" role="cell" data-label="Exposure cut">{money(d.cut, currency)}</span>
+      <span className={`xd-own${d.meta.owner ? '' : ' none'}`} role="cell" data-label="Owner">{d.meta.owner ?? 'Unassigned'}</span>
+      <span className="xd-due tnum" role="cell" data-label="Target date">{fmtDate(d.due)}</span>
+      <span className={`xd-st ${d.meta.status}`} role="cell" data-label="Status"><i aria-hidden="true" />{STATUS_TEXT[d.meta.status]}</span>
+    </Link>
   );
 }
 
+function FeedItem({ r, now }: { r: Risk; now: number }) {
+  const qc = useQueryClient();
+  const { workspace } = useSession();
+  return (
+    <Link to={`/risks/${r.id}`} className="xfeed-i" onPointerEnter={() => prefetchRiskDetail(qc, workspace.id, r.id)}>
+      <Ring score={r.score} />
+      <span className="xf-t">
+        <span className="xf-h">{rowPlace(r)}</span>
+        <span className="xf-s" title={rowHeadline(r)}>{rowHeadline(r)}</span>
+      </span>
+      <span className="xf-w tnum">{shortAgo(r.last_seen_at, now)}</span>
+    </Link>
+  );
+}
+
+function Ask({ suggestions }: { suggestions: string[] }) {
+  const [text, setText] = useState('');
+  const go = (q: string) => {
+    const t = q.trim();
+    if (t) navigate(`/?ask=${encodeURIComponent(t)}`);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    go(text);
+  };
+  return (
+    <div className="xask">
+      <ul className="xa-sug">
+        {suggestions.map((s) => (
+          <li key={s}>
+            <button type="button" className="xa-s" onClick={() => go(s)}>
+              <Icon name={/^why/i.test(s) ? 'info' : /what if/i.test(s) ? 'scenarios' : 'live'} size={16} stroke={1.75} />
+              {s}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form className="xa-box" onSubmit={submit}>
+        <input aria-label="Ask about a risk" placeholder="Ask about a risk or what to do" value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} />
+        <button type="submit" className="xa-go" aria-label="Ask" disabled={!text.trim()}>
+          <Icon name="up" size={16} stroke={2.25} />
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// --- the page -------------------------------------------------------------------------------
+
 export function Executive() {
-  const { workspace, stream } = useSession();
+  const { workspace } = useSession();
   const ws = workspace.id;
   const qc = useQueryClient();
   useGazetteer();
@@ -95,145 +239,269 @@ export function Executive() {
   const risks = useRisks(ws, { category: null, sort: '-score', limit: 50, entityId: null, group: 'story' });
   const alerts = useAlerts(ws);
   const entities = useMapEntities(ws);
+  const list = useEntities(ws);
   const disruptions = useDisruptions();
-
-  const stories = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
-  const top = stories.slice(0, TOP);
-  const storyCount = summary.data?.story_count ?? summary.data?.open_count ?? 0;
-  const entityCount = entities.data?.features.length ?? null;
-  const reached = useMemo(() => new Set(stories.flatMap((r) => [r.entity.id, ...r.story.entities.map((e) => e.id)])).size, [stories]);
-  const kinds = byKind(summary.data?.stories_by_category ?? summary.data?.by_category, stories);
-  const changes = useMemo(() => (alerts.data?.pages.flatMap((p) => p.items) ?? []).slice(0, CHANGES), [alerts.data]);
-  const motion = useListMotion(risks.data ? top : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
-  const changeMotion = useListMotion(alerts.data ? changes : undefined, (a) => a.id);
-  const now = useNow(changes[0]?.created_at ?? null);
-
-  // The map: the Risk manager's world, framed with room for the brief on the left.
-  const { map } = useMap();
-  const placed = usePlaced(entities.data);
-  const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
-  const fitBox = useMemo(() => boxOf(placed?.fc), [placed]);
-  // the brief's sheet is wider than the Risk manager's: frame the world beside its real width
-  useOpeningMove(map, points, 'overview', () => sheetPadding('left', document.querySelector('.sheet.xv')?.getBoundingClientRect().width ?? 440));
+  const health = useFeedHealth();
   const lanes = useLanes(entities.data, disruptions.data);
   const chokepoints = useChokepoints();
-  const placedById = useMemo(
-    () => new Map((placed?.fc.features ?? []).map((f) => [f.properties._id, { at: f.geometry.coordinates as LonLat, props: f.properties }])),
-    [placed],
-  );
-  const pills = useMemo(() => storyPills(top, chokepoints, placedById), [top, chokepoints, placedById]);
-  const unlabelled = useMemo(() => new Set(pills.flatMap((p) => (p.chokepoint ? [p.chokepoint] : []))), [pills]);
-  useEffect(() => () => clearFocus(), []);
+  const [range, setRange] = useState<demo.Range>(30);
 
-  const h = headline(storyCount, stories[0], stories[0] ? rowPlace(stories[0]) : undefined);
-  const lvl = stories[0] ? levelOf(stories[0].score) : 'low';
+  const stories = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
+  const storyCount = summary.data?.story_count ?? stories.length;
+  const top = stories[0];
+
+  // posture: live today, sample before
+  const posture = postureOf(stories);
+  const series = useMemo(() => demo.postureSeries(posture), [posture]);
+  const kinds = useMemo(() => kindScores(stories), [stories]);
+
+  // suppliers and spend
+  const suppliers = useMemo(
+    () => (list.data?.items ?? []).filter((e) => e.kind === 'supplier').map((e) => ({ id: e.id, spend: spendOf(e.exposure.annual_spend), currency: e.exposure.spend_currency ?? null })),
+    [list.data],
+  );
+  const spend = yearlySpend(suppliers, workspace.base_currency || 'USD');
+  const storyAt = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const r of stories) if (r.where?.match_type === 'chokepoint') m.set(r.where.match_value, Math.max(m.get(r.where.match_value) ?? 0, r.score));
+    return m;
+  }, [stories]);
+  const names = useMemo(() => new Map(chokepoints.map((c) => [c.id, c.name])), [chokepoints]);
+  const chokes = useMemo(() => (lanes ? chokeRows(lanes.passes, names, storyAt, spend.total) : []), [lanes, names, storyAt, spend.total]);
+  const atRisk = lanes ? spendAtRisk(lanes.passes, storyAt, spend.total) : 0;
+  const supplierIds = useMemo(() => new Set(suppliers.map((s) => s.id)), [suppliers]);
+  const exposed = suppliersExposed(stories, supplierIds);
+
+  // decisions: the five highest risks, each with the first step of its advice (live)
+  const five = stories.slice(0, demo.DECISIONS.length);
+  const details = useQueries({ queries: five.map((r) => riskDetailQuery(ws, r.id)) });
+  const today = useMemo(() => new Date(), []);
+  const decisions: Decision[] = five.map((r, i) => {
+    const meta = demo.DECISIONS[i];
+    const det = details[i]?.data as RiskDetail | undefined;
+    return {
+      risk: r,
+      step: firstStep(det?.advice?.text),
+      loading: !!details[i]?.isPending,
+      meta,
+      cut: atRisk * meta.cutShare,
+      due: new Date(today.getTime() + meta.dueDays * 86_400_000),
+    };
+  });
+  const open = decisions.filter((d) => d.meta.status !== 'in_review').length;
+  const ownerless = decisions.filter((d) => !d.meta.owner).length;
+
+  // feeds
+  const sources = health.data?.sources ?? [];
+  const live = sources.filter(isLive);
+  const down = sources.filter((s) => !isLive(s));
+  const lastAlert: Alert | undefined = alerts.data?.pages[0]?.items[0];
+  const now = useNow(summary.data?.last_scored_at ?? lastAlert?.created_at ?? null);
+  const feed = stories.slice(0, FEED_ROWS);
+  const feedMotion = useListMotion(risks.data ? feed : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
+
+  // the arrival: once per visit, never under reduced motion
+  const pageRef = useRef<HTMLDivElement>(null);
+  const ready = !summary.isPending && !risks.isPending;
+  useEffect(() => {
+    const el = pageRef.current;
+    if (!ready || !el || motionOff()) return;
+    el.classList.add('x-arrive');
+    const t = setTimeout(() => el.classList.remove('x-arrive'), 2400);
+    return () => clearTimeout(t);
+  }, [ready]);
+
+  const topChoke = top?.where?.match_type === 'chokepoint' ? (names.get(top.where.match_value) ?? top.where.label) : null;
+  const suggestions = [
+    'Brief me on today’s risks',
+    ...(top ? [`Why is ${rowPlace(top)} at ${scoreText(top.score)}?`] : []),
+    topChoke ? `What if ${topChoke} closes for a month?` : 'What should I do first?',
+  ];
+  const totalShare = spend.total ? atRisk / spend.total : 0;
+
+  if (summary.isError || risks.isError)
+    return (
+      <div className="xpage" aria-label="Executive brief" role="main">
+        <div className="xerr">
+          <ErrorState error={summary.error ?? risks.error} retry={() => { void summary.refetch(); void risks.refetch(); }} />
+        </div>
+      </div>
+    );
 
   return (
-    <>
-      <LanesLayer lanes={lanes} />
-      <EntityMap data={placed?.fc ?? null} dimmed={null} pills={false} />
-      <Chokepoints laneCounts={lanes?.counts} unlabelled={unlabelled} />
-      <StoryPills pills={pills} />
+    <div className="xpage" ref={pageRef}>
+      {/* left: where things stand */}
+      <aside className="xrail" aria-label="Executive brief">
+        <div className="xr-top">
+          <span className="xlive"><i aria-hidden="true" />{summary.data?.last_scored_at ? `Live, updated ${shortAgo(summary.data.last_scored_at, now)} ago` : 'Live'}</span>
+          <div className="xseg" role="group" aria-label="Trend range">
+            {([7, 30, 90] as demo.Range[]).map((r) => (
+              <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'on' : undefined} onClick={() => setRange(r)}>{r}d</button>
+            ))}
+          </div>
+        </div>
+        {!ready ? (
+          <div className="sk" style={{ height: 96, width: '90%' }} />
+        ) : (
+          <header className="xhead">
+            <h1 className="xh">{postureLine(posture, range)}</h1>
+            <p className="xsub">
+              {top ? <>{levelWord(posture)}. {rowPlace(top)} is the highest, at <span className={`tnum tx-${levelOf(top.score)}`}>{scoreText(top.score)}</span>.</> : 'Nothing touches your business right now.'}
+            </p>
+          </header>
+        )}
+        {ready && <Trend series={series} range={range} today={posture} />}
 
-      <aside className="sheet w440 glass xv" aria-label="Executive brief">
-        <Grab />
-        <header className="xhead">
-          {summary.isPending || risks.isPending ? (
-            <div className="sk" style={{ height: 64, width: '80%' }} />
-          ) : summary.isError ? (
-            <ErrorState error={summary.error} retry={() => void summary.refetch()} />
-          ) : (
-            <>
-              <h1 className="xh">
-                {h.lead}
-                {h.detail && <span className={`xhd${lvl === 'low' ? '' : ` tx-${lvl}`}`}> {h.detail}</span>}
-              </h1>
-              <LiveLine status={stream} scoredAt={summary.data.last_scored_at} lead="Scores update as the feeds run." />
-            </>
-          )}
-        </header>
-
-        <dl className="xfigs">
-          <div>
-            <dt>Open risks</dt>
-            <dd><CountUp value={storyCount} format={(n) => fmtInt(Math.round(n))} className="tnum" /></dd>
-          </div>
-          <div>
-            <dt>Top score</dt>
-            <dd className={stories[0] ? `tx-${lvl}` : undefined}>
-              {stories[0] ? <CountUp value={stories[0].score} format={(n) => scoreText(n)} className="tnum" /> : '–'}
-            </dd>
-          </div>
-          <div>
-            <dt>Entities</dt>
-            <dd className="tnum">
-              {fmtInt(reached)}
-              {entityCount != null && <small> of {fmtInt(entityCount)}</small>}
-            </dd>
-          </div>
+        <dl className="xkpis">
+          <Kpi label="Open decisions" sub={ownerless === 0 ? 'Each has an owner' : ownerless === 1 ? 'One has no owner' : `${ownerless} have no owner`} value={<CountUp value={open} />} />
+          <Kpi
+            label="Spend at risk"
+            sub={`${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
+            value={money(atRisk, spend.currency)}
+            tone={atRisk && totalShare >= 0.4 ? 'high' : undefined}
+          />
+          <Kpi label="Suppliers exposed" sub="Reached by an open risk" value={<>{fmtInt(exposed)}<small> of {fmtInt(suppliers.length)}</small></>} />
+          <Kpi
+            label="Feeds up"
+            sub={down.length ? `${feedName(down[0].source)} is ${down[0].status === 'throttled' ? 'paused' : 'down'}` : 'All running'}
+            value={sources.length ? <>{fmtInt(live.length)}<small> of {fmtInt(sources.length)}</small></> : '–'}
+          />
         </dl>
 
-        <section className="xsec" aria-labelledby="x-top">
-          <h2 className="xl" id="x-top">Needs a decision</h2>
-          {risks.isPending ? (
-            <SkeletonRows n={3} h={64} />
-          ) : risks.isError ? (
-            <ErrorState error={risks.error} retry={() => void risks.refetch()} />
-          ) : top.length === 0 ? (
-            <p className="t13 xnone">No open risks. Every feed is checked against your {plural(entityCount ?? 0, 'entity', 'entities')} as it runs.</p>
-          ) : (
-            <div className="rp-rows" ref={motion.ref}>
-              {top.map((r) => (
-                <Link
-                  key={r.id}
-                  to={`/risks/${r.id}`}
-                  className="rrow"
-                  data-lvl={levelOf(r.score)}
-                  {...motion.row(r.id)}
-                  onMouseEnter={() => setHovered(r.entity.id, 'list')}
-                  onMouseLeave={() => setHovered(null, 'list')}
-                  onPointerEnter={() => prefetchRiskDetail(qc, ws, r.id)}
-                >
-                  <RowBody r={r} vt />
-                </Link>
-              ))}
-              {storyCount > top.length && (
-                <Link to="/register" className="b plain xall">See all {fmtInt(storyCount)} in Risks</Link>
-              )}
-            </div>
-          )}
-        </section>
+        <div className="xr-ask">
+          <p className="xa-lead">
+            {open ? `${plural(open, 'decision')} ${open === 1 ? 'is' : 'are'} open.` : 'No decision is open.'}
+            {ownerless > 0 && <span> {ownerless === 1 ? 'One has' : `${ownerless} have`} no owner.</span>}
+          </p>
+          <Ask suggestions={suggestions} />
+        </div>
+      </aside>
 
-        {kinds.length > 0 && (
-          <section className="xsec" aria-labelledby="x-kind">
-            <h2 className="xl" id="x-kind">Where it comes from</h2>
+      {/* middle: by kind, decisions, chokepoints */}
+      <main className="xmid">
+        <Card id="x-kind" title="Score by kind of risk" aside={<span className="xc-note">Now, and the change from 30 days ago</span>}>
+          {!ready ? (
+            <div className="sk" style={{ height: 52 }} />
+          ) : kinds.length === 0 ? (
+            <p className="xnone">No open risks of any kind.</p>
+          ) : (
             <div className="xkinds">
-              {kinds.map((k) => <KindRow key={k.c} c={k.c} n={k.n} top={k.top} total={storyCount} />)}
-            </div>
-          </section>
-        )}
-
-        <section className="xsec" aria-labelledby="x-chg">
-          <h2 className="xl" id="x-chg">What changed</h2>
-          {alerts.isPending ? (
-            <SkeletonRows n={3} h={32} />
-          ) : alerts.isError ? (
-            <ErrorState error={alerts.error} retry={() => void alerts.refetch()} />
-          ) : changes.length === 0 ? (
-            <p className="t13 xnone">No alerts yet. New and rising risks are listed here as they happen.</p>
-          ) : (
-            <div className="xchgs rp-rows" ref={changeMotion.ref}>
-              {changes.map((a) => (
-                <div key={a.id} {...changeMotion.row(a.id)}>
-                  <ChangeRow a={a} now={now} />
+              {kinds.map((k) => (
+                <div key={k.c} className="xkind">
+                  <Ring score={k.score} size={40} />
+                  <span>
+                    <span className="xk-name">{CATEGORIES[k.c as RiskCategory].name}</span>
+                    <span className="xk-from"><Delta d={k.score - k.before} /> from <span className="tnum">{k.before}</span></span>
+                  </span>
                 </div>
               ))}
             </div>
           )}
-        </section>
-      </aside>
+        </Card>
 
-      <MapControls fit={fitBox} fitLabel="Fit all your entities" sheet={SHEET} />
-    </>
+        <Card
+          id="x-dec"
+          title="Decisions needed"
+          aside={<Link to="/register" className="xbtn">See all risks</Link>}
+          className="xdecs"
+        >
+          <p className="xc-lede">The first step RiskPredict suggests for each of your highest risks. Exposure cut is the yearly spend it takes out of the risk.</p>
+          {risks.isPending ? (
+            <div className="sk" style={{ height: 200 }} />
+          ) : decisions.length === 0 ? (
+            <p className="xnone">Nothing needs a decision. New risks are checked as the feeds run.</p>
+          ) : (
+            <div className="xtable" role="table" aria-label="Decisions needed">
+              <div className="xthead" role="row">
+                <span role="columnheader">Recommendation</span>
+                <span role="columnheader">Exposure cut</span>
+                <span role="columnheader">Owner</span>
+                <span role="columnheader">Target date</span>
+                <span role="columnheader">Status</span>
+              </div>
+              {decisions.map((d) => (
+                <DecisionRow key={d.risk.id} d={d} currency={spend.currency} onEnter={() => prefetchRiskDetail(qc, ws, d.risk.id)} />
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card id="x-choke" title="Spend through each chokepoint" aside={<Link to="/" className="xbtn">Open the map</Link>}>
+          {!lanes ? (
+            <div className="sk" style={{ height: 140 }} />
+          ) : chokes.length === 0 ? (
+            <p className="xnone">None of your routes passes a chokepoint.</p>
+          ) : (
+            <ul className="xchokes">
+              {chokes.slice(0, 6).map((c) => {
+                const l = c.score == null ? null : levelOf(c.score);
+                return (
+                  <li key={c.id} className="xchoke" data-lvl={l ?? 'none'}>
+                    <span className="xq-name">
+                      <i className="xq-dot" data-lvl={l ?? undefined} aria-hidden="true" />
+                      {c.name}
+                    </span>
+                    <span className="xq-bar" aria-hidden="true">
+                      <i style={{ width: `${Math.max(4, (c.spend / (chokes[0].spend || 1)) * 100)}%` }} />
+                    </span>
+                    <span className="xq-spend tnum">{money(c.spend, spend.currency)}/yr</span>
+                    <span className="xq-meta">
+                      {plural(c.routes, 'route')}
+                      {c.score != null && <> · <span className={`tnum tx-${l}`}>{scoreText(c.score)}</span> {levelWord(c.score).toLowerCase()}</>}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <p className="xfoot">
+          Scores, risks, feeds, routes and advice are live. The trend, each kind’s score a month ago, owners, target dates, status{spend.live ? '' : ' and spend'} are sample data for the demo.
+        </p>
+      </main>
+
+      {/* right: the live feed and the data feeds */}
+      <aside className="xside" aria-label="Live feed">
+        <Card id="x-feed" title="Live feed" aside={<Link to="/register" className="xbtn">All {fmtInt(storyCount)} risks</Link>} className="xfeed">
+          {risks.isPending ? (
+            <div className="sk" style={{ height: 300 }} />
+          ) : feed.length === 0 ? (
+            <p className="xnone">No open risks. New ones appear here as the feeds find them.</p>
+          ) : (
+            <div className="xf-list rp-rows" ref={feedMotion.ref}>
+              {feed.map((r) => (
+                <div key={r.id} {...feedMotion.row(r.id)}>
+                  <FeedItem r={r} now={now} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card id="x-feeds" title="Data feeds" aside={sources.length ? <span className="xc-note tnum">{fmtInt(live.length)} of {fmtInt(sources.length)} up</span> : undefined}>
+          {health.isPending ? (
+            <div className="sk" style={{ height: 160 }} />
+          ) : !sources.length ? (
+            <p className="xnone">No feed has run yet.</p>
+          ) : (
+            <>
+              <div className="xbars" aria-hidden="true">
+                {sources.map((s) => <i key={s.source} className={isLive(s) ? 'ok' : 'down'} />)}
+              </div>
+              <ul className="xsrc">
+                {sources.map((s) => (
+                  <li key={s.source} className={isLive(s) ? 'ok' : 'down'}>
+                    <i aria-hidden="true" />
+                    <span>{feedName(s.source)}</span>
+                    <span className="tnum">{isLive(s) ? shortAgo(s.last_success_at, now) : s.status === 'throttled' ? 'Paused' : 'Down'}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Card>
+      </aside>
+    </div>
   );
 }

@@ -360,11 +360,21 @@ test.describe('active workspace', () => {
 
   test('executive brief', async ({ page }, info) => {
     await page.goto('/executive');
-    await expect(page.getByRole('heading', { name: /^18 risks touch your business\./ })).toBeVisible();
-    await expect(page.getByText('Needs a decision')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: /^Posture is \d+, up \d+ this month\./ })).toBeVisible();
+    await expect(page.getByRole('table', { name: 'Decisions needed' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Data feeds' })).toBeVisible();
     await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
-    await mapSettled(page);
+    // no map on this screen; let the arrival finish (reduced motion skips it)
+    await page.waitForTimeout(300);
     await shot(page, '5-executive', info.project.name);
+    // the whole page, for review on a phone where it scrolls inside its own panel
+    if (info.project.name.startsWith('phone')) {
+      const h = await page.locator('.xpage').evaluate((el) => el.scrollHeight);
+      const v = page.viewportSize()!;
+      await page.setViewportSize({ width: v.width, height: Math.min(6000, h + 52) });
+      await page.waitForTimeout(200);
+      await shot(page, '5-executive-full', info.project.name);
+    }
   });
 
   test('risks for one entity', async ({ page }, info) => {
