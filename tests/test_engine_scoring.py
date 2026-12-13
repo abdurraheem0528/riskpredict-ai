@@ -244,9 +244,9 @@ def test_a_delivery_due_soon_raises_impact_for_risks_that_can_stop_it():
     attrs = {"next_delivery_due": (NOW + timedelta(days=10)).date().isoformat(), "next_delivery_value": 50000}
     e = ent("x", attrs=attrs, annual_spend=1_000_000, spend_currency="USD")
     value, f = S.impact(e, "logistics", None, CFG, NOW)
-    # I0 = 0.8 × 0.5 = 0.4; weight = urgency 1 × value clamp(0.5 + 4 × 0.05) = 0.7; + 0.6 × 0.5 × 0.7
+    # I0 = 0.8 × 0.5 = 0.4; weight = urgency 1 × value clamp(0.5 + 4 × 0.05) = 0.7; + 0.6 × 0.7 × 0.7
     assert f["shipment"]["urgency"] == 1.0 and f["shipment"]["value_weight"] == 0.7
-    assert value == 0.61
+    assert value == 0.694
     # A cyber or financial risk does not stop a delivery.
     assert S.impact(e, "cyber", None, CFG, NOW)[0] == 0.45
     # Far off or already past: no change.

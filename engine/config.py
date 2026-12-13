@@ -173,7 +173,7 @@ class EngineConfig:
     shipment_categories: frozenset[str] = frozenset(
         {"logistics", "natural_hazard", "geopolitical", "labour", "trade_policy", "sanctions"}
     )
-    shipment_boost: float = 0.5
+    shipment_boost: float = 0.7
     shipment_full_days: float = 21.0  # urgency 1 when due within this many days
     shipment_zero_days: float = 45.0  # … falling linearly to 0 here; a past date counts 0
     shipment_value_scale: float = 4.0  # value_weight = clamp(0.5 + 4 × value / annual_spend, 0.5, 1)

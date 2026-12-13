@@ -991,7 +991,7 @@ next delivery (1.4.0) = suppliers with attrs.next_delivery_due, for categories l
     urgency u       = 1 if 0 ≤ days ≤ 21;  (45 − days)/24 if 21 < days < 45;  0 otherwise
     value_weight v  = clamp(0.5 + 4 × next_delivery_value / annual_spend, 0.5, 1)
                       (0.75 when either is unknown or their currencies differ)
-    I               = I0 + (1 − I0) × 0.5 × u × v
+    I               = I0 + (1 − I0) × 0.7 × u × v
 impact               = clamp(I, 0.05, 1.0), rounded to 3 places
 ```
 

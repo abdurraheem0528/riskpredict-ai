@@ -44,7 +44,7 @@ describe('cards: drawn from the card data', () => {
     const rows = within(screen.getByRole('list', { name: 'Risks' })).getAllByRole('link');
     expect(rows).toHaveLength(3);
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
-    expect(within(rows[0]).getByRole('img', { name: 'Score 34 of 100, Low' })).toBeInTheDocument();
+    expect(within(rows[0]).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '3 more in categories you don’t follow' })).toHaveAttribute('href', '/risks?category=cyber');
   });
@@ -70,7 +70,7 @@ describe('cards: drawn from the card data', () => {
     expect(screen.getByText('18 → 19')).toBeInTheDocument();
     expect(screen.getByText('2 routes and 1 supplier get worse')).toBeInTheDocument();
     expect(within(screen.getByRole('list', { name: 'Biggest changes' })).getAllByRole('listitem')).toHaveLength(3);
-    expect(screen.getByText('34 → 52')).toBeInTheDocument();
+    expect(screen.getByText('41 → 54')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open what-if' })).toHaveAttribute('href', `/scenarios?id=${scenarioCard.scenario_id}`);
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\bdays?\b|duration/i);
@@ -115,9 +115,9 @@ describe('cards: drawn from the card data', () => {
       }),
     );
     boot();
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
     const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
-    expect(within(card).getByRole('img', { name: 'Score 34 of 100, Low' })).toBeInTheDocument();
+    expect(within(card).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/99|90|12 routes/);
   });
 });
@@ -142,8 +142,8 @@ describe('the chat panel', () => {
       }),
     );
     boot();
-    await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 34?' }));
-    expect(within(log()).getByText('Why is Bab el-Mandeb at 34?')).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }));
+    expect(within(log()).getByText('Why is Bab el-Mandeb at 61?')).toBeInTheDocument();
     expect(screen.getByText('Checking your data…')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(composer()).toHaveFocus();
@@ -168,9 +168,9 @@ describe('the chat panel', () => {
   it('503: shows the detail as an assistant line and keeps the question in the composer', async () => {
     server.use(http.post(`${API}/v1/assistant/messages`, () => problem(503, 'assistant_unavailable', 'The assistant is busy right now. Try again in a minute.')));
     boot();
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
     expect(await within(log()).findByText('The assistant is busy right now. Try again in a minute.')).toBeInTheDocument();
-    expect(composer()).toHaveValue('Why is Bab el-Mandeb at 34?');
+    expect(composer()).toHaveValue('Why is Bab el-Mandeb at 61?');
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled();
   });
 
@@ -278,7 +278,7 @@ describe('the chat panel', () => {
   it('a viewer can ask', async () => {
     server.use(...handlers('active', { role: 'viewer' }));
     boot();
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 34?{Enter}');
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
     expect(await within(log()).findByText(/two recent reports describe attacks/)).toBeInTheDocument();
   });
 });
@@ -381,7 +381,7 @@ describe('focus: what a reply hands the globe', () => {
     // an opened chat applies its last answer; Back to briefing clears it
     await openBriefing();
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
-    await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 34\?/ }));
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 61\?/ }));
     await waitFor(() => expect((onApply.mock.lastCall![0] as Applied | null)?.focus.chokepoints).toEqual(['bab_el_mandeb']));
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
     await userEvent.click(await screen.findByRole('button', { name: 'Back to briefing' }));
