@@ -1,9 +1,8 @@
 :root {
   --bg: #090909;
   --panel: #111113;
-  --panel-recessed: #0e0e10;
-  --panel-front: #101012;
-  --border: rgba(255, 255, 255, 0.08);
+  --panel-recessed: #101012;
+  --panel-front: #141417;
   --border-subtle: rgba(255, 255, 255, 0.06);
   --text: #ffffff;
   --muted: #86868e;
@@ -221,7 +220,7 @@ a {
 
 .showcase {
   position: relative;
-  max-width: 1040px;
+  max-width: 1080px;
   margin: 0 auto;
   min-height: 430px;
 }
@@ -239,12 +238,11 @@ a {
     left: 0;
     top: 56px;
     bottom: 0;
-    width: 245px;
+    width: 235px;
     padding: 16px;
     border-radius: 16px;
     background: var(--panel-recessed);
-    border: 1px solid var(--border-subtle);
-    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     z-index: 10;
   }
 }
@@ -274,8 +272,8 @@ a {
   height: 32px;
   padding: 0 10px 0 30px;
   border-radius: 8px;
-  background: #151518;
-  border: 1px solid var(--border-subtle);
+  background: #161619;
+  border: 0;
   color: #d4d4d8;
   font: 400 12px/1 inherit;
 }
@@ -286,7 +284,7 @@ a {
 
 .search-box input:focus {
   outline: none;
-  border-color: rgba(255, 255, 255, 0.2);
+  background: #1a1a1e;
 }
 
 .feed-list {
@@ -301,7 +299,7 @@ a {
   text-align: left;
   padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid transparent;
+  border: 0;
   background: transparent;
   color: #d4d4d8;
   font-family: inherit;
@@ -315,7 +313,6 @@ a {
 
 .feed-item.active {
   background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.07);
   color: #ffffff;
 }
 
@@ -344,17 +341,17 @@ a {
   position: relative;
   z-index: 20;
   border-radius: 18px;
-  border: 1px solid var(--border);
   padding: 26px 28px;
   background:
     linear-gradient(125deg, rgba(255, 255, 255, 0.032) 0%, rgba(255, 255, 255, 0.008) 46%, rgba(0, 0, 0, 0) 46.2%),
     var(--panel);
-  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.9);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
 }
 
 @media (min-width: 1024px) {
   .panel-center {
-    margin: 0 145px;
+    margin-left: 185px;
+    margin-right: 215px;
   }
 }
 
@@ -455,7 +452,6 @@ a {
   padding: 4px;
   border-radius: 9999px;
   background: #17171a;
-  border: 1px solid var(--border-subtle);
 }
 
 .tf-btn {
@@ -561,9 +557,8 @@ a {
   margin-top: 16px;
   border-radius: 16px;
   background: var(--panel-front);
-  border: 1px solid rgba(255, 255, 255, 0.09);
   padding: 20px;
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.92);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
   z-index: 30;
 }
 
@@ -572,8 +567,8 @@ a {
     margin-top: 0;
     position: absolute;
     right: 0;
-    top: 38px;
-    width: 248px;
+    top: 52px;
+    width: 244px;
   }
 }
 
@@ -637,7 +632,7 @@ a {
 .insp-section {
   margin-top: 16px;
   padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .insp-label {
@@ -650,8 +645,7 @@ a {
   margin-top: 8px;
   padding: 4px 8px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.05);
   font-size: 11px;
   color: #d4d4d8;
 }
@@ -689,7 +683,7 @@ a {
     left: 0;
     right: 0;
     bottom: 0;
-    height: 84px;
+    height: 64px;
     background: linear-gradient(to top, #090909 0%, rgba(9, 9, 9, 0.85) 22%, rgba(9, 9, 9, 0) 100%);
     z-index: 35;
   }
