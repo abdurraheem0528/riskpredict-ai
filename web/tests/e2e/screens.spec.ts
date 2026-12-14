@@ -164,7 +164,7 @@ test.describe('signed out', () => {
   test('homepage sign-in opens the dashboard', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'A port closes. Which suppliers do you call first?' })).toBeVisible();
-    await page.getByRole('link', { name: 'Sign in', exact: true }).filter({ visible: true }).click();
+    await page.getByRole('banner').getByRole('link', { name: 'Sign in', exact: true }).filter({ visible: true }).click();
     await expect(page).toHaveURL(/\/sign-in$/);
     await page.getByLabel('Email').fill('buyer@example.test');
     await page.getByLabel('Password', { exact: true }).fill('correct horse battery');
