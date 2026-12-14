@@ -25,6 +25,12 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
 }
 .xr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.xr-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: -6px; }
+.xro-badge {
+  display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--r-tag);
+  background: var(--fill-2); color: var(--tx2); font: 600 11.5px/16px var(--font); white-space: nowrap;
+}
+.xexport { height: 26px; padding: 0 10px; gap: 5px; border: 0; cursor: pointer; font-size: 12px; }
 .xlive { display: inline-flex; align-items: center; gap: 8px; font: 400 13px/18px var(--font); color: var(--tx2); }
 .xlive i { width: 8px; height: 8px; border-radius: 50%; background: var(--live); box-shadow: 0 0 0 3px color-mix(in srgb, var(--live) 22%, transparent); }
 .xseg { display: inline-flex; padding: 2px; border-radius: var(--r-ctl); background: var(--fill); }
@@ -141,6 +147,98 @@
 .xq-spend { text-align: right; font: 600 14px/20px var(--font); }
 .xq-meta { font: 400 13px/18px var(--font); color: var(--tx2); white-space: nowrap; }
 
+/* --- Business Impact Indicators (User Story 3.4) ------------------------------------------- */
+.ximpacts {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;
+}
+.ximp {
+  padding: 14px 16px; border-radius: var(--r-ctl); background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--rule);
+  display: flex; flex-direction: column; gap: 6px;
+}
+.ximp-label { font: 500 12.5px/16px var(--font); color: var(--tx2); }
+.ximp-val { font: 650 24px/28px var(--font); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.ximp-val small { font: 500 13px/18px var(--font); color: var(--tx2); margin-left: 2px; }
+.ximp-sub { font: 400 12px/16px var(--font); color: var(--tx2); }
+.ximp-bar { height: 5px; border-radius: 3px; background: var(--fill-2); overflow: hidden; margin-top: 2px; }
+.ximp-bar i { display: block; height: 100%; border-radius: 3px; background: var(--ink); }
+.ximp-bar i.l-med { background: var(--med-fill); }
+.ximp-bar i.l-high { background: var(--high-fill); }
+.ximp-bar i.l-crit { background: var(--crit-fill); }
+
+/* --- Interactive 5x5 Risk Heatmap (User Story 3.3) ----------------------------------------- */
+.xheat-wrap { display: flex; flex-direction: column; gap: 12px; }
+.xheat-matrix {
+  display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px 10px; align-items: stretch;
+}
+.xheat-y {
+  display: grid; grid-template-rows: repeat(5, 42px); gap: 4px; align-items: center;
+}
+.xheat-y span {
+  font: 500 11.5px/14px var(--font); color: var(--tx2); text-align: right; padding-right: 4px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.xheat-grid {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(5, 42px); gap: 4px;
+}
+.xh-cell {
+  border: 0; border-radius: var(--r-row); cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  font: 600 13px/16px var(--font); font-variant-numeric: tabular-nums;
+  transition: transform var(--d1) var(--ease), box-shadow var(--d1) var(--ease), opacity var(--d1) var(--ease);
+}
+.xh-cell.l-low { background: var(--low-tint); color: var(--low-text); }
+.xh-cell.l-med { background: var(--med-tint); color: var(--med-text); }
+.xh-cell.l-high { background: var(--high-tint); color: var(--high-text); }
+.xh-cell.l-crit { background: var(--crit-tint); color: var(--crit-text); }
+.xh-cell.empty { opacity: 0.48; font-weight: 400; }
+.xh-cell:hover { opacity: 1; box-shadow: inset 0 0 0 1.5px var(--ink); }
+.xh-cell.on { opacity: 1; box-shadow: inset 0 0 0 2px var(--ink); transform: scale(1.02); }
+.xh-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.xheat-x {
+  grid-column: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px;
+}
+.xheat-x span { font: 500 11px/14px var(--font); color: var(--tx2); text-align: center; }
+.xheat-axes { display: flex; justify-content: space-between; font: 400 11.5px/16px var(--font); color: var(--off); }
+.xheat-panel {
+  padding: 12px 14px; border-radius: var(--r-ctl); background: var(--fill);
+  box-shadow: inset 0 0 0 0.5px var(--sep); display: flex; flex-direction: column; gap: 8px;
+}
+.xheat-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.xheat-panel-head strong { font: 600 13px/18px var(--font); }
+.xheat-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.xheat-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 6px 8px; border-radius: var(--r-row); background: var(--solid); color: var(--ink); text-decoration: none;
+  font: 500 13px/18px var(--font);
+}
+.xheat-item:hover { background: var(--hover); }
+.xheat-item span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* --- Predictive Risk Forecast (User Story 3.5) --------------------------------------------- */
+.xforecast-wrap { display: flex; flex-direction: column; gap: 12px; }
+.xf-plot { position: relative; height: 164px; margin-left: 30px; }
+.xf-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.xf-grid { position: absolute; inset: 0 0 0 -30px; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none; }
+.xf-grid span { display: flex; align-items: center; gap: 8px; height: 0; font: 400 11px/14px var(--font); color: var(--off); }
+.xf-grid span::after { content: ''; flex: 1; height: 0; border-top: 0.5px dashed var(--sep); }
+.xf-x { display: flex; justify-content: space-between; margin-left: 30px; font: 400 11px/14px var(--font); color: var(--off); }
+.xf-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; font: 400 12px/16px var(--font); color: var(--tx2); }
+.xf-leg-i { display: inline-flex; align-items: center; gap: 6px; }
+.xf-swatch { width: 14px; height: 6px; border-radius: 3px; display: inline-block; }
+.xf-swatch.line { height: 2px; background: var(--ink); }
+.xf-swatch.b80 { background: color-mix(in srgb, var(--high-fill) 34%, transparent); }
+.xf-swatch.b95 { background: color-mix(in srgb, var(--high-fill) 16%, transparent); }
+.xf-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+}
+.xf-stat {
+  padding: 10px 12px; border-radius: var(--r-row); background: var(--fill);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.xf-stat dt { font: 400 11.5px/15px var(--font); color: var(--tx2); }
+.xf-stat dd { margin: 0; font: 600 15px/20px var(--font); font-variant-numeric: tabular-nums; }
+
 .xfoot { margin: 0; padding: 16px 24px 28px; font: 400 12px/17px var(--font); color: var(--off); max-width: 720px; }
 
 /* --- the right column ---------------------------------------------------------------------- */
@@ -173,6 +271,9 @@
 .x-arrive .xmid .xcard:nth-child(2) { animation-delay: 200ms; }
 .x-arrive .xmid .xcard:nth-child(3) { animation-delay: 280ms; }
 .x-arrive .xmid .xcard:nth-child(4) { animation-delay: 360ms; }
+.x-arrive .xmid .xcard:nth-child(5) { animation-delay: 420ms; }
+.x-arrive .xmid .xcard:nth-child(6) { animation-delay: 480ms; }
+.x-arrive .xmid .xcard:nth-child(7) { animation-delay: 540ms; }
 .x-arrive .xside .xcard:nth-child(1) { animation-delay: 160ms; }
 .x-arrive .xside .xcard:nth-child(2) { animation-delay: 320ms; }
 .x-arrive .xr-ask { animation-delay: 480ms; }
@@ -216,6 +317,9 @@
   .xch { flex-wrap: wrap; }
   .xpage > * { flex: none; }
   .xkinds { grid-template-columns: 1fr 1fr; gap: 12px 12px; }
+  .ximpacts, .xf-stats { grid-template-columns: 1fr; }
+  .xheat-matrix { grid-template-columns: 64px minmax(0, 1fr); gap: 6px; }
+  .xheat-y span { font-size: 10.5px; }
   .xchoke { grid-template-columns: minmax(0, 1fr) 84px; grid-template-areas: 'name spend' 'bar bar'; gap: 6px 12px; padding: 10px 0; }
   .xq-name { grid-area: name; }
   .xq-spend { grid-area: spend; }

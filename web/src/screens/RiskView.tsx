@@ -1,20 +1,22 @@
 // design/project/Risk.dc.html, as redesigned for plain reading: one story at one place, why it
 // reaches you, the score on the 0–100 scale with its move, the two numbers it is made of, the
 // news behind it and what to do. Everything comes from GET /v1/risks/{id}; status changes are
-// PATCH /v1/risks/{id}; the formula is one tap away ("···" → Show the working).
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+// PATCH /v1/risks/{id}; the formula is one tap away ("···" → Show the working); mitigation tasks
+// and team comments open on demand from the sheet header without affecting default sheet fit.
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { FeatureCollection, Point } from 'geojson';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDisruptions, useMapEntities, useRisk, useSeries, type RiskDetail, type S } from '../api/queries';
+import { addRiskComment, createRiskTask, fetchRiskComments, fetchRiskTasks, updateRiskTask } from '../api/portal';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
-import { useSession, canEdit } from '../app/Session';
+import { useSession, canEdit, isReadOnlyRole } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useDismiss } from '../app/TopBar';
 import { navigate } from '../lib/router';
-import { LEVELS, levelOf, fmtDate, fmtInt, feedName, scoreText } from '../lib/format';
+import { LEVELS, levelOf, fmtDate, fmtHm, fmtInt, feedName, scoreText } from '../lib/format';
 import { headlineText, latestReports, receipt, shownReports, trendText, whySentence } from '../lib/story';
 import { fitCounts, measureSheet, type Fit } from '../lib/fit';
 import { placeOf, countryName, portName } from '../map/geo';
@@ -50,7 +52,7 @@ export function adviceSteps(text: string): string[] {
 }
 
 export function RiskView({ id }: { id: string }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const risk = useRisk(ws, id);
   const entities = useMapEntities(ws);
@@ -100,6 +102,7 @@ export function RiskView({ id }: { id: string }) {
     return storyPills([r], chokepoints, placed);
   }, [r, chokepoints, placedEntities]);
   const unlabelled = useMemo(() => new Set(pills.flatMap((p) => (p.chokepoint ? [p.chokepoint] : []))), [pills]);
+  const editable = canEdit(role) && !isReadOnlyRole(role, portalRole);
 
   return (
     <>
@@ -127,7 +130,7 @@ export function RiskView({ id }: { id: string }) {
             />
           </div>
         ) : (
-          <RiskBody r={risk.data} editor={canEdit(role)} />
+          <RiskBody r={risk.data} editor={editable} />
         )}
       </aside>
 
@@ -143,6 +146,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
   const toast = useToast();
   const [menu, setMenu] = useState(false);
   const [working, setWorking] = useState(false);
+  const [collabOpen, setCollabOpen] = useState(false);
   const [allNews, setAllNews] = useState(false);
   const [allSteps, setAllSteps] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -175,15 +179,20 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
   const news = latestReports(r);
   const others = r.story.entities.filter((e) => e.id !== r.entity.id);
   const workingRef = useRef<HTMLDivElement>(null);
+  const collabRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (working && workingRef.current) revealInSheet(workingRef.current);
   }, [working]);
+  useEffect(() => {
+    if (collabOpen && collabRef.current) revealInSheet(collabRef.current);
+  }, [collabOpen]);
 
   // Where the sheet has a fixed height, the page shows fewer steps (then fewer news items) rather
   // than scroll; the rest are a tap away ("2 more steps", "All 3"). In the narrow layout, all show.
   const bodyRef = useRef<HTMLDivElement>(null);
   const stepsRef = useRef<HTMLUListElement>(null);
   const stepsId = useId();
+  const collabId = useId();
   const candidates = shownReports(news); // the two news items shown by default
   const stepKeys = steps.map((_, i) => `step:${i}`);
   const newsKeys = candidates.map((e) => `news:${e.evidence_key}`);
@@ -205,7 +214,17 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
       <SheetHead
         back={{ to: '/register', label: 'Risks', onClick: () => (window.history.length > 1 ? window.history.back() : navigate('/register')) }}
         right={
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, position: 'relative' }} ref={ref}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }} ref={ref}>
+            <button
+              type="button"
+              className="more"
+              style={{ margin: 0 }}
+              aria-expanded={collabOpen}
+              aria-controls={collabId}
+              onClick={() => setCollabOpen((o) => !o)}
+            >
+              Tasks &amp; Comments
+            </button>
             <span className="t13">{STATUS_TEXT[r.status]}</span>
             {(r.factors.explain || (editor && r.status !== 'resolved')) && (
               <button type="button" className="ib" aria-label="More actions" aria-expanded={menu} aria-haspopup="true" onClick={() => setMenu((m) => !m)}>
@@ -214,6 +233,9 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
             )}
             {menu && (
               <div className="menu r" role="menu" style={{ top: 48, width: 220 }}>
+                <button type="button" role="menuitem" className="mi" onClick={() => { setMenu(false); setCollabOpen((o) => !o); }}>
+                  {collabOpen ? 'Hide tasks & comments' : 'Tasks & comments'}
+                </button>
                 {r.factors.explain && (
                   <button type="button" role="menuitem" className="mi" onClick={() => { setMenu(false); setWorking((w) => !w); }}>
                     {working ? 'Hide the working' : 'Show the working'}
@@ -221,7 +243,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
                 )}
                 {editor && r.status !== 'resolved' && (
                   <>
-                    {r.factors.explain && <span className="mdiv" />}
+                    <span className="mdiv" />
                     {(['open', 'acknowledged', 'mitigating'] as Status[]).filter((s) => s !== r.status).map((s) => (
                       <button key={s} type="button" role="menuitem" className="mi" onClick={() => { setMenu(false); setStatus.mutate(s); }}>
                         {s === 'open' ? 'Reopen' : s === 'acknowledged' ? 'Acknowledge' : 'Mark mitigating'}
@@ -344,6 +366,12 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         </div>
       )}
 
+      {collabOpen && (
+        <div id={collabId} ref={collabRef} data-fit="skip">
+          <RiskCollaboration ws={workspace.id} riskId={r.id} editor={editor} />
+        </div>
+      )}
+
       </div>
       <div className="sfoot">
       <div style={{ display: 'flex', gap: 8 }}>
@@ -360,6 +388,288 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
       </div>
       </div>
     </>
+  );
+}
+
+/** Expandable Mitigation Tasks & Comment Threads panel inside RiskView (collapsed by default). */
+function RiskCollaboration({ ws, riskId, editor }: { ws: string; riskId: string; editor: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [pane, setPane] = useState<'tasks' | 'comments'>('tasks');
+  const [taskTitle, setTaskTitle] = useState('');
+  const [taskPriority, setTaskPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [taskDue, setTaskDue] = useState('');
+  const [commentBody, setCommentBody] = useState('');
+
+  const tasksQ = useQuery({
+    queryKey: [ws, 'risk', riskId, 'tasks'],
+    queryFn: () => fetchRiskTasks(ws, riskId),
+  });
+
+  const commentsQ = useQuery({
+    queryKey: [ws, 'risk', riskId, 'comments'],
+    queryFn: () => fetchRiskComments(ws, riskId),
+  });
+
+  const addTaskMut = useMutation({
+    mutationFn: () =>
+      createRiskTask(ws, riskId, {
+        title: taskTitle.trim(),
+        priority: taskPriority,
+        ...(taskDue ? { due_date: taskDue } : {}),
+      }),
+    onSuccess: () => {
+      setTaskTitle('');
+      setTaskDue('');
+      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'tasks'] });
+      toast({ text: 'Mitigation task created.' });
+    },
+    onError: (e) => toast({ text: errorText(e) }),
+  });
+
+  const patchTaskMut = useMutation({
+    mutationFn: (vars: { taskId: string; status: 'open' | 'in_progress' | 'done' }) =>
+      updateRiskTask(ws, vars.taskId, { status: vars.status }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'tasks'] });
+    },
+    onError: (e) => toast({ text: errorText(e) }),
+  });
+
+  const addCommentMut = useMutation({
+    mutationFn: () => addRiskComment(ws, riskId, commentBody.trim()),
+    onSuccess: () => {
+      setCommentBody('');
+      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'comments'] });
+      toast({ text: 'Comment posted.' });
+    },
+    onError: (e) => toast({ text: errorText(e) }),
+  });
+
+  const tasks = tasksQ.data?.items ?? [];
+  const comments = commentsQ.data?.items ?? [];
+
+  const submitTask = (e: FormEvent) => {
+    e.preventDefault();
+    if (!taskTitle.trim()) return;
+    addTaskMut.mutate();
+  };
+
+  const submitComment = (e: FormEvent) => {
+    e.preventDefault();
+    if (!commentBody.trim()) return;
+    addCommentMut.mutate();
+  };
+
+  return (
+    <section
+      aria-label="Mitigation tasks and comments"
+      style={{
+        borderTop: '1px solid var(--rule)',
+        paddingTop: 12,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 10,
+      }}
+    >
+      <div
+        role="tablist"
+        aria-label="Collaboration tabs"
+        style={{
+          display: 'flex',
+          gap: 4,
+          padding: 3,
+          borderRadius: 'var(--r-row)',
+          background: 'var(--fill)',
+        }}
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pane === 'tasks'}
+          onClick={() => setPane('tasks')}
+          style={{
+            flex: 1,
+            height: 30,
+            border: 0,
+            borderRadius: 5,
+            cursor: 'pointer',
+            fontSize: 12.5,
+            fontWeight: pane === 'tasks' ? 600 : 500,
+            background: pane === 'tasks' ? 'var(--solid)' : 'transparent',
+            color: pane === 'tasks' ? 'var(--ink)' : 'var(--tx2)',
+            boxShadow: pane === 'tasks' ? 'var(--seg-on-sh)' : 'none',
+          }}
+        >
+          Tasks ({tasks.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={pane === 'comments'}
+          onClick={() => setPane('comments')}
+          style={{
+            flex: 1,
+            height: 30,
+            border: 0,
+            borderRadius: 5,
+            cursor: 'pointer',
+            fontSize: 12.5,
+            fontWeight: pane === 'comments' ? 600 : 500,
+            background: pane === 'comments' ? 'var(--solid)' : 'transparent',
+            color: pane === 'comments' ? 'var(--ink)' : 'var(--tx2)',
+            boxShadow: pane === 'comments' ? 'var(--seg-on-sh)' : 'none',
+          }}
+        >
+          Comments ({comments.length})
+        </button>
+      </div>
+
+      {pane === 'tasks' ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {tasksQ.isPending ? (
+            <SkeletonRows n={2} h={32} />
+          ) : tasksQ.isError ? (
+            <ErrorState error={tasksQ.error} title="Tasks did not load" retry={() => void tasksQ.refetch()} />
+          ) : tasks.length === 0 ? (
+            <span className="t13">No mitigation tasks yet.</span>
+          ) : (
+            tasks.map((t) => (
+              <div
+                key={t.id}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                  padding: '8px 10px',
+                  borderRadius: 'var(--r-row)',
+                  background: 'var(--hover)',
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                  <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none' }}>
+                    {t.title}
+                  </span>
+                  <span className="t12">
+                    Priority: {t.priority ?? 'medium'}
+                    {t.due_date ? ` · Due ${t.due_date}` : ''}
+                  </span>
+                </div>
+                {editor ? (
+                  <select
+                    aria-label={`Status for ${t.title}`}
+                    className="sel"
+                    style={{ width: 112, height: 30, fontSize: 12, padding: '0 6px' }}
+                    value={t.status}
+                    disabled={patchTaskMut.isPending}
+                    onChange={(e) => patchTaskMut.mutate({ taskId: t.id, status: e.target.value as 'open' | 'in_progress' | 'done' })}
+                  >
+                    <option value="open">Open</option>
+                    <option value="in_progress">In progress</option>
+                    <option value="done">Done</option>
+                  </select>
+                ) : (
+                  <span className="t12">{t.status}</span>
+                )}
+              </div>
+            ))
+          )}
+
+          {editor ? (
+            <form onSubmit={submitTask} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+              <input
+                aria-label="New mitigation task"
+                className="inp"
+                style={{ height: 36, fontSize: 13 }}
+                placeholder="Add a mitigation task..."
+                value={taskTitle}
+                onChange={(e) => setTaskTitle(e.target.value)}
+              />
+              <div style={{ display: 'flex', gap: 6 }}>
+                <select
+                  aria-label="Task priority"
+                  className="sel"
+                  style={{ height: 34, fontSize: 12.5, flex: 1 }}
+                  value={taskPriority}
+                  onChange={(e) => setTaskPriority(e.target.value as 'low' | 'medium' | 'high' | 'critical')}
+                >
+                  <option value="low">Low priority</option>
+                  <option value="medium">Medium priority</option>
+                  <option value="high">High priority</option>
+                  <option value="critical">Critical priority</option>
+                </select>
+                <input
+                  aria-label="Task due date"
+                  type="date"
+                  className="inp"
+                  style={{ height: 34, fontSize: 12.5, flex: 1, padding: '0 8px' }}
+                  value={taskDue}
+                  onChange={(e) => setTaskDue(e.target.value)}
+                />
+                <button type="submit" className="b pri" style={{ height: 34, padding: '0 12px', fontSize: 13 }} disabled={addTaskMut.isPending || !taskTitle.trim()}>
+                  Add
+                </button>
+              </div>
+            </form>
+          ) : (
+            <span className="t12">Read-only access: task creation and updates are disabled for your role.</span>
+          )}
+        </div>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {commentsQ.isPending ? (
+            <SkeletonRows n={2} h={32} />
+          ) : commentsQ.isError ? (
+            <ErrorState error={commentsQ.error} title="Comments did not load" retry={() => void commentsQ.refetch()} />
+          ) : comments.length === 0 ? (
+            <span className="t13">No comments on this risk yet.</span>
+          ) : (
+            comments.map((c) => (
+              <div
+                key={c.id}
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 3,
+                  padding: '8px 10px',
+                  borderRadius: 'var(--r-row)',
+                  background: 'var(--hover)',
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                  <strong style={{ fontSize: 12.5 }}>{c.author_name || c.author_email || 'Team member'}</strong>
+                  <span className="t12 tnum">
+                    {c.created_at ? `${fmtDate(c.created_at)}, ${fmtHm(c.created_at)}` : ''}
+                  </span>
+                </div>
+                <span>{c.body}</span>
+              </div>
+            ))
+          )}
+
+          {editor ? (
+            <form onSubmit={submitComment} style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+              <input
+                aria-label="Add a comment"
+                className="inp"
+                style={{ height: 36, fontSize: 13, flex: 1 }}
+                placeholder="Write a comment for your team..."
+                value={commentBody}
+                onChange={(e) => setCommentBody(e.target.value)}
+              />
+              <button type="submit" className="b pri" style={{ height: 36, padding: '0 12px', fontSize: 13 }} disabled={addCommentMut.isPending || !commentBody.trim()}>
+                Post
+              </button>
+            </form>
+          ) : (
+            <span className="t12">Read-only access: posting comments is disabled for your role.</span>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

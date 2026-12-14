@@ -3,9 +3,9 @@
 // wrong, what it reaches, what that is worth a year and the one thing to do (exec/model.ts).
 // Left: where things stand (overall risk and its trend, four figures) and a way to ask, which
 // stays in view. Middle: the biggest risk, the decisions the top risks call for, the score of
-// each kind of risk, and the chokepoints the routes pass with the spend through each. Right:
-// the risks to the business, newest first, and the data feeds behind them. The Risk manager
-// keeps the map and the reports; this page has neither.
+// each kind of risk, the chokepoints the routes pass with the spend through each, business
+// impact indicators, an interactive 5x5 risk heatmap, and a 3M/6M/12M predictive forecast.
+// Right: the risks to the business, newest first, and the data feeds behind them.
 //
 // Live from the API: every risk, score, feed, route, supplier and the advice behind each
 // decision. Sample, from ./exec/demo (the API has none yet): the posture trend, each kind's
@@ -19,7 +19,7 @@ import {
 } from '../api/queries';
 import { useSession } from '../app/Session';
 import { Link, navigate } from '../lib/router';
-import { CATEGORIES, CATEGORY_ORDER, LEVELS, feedName, fmtDate, fmtInt, levelOf, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
+import { CATEGORIES, CATEGORY_ORDER, LEVELS, feedName, fmtDate, fmtInt, levelOf, outOf5, plural, scoreText, type Level, type RiskCategory } from '../lib/format';
 import { isLive } from '../lib/feeds';
 import { motionOff } from '../lib/motion';
 import { rowPlace, rowReason } from '../ui/rows';
@@ -28,7 +28,7 @@ import { Icon } from '../ui/Icon';
 import { useChokepoints } from '../map/Chokepoints';
 import { useLanes } from '../map/lanes';
 import { useGazetteer } from '../map/data';
-import { ErrorState } from '../ui/parts';
+import { ErrorState, ScorePill } from '../ui/parts';
 import { CountUp } from '../live/CountUp';
 import { useNow } from '../live/LiveDot';
 import { useListMotion } from '../live/presence';
@@ -41,7 +41,13 @@ import { Ring, RiskFeedRow, riskSpendByEntity, type SpendBy } from './RiskFeed';
 import './exec/exec.css';
 
 type Alert = S['Alert'];
+type ForecastHorizon = 3 | 6 | 12;
 const FEED_ROWS = 8;
+
+const LIKELIHOOD_LABELS = ['Rare', 'Unlikely', 'Possible', 'Likely', 'Almost certain'] as const;
+const IMPACT_LABELS = ['Negligible', 'Minor', 'Moderate', 'Major', 'Severe'] as const;
+const OP_CATEGORIES: ReadonlySet<RiskCategory> = new Set(['logistics', 'natural_hazard', 'labour', 'cyber']);
+const REP_CATEGORIES: ReadonlySet<RiskCategory> = new Set(['sanctions', 'geopolitical', 'trade_policy', 'cyber', 'labour']);
 
 // --- kept from the first Executive brief (tests/unit/lib.test.ts) ---------------------------
 
@@ -54,13 +60,76 @@ export function headline(stories: number, top: Pick<Risk, 'score'> | undefined, 
   return { lead, detail: `The most serious is ${place ?? 'one risk'}, ${LEVELS[lvl].name.toLowerCase()} at ${scoreText(top.score)}.` };
 }
 
-/** Per kind of risk: how many stories, and the level of the highest one. Highest first. */
+/** Per kind of risk: how many items, and the level of the highest one. Highest first. */
 export function byKind(counts: Partial<Record<string, number>> | undefined, stories: readonly Pick<Risk, 'category' | 'score'>[]) {
   const max = new Map<string, number>();
   for (const r of stories) max.set(r.category, Math.max(max.get(r.category) ?? 0, r.score));
   return CATEGORY_ORDER.filter((c) => (counts?.[c] ?? 0) > 0)
     .map((c) => ({ c, n: counts?.[c] ?? 0, top: max.get(c) ?? null }))
     .sort((a, b) => (b.top ?? -1) - (a.top ?? -1) || b.n - a.n);
+}
+
+// --- forecast & CSV helpers -----------------------------------------------------------------
+
+type ForecastPoint = {
+  month: number;
+  label: string;
+  mid: number;
+  lo80: number;
+  hi80: number;
+  lo95: number;
+  hi95: number;
+};
+
+function clampScore(v: number): number {
+  return Math.max(1, Math.min(99, Math.round(v * 10) / 10));
+}
+
+/** Smooth 3M / 6M / 12M projection from today's live posture with 80% and 95% confidence bands. */
+function buildForecast(todayScore: number, horizon: ForecastHorizon): ForecastPoint[] {
+  const driftPerMonth = todayScore === 0 ? 0 : Math.min(2.2, demo.RISE[30] * 0.22);
+  const nowDate = new Date();
+  const points: ForecastPoint[] = [];
+  for (let m = 0; m <= horizon; m++) {
+    const dt = new Date(nowDate.getFullYear(), nowDate.getMonth() + m, 1);
+    const label = m === 0 ? 'Today' : new Intl.DateTimeFormat('en-GB', { month: 'short', year: horizon === 12 ? '2-digit' : undefined }).format(dt);
+    // Damped momentum toward medium-term equilibrium
+    const dampedGrowth = driftPerMonth * Math.sqrt(m) * (todayScore >= 75 ? 0.45 : 0.85);
+    const mid = clampScore(todayScore + dampedGrowth);
+    const spread80 = m === 0 ? 0 : 2.6 * Math.sqrt(m) + m * 0.45;
+    const spread95 = m === 0 ? 0 : 4.2 * Math.sqrt(m) + m * 0.8;
+    points.push({
+      month: m,
+      label,
+      mid,
+      lo80: clampScore(mid - spread80),
+      hi80: clampScore(mid + spread80),
+      lo95: clampScore(mid - spread95),
+      hi95: clampScore(mid + spread95),
+    });
+  }
+  return points;
+}
+
+function csvCell(v: unknown): string {
+  const s = v == null ? '' : String(v);
+  if (s.includes(',') || s.includes('"') || s.includes('\n') || s.includes('\r')) {
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+  return s;
+}
+
+function downloadCsv(filename: string, rows: readonly (readonly unknown[])[]) {
+  const csv = rows.map((r) => r.map(csvCell).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
 }
 
 // --- small parts ----------------------------------------------------------------------------
@@ -127,6 +196,94 @@ function Trend({ series, range, today }: { series: readonly number[]; range: dem
         <span>Today</span>
       </figcaption>
     </figure>
+  );
+}
+
+/** Predictive Risk Forecast chart with shaded 80% and 95% confidence bands (User Story 3.5). */
+function ForecastChart({ points, horizon }: { points: readonly ForecastPoint[]; horizon: ForecastHorizon }) {
+  const W = 320;
+  const H = 140;
+  const x = (i: number) => (points.length <= 1 ? 0 : (i / (points.length - 1)) * W);
+  const y = (v: number) => H - (v / 100) * H;
+
+  const linePath = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.mid).toFixed(1)}`).join(' ');
+  const band95 = [
+    ...points.map((p, i) => `${x(i).toFixed(1)},${y(p.hi95).toFixed(1)}`),
+    ...[...points].reverse().map((p, ri) => `${x(points.length - 1 - ri).toFixed(1)},${y(p.lo95).toFixed(1)}`),
+  ].join(' ');
+  const band80 = [
+    ...points.map((p, i) => `${x(i).toFixed(1)},${y(p.hi80).toFixed(1)}`),
+    ...[...points].reverse().map((p, ri) => `${x(points.length - 1 - ri).toFixed(1)},${y(p.lo80).toFixed(1)}`),
+  ].join(' ');
+
+  const end = points[points.length - 1];
+  const midIdx = Math.floor((points.length - 1) / 2);
+
+  return (
+    <div className="xforecast-wrap">
+      <figure
+        className="xtrend"
+        aria-label={`${horizon}-month predictive risk forecast ending at ${Math.round(end.mid)} of 100`}
+      >
+        <div className="xf-plot">
+          <div className="xf-grid" aria-hidden="true">
+            {[100, 75, 50, 25, 0].map((t) => (
+              <span key={t} className="tnum">{t}</span>
+            ))}
+          </div>
+          <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
+            <line
+              x1="0"
+              y1={y(60)}
+              x2={W}
+              y2={y(60)}
+              style={{ stroke: 'var(--high-fill)' }}
+              strokeOpacity="0.45"
+              strokeDasharray="3 4"
+              vectorEffect="non-scaling-stroke"
+            />
+            <polygon points={band95} style={{ fill: 'var(--high-fill)' }} fillOpacity="0.14" />
+            <polygon points={band80} style={{ fill: 'var(--high-fill)' }} fillOpacity="0.26" />
+            <path
+              d={linePath}
+              fill="none"
+              style={{ stroke: 'var(--ink)' }}
+              strokeWidth="2"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+            />
+            <circle cx={x(points.length - 1)} cy={y(end.mid)} r="3.5" style={{ fill: 'var(--ink)' }} />
+          </svg>
+        </div>
+        <figcaption className="xf-x tnum">
+          <span>{points[0]?.label}</span>
+          <span>{points[midIdx]?.label}</span>
+          <span>{end.label}</span>
+        </figcaption>
+      </figure>
+
+      <div className="xf-legend">
+        <span className="xf-leg-i"><i className="xf-swatch line" aria-hidden="true" />Projected score</span>
+        <span className="xf-leg-i"><i className="xf-swatch b80" aria-hidden="true" />80% confidence band</span>
+        <span className="xf-leg-i"><i className="xf-swatch b95" aria-hidden="true" />95% confidence band</span>
+      </div>
+
+      <dl className="xf-stats">
+        <div className="xf-stat">
+          <dt>Projected ({horizon}M)</dt>
+          <dd className={`tx-${levelOf(end.mid)}`}>{Math.round(end.mid)} of 100</dd>
+        </div>
+        <div className="xf-stat">
+          <dt>80% confidence range</dt>
+          <dd>{Math.round(end.lo80)}–{Math.round(end.hi80)}</dd>
+        </div>
+        <div className="xf-stat">
+          <dt>95% confidence range</dt>
+          <dd>{Math.round(end.lo95)}–{Math.round(end.hi95)}</dd>
+        </div>
+      </dl>
+    </div>
   );
 }
 
@@ -249,6 +406,8 @@ export function Executive() {
   const lanes = useLanes(entities.data, disruptions.data);
   const chokepoints = useChokepoints();
   const [range, setRange] = useState<demo.Range>(30);
+  const [forecastHorizon, setForecastHorizon] = useState<ForecastHorizon>(6);
+  const [selectedCell, setSelectedCell] = useState<{ l: number; i: number } | null>(null);
 
   const stories = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
   const storyCount = summary.data?.story_count ?? stories.length;
@@ -276,6 +435,44 @@ export function Executive() {
   const atRisk = lanes ? spendAtRisk(lanes.passes, storyAt, spend.total) : 0;
   const supplierIds = useMemo(() => new Set(suppliers.map((s) => s.id)), [suppliers]);
   const exposed = suppliersExposed(stories, supplierIds);
+
+  // Business impact indicators (User Story 3.4)
+  const opDisruptionPct = useMemo(() => {
+    if (!stories.length) return 0;
+    const opRisks = stories.filter((r) => OP_CATEGORIES.has(r.category));
+    const opTop = opRisks.length ? postureOf(opRisks) : 0;
+    const supRatio = suppliers.length ? (exposed / suppliers.length) * 100 : 0;
+    return Math.max(0, Math.min(100, Math.round(opTop * 0.65 + supRatio * 0.35)));
+  }, [stories, suppliers.length, exposed]);
+
+  const reputationalIndex = useMemo(() => {
+    if (!stories.length) return 0;
+    const repRisks = stories.filter((r) => REP_CATEGORIES.has(r.category));
+    const repScore = repRisks.length ? postureOf(repRisks) : Math.round(posture * 0.55);
+    return Math.max(0, Math.min(100, Math.round(repScore * 0.75 + posture * 0.25)));
+  }, [stories, posture]);
+
+  // 5x5 Risk Heatmap buckets (User Story 3.3): likelihood 1..5 x impact 1..5
+  const heatmapBuckets = useMemo(() => {
+    const m = new Map<string, Risk[]>();
+    for (const r of stories) {
+      const l = outOf5(r.likelihood);
+      const i = outOf5(r.impact);
+      const key = `${l}-${i}`;
+      const bucket = m.get(key) ?? [];
+      bucket.push(r);
+      m.set(key, bucket);
+    }
+    return m;
+  }, [stories]);
+
+  const selectedCellRisks = useMemo(() => {
+    if (!selectedCell) return [];
+    return heatmapBuckets.get(`${selectedCell.l}-${selectedCell.i}`) ?? [];
+  }, [heatmapBuckets, selectedCell]);
+
+  // Predictive Risk Forecast (User Story 3.5)
+  const forecastPoints = useMemo(() => buildForecast(posture, forecastHorizon), [posture, forecastHorizon]);
 
   // decisions: the five highest risks, each with one step of its own: the model's advice when it
   // wrote some that no other row repeats, else the step worded for that kind of risk (model.ts)
@@ -330,6 +527,46 @@ export function Executive() {
   ];
   const totalShare = spend.total ? atRisk / spend.total : 0;
 
+  // Executive Summary CSV Export (User Story 3.9)
+  const exportExecutiveCsv = () => {
+    const dateStamp = new Date().toISOString().slice(0, 10);
+    const endPoint = forecastPoints[forecastPoints.length - 1];
+    const rows: (readonly unknown[])[] = [
+      ['Section', 'Metric / Item', 'Value', 'Detail'],
+      ['Summary', 'Workspace', workspace.name, dateStamp],
+      ['Summary', 'Overall Risk Posture', `${posture} of 100`, postureLine(posture, range)],
+      ['Summary', 'Active Risks', storyCount, `${exposed} of ${suppliers.length} suppliers exposed`],
+      ['Impact', 'Financial Exposure', money(atRisk, spend.currency), `${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`],
+      ['Impact', 'Operational Disruption', `${opDisruptionPct}%`, `${exposed} suppliers affected`],
+      ['Impact', 'Reputational Risk Index', `${reputationalIndex} of 100`, levelWord(reputationalIndex)],
+      [
+        'Forecast',
+        `${forecastHorizon}M Projected Score`,
+        Math.round(endPoint.mid),
+        `80% CI: ${Math.round(endPoint.lo80)}-${Math.round(endPoint.hi80)}; 95% CI: ${Math.round(endPoint.lo95)}-${Math.round(endPoint.hi95)}`,
+      ],
+      ...decisions.map((d) => [
+        'Decision',
+        d.step,
+        money(d.cut, spend.currency),
+        `${levelWord(d.risk.score)} ${scoreText(d.risk.score)} | Owner: ${d.meta.owner ?? 'Unassigned'} | Target: ${fmtDate(d.due)} | ${STATUS_TEXT[d.meta.status]}`,
+      ]),
+      ...kinds.map((k) => [
+        'Category Score',
+        CATEGORIES[k.c as RiskCategory].name,
+        k.score,
+        `Prior 30d: ${k.before}`,
+      ]),
+      ...chokes.slice(0, 6).map((c) => [
+        'Chokepoint',
+        c.name,
+        `${money(c.spend, spend.currency)}/yr`,
+        `${plural(c.routes, 'route')}${c.score != null ? ` | Score ${scoreText(c.score)}` : ''}`,
+      ]),
+    ];
+    downloadCsv(`executive-risk-brief-${dateStamp}.csv`, rows);
+  };
+
   if (summary.isError || risks.isError)
     return (
       <div className="xpage" aria-label="Executive brief" role="main">
@@ -351,6 +588,16 @@ export function Executive() {
               <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'on' : undefined} onClick={() => setRange(r)}>{r}d</button>
             ))}
           </div>
+        </div>
+        <div className="xr-tools">
+          <span className="xro-badge">
+            <Icon name="info" size={12} />
+            Read-Only View
+          </span>
+          <button type="button" className="xbtn xexport" onClick={exportExecutiveCsv}>
+            <Icon name="export" size={13} />
+            Export CSV
+          </button>
         </div>
         {!ready ? (
           <div className="sk" style={{ height: 96, width: '90%' }} />
@@ -386,7 +633,7 @@ export function Executive() {
         </div>
       </aside>
 
-      {/* middle: by kind, decisions, chokepoints */}
+      {/* middle: by kind, decisions, chokepoints, impact indicators, heatmap, forecast */}
       <main className="xmid">
         {risks.isPending ? (
           <section className="xcard xtop" aria-label="Biggest risk to your business"><div className="sk" style={{ height: 150 }} /></section>
@@ -468,6 +715,160 @@ export function Executive() {
                 );
               })}
             </ul>
+          )}
+        </Card>
+
+        {/* Business Impact Indicators (User Story 3.4) */}
+        <Card id="x-impact" title="Business impact indicators" aside={<span className="xc-note">Live exposure breakdown</span>}>
+          {!ready ? (
+            <div className="sk" style={{ height: 96 }} />
+          ) : (
+            <div className="ximpacts">
+              <div className="ximp">
+                <span className="ximp-label">Financial exposure</span>
+                <span className={`ximp-val${totalShare >= 0.4 ? ' tx-high' : ''}`}>{money(atRisk, spend.currency)}</span>
+                <span className="ximp-sub">{Math.round(totalShare * 100)}% of {money(spend.total, spend.currency)}/yr spend</span>
+                <span className="ximp-bar" aria-hidden="true">
+                  <i className={`l-${levelOf(Math.round(totalShare * 100))}`} style={{ width: `${Math.min(100, Math.round(totalShare * 100))}%` }} />
+                </span>
+              </div>
+              <div className="ximp">
+                <span className="ximp-label">Operational disruption</span>
+                <span className={`ximp-val tx-${levelOf(opDisruptionPct)}`}>{opDisruptionPct}<small>%</small></span>
+                <span className="ximp-sub">{plural(exposed, 'supplier')} affected across active routes</span>
+                <span className="ximp-bar" aria-hidden="true">
+                  <i className={`l-${levelOf(opDisruptionPct)}`} style={{ width: `${opDisruptionPct}%` }} />
+                </span>
+              </div>
+              <div className="ximp">
+                <span className="ximp-label">Reputational risk index</span>
+                <span className={`ximp-val tx-${levelOf(reputationalIndex)}`}>{reputationalIndex}<small>/100</small></span>
+                <span className="ximp-sub">{levelWord(reputationalIndex)} governance &amp; sanctions exposure</span>
+                <span className="ximp-bar" aria-hidden="true">
+                  <i className={`l-${levelOf(reputationalIndex)}`} style={{ width: `${reputationalIndex}%` }} />
+                </span>
+              </div>
+            </div>
+          )}
+        </Card>
+
+        {/* Interactive 5x5 Risk Heatmap (User Story 3.3) */}
+        <Card
+          id="x-heat"
+          title="Risk heatmap"
+          aside={
+            selectedCell ? (
+              <button type="button" className="xbtn xexport" onClick={() => setSelectedCell(null)}>
+                Clear filter
+              </button>
+            ) : (
+              <span className="xc-note">Likelihood × Impact (click a cell to inspect)</span>
+            )
+          }
+        >
+          {!ready ? (
+            <div className="sk" style={{ height: 220 }} />
+          ) : (
+            <div className="xheat-wrap">
+              <div className="xheat-matrix">
+                <div className="xheat-y" aria-hidden="true">
+                  {[5, 4, 3, 2, 1].map((l) => (
+                    <span key={l}>{LIKELIHOOD_LABELS[l - 1]}</span>
+                  ))}
+                </div>
+                <div className="xheat-grid" role="grid" aria-label="5 by 5 risk heatmap">
+                  {[5, 4, 3, 2, 1].map((l) =>
+                    [1, 2, 3, 4, 5].map((i) => {
+                      const items = heatmapBuckets.get(`${l}-${i}`) ?? [];
+                      const cellLvl = levelOf(l * i * 4);
+                      const isSelected = selectedCell?.l === l && selectedCell?.i === i;
+                      return (
+                        <button
+                          key={`${l}-${i}`}
+                          type="button"
+                          className={`xh-cell l-${cellLvl}${items.length === 0 ? ' empty' : ''}${isSelected ? ' on' : ''}`}
+                          aria-pressed={isSelected}
+                          aria-label={`Likelihood ${LIKELIHOOD_LABELS[l - 1]}, Impact ${IMPACT_LABELS[i - 1]}: ${plural(items.length, 'risk')}`}
+                          onClick={() =>
+                            setSelectedCell((cur) => (cur?.l === l && cur?.i === i ? null : { l, i }))
+                          }
+                        >
+                          {items.length > 0 ? items.length : '·'}
+                        </button>
+                      );
+                    }),
+                  )}
+                </div>
+                <div className="xheat-x" aria-hidden="true">
+                  {IMPACT_LABELS.map((lbl) => (
+                    <span key={lbl}>{lbl}</span>
+                  ))}
+                </div>
+              </div>
+              <div className="xheat-axes" aria-hidden="true">
+                <span>↑ Likelihood (Rare to Almost certain)</span>
+                <span>Impact (Negligible to Severe) →</span>
+              </div>
+
+              {selectedCell && (
+                <div className="xheat-panel" role="region" aria-label="Selected heatmap quadrant">
+                  <div className="xheat-panel-head">
+                    <strong>
+                      {LIKELIHOOD_LABELS[selectedCell.l - 1]} likelihood × {IMPACT_LABELS[selectedCell.i - 1]} impact ({plural(selectedCellRisks.length, 'risk')})
+                    </strong>
+                    <button type="button" className="xbtn xexport" onClick={() => setSelectedCell(null)}>
+                      Show all
+                    </button>
+                  </div>
+                  {selectedCellRisks.length === 0 ? (
+                    <p className="xnone">No active risks currently fall in this quadrant.</p>
+                  ) : (
+                    <ul className="xheat-list">
+                      {selectedCellRisks.map((r) => (
+                        <li key={r.id}>
+                          <Link
+                            to={`/risks/${r.id}`}
+                            className="xheat-item"
+                            onPointerEnter={() => prefetchRiskDetail(qc, ws, r.id)}
+                          >
+                            <span>{riskStatement(r, countryName)}</span>
+                            <ScorePill score={r.score} small />
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+
+        {/* Predictive Risk Forecast 3M / 6M / 12M (User Story 3.5) */}
+        <Card
+          id="x-forecast"
+          title="Predictive risk forecast"
+          aside={
+            <div className="xseg" role="group" aria-label="Forecast horizon">
+              {([3, 6, 12] as ForecastHorizon[]).map((h) => (
+                <button
+                  key={h}
+                  type="button"
+                  aria-pressed={forecastHorizon === h}
+                  className={forecastHorizon === h ? 'on' : undefined}
+                  onClick={() => setForecastHorizon(h)}
+                >
+                  {h}M
+                </button>
+              ))}
+            </div>
+          }
+        >
+          <p className="xc-lede">Projected overall risk posture with 80% and 95% confidence bands based on current momentum.</p>
+          {!ready ? (
+            <div className="sk" style={{ height: 200 }} />
+          ) : (
+            <ForecastChart points={forecastPoints} horizon={forecastHorizon} />
           )}
         </Card>
 

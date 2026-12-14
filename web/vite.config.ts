@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -50,26 +50,76 @@ const mapDataVersion = createHash('sha256')
   .digest('hex')
   .slice(0, 12);
 
-// Cloudflare applies the exact landing-page rewrites in public/_redirects.
+// Static HTML entrypoints emitted for Cloudflare Pages so `/` and `/es/` serve the static
+// marketing pages directly while extensionless SPA routes serve the React dashboard bundle.
+const APP_ROUTES = [
+  'app',
+  '404',
+  'sign-in',
+  'sign-up',
+  'forgot-password',
+  'dashboard',
+  'connect',
+  'register',
+  'risks',
+  'scenarios',
+  'executive',
+  'compliance',
+  'admin',
+] as const;
+
 function landingPages(): Plugin {
-  const pages = new Map([
+  let outDir = 'dist';
+  const devPages = new Map([
     ['/', '/landing/index.html'],
     ['/es', '/landing/es/index.html'],
     ['/es/', '/landing/es/index.html'],
   ]);
-  function rewrite(req: IncomingMessage, _res: ServerResponse, next: () => void) {
+  function devRewrite(req: IncomingMessage, _res: ServerResponse, next: () => void) {
     const url = new URL(req.url ?? '/', 'http://localhost');
-    const page = pages.get(url.pathname);
+    const page = devPages.get(url.pathname);
     if (page) req.url = page + url.search;
+    next();
+  }
+  function previewRewrite(req: IncomingMessage, _res: ServerResponse, next: () => void) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const p = url.pathname;
+    if (p === '/' || p === '/index.html') {
+      req.url = '/index.html' + url.search;
+    } else if (p === '/es' || p === '/es/') {
+      req.url = '/es/index.html' + url.search;
+    } else if (!/\.[^/]+$/.test(p)) {
+      req.url = '/app.html' + url.search;
+    }
     next();
   }
   return {
     name: 'rp-landing-pages',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      const builtIndex = resolve(outDir, 'index.html');
+      if (!existsSync(builtIndex)) return;
+      const spaHtml = readFileSync(builtIndex, 'utf8');
+      for (const route of APP_ROUTES) {
+        writeFileSync(resolve(outDir, `${route}.html`), spaHtml);
+      }
+      const enLanding = resolve(outDir, 'landing/index.html');
+      if (existsSync(enLanding)) {
+        copyFileSync(enLanding, builtIndex);
+      }
+      const esLanding = resolve(outDir, 'landing/es/index.html');
+      if (existsSync(esLanding)) {
+        mkdirSync(resolve(outDir, 'es'), { recursive: true });
+        copyFileSync(esLanding, resolve(outDir, 'es/index.html'));
+      }
+    },
     configureServer(server) {
-      server.middlewares.use(rewrite);
+      server.middlewares.use(devRewrite);
     },
     configurePreviewServer(server) {
-      server.middlewares.use(rewrite);
+      server.middlewares.use(previewRewrite);
     },
   };
 }

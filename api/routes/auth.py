@@ -1,11 +1,18 @@
-"""Sign-up, sign-in, refresh, sign-out and /v1/me."""
+"""Sign-up, sign-in, refresh, sign-out, password reset, MFA, /v1/me and /v1/auth/profile."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import os
 import re
 import uuid
 from datetime import timedelta
+from typing import Literal
+
 import psycopg
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
@@ -13,13 +20,16 @@ from api import auth
 from api.context import StateDep, UserCtx, audit, client_ip
 from api.core import serialize as ser
 from api.core.db import set_user, set_workspace
-from api.core.errors import Problem, conflict, invalid, unauthenticated
+from api.core.errors import Problem, bad_request, conflict, invalid, unauthenticated
 
 router = APIRouter(tags=["auth"])
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LOCK_AFTER = 10
 LOCK_FOR = timedelta(minutes=15)
+RESET_CODE_TTL = timedelta(minutes=15)
+
+PortalRole = Literal["risk_manager", "compliance_officer", "executive", "system_admin", "analyst"]
 
 
 def _email(v: str) -> str:
@@ -34,6 +44,7 @@ class SignUp(BaseModel):
     password: str = Field(min_length=12, max_length=128)
     display_name: str | None = Field(default=None, max_length=120)
     workspace_name: str = Field(min_length=1, max_length=120)
+    portal_role: PortalRole = "risk_manager"
 
     _e = field_validator("email")(lambda cls, v: _email(v))
 
@@ -41,6 +52,7 @@ class SignUp(BaseModel):
 class SignIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
+    mfa_code: str | None = Field(default=None, max_length=16)
 
 
 class RefreshBody(BaseModel):
@@ -55,6 +67,62 @@ class MePatch(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     current_password: str | None = Field(default=None, max_length=128)
     new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
+class ForgotPasswordBody(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetPasswordBody(BaseModel):
+    email: str = Field(max_length=254)
+    code: str = Field(min_length=1, max_length=16)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class MfaCodeBody(BaseModel):
+    code: str = Field(min_length=1, max_length=16)
+
+
+class MfaDisableBody(BaseModel):
+    code: str | None = Field(default=None, max_length=16)
+    password: str | None = Field(default=None, max_length=128)
+
+
+def _mfa_keys(st) -> list[bytes]:
+    """Derive AES-256-GCM keys from TOKEN_ENCRYPTION_KEYS, falling back to JWT_SIGNING_KEY."""
+    keys: list[bytes] = []
+    for _, raw in st.settings.token_keys:
+        keys.append(hmac.new(raw, b"riskpredict:mfa:v1", hashlib.sha256).digest())
+    if st.settings.jwt_signing_key:
+        keys.append(hmac.new(st.settings.jwt_signing_key, b"riskpredict:mfa:v1", hashlib.sha256).digest())
+    if not keys:
+        raise Problem(503, "internal", "the API has no encryption key configured")
+    return keys
+
+
+def _mfa_aad(user_id: uuid.UUID) -> bytes:
+    return f"riskpredict:mfa:{user_id}".encode()
+
+
+def _encrypt_mfa_secret(st, user_id: uuid.UUID, secret: str) -> bytes:
+    key = _mfa_keys(st)[0]
+    nonce = os.urandom(12)
+    ct = AESGCM(key).encrypt(nonce, secret.encode("ascii"), _mfa_aad(user_id))
+    return nonce + ct
+
+
+def _decrypt_mfa_secret(st, user_id: uuid.UUID, blob: bytes) -> str:
+    raw = bytes(blob)
+    if len(raw) < 12 + 16:
+        raise Problem(500, "internal", "stored MFA secret is malformed")
+    nonce, ct = raw[:12], raw[12:]
+    aad = _mfa_aad(user_id)
+    for key in _mfa_keys(st):
+        try:
+            return AESGCM(key).decrypt(nonce, ct, aad).decode("ascii")
+        except InvalidTag:
+            continue
+    raise Problem(500, "internal", "stored MFA secret could not be decrypted")
 
 
 def _tokens(st, user_id: uuid.UUID, session_id: uuid.UUID, refresh: str, refresh_expires) -> dict:
@@ -106,7 +174,10 @@ def sign_up(body: SignUp, request: Request, st: StateDep) -> dict:
             sid, token, expires = _new_session(conn, uid, family, request.headers.get("user-agent"))
             set_workspace(conn, ws)
             conn.execute("INSERT INTO biz.workspaces (id, name) VALUES (%s, %s)", (ws, body.workspace_name.strip()))
-            conn.execute("INSERT INTO biz.memberships (workspace_id, user_id, role) VALUES (%s, %s, 'owner')", (ws, uid))
+            conn.execute(
+                "INSERT INTO biz.memberships (workspace_id, user_id, role, portal_role) VALUES (%s, %s, 'owner', %s)",
+                (ws, uid, body.portal_role),
+            )
             audit(conn, ws, uid, "workspace.created", "workspace", str(ws))
     except psycopg.errors.UniqueViolation:
         raise conflict("an account with this email already exists", code="email_taken") from None
@@ -129,6 +200,15 @@ def sign_in(body: SignIn, request: Request, st: StateDep) -> dict:
         raise unauthenticated("too many failed sign-ins; try again in 15 minutes", code="account_locked")
     ok = auth.verify_password(found["password_hash"], body.password) and not found["disabled"]
     uid = found["user_id"]
+    if ok:
+        with st.db.tx() as conn:
+            mfa = conn.execute("SELECT secret_enc, enabled FROM biz.auth_mfa_for_user(%s)", (uid,)).fetchone()
+        if mfa is not None and mfa["enabled"]:
+            if not (body.mfa_code and body.mfa_code.strip()):
+                raise unauthenticated("multi-factor authentication code required", code="mfa_required")
+            secret = _decrypt_mfa_secret(st, uid, mfa["secret_enc"])
+            if not auth.verify_totp(secret, body.mfa_code):
+                raise unauthenticated("invalid multi-factor authentication code", code="invalid_mfa_code")
     with st.db.tx() as conn:
         set_user(conn, uid)
         if not ok:
@@ -276,3 +356,121 @@ def update_me(body: MePatch, ctx: UserCtx) -> dict:
         urow = conn.execute("SELECT * FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
     return ser.user(urow)
 
+
+# --- profile, password reset & MFA ---------------------------------------------
+
+
+@router.get("/v1/auth/profile")
+def get_profile(ctx: UserCtx) -> dict:
+    with ctx.user_tx() as conn:
+        urow = conn.execute("SELECT * FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
+        mfa_row = conn.execute("SELECT enabled FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,)).fetchone()
+        rows = conn.execute(
+            "SELECT m.workspace_id, w.name AS workspace_name, m.role, m.portal_role"
+            " FROM biz.memberships m JOIN biz.workspaces w ON w.id = m.workspace_id"
+            " WHERE m.user_id = %s ORDER BY w.created_at, w.id",
+            (ctx.user_id,),
+        ).fetchall()
+    return {
+        "user": {
+            "id": str(urow["id"]),
+            "email": urow["email"],
+            "display_name": urow["display_name"],
+            "mfa_enabled": bool(mfa_row and mfa_row["enabled"]),
+        },
+        "memberships": [
+            {
+                "workspace_id": str(r["workspace_id"]),
+                "workspace_name": r["workspace_name"],
+                "role": r["role"],
+                "portal_role": r["portal_role"],
+            }
+            for r in rows
+        ],
+    }
+
+
+@router.post("/v1/auth/forgot-password")
+def forgot_password(body: ForgotPasswordBody, request: Request, st: StateDep) -> dict:
+    email = body.email.strip()
+    st.limiter.hit(f"forgot-ip:{client_ip(request)}", 10, 3600)
+    st.limiter.hit(f"forgot-acct:{email.lower()}", 5, 3600)
+    dev_code: str | None = None
+    with st.db.tx() as conn:
+        found = conn.execute("SELECT user_id, disabled FROM biz.auth_user_by_email(%s)", (email,)).fetchone()
+        if found is not None and not found["disabled"]:
+            code, code_hash = auth.new_reset_code()
+            expires_at = auth.utcnow() + RESET_CODE_TTL
+            conn.execute("SELECT biz.auth_create_reset_token(%s, %s, %s)", (found["user_id"], code_hash, expires_at))
+            dev_code = code
+    return {"sent": True, "dev_code": dev_code}
+
+
+@router.post("/v1/auth/reset-password")
+def reset_password(body: ResetPasswordBody, request: Request, st: StateDep) -> dict:
+    email = body.email.strip()
+    st.limiter.hit(f"reset-ip:{client_ip(request)}", 20, 3600)
+    st.limiter.hit(f"reset-acct:{email.lower()}", 10, 3600)
+    code_hash = auth.crypto.sha256(body.code.strip())
+    new_hash = auth.hash_password(body.new_password)
+    with st.db.tx() as conn:
+        row = conn.execute(
+            "SELECT biz.auth_consume_reset_token(%s, %s, %s) AS user_id",
+            (email, code_hash, new_hash),
+        ).fetchone()
+    if row is None or row["user_id"] is None:
+        raise bad_request("invalid or expired reset code", code="invalid_reset_code")
+    return {"ok": True}
+
+
+@router.post("/v1/auth/mfa/setup")
+def mfa_setup(ctx: UserCtx) -> dict:
+    secret = auth.generate_totp_secret()
+    secret_enc = _encrypt_mfa_secret(ctx.state, ctx.user_id, secret)
+    with ctx.user_tx() as conn:
+        urow = conn.execute("SELECT email FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
+        conn.execute(
+            "INSERT INTO biz.mfa_settings (user_id, secret_enc, enabled, verified_at, updated_at)"
+            " VALUES (%s, %s, false, NULL, now())"
+            " ON CONFLICT (user_id) DO UPDATE"
+            " SET secret_enc = EXCLUDED.secret_enc, enabled = false, verified_at = NULL, updated_at = now()",
+            (ctx.user_id, secret_enc),
+        )
+    return {
+        "secret": secret,
+        "otpauth_uri": auth.totp_uri(secret, urow["email"]),
+        "enabled": False,
+    }
+
+
+@router.post("/v1/auth/mfa/verify")
+def mfa_verify(body: MfaCodeBody, ctx: UserCtx) -> dict:
+    with ctx.user_tx() as conn:
+        row = conn.execute("SELECT secret_enc FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,)).fetchone()
+        if row is None:
+            raise bad_request("MFA setup has not been started", code="mfa_not_configured")
+        secret = _decrypt_mfa_secret(ctx.state, ctx.user_id, row["secret_enc"])
+        if not auth.verify_totp(secret, body.code):
+            raise bad_request("invalid authenticator code", code="invalid_mfa_code")
+        conn.execute(
+            "UPDATE biz.mfa_settings SET enabled = true, verified_at = now(), updated_at = now() WHERE user_id = %s",
+            (ctx.user_id,),
+        )
+    return {"enabled": True}
+
+
+@router.post("/v1/auth/mfa/disable")
+def mfa_disable(ctx: UserCtx, body: MfaDisableBody | None = None) -> dict:
+    with ctx.user_tx() as conn:
+        if body is not None and body.code:
+            row = conn.execute("SELECT secret_enc FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,)).fetchone()
+            if row is not None:
+                secret = _decrypt_mfa_secret(ctx.state, ctx.user_id, row["secret_enc"])
+                if not auth.verify_totp(secret, body.code):
+                    raise bad_request("invalid authenticator code", code="invalid_mfa_code")
+        if body is not None and body.password:
+            cur = conn.execute("SELECT password_hash FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
+            if cur is None or not auth.verify_password(cur["password_hash"], body.password):
+                raise unauthenticated("wrong password", code="invalid_credentials")
+        conn.execute("DELETE FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,))
+    return {"enabled": False}

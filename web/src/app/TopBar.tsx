@@ -1,8 +1,9 @@
 // The top bar: one slim bar across the window. Left, a breadcrumb (the RiskPredict menu with the
 // workspaces, the workspace, the page); centre, the data-feed status; right, the account, the
-// sections as icons (Risks, Scenarios, Sources) and Jump to, the view switch, Share and Export
-// brief. ≤1100 the view switch and Share go; ≤900 the sections fold into one menu and the status
-// goes; ≤760 Jump to moves into that menu. Risks and Scenarios stay greyed out until a source is live.
+// sections as icons (Risks, Scenarios, Sources, Compliance, Admin) and Jump to, the view switch,
+// Share and Export brief. ≤1100 the view switch and Share go; ≤900 the sections fold into one menu
+// and the status goes; ≤760 Jump to moves into that menu. Risks and Scenarios stay greyed out until
+// a source is live.
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { openInterests } from '../assistant/interests';
@@ -11,23 +12,25 @@ import { Link, navigate, useLocation } from '../lib/router';
 import { useAlerts, useConnections, useFeedHealth, useRiskSummary, useSources } from '../api/queries';
 import { feedSummary } from '../lib/feeds';
 import { exportBrief } from './exportBrief';
-import type { IconName } from '../ui/Icon';
 import { api, unwrap } from '../api/client';
 import { signOut } from '../api/auth';
+import { disableMfa, PORTAL_META, setupMfa, verifyMfa, type MfaSetupResponse } from '../api/portal';
 import { wsh, setWorkspaceId } from '../api/workspace';
 import { errorText } from '../api/errors';
 import { ago, fmtInt, initials } from '../lib/format';
-import { useSession } from './Session';
+import { canAdmin, useSession } from './Session';
 import { useNow } from '../live/LiveDot';
 import { motionOff } from '../lib/motion';
 import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../lib/theme';
 
-export type Section = 'overview' | 'register' | 'scenarios' | 'sources';
+export type Section = 'overview' | 'register' | 'scenarios' | 'sources' | 'compliance' | 'admin';
 
 export function sectionOf(path: string): Section {
   if (path.startsWith('/register') || path.startsWith('/risks')) return 'register';
   if (path.startsWith('/scenarios')) return 'scenarios';
   if (path.startsWith('/connect') || path.startsWith('/sources')) return 'sources';
+  if (path.startsWith('/compliance')) return 'compliance';
+  if (path.startsWith('/admin')) return 'admin';
   return 'overview';
 }
 
@@ -67,26 +70,60 @@ export function useWorkspaceState() {
 /** The Risks count is of stories, one per category and place (RiskSummary.story_count). */
 const risksText = (n: number) => `${fmtInt(n)} ${n === 1 ? 'risk' : 'risks'}`;
 
-const SECTION_ICONS: Record<Section, IconName> = { overview: 'overview', register: 'register', scenarios: 'scenarios', sources: 'sources' };
+function SectionGlyph({ id }: { id: Section }) {
+  if (id === 'compliance') {
+    return (
+      <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M12 3.5 5 6.5v5.5c0 4.5 3 7.8 7 9.5 4-1.7 7-5 7-9.5V6.5z" />
+        <path d="m9 12.2 2 2 4-4.2" />
+      </svg>
+    );
+  }
+  if (id === 'admin') {
+    return (
+      <svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 7h10M18 7h2M4 17h4M12 17h8M4 12h6M14 12h6" />
+        <circle cx="16" cy="7" r="2" />
+        <circle cx="12" cy="12" r="2" />
+        <circle cx="10" cy="17" r="2" />
+      </svg>
+    );
+  }
+  return <Icon name={id} size={18} stroke={1.75} />;
+}
 
 /** The sections as icon buttons in the bar (Overview is the breadcrumb's workspace link). */
-function IconLinks({ section, ready, count, broken }: { section: Section; ready: boolean; count: number | null; broken: boolean }) {
+function IconLinks({
+  section,
+  ready,
+  count,
+  broken,
+  showAdmin,
+}: {
+  section: Section;
+  ready: boolean;
+  count: number | null;
+  broken: boolean;
+  showAdmin: boolean;
+}) {
   const links: { id: Section; label: string; to: string; extra?: ReactNode; off?: boolean }[] = [
     { id: 'register', label: 'Risks', to: '/register', off: !ready, extra: ready && count != null && count > 0 ? <small className="ib-n" title={risksText(count)}>{fmtInt(count)}</small> : null },
     { id: 'scenarios', label: 'Scenarios', to: '/scenarios', off: !ready },
     { id: 'sources', label: 'Sources', to: '/connect', extra: broken ? <span className="rdot ib-d" role="img" aria-label="needs attention" /> : null },
+    { id: 'compliance', label: 'Compliance', to: '/compliance' },
+    ...(showAdmin ? [{ id: 'admin' as const, label: 'Admin', to: '/admin' }] : []),
   ];
   return (
     <>
       {links.map((l) =>
         l.off ? (
           <span key={l.id} className="ib off" aria-disabled="true" title={`${l.label}: connect a source first`}>
-            <Icon name={SECTION_ICONS[l.id]} size={18} stroke={1.75} />
+            <SectionGlyph id={l.id} />
             <span className="vh">{l.label}</span>
           </span>
         ) : (
           <Link key={l.id} to={l.to} className={`ib${section === l.id ? ' on' : ''}`} aria-current={section === l.id ? 'page' : undefined} title={l.label}>
-            <Icon name={SECTION_ICONS[l.id]} size={18} stroke={1.75} />
+            <SectionGlyph id={l.id} />
             <span className="vh">{l.label}</span>
             {l.extra}
           </Link>
@@ -96,7 +133,6 @@ function IconLinks({ section, ready, count, broken }: { section: Section; ready:
   );
 }
 
-/** The data feeds in one line, centred in the bar: a source that stopped syncing, else the feeds. */
 /** The newest feed run, so the pill can say how fresh the data is. */
 function lastRun(sources: { last_run_at: string }[] | undefined): string | null {
   let best: string | null = null;
@@ -104,6 +140,7 @@ function lastRun(sources: { last_run_at: string }[] | undefined): string | null 
   return best;
 }
 
+/** The data feeds in one line, centred in the bar: a source that stopped syncing, else the feeds. */
 function FeedPill({ broken }: { broken: string[] }) {
   const health = useFeedHealth();
   const ran = lastRun(health.data?.sources);
@@ -192,12 +229,30 @@ function ExportButton() {
   );
 }
 
-function NavLinks({ section, ready, count, broken, item, onPick }: { section: Section; ready: boolean; count: number | null; broken: boolean; item: 'navl' | 'mi'; onPick?: () => void }) {
+function NavLinks({
+  section,
+  ready,
+  count,
+  broken,
+  showAdmin,
+  item,
+  onPick,
+}: {
+  section: Section;
+  ready: boolean;
+  count: number | null;
+  broken: boolean;
+  showAdmin: boolean;
+  item: 'navl' | 'mi';
+  onPick?: () => void;
+}) {
   const links: { id: Section; label: string; to: string; extra?: ReactNode; off?: boolean }[] = [
     { id: 'overview', label: 'Overview', to: '/' },
     { id: 'register', label: 'Risks', to: '/register', off: !ready, extra: ready && count != null && count > 0 ? <small title={risksText(count)}>{fmtInt(count)}</small> : null },
     { id: 'scenarios', label: 'Scenarios', to: '/scenarios', off: !ready },
     { id: 'sources', label: 'Sources', to: '/connect', extra: broken ? <span className="rdot" role="img" aria-label="needs attention" /> : null },
+    { id: 'compliance', label: 'Compliance', to: '/compliance' },
+    ...(showAdmin ? [{ id: 'admin' as const, label: 'Admin', to: '/admin' }] : []),
   ];
   return (
     <>
@@ -218,60 +273,82 @@ function NavLinks({ section, ready, count, broken, item, onPick }: { section: Se
 }
 
 export function TopBar({ onJump }: { onJump: () => void }) {
-  const { workspace, user } = useSession();
+  const { workspace, user, role, portalRole } = useSession();
   const { path } = useLocation();
   const section = sectionOf(path);
   const summary = useRiskSummary(workspace.id);
   const { ready, broken } = useWorkspaceState();
   const [open, setOpen] = useState<null | 'ws' | 'nav' | 'acct'>(null);
+  const [mfaOpen, setMfaOpen] = useState(false);
   const close = () => setOpen(null);
   const count = summary.data?.story_count ?? null;
+  const showAdmin = canAdmin(role) || portalRole === 'system_admin';
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
-  const sectionName = path === '/executive' ? 'Executive' : { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
 
-  const pageName = path === '/executive' ? 'Executive brief' : { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources' }[section];
+  const sectionName =
+    path === '/executive'
+      ? 'Executive'
+      : { overview: 'Overview', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources', compliance: 'Compliance', admin: 'Admin' }[section];
+
+  const pageName =
+    path === '/executive'
+      ? 'Executive brief'
+      : { overview: 'Risk map', register: 'Risks', scenarios: 'Scenarios', sources: 'Sources', compliance: 'Compliance', admin: 'Admin panel' }[section];
 
   return (
-    <div className="top">
-      <nav className="crumb" aria-label="Breadcrumb">
-        <WorkspaceMenu open={open === 'ws'} onToggle={() => toggle('ws')} onClose={close} />
-        <span className="csep" aria-hidden="true">›</span>
-        <Link to="/" className="cws">{workspace.name}</Link>
-        <span className="csep cpg" aria-hidden="true">›</span>
-        <span className="cpg" aria-current="page">{pageName}</span>
-      </nav>
-      <FeedPill broken={broken} />
-      <div className="tend">
-        <AccountMenu open={open === 'acct'} onToggle={() => toggle('acct')} onClose={close} label={initials(user.display_name, user.email)} />
-        <span className="tvr" aria-hidden="true" />
-        <div className="navc">
-          <nav aria-label="Main" className="inav">
-            <IconLinks section={section} ready={ready} count={count} broken={broken.length > 0} />
-          </nav>
+    <>
+      <div className="top">
+        <nav className="crumb" aria-label="Breadcrumb">
+          <WorkspaceMenu open={open === 'ws'} onToggle={() => toggle('ws')} onClose={close} />
+          <span className="csep" aria-hidden="true">›</span>
+          <Link to="/" className="cws">{workspace.name}</Link>
+          <span className="csep cpg" aria-hidden="true">›</span>
+          <span className="cpg" aria-current="page">{pageName}</span>
+        </nav>
+        <FeedPill broken={broken} />
+        <div className="tend">
+          <AccountMenu
+            open={open === 'acct'}
+            onToggle={() => toggle('acct')}
+            onClose={close}
+            onOpenMfa={() => {
+              close();
+              setMfaOpen(true);
+            }}
+            showAdmin={showAdmin}
+            label={initials(user.display_name, user.email)}
+          />
+          <span className="tvr" aria-hidden="true" />
+          <div className="navc">
+            <nav aria-label="Main" className="inav">
+              <IconLinks section={section} ready={ready} count={count} broken={broken.length > 0} showAdmin={showAdmin} />
+            </nav>
+          </div>
+          <button type="button" className="ib jump" aria-label="Jump to" title="Jump to (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={onJump}>
+            <Icon name="search" size={18} stroke={1.75} />
+          </button>
+          <span className="tvr wide" aria-hidden="true" />
+          <ViewSwitch />
+          <span className="tvr wide" aria-hidden="true" />
+          <ShareButton />
+          <ExportButton />
         </div>
-        <button type="button" className="ib jump" aria-label="Jump to" title="Jump to (⌘K)" aria-keyshortcuts="Meta+K Control+K" onClick={onJump}>
-          <Icon name="search" size={18} stroke={1.75} />
-        </button>
-        <span className="tvr wide" aria-hidden="true" />
-        <ViewSwitch />
-        <span className="tvr wide" aria-hidden="true" />
-        <ShareButton />
-        <ExportButton />
+        <NavMenu open={open === 'nav'} onToggle={() => toggle('nav')} onClose={close} label={sectionName} count={section === 'register' ? count : null}>
+          <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} showAdmin={showAdmin} item="mi" onPick={close} />
+          {ready && (
+            <Link to="/executive" className={`mi${path === '/executive' ? ' on' : ''}`} aria-current={path === '/executive' ? 'page' : undefined} onClick={close}>
+              Executive brief
+            </Link>
+          )}
+          <span className="mdiv mjump" />
+          <button type="button" className="mi mjump" style={{ justifyContent: 'flex-start', gap: 10 }} onClick={() => { close(); onJump(); }}>
+            <Icon name="search" />
+            Jump to
+          </button>
+        </NavMenu>
       </div>
-      <NavMenu open={open === 'nav'} onToggle={() => toggle('nav')} onClose={close} label={sectionName} count={section === 'register' ? count : null}>
-        <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} item="mi" onPick={close} />
-        {ready && (
-          <Link to="/executive" className={`mi${path === '/executive' ? ' on' : ''}`} aria-current={path === '/executive' ? 'page' : undefined} onClick={close}>
-            Executive brief
-          </Link>
-        )}
-        <span className="mdiv mjump" />
-        <button type="button" className="mi mjump" style={{ justifyContent: 'flex-start', gap: 10 }} onClick={() => { close(); onJump(); }}>
-          <Icon name="search" />
-          Jump to
-        </button>
-      </NavMenu>
-    </div>
+      {mfaOpen && <MfaDialog onClose={() => setMfaOpen(false)} />}
+    </>
   );
 }
 
@@ -369,8 +446,22 @@ function WorkspaceMenu({ open, onToggle, onClose }: { open: boolean; onToggle: (
   );
 }
 
-function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onToggle: () => void; onClose: () => void; label: string }) {
-  const { user, workspace } = useSession();
+function AccountMenu({
+  open,
+  onToggle,
+  onClose,
+  onOpenMfa,
+  showAdmin,
+  label,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+  onOpenMfa: () => void;
+  showAdmin: boolean;
+  label: string;
+}) {
+  const { user, workspace, portalRole, mfaEnabled } = useSession();
   const ref = useDismiss(open, onClose);
   const alerts = useAlerts(workspace.id);
   const qc = useQueryClient();
@@ -393,9 +484,43 @@ function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onTogg
       </button>
       {open && (
         <div className="menu r" role="menu" aria-label="Account">
-          <div style={{ display: 'flex', flexDirection: 'column', padding: '8px 18px 8px' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 18px 8px' }}>
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.display_name ?? user.email}</span>
             {user.display_name && <span className="t12" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</span>}
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  height: 20,
+                  padding: '0 8px',
+                  borderRadius: 999,
+                  background: 'var(--fill-2)',
+                  color: 'var(--ink)',
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                {PORTAL_META[portalRole].label}
+              </span>
+              {mfaEnabled && (
+                <span
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    height: 20,
+                    padding: '0 7px',
+                    borderRadius: 999,
+                    background: 'var(--fill)',
+                    color: 'var(--live-text)',
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                >
+                  MFA on
+                </span>
+              )}
+            </span>
           </div>
           <Appearance />
           <span className="mdiv" />
@@ -447,6 +572,15 @@ function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onTogg
             </button>
           )}
           <span className="mdiv" />
+          <button type="button" role="menuitem" className="mi" onClick={onOpenMfa}>
+            <span>Two-factor auth</span>
+            <small>{mfaEnabled ? 'Enabled' : 'Set up'}</small>
+          </button>
+          {showAdmin && (
+            <button type="button" role="menuitem" className="mi" onClick={() => { onClose(); navigate('/admin'); }}>
+              Admin panel
+            </button>
+          )}
           <button type="button" role="menuitem" className="mi" onClick={() => { onClose(); openInterests(); }}>
             What I watch
           </button>
@@ -456,6 +590,154 @@ function AccountMenu({ open, onToggle, onClose, label }: { open: boolean; onTogg
         </div>
       )}
     </div>
+  );
+}
+
+function MfaDialog({ onClose }: { onClose: () => void }) {
+  const { mfaEnabled } = useSession();
+  const qc = useQueryClient();
+  const [setupData, setSetupData] = useState<MfaSetupResponse | null>(null);
+  const [code, setCode] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<unknown>(null);
+  const [doneMsg, setDoneMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const startSetup = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await setupMfa();
+      setSetupData(r);
+    } catch (e) {
+      setErr(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      await verifyMfa(code.trim());
+      await qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      setDoneMsg('Two-factor authentication is now enabled.');
+      setSetupData(null);
+      setCode('');
+    } catch (ex) {
+      setErr(ex);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const confirmDisable = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setErr(null);
+    try {
+      await disableMfa(password);
+      await qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      setDoneMsg('Two-factor authentication has been disabled.');
+      setPassword('');
+    } catch (ex) {
+      setErr(ex);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <div className="scrim" onClick={onClose} aria-hidden="true" />
+      <div className="card solid" role="dialog" aria-modal="true" aria-label="Two-factor authentication" style={{ zIndex: 25 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <h2 className="h2">Two-factor authentication</h2>
+          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+
+        {doneMsg && (
+          <div className="note info" role="status">
+            <span>{doneMsg}</span>
+          </div>
+        )}
+
+        {err != null && (
+          <div className="note" role="alert">
+            <Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />
+            {errorText(err)}
+          </div>
+        )}
+
+        {!mfaEnabled && !setupData && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span className="body15">Protect your RiskPredict AI account with a time-based 6-digit authenticator code (TOTP).</span>
+            <button type="button" className="b pri" disabled={busy} onClick={() => void startSetup()}>
+              {busy && <span className="spin" />}
+              Generate authenticator key
+            </button>
+          </div>
+        )}
+
+        {!mfaEnabled && setupData && (
+          <form onSubmit={confirmVerify} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <span className="t13">Add this key to your authenticator app (1Password, Authy, Google Authenticator), then enter the 6-digit code below.</span>
+            <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--fill)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, wordBreak: 'break-all' }}>
+              {setupData.secret}
+            </div>
+            <div className="field">
+              <label htmlFor="mfa-verify-code">6-digit verification code</label>
+              <input
+                id="mfa-verify-code"
+                className="inp"
+                type="text"
+                inputMode="numeric"
+                maxLength={8}
+                placeholder="000000"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="b pri" disabled={busy || code.trim().length < 6}>
+              {busy && <span className="spin" />}
+              Verify and enable MFA
+            </button>
+          </form>
+        )}
+
+        {mfaEnabled && (
+          <form onSubmit={confirmDisable} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <span className="body15">Two-factor authentication is currently active on your account. Enter your password to disable it.</span>
+            <div className="field">
+              <label htmlFor="mfa-disable-pw">Current password</label>
+              <input
+                id="mfa-disable-pw"
+                className="inp"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </div>
+            <button type="submit" className="b dest" disabled={busy || !password}>
+              {busy && <span className="spin" />}
+              Disable MFA
+            </button>
+          </form>
+        )}
+      </div>
+    </>
   );
 }
 

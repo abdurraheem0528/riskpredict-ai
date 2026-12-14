@@ -33,7 +33,21 @@ from api.core.config import Settings
 from api.core.db import Database
 from api.core.errors import Problem
 from api.ratelimit import RateLimiter
-from api.routes import assistant, auth, connections, data, geo, live, scenarios, sources, uploads, workspaces
+from api.routes import (
+    admin,
+    assistant,
+    auth,
+    collaboration,
+    compliance,
+    connections,
+    data,
+    geo,
+    live,
+    scenarios,
+    sources,
+    uploads,
+    workspaces,
+)
 
 log = logging.getLogger("riskpredict.api")
 access = logging.getLogger("riskpredict.access")
@@ -142,7 +156,21 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
         log.error("unhandled %s on %s", type(exc).__name__, getattr(request.scope.get("route"), "path", "-"))
         return _problem_response(Problem(500, "internal", "something went wrong"), request)
 
-    for r in (live, auth, workspaces, connections, sources, uploads, data, geo, scenarios, assistant):
+    for r in (
+        live,
+        auth,
+        workspaces,
+        connections,
+        sources,
+        uploads,
+        data,
+        geo,
+        scenarios,
+        assistant,
+        compliance,
+        admin,
+        collaboration,
+    ):
         app.include_router(r.router)
     return app
 
