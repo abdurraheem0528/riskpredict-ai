@@ -64,8 +64,10 @@ describe('/sources', () => {
     expect(canonical('/register/')).toBe('/register');
     expect(canonical('/')).toBe('/dashboard');
     const lines = redirectsFile.split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
-    // The first matching rule wins: the alias must come before the SPA catch-all.
+    // The first matching rule wins: the aliases must come before the app rewrites.
     expect(lines[0]).toEqual(['/sources', '/connect', '302']);
-    expect(lines.at(-1)).toEqual(['/*', '/index.html', '200']);
+    expect(lines).toContainEqual(['/overview', '/dashboard', '302']);
+    expect(lines).toContainEqual(['/risks/*', '/app', '200']);
+    expect(lines).toContainEqual(['/sources/*', '/app', '200']);
   });
 });

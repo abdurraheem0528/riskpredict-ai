@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { server } from '../setup';
+import { App, makeQueryClient } from '../../src/App';
+import { __resetAuth } from '../../src/api/auth';
+import { handlers } from '../fixtures/handlers';
+import { WS, risks } from '../fixtures/data';
+
+function boot(path: string, signedIn = true) {
+  localStorage.clear();
+  if (signedIn) {
+    localStorage.setItem('rp.refresh', 'test-refresh-token');
+    localStorage.setItem('rp.workspace', WS);
+  }
+  __resetAuth();
+  window.history.replaceState(null, '', path);
+  const client = makeQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  return render(<App client={client} />);
+}
+
+describe('portals', () => {
+  it('Auth Portal renders standalone off the map with Role Portal tabs', async () => {
+    boot('/sign-in', false);
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+    // Standalone Auth Portal renders off the map (no MapRoot .mapbox mounted)
+    expect(document.querySelector('.mapbox')).toBeNull();
+
+    const portalGroup = screen.getByRole('group', { name: 'Select portal' });
+    for (const label of ['Risk Manager', 'Compliance', 'Executive', 'System Admin']) {
+      expect(within(portalGroup).getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
+    }
+
+    const complianceTab = within(portalGroup).getByRole('button', { name: /Compliance/ });
+    await userEvent.click(complianceTab);
+    expect(complianceTab).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'Compliance Officer Workspace' })).toBeInTheDocument();
+  });
+
+  it('/forgot-password completes the 2-step verification and password reset flow', async () => {
+    boot('/forgot-password', false);
+    expect(await screen.findByRole('heading', { name: 'Reset password' })).toBeInTheDocument();
+    expect(document.querySelector('.mapbox')).toBeNull();
+
+    await userEvent.type(screen.getByLabelText('Email'), 'mira.okafor@kestrel.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send reset code' }));
+
+    const codeInput = await screen.findByLabelText('Verification code');
+    expect(screen.getByText('482910')).toBeInTheDocument();
+
+    await userEvent.type(codeInput, '482910');
+    await userEvent.type(screen.getByLabelText('New password'), 'fresh horse battery staple');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'fresh horse battery staple');
+    await userEvent.click(screen.getByRole('button', { name: 'Update password' }));
+
+    expect(await screen.findByText('Password updated')).toBeInTheDocument();
+  });
+
+  it('/compliance renders Compliance Index, regulations, tasks, and audit logs', async () => {
+    boot('/compliance');
+    // Compliance Index score from fixture summary
+    expect((await screen.findAllByText(/Compliance/i)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/\b84\b/)).length).toBeGreaterThan(0);
+    // Regulations matrix renders fixture regulation
+    expect((await screen.findAllByText(/EU-CBAM/)).length).toBeGreaterThan(0);
+
+    // Tasks tab/section renders fixture compliance task
+    const tasksTab =
+      screen.queryAllByRole('tab', { name: /tasks|checklist/i })[0] ??
+      screen.queryAllByRole('button', { name: /tasks|checklist/i })[0];
+    if (tasksTab) await userEvent.click(tasksTab);
+    expect((await screen.findAllByText(/Collect updated end-user export declarations/)).length).toBeGreaterThan(0);
+
+    // Audit log tab/section renders fixture audit entry
+    const auditTab =
+      screen.queryAllByRole('tab', { name: /audit/i })[0] ??
+      screen.queryAllByRole('button', { name: /audit/i })[0];
+    if (auditTab) await userEvent.click(auditTab);
+    expect((await screen.findAllByText(/compliance\.reg_created/)).length).toBeGreaterThan(0);
+  });
+
+  it('/admin renders Overview, Users & Roles, RBAC Matrix, Security & MFA, and Audit Trail for admin', async () => {
+    boot('/admin');
+    expect(await screen.findByRole('heading', { name: /Overview & System Health/ })).toBeInTheDocument();
+    expect(await screen.findByText('9 / 10')).toBeInTheDocument();
+
+    // Users & Role Assignment (with mandatory >=10-char audit reason & self-protection)
+    await userEvent.click(screen.getByRole('button', { name: 'Users & Roles' }));
+    expect(await screen.findByText('nina.patel@kestrel.test')).toBeInTheDocument();
+    const selfRow = screen.getByText('mira.okafor@kestrel.test').closest('tr')!;
+    expect(within(selfRow).getByRole('button', { name: 'Change role' })).toBeDisabled();
+
+    const ninaRow = screen.getByText('nina.patel@kestrel.test').closest('tr')!;
+    await userEvent.click(within(ninaRow).getByRole('button', { name: 'Change role' }));
+    const saveRoleBtn = screen.getByRole('button', { name: 'Save role change' });
+    expect(saveRoleBtn).toBeDisabled();
+    await userEvent.type(screen.getByLabelText(/Audit reason/i), 'Promoted to oversee workspace compliance audits');
+    expect(saveRoleBtn).toBeEnabled();
+    await userEvent.click(saveRoleBtn);
+    expect(await screen.findByText('User role updated and recorded in audit trail.')).toBeInTheDocument();
+
+    // RBAC Matrix
+    await userEvent.click(screen.getByRole('button', { name: 'RBAC Matrix' }));
+    expect(await screen.findByRole('heading', { name: 'RBAC Permissions Matrix' })).toBeInTheDocument();
+    expect(screen.getByText('Read-Only (Server-Enforced)')).toBeInTheDocument();
+
+    // Security & MFA Policies + TOTP enrollment
+    await userEvent.click(screen.getByRole('button', { name: 'Security & MFA' }));
+    expect(await screen.findByRole('heading', { name: /Security & MFA Policies/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Set up 2FA Authenticator' }));
+    expect(await screen.findByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument();
+    expect(screen.getByText(/otpauth:\/\/totp\//)).toBeInTheDocument();
+
+    // Immutable Audit Trail
+    await userEvent.click(screen.getByRole('button', { name: 'Audit Trail' }));
+    expect(await screen.findByRole('heading', { name: 'Immutable Audit Trail' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
+    expect(await screen.findByText('security.policy_updated')).toBeInTheDocument();
+  });
+
+  it('/admin blocks non-admin viewer with 403 Access Restricted', async () => {
+    server.use(...handlers('active', { role: 'viewer' }));
+    boot('/admin');
+    expect(await screen.findByRole('heading', { name: '403 Access Restricted' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Users & Roles' })).not.toBeInTheDocument();
+  });
+
+  it('/executive renders Read-Only badge, Heatmap, and Impact KPIs', async () => {
+    server.use(...handlers('active', { role: 'viewer', portalRole: 'executive' }));
+    boot('/executive');
+    expect(await screen.findByRole('heading', { level: 1, name: /^Overall risk is \d+ of 100/ })).toBeInTheDocument();
+    expect(screen.getAllByText(/read[- ]only/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/heat\s*map|likelihood/i).length).toBeGreaterThan(0);
+    for (const kpi of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) {
+      expect(screen.getByText(kpi)).toBeInTheDocument();
+    }
+  });
+
+  it('RiskView keeps Tasks & Comments collapsed by default and supports creating tasks and comments', async () => {
+    boot(`/risks/${risks[1].id}`);
+    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+    const toggle = screen.getByRole('button', { name: 'Tasks & Comments' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('region', { name: 'Mitigation tasks and comments' })).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const collab = await screen.findByRole('region', { name: 'Mitigation tasks and comments' });
+
+    await userEvent.type(within(collab).getByLabelText('New mitigation task'), 'Audit dual-use export permits');
+    await userEvent.click(within(collab).getByRole('button', { name: 'Add' }));
+    expect(await within(collab).findByText('Audit dual-use export permits')).toBeInTheDocument();
+
+    await userEvent.click(within(collab).getByRole('tab', { name: /Comments/ }));
+    await userEvent.type(within(collab).getByLabelText('Add a comment'), 'Escalated to regional customs counsel.');
+    await userEvent.click(within(collab).getByRole('button', { name: 'Post' }));
+    expect(await within(collab).findByText('Escalated to regional customs counsel.')).toBeInTheDocument();
+  });
+});

@@ -157,7 +157,6 @@ test.describe('signed out', () => {
   test('sign in', async ({ page }, info) => {
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await mapSettled(page);
     await shot(page, '0-sign-in', info.project.name);
   });
 

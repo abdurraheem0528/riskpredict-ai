@@ -1,5 +1,6 @@
-// MSW handlers for the contract (docs/contracts/openapi.yaml), test-only. `state` picks the
-// workspace: 'new' has no connections (Empty), 'active' has a connected sheet and risks.
+// MSW handlers for the contract (docs/contracts/openapi.yaml) plus portal, compliance,
+// admin, and collaboration endpoints (test-only). `state` picks the workspace: 'new' has no
+// connections (Empty), 'active' has a connected sheet and risks.
 import { http, HttpResponse, delay } from 'msw';
 import * as F from './data';
 import { assistantHandlers } from './assistant';
@@ -10,11 +11,267 @@ const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json({ type: 'about:blank', title: detail, status, code, detail }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 
-export function handlers(state: FixtureState = 'active', opts: { slow?: boolean; role?: 'owner' | 'admin' | 'editor' | 'viewer'; chats?: boolean } = {}) {
+export function handlers(
+  state: FixtureState = 'active',
+  opts: { slow?: boolean; role?: 'owner' | 'admin' | 'editor' | 'viewer'; chats?: boolean; portalRole?: string } = {},
+) {
   const active = state === 'active';
+  const role = opts.role ?? 'owner';
+  const defaultPortalRole =
+    opts.portalRole ??
+    (role === 'viewer' ? 'executive' : role === 'owner' || role === 'admin' ? 'risk_manager' : 'analyst');
+
+  let mfaEnabled = false;
+  let seq = 100;
+
+  const regulations = [
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c00001',
+      code: 'EU-CBAM',
+      name: 'EU Carbon Border Adjustment Mechanism',
+      title: 'EU Carbon Border Adjustment Mechanism',
+      jurisdiction: 'European Union',
+      category: 'environmental',
+      status: 'compliant',
+      gap_severity: 'none',
+      owner: 'Compliance Lead',
+      due_date: '2026-12-31',
+      effective_date: '2026-01-01',
+      score: 96,
+      linked_risk_ids: [F.risks[0].id],
+      summary: 'Quarterly embedded emissions reporting for covered imports.',
+      notes: 'All supplier emissions declarations verified.',
+      created_at: F.iso(20 * 24 * 3600_000),
+      updated_at: F.iso(2 * 3600_000),
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c00002',
+      code: 'US-EAR-CHIPS',
+      name: 'US Export Administration Regulations — Semiconductor Controls',
+      title: 'US Export Administration Regulations — Semiconductor Controls',
+      jurisdiction: 'United States',
+      category: 'export_control',
+      status: 'at_risk',
+      gap_severity: 'high',
+      owner: 'Trade Counsel',
+      due_date: '2026-12-20',
+      effective_date: '2026-06-01',
+      score: 58,
+      linked_risk_ids: [F.risks[1].id],
+      summary: 'End-use screening and dual-use licensing checks for semiconductor parts.',
+      notes: 'Pending updated end-user certificates for two Tier-1 suppliers.',
+      created_at: F.iso(15 * 24 * 3600_000),
+      updated_at: F.iso(4 * 3600_000),
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c00003',
+      code: 'EU-CSDDD',
+      name: 'EU Corporate Sustainability Due Diligence Directive',
+      title: 'EU Corporate Sustainability Due Diligence Directive',
+      jurisdiction: 'European Union',
+      category: 'supply_chain',
+      status: 'in_progress',
+      gap_severity: 'medium',
+      owner: 'ESG Office',
+      due_date: '2027-01-15',
+      effective_date: '2026-07-01',
+      score: 76,
+      linked_risk_ids: [],
+      summary: 'Human rights and environmental due diligence across upstream suppliers.',
+      notes: 'Tier-2 supplier questionnaire rollout underway.',
+      created_at: F.iso(10 * 24 * 3600_000),
+      updated_at: F.iso(6 * 3600_000),
+    },
+  ];
+
+  const complianceTasks = [
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c10001',
+      regulation_id: regulations[1].id,
+      title: 'Collect updated end-user export declarations',
+      description: 'Verify signed end-user certificates for semiconductor tooling suppliers.',
+      assignee: 'Trade Counsel',
+      assignee_name: 'Trade Counsel',
+      assignee_email: 'counsel@kestrel.test',
+      priority: 'high',
+      status: 'open',
+      due_date: '2026-12-20',
+      evidence_note: null,
+      created_at: F.iso(5 * 24 * 3600_000),
+      updated_at: F.iso(12 * 3600_000),
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c10002',
+      regulation_id: regulations[0].id,
+      title: 'Archive Q4 CBAM verified emissions ledger',
+      description: 'Upload third-party verification letter to the evidence vault.',
+      assignee: 'Compliance Lead',
+      assignee_name: 'Compliance Lead',
+      assignee_email: 'compliance@kestrel.test',
+      priority: 'medium',
+      status: 'in_progress',
+      due_date: '2026-12-31',
+      evidence_note: null,
+      created_at: F.iso(3 * 24 * 3600_000),
+      updated_at: F.iso(8 * 3600_000),
+    },
+  ];
+
+  const complianceDocs = [
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000c20001',
+      regulation_id: regulations[0].id,
+      regulation_ref: 'EU-CBAM',
+      title: 'CBAM Q3 Emissions Verification Statement',
+      doc_type: 'attestation',
+      file_name: 'cbam-q3-verification.pdf',
+      mime_type: 'application/pdf',
+      size_bytes: 248320,
+      file_size_bytes: 248320,
+      version: '1',
+      status: 'verified',
+      uploaded_by: F.user.id,
+      uploaded_by_name: F.user.display_name,
+      effective_date: '2026-10-01',
+      created_at: F.iso(14 * 24 * 3600_000),
+      updated_at: F.iso(14 * 24 * 3600_000),
+    },
+  ];
+
+  const adminUsers = [
+    {
+      id: F.user.id,
+      user_id: F.user.id,
+      email: F.user.email,
+      display_name: F.user.display_name,
+      role,
+      portal_role: role === 'owner' || role === 'admin' ? 'system_admin' : defaultPortalRole,
+      status: 'active' as const,
+      disabled: false,
+      mfa_enabled: false,
+      last_login_at: F.iso(15 * 60_000),
+      last_sign_in_at: F.iso(15 * 60_000),
+      created_at: F.user.created_at,
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-0000000000bb',
+      user_id: '7d1f3c2a-0000-4000-8000-0000000000bb',
+      email: 'nina.patel@kestrel.test',
+      display_name: 'Nina Patel',
+      role: 'editor' as const,
+      portal_role: 'compliance_officer' as const,
+      status: 'active' as const,
+      disabled: false,
+      mfa_enabled: true,
+      last_login_at: F.iso(2 * 3600_000),
+      last_sign_in_at: F.iso(2 * 3600_000),
+      created_at: F.iso(25 * 24 * 3600_000),
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-0000000000cc',
+      user_id: '7d1f3c2a-0000-4000-8000-0000000000cc',
+      email: 'david.lind@kestrel.test',
+      display_name: 'David Lind',
+      role: 'viewer' as const,
+      portal_role: 'executive' as const,
+      status: 'active' as const,
+      disabled: false,
+      mfa_enabled: false,
+      last_login_at: F.iso(12 * 3600_000),
+      last_sign_in_at: F.iso(12 * 3600_000),
+      created_at: F.iso(20 * 24 * 3600_000),
+    },
+  ];
+
+  let thresholds = {
+    low_max: 39,
+    medium_max: 59,
+    high_max: 60,
+    critical_min: 80,
+    alert_score_min: 60,
+    alert_min_score: 60,
+    high_threshold: 60,
+    critical_threshold: 80,
+    digest_frequency: 'daily' as const,
+    auto_escalate_critical: true,
+    updated_at: F.iso(3600_000),
+  };
+
+  const templates = [
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000a10001',
+      key: 'risk_high_email',
+      name: 'High Risk Escalation Email',
+      channel: 'email' as const,
+      subject: '[RiskPredict] {{risk_name}} reached score {{score}}',
+      body: 'Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires attention.',
+      enabled: true,
+      updated_at: F.iso(3600_000),
+    },
+    {
+      id: '7d1f3c2a-0000-4000-8000-000000a10002',
+      key: 'risk_high_in_app',
+      name: 'In-App Risk Alert',
+      channel: 'in_app' as const,
+      subject: '{{risk_name}} alert',
+      body: '{{risk_name}} crossed threshold with score {{score}}.',
+      enabled: true,
+      updated_at: F.iso(3600_000),
+    },
+  ];
+
+  let securityPolicy = {
+    require_mfa: true,
+    mfa_enforced_roles: ['system_admin', 'compliance_officer'],
+    min_password_length: 12,
+    password_min_length: 12,
+    session_timeout_minutes: 60,
+    max_failed_logins: 5,
+    lockout_minutes: 15,
+    audit_retention_days: 365,
+    retention_days: 365,
+    updated_at: F.iso(3600_000),
+  };
+
+  const auditLogs = [
+    {
+      id: '1001',
+      actor_email: F.user.email,
+      actor_name: F.user.display_name,
+      action: 'compliance.reg_created',
+      resource_type: 'compliance_regulation',
+      resource_id: regulations[0].id,
+      target_type: 'compliance_regulation',
+      target_id: regulations[0].id,
+      summary: 'Created EU-CBAM regulation entry',
+      details: { code: 'EU-CBAM', status: 'compliant' },
+      created_at: F.iso(3 * 3600_000),
+    },
+    {
+      id: '1002',
+      actor_email: F.user.email,
+      actor_name: F.user.display_name,
+      action: 'security.policy_updated',
+      resource_type: 'security_policy',
+      resource_id: F.WS,
+      target_type: 'security_policy',
+      target_id: F.WS,
+      summary: 'Updated workspace MFA and retention policy',
+      details: { session_timeout_minutes: 60, audit_retention_days: 365 },
+      created_at: F.iso(1 * 3600_000),
+    },
+  ];
+
+  const riskComments: Record<string, { id: string; risk_id: string; author_email: string; author_name: string; body: string; created_at: string }[]> = {};
+  const riskTasks: Record<
+    string,
+    { id: string; risk_id: string; title: string; assignee?: string | null; status: 'open' | 'in_progress' | 'done'; priority: string; due_date?: string | null; created_at: string }[]
+  > = {};
+
   const wait = async () => {
     if (opts.slow) await delay(60_000);
   };
+
   return [
     // first: the assistant, and /v1/me as it saves interests (not for the slow sign-in tests)
     ...(opts.slow ? [] : assistantHandlers({ role: opts.role, chats: opts.chats })),
@@ -25,10 +282,332 @@ export function handlers(state: FixtureState = 'active', opts: { slow?: boolean;
       return HttpResponse.json({ ...F.tokens(), user: F.user, workspace_id: F.WS });
     }),
     http.post(u('/v1/auth/sign-out'), () => new HttpResponse(null, { status: 204 })),
+    http.get(u('/v1/auth/profile'), () =>
+      HttpResponse.json({
+        user_id: F.user.id,
+        email: F.user.email,
+        display_name: F.user.display_name,
+        portal_role: defaultPortalRole,
+        mfa_enabled: mfaEnabled,
+        workspace_role: role,
+        status: 'active',
+        last_login_at: F.iso(10 * 60_000),
+      }),
+    ),
+    http.post(u('/v1/auth/forgot-password'), async ({ request }) => {
+      const b = (await request.json()) as { email?: string };
+      if (!b.email) return problem(422, 'validation_error', 'Email is required');
+      return HttpResponse.json({
+        sent: true,
+        message: 'If an account matches that email, a 6-digit verification code has been sent.',
+        dev_code: '482910',
+        expires_in_seconds: 900,
+      });
+    }),
+    http.post(u('/v1/auth/reset-password'), async ({ request }) => {
+      const b = (await request.json()) as { email?: string; code?: string; new_password?: string };
+      if (!b.code || b.code.length < 6) return problem(400, 'invalid_code', 'Invalid reset code');
+      if (!b.new_password || b.new_password.length < 12) return problem(422, 'validation_error', 'Password too short');
+      return HttpResponse.json({ reset: true, message: 'Password updated.' });
+    }),
+    http.post(u('/v1/auth/mfa/setup'), () =>
+      HttpResponse.json({
+        secret: 'JBSWY3DPEHPK3PXP',
+        otpauth_url: 'otpauth://totp/RiskPredict:mira.okafor%40kestrel.test?secret=JBSWY3DPEHPK3PXP&issuer=RiskPredict',
+        backup_codes: ['1111-2222', '3333-4444'],
+      }),
+    ),
+    http.post(u('/v1/auth/mfa/verify'), async ({ request }) => {
+      const b = (await request.json()) as { code?: string };
+      if (!b.code || b.code.length !== 6) return problem(400, 'invalid_mfa_code', 'Invalid 6-digit verification code');
+      mfaEnabled = true;
+      return HttpResponse.json({ mfa_enabled: true, backup_codes: ['1111-2222', '3333-4444'] });
+    }),
+    http.post(u('/v1/auth/mfa/disable'), () => {
+      mfaEnabled = false;
+      return HttpResponse.json({ mfa_enabled: false });
+    }),
     http.get(u('/v1/me'), async () => {
       await wait();
-      return HttpResponse.json({ user: F.user, memberships: [{ workspace: F.workspace, role: 'owner' }] });
+      return HttpResponse.json({ user: F.user, memberships: [{ workspace: F.workspace, role }] });
     }),
+
+    // --- Compliance Portal ---
+    http.get(u('/v1/compliance/summary'), () =>
+      HttpResponse.json({
+        score: 84,
+        compliance_index: 84,
+        band: 'amber',
+        total_regulations: regulations.length,
+        regulations_count: regulations.length,
+        compliant_count: regulations.filter((r) => r.status === 'compliant').length,
+        in_progress_count: regulations.filter((r) => r.status === 'in_progress').length,
+        at_risk_count: regulations.filter((r) => r.status === 'at_risk').length,
+        non_compliant_count: regulations.filter((r) => r.status === 'non_compliant').length,
+        open_gaps: regulations.filter((r) => r.status !== 'compliant').length,
+        critical_gaps: 0,
+        open_tasks: complianceTasks.filter((t) => t.status !== 'completed' && t.status !== 'complete').length,
+        overdue_tasks: 1,
+        documents_count: complianceDocs.length,
+        upcoming_deadlines: complianceTasks.map((t) => ({ id: t.id, title: t.title, due_date: t.due_date ?? '2026-12-31', kind: 'task' as const })),
+        recent_updates: regulations.slice(0, 3),
+      }),
+    ),
+    http.get(u('/v1/compliance/regulations'), ({ request }) => {
+      const sp = new URL(request.url).searchParams;
+      const st = sp.get('status');
+      const q = (sp.get('q') ?? '').trim().toLowerCase();
+      const items = regulations.filter((r) => (!st || r.status === st) && (!q || `${r.code} ${r.name} ${r.jurisdiction}`.toLowerCase().includes(q)));
+      return HttpResponse.json({ items });
+    }),
+    http.post(u('/v1/compliance/regulations'), async ({ request }) => {
+      const b = (await request.json()) as Record<string, unknown>;
+      const title = String(b.name ?? b.title ?? 'New Regulation');
+      const created = {
+        id: `7d1f3c2a-0000-4000-8000-000000c0${++seq}`,
+        code: String(b.code ?? `REG-${seq}`),
+        name: title,
+        title,
+        jurisdiction: String(b.jurisdiction ?? 'Global'),
+        category: String(b.category ?? 'trade'),
+        status: String(b.status ?? 'in_progress'),
+        gap_severity: String(b.gap_severity ?? 'medium'),
+        owner: (b.owner as string | null) ?? null,
+        due_date: (b.due_date as string | null) ?? null,
+        effective_date: (b.effective_date as string | null) ?? null,
+        score: 75,
+        linked_risk_ids: [] as string[],
+        summary: (b.summary as string | null) ?? null,
+        notes: (b.notes as string | null) ?? null,
+        created_at: F.iso(0),
+        updated_at: F.iso(0),
+      };
+      regulations.unshift(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(u('/v1/compliance/regulations/:id'), async ({ params, request }) => {
+      const b = (await request.json()) as Record<string, unknown>;
+      const item = regulations.find((r) => r.id === params.id);
+      if (!item) return problem(404, 'not_found', 'Regulation not found');
+      Object.assign(item, b, { updated_at: F.iso(0) });
+      return HttpResponse.json(item);
+    }),
+    http.get(u('/v1/compliance/tasks'), () => HttpResponse.json({ items: complianceTasks })),
+    http.post(u('/v1/compliance/tasks'), async ({ request }) => {
+      const b = (await request.json()) as Record<string, unknown>;
+      const created = {
+        id: `7d1f3c2a-0000-4000-8000-000000c1${++seq}`,
+        regulation_id: (b.regulation_id as string | null) ?? null,
+        title: String(b.title ?? 'Compliance task'),
+        description: (b.description as string | null) ?? null,
+        assignee: (b.assignee as string | null) ?? (b.assignee_name as string | null) ?? null,
+        assignee_name: (b.assignee_name as string | null) ?? (b.assignee as string | null) ?? null,
+        assignee_email: (b.assignee_email as string | null) ?? null,
+        priority: String(b.priority ?? 'medium'),
+        status: String(b.status ?? 'open'),
+        due_date: (b.due_date as string | null) ?? null,
+        evidence_note: (b.evidence_note as string | null) ?? null,
+        created_at: F.iso(0),
+        updated_at: F.iso(0),
+      };
+      complianceTasks.unshift(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.patch(u('/v1/compliance/tasks/:id'), async ({ params, request }) => {
+      const b = (await request.json()) as Record<string, unknown>;
+      const task = complianceTasks.find((t) => t.id === params.id);
+      if (!task) return problem(404, 'not_found', 'Task not found');
+      Object.assign(task, b, { updated_at: F.iso(0) });
+      return HttpResponse.json(task);
+    }),
+    http.get(u('/v1/compliance/documents'), () => HttpResponse.json({ items: complianceDocs })),
+    http.post(u('/v1/compliance/documents'), async ({ request }) => {
+      const b = (await request.json()) as Record<string, unknown>;
+      const created = {
+        id: `7d1f3c2a-0000-4000-8000-000000c2${++seq}`,
+        regulation_id: (b.regulation_id as string | null) ?? null,
+        regulation_ref: String(b.regulation_ref ?? 'GENERAL'),
+        title: String(b.title ?? 'Uploaded document'),
+        doc_type: String(b.doc_type ?? 'policy'),
+        file_name: String(b.file_name ?? 'document.pdf'),
+        mime_type: String(b.mime_type ?? 'application/pdf'),
+        size_bytes: Number(b.size_bytes ?? b.file_size_bytes ?? 1024),
+        file_size_bytes: Number(b.file_size_bytes ?? b.size_bytes ?? 1024),
+        version: String(b.version ?? '1'),
+        status: 'verified' as const,
+        uploaded_by: F.user.id,
+        uploaded_by_name: F.user.display_name,
+        effective_date: (b.effective_date as string | null) ?? null,
+        created_at: F.iso(0),
+        updated_at: F.iso(0),
+      };
+      complianceDocs.unshift(created);
+      return HttpResponse.json(created, { status: 201 });
+    }),
+    http.get(u('/v1/compliance/audit-logs'), () => HttpResponse.json({ items: auditLogs })),
+
+    // --- System Admin Panel ---
+    http.get(u('/v1/admin/overview'), () =>
+      HttpResponse.json({
+        total_users: adminUsers.length,
+        active_users: adminUsers.filter((x) => x.status === 'active').length,
+        suspended_users: adminUsers.filter((x) => x.status === 'suspended').length,
+        mfa_enrolled_users: adminUsers.filter((x) => x.mfa_enabled).length,
+        active_sources: active ? 2 : 0,
+        open_risks: active ? F.risks.length : 0,
+        compliance_score: 84,
+        api_status: 'healthy',
+        db_status: 'ok',
+        feeds_up: 9,
+        feeds_ok: 9,
+        feeds_total: 10,
+        recent_events_24h: auditLogs.length,
+        audit_events_24h: auditLogs.length,
+      }),
+    ),
+    http.get(u('/v1/admin/users'), () => HttpResponse.json({ items: adminUsers })),
+    http.patch(u('/v1/admin/users/:id/role'), async ({ params, request }) => {
+      const b = (await request.json()) as { role?: 'owner' | 'admin' | 'editor' | 'viewer'; portal_role?: string; reason?: string };
+      const target = adminUsers.find((x) => x.id === params.id);
+      if (!target) return problem(404, 'not_found', 'User not found');
+      if (b.role) target.role = b.role;
+      if (b.portal_role) target.portal_role = b.portal_role as typeof target.portal_role;
+      auditLogs.unshift({
+        id: String(++seq + 1000),
+        actor_email: F.user.email,
+        actor_name: F.user.display_name,
+        action: 'user.role_updated',
+        resource_type: 'user',
+        resource_id: target.id,
+        target_type: 'user',
+        target_id: target.id,
+        summary: `Updated role for ${target.email}`,
+        details: { role: target.role, portal_role: target.portal_role, reason: b.reason ?? '' },
+        created_at: F.iso(0),
+      });
+      return HttpResponse.json(target);
+    }),
+    http.patch(u('/v1/admin/users/:id/status'), async ({ params, request }) => {
+      const b = (await request.json()) as { status?: 'active' | 'suspended'; disabled?: boolean };
+      const target = adminUsers.find((x) => x.id === params.id);
+      if (!target) return problem(404, 'not_found', 'User not found');
+      const nextStatus = b.status ?? (b.disabled ? 'suspended' : 'active');
+      target.status = nextStatus;
+      target.disabled = nextStatus === 'suspended';
+      return HttpResponse.json(target);
+    }),
+    http.get(u('/v1/admin/thresholds'), () => HttpResponse.json(thresholds)),
+    http.put(u('/v1/admin/thresholds'), async ({ request }) => {
+      const b = (await request.json()) as Partial<typeof thresholds>;
+      thresholds = { ...thresholds, ...b, updated_at: F.iso(0) };
+      return HttpResponse.json(thresholds);
+    }),
+    http.patch(u('/v1/admin/thresholds'), async ({ request }) => {
+      const b = (await request.json()) as Partial<typeof thresholds>;
+      thresholds = { ...thresholds, ...b, updated_at: F.iso(0) };
+      return HttpResponse.json(thresholds);
+    }),
+    http.get(u('/v1/admin/templates'), () => HttpResponse.json({ items: templates })),
+    http.post(u('/v1/admin/templates'), async ({ request }) => {
+      const b = (await request.json()) as (typeof templates)[number];
+      const saved = { ...b, id: b.id ?? `7d1f3c2a-0000-4000-8000-000000a1${++seq}`, updated_at: F.iso(0) };
+      templates.push(saved);
+      return HttpResponse.json(saved, { status: 201 });
+    }),
+    http.put(u('/v1/admin/templates/:key'), async ({ params, request }) => {
+      const b = (await request.json()) as (typeof templates)[number];
+      const idx = templates.findIndex((t) => t.key === params.key || t.id === params.key);
+      const saved = { ...b, key: String(params.key), updated_at: F.iso(0) };
+      if (idx >= 0) templates[idx] = saved;
+      else templates.push(saved);
+      return HttpResponse.json(saved);
+    }),
+    http.get(u('/v1/admin/security'), () => HttpResponse.json(securityPolicy)),
+    http.patch(u('/v1/admin/security'), async ({ request }) => {
+      const b = (await request.json()) as Partial<typeof securityPolicy>;
+      securityPolicy = { ...securityPolicy, ...b, updated_at: F.iso(0) };
+      return HttpResponse.json(securityPolicy);
+    }),
+    http.get(u('/v1/admin/security-policy'), () => HttpResponse.json(securityPolicy)),
+    http.put(u('/v1/admin/security-policy'), async ({ request }) => {
+      const b = (await request.json()) as Partial<typeof securityPolicy>;
+      securityPolicy = { ...securityPolicy, ...b, updated_at: F.iso(0) };
+      return HttpResponse.json(securityPolicy);
+    }),
+    http.patch(u('/v1/admin/security-policy'), async ({ request }) => {
+      const b = (await request.json()) as Partial<typeof securityPolicy>;
+      securityPolicy = { ...securityPolicy, ...b, updated_at: F.iso(0) };
+      return HttpResponse.json(securityPolicy);
+    }),
+    http.get(u('/v1/admin/audit-logs'), ({ request }) => {
+      const act = new URL(request.url).searchParams.get('action');
+      const items = act ? auditLogs.filter((e) => e.action === act) : auditLogs;
+      return HttpResponse.json({ items });
+    }),
+
+    // --- Risk Collaboration (Comments & Mitigation Tasks) ---
+    http.get(u('/v1/risks/:id/comments'), ({ params }) => {
+      const id = String(params.id);
+      return HttpResponse.json({ items: riskComments[id] ?? [] });
+    }),
+    http.post(u('/v1/risks/:id/comments'), async ({ params, request }) => {
+      const id = String(params.id);
+      const b = (await request.json()) as { body: string };
+      const item = {
+        id: `7d1f3c2a-0000-4000-8000-000000b1${++seq}`,
+        risk_id: id,
+        author_email: F.user.email,
+        author_name: F.user.display_name,
+        body: b.body,
+        created_at: F.iso(0),
+      };
+      riskComments[id] = [...(riskComments[id] ?? []), item];
+      return HttpResponse.json(item, { status: 201 });
+    }),
+    http.get(u('/v1/risks/:id/tasks'), ({ params }) => {
+      const id = String(params.id);
+      return HttpResponse.json({ items: riskTasks[id] ?? [] });
+    }),
+    http.post(u('/v1/risks/:id/tasks'), async ({ params, request }) => {
+      const id = String(params.id);
+      const b = (await request.json()) as { title: string; priority?: string; due_date?: string | null; assignee?: string | null };
+      const item = {
+        id: `7d1f3c2a-0000-4000-8000-000000b2${++seq}`,
+        risk_id: id,
+        title: b.title,
+        assignee: b.assignee ?? null,
+        status: 'open' as const,
+        priority: b.priority ?? 'medium',
+        due_date: b.due_date ?? null,
+        created_at: F.iso(0),
+      };
+      riskTasks[id] = [...(riskTasks[id] ?? []), item];
+      return HttpResponse.json(item, { status: 201 });
+    }),
+    http.patch(u('/v1/risks/:id/tasks/:taskId'), async ({ params, request }) => {
+      const id = String(params.id);
+      const taskId = String(params.taskId);
+      const b = (await request.json()) as { status?: 'open' | 'in_progress' | 'done'; title?: string };
+      const list = riskTasks[id] ?? [];
+      const item = list.find((t) => t.id === taskId);
+      if (!item) return problem(404, 'not_found', 'Task not found');
+      Object.assign(item, b);
+      return HttpResponse.json(item);
+    }),
+    http.patch(u('/v1/tasks/:id'), async ({ params, request }) => {
+      const taskId = String(params.id);
+      const b = (await request.json()) as { status?: 'open' | 'in_progress' | 'done'; title?: string };
+      for (const list of Object.values(riskTasks)) {
+        const item = list.find((t) => t.id === taskId);
+        if (item) {
+          Object.assign(item, b);
+          return HttpResponse.json(item);
+        }
+      }
+      return problem(404, 'not_found', 'Task not found');
+    }),
+
+    // --- Existing Workspace, Sources, Feeds, Map, Risks, Alerts, Entities, Scenarios, Events ---
     http.get(u('/v1/connections/providers'), () => HttpResponse.json({ items: F.providers })),
     http.get(u('/v1/connections'), () => HttpResponse.json({ items: active ? [F.connection] : [] })),
     http.get(u('/v1/connections/:id/browse'), () => HttpResponse.json(F.qbBrowse)),
