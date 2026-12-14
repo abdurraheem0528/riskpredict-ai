@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getAuthStatus, refresh, subscribeAuth } from '../api/auth';
+import { fetchPortalProfile, isPortalRole, type PortalRole } from '../api/portal';
 import { getWorkspaceId, setWorkspaceId, subscribeWorkspace } from '../api/workspace';
 import { applyStreamEvent, useMe, type S } from '../api/queries';
 import { LiveStream, type StreamEventName, type StreamEvents, type StreamStatus } from '../api/stream';
@@ -12,6 +13,9 @@ type Ctx = {
   user: S['User'];
   workspace: S['Workspace'];
   role: S['Role'];
+  portalRole: PortalRole;
+  mfaEnabled: boolean;
+  profileReady: boolean;
   memberships: { workspace: S['Workspace']; role: S['Role'] }[];
   stream: StreamStatus;
   switchWorkspace: (id: string) => void;
@@ -23,9 +27,19 @@ export function useSession(): Ctx {
   if (!c) throw new Error('useSession outside a signed-in workspace');
   return c;
 }
+
 /** True when the role may change sources, mappings, risks and scenarios. */
 export const canEdit = (role: S['Role']) => role !== 'viewer';
 export const canAdmin = (role: S['Role']) => role === 'admin' || role === 'owner';
+
+/** True when the user has read-only access (viewer workspace role or executive portal role). */
+export const isReadOnlyRole = (role: S['Role'], portalRole: PortalRole = 'risk_manager') =>
+  role === 'viewer' || portalRole === 'executive';
+
+/** True when the user may create or edit compliance frameworks, tasks, and evidence. */
+export const canManageCompliance = (role: S['Role'], portalRole: PortalRole = 'risk_manager') =>
+  !isReadOnlyRole(role, portalRole) &&
+  (role === 'owner' || role === 'admin' || portalRole === 'compliance_officer' || portalRole === 'system_admin');
 
 export function useAuthStatus() {
   const status = useSyncExternalStore(subscribeAuth, getAuthStatus, getAuthStatus);
@@ -66,6 +80,24 @@ export function SessionProvider({
     if (chosen && chosen.workspace.id !== wsId) setWorkspaceId(chosen.workspace.id);
   }, [chosen, wsId]);
 
+  const activeId = chosen?.workspace.id ?? null;
+
+  // Optional portal profile (portalRole + mfaEnabled); falls back cleanly to 'risk_manager'
+  // when offline or when a fixture server does not implement /v1/auth/profile.
+  const profile = useQuery({
+    queryKey: ['portal-profile'],
+    enabled: !!activeId,
+    queryFn: async () => {
+      try {
+        return await fetchPortalProfile(activeId ?? undefined);
+      } catch {
+        return null;
+      }
+    },
+    retry: false,
+    staleTime: 5 * 60_000,
+  });
+
   // The live sequence draws on the map (ripples, lines, pulses) when there is one.
   const { map, lib } = useMap();
   const fx = useRef<FxMap | null>(null);
@@ -73,7 +105,6 @@ export function SessionProvider({
     fx.current = map && lib ? { map, lib } : null;
   }, [map, lib]);
 
-  const activeId = chosen?.workspace.id ?? null;
   useEffect(() => {
     if (!activeId) return;
     // Polls GET /v1/events while the tab is visible; a resync refetches everything. Each
@@ -92,10 +123,17 @@ export function SessionProvider({
   if (me.isError) return <>{error(() => void me.refetch(), me.error)}</>;
   if (!chosen) return <>{noWorkspace}</>;
 
+  const portalRole: PortalRole = isPortalRole(profile.data?.portal_role) ? profile.data.portal_role : 'risk_manager';
+  const mfaEnabled = Boolean(profile.data?.mfa_enabled);
+  const profileReady = !profile.isPending;
+
   const value: Ctx = {
     user: me.data.user,
     workspace: chosen.workspace,
     role: chosen.role,
+    portalRole,
+    mfaEnabled,
+    profileReady,
     memberships: me.data.memberships,
     stream,
     switchWorkspace: (id) => {

@@ -5,11 +5,15 @@
 // refresh with the same token: refreshes are serialised across tabs with the Web Locks
 // API, and each one re-reads the newest token from storage first.
 import type { components } from './schema';
+import type { PortalRole } from './portal';
 import { API_URL } from './config';
 import { ApiError, problemFrom } from './errors';
 
 type Tokens = components['schemas']['Tokens'];
-export type AuthResult = components['schemas']['AuthResult'];
+export type AuthResult = components['schemas']['AuthResult'] & {
+  portal_role?: PortalRole;
+  mfa_enabled?: boolean;
+};
 
 const RT_KEY = 'rp.refresh';
 export type AuthStatus = 'unknown' | 'signed-in' | 'signed-out';
@@ -67,13 +71,20 @@ async function post<T>(path: string, body: unknown): Promise<T> {
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 
-export async function signIn(email: string, password: string): Promise<AuthResult> {
-  const r = await post<AuthResult>('/v1/auth/sign-in', { email, password });
+export async function signIn(email: string, password: string, mfaCode?: string): Promise<AuthResult> {
+  const payload = mfaCode && mfaCode.trim() ? { email, password, mfa_code: mfaCode.trim() } : { email, password };
+  const r = await post<AuthResult>('/v1/auth/sign-in', payload);
   store(r);
   return r;
 }
 
-export async function signUp(body: { email: string; password: string; display_name?: string; workspace_name: string }) {
+export async function signUp(body: {
+  email: string;
+  password: string;
+  display_name?: string;
+  workspace_name: string;
+  portal_role?: PortalRole;
+}): Promise<AuthResult> {
   const r = await post<AuthResult>('/v1/auth/sign-up', body);
   store(r);
   return r;

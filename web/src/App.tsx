@@ -2,17 +2,20 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from './api/errors';
 import { API_CONFIGURED } from './api/config';
+import { portalHome } from './api/portal';
 import { MapRoot } from './map/MapRoot';
 import { SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
 import { TopBar, useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
 import { DASHBOARD_PATH, match, navigate, useLocation } from './lib/router';
-import { SignIn } from './screens/SignIn';
+import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
 import { Executive } from './screens/Executive';
+import { Compliance } from './screens/Compliance';
+import { Admin } from './screens/Admin';
 import { InterestsSheet } from './assistant/Interests';
 import { RiskView } from './screens/RiskView';
 import { Scenario } from './screens/Scenario';
@@ -56,14 +59,15 @@ function Card({ title, children }: { title: string; children?: ReactNode }) {
   );
 }
 
+const isAuthRoute = (p: string) => p === '/sign-in' || p === '/sign-up' || p === '/forgot-password';
+
 function Root() {
   const status = useAuthStatus();
   const { path } = useLocation();
-  const authPath = path === '/sign-in' || path === '/sign-up';
+  const authPath = isAuthRoute(path);
 
   useEffect(() => {
     if (status === 'signed-out' && !authPath) navigate('/sign-in', { replace: true });
-    if (status === 'signed-in' && authPath) navigate(DASHBOARD_PATH, { replace: true });
   }, [status, authPath]);
 
   if (!API_CONFIGURED)
@@ -74,13 +78,11 @@ function Root() {
         </Card>
       </MapRoot>
     );
-  if (status === 'unknown') return <MapRoot />;
-  if (status === 'signed-out')
-    return (
-      <MapRoot veil>
-        <SignIn mode={path === '/sign-up' ? 'sign-up' : 'sign-in'} />
-      </MapRoot>
-    );
+  if (status === 'unknown') return authPath ? null : <MapRoot />;
+  if (status === 'signed-out') {
+    const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
+    return <AuthPortal mode={mode} />;
+  }
   return (
     <MapRoot>
       <SessionProvider
@@ -121,7 +123,16 @@ function useArrival() {
 
 function Shell() {
   const [jump, setJump] = useState(false);
+  const { portalRole, profileReady } = useSession();
+  const { path } = useLocation();
+  const authPath = isAuthRoute(path);
+
   useArrival();
+
+  useEffect(() => {
+    if (authPath && profileReady) navigate(portalHome(portalRole), { replace: true });
+  }, [authPath, profileReady, portalRole]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -132,6 +143,9 @@ function Shell() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  if (authPath) return null;
+
   return (
     <>
       <TopBar onJump={() => setJump(true)} />
@@ -151,6 +165,9 @@ function Screen() {
   if ((m = match('/risks/:id', path))) return <RiskView key={m.id} id={m.id} />;
   if ((m = match('/sources/:id/confirm', path))) return <Confirm key={m.id} id={m.id} />;
   if (path === '/connect') return <Connect />;
+  // Compliance & Admin work even before a supply-chain source is connected.
+  if (path === '/compliance') return <Compliance key={workspace.id} />;
+  if (path === '/admin') return <Admin key={workspace.id} />;
 
   if (path === DASHBOARD_PATH || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
     if (sources.isPending || connections.isPending) return null;
