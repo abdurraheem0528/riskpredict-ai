@@ -100,27 +100,20 @@ function render(animateBars = false) {
   if (inspScope) inspScope.textContent = f.scope;
   if (inspMatch) inspMatch.textContent = f.match;
   if (inspImpacts) {
-    inspImpacts.innerHTML = f.impacts
-      .map((item) => `<li><span>◇</span>${item}</li>`)
-      .join('');
+    inspImpacts.innerHTML = f.impacts.map((item) => `<li><span>◇</span>${item}</li>`).join('');
   }
 
   if (chartBars) {
     chartBars.innerHTML = f.bars
-      .map(([blue, slate]) => {
-        const bH = Math.min(96, Math.round(blue * scale));
+      .map(([primary, slate]) => {
+        const pH = Math.min(96, Math.round(primary * scale));
         const sH = Math.min(96, Math.round(slate * scale));
-        return `<div class="bar-pair"><div class="bar-fill primary" style="height:${bH}%"></div><div class="bar-fill secondary" style="height:${sH}%"></div></div>`;
+        return `<div class="bar-pair"><div class="bar-fill primary" style="height:${pH}%"></div><div class="bar-fill secondary" style="height:${sH}%"></div></div>`;
       })
       .join('');
 
     if (animateBars && typeof gsap !== 'undefined') {
-      gsap.from('#chartBars .bar-fill', {
-        scaleY: 0,
-        duration: 0.55,
-        stagger: 0.02,
-        ease: 'power3.out',
-      });
+      gsap.from('#chartBars .bar-fill', { scaleY: 0, duration: 0.55, stagger: 0.02, ease: 'power3.out' });
     }
   }
 }
@@ -163,7 +156,6 @@ if (copyBtn) {
   });
 }
 
-// Interactive integrations hub tiles
 const intTiles = document.querySelectorAll('.int-tile');
 const intLog = document.getElementById('intLog');
 intTiles.forEach((tile) => {
@@ -181,104 +173,56 @@ intTiles.forEach((tile) => {
 
 render(false);
 
-// GSAP 3 + ScrollTrigger Motion Choreography
+// GSAP 3 + ScrollTrigger Choreography
 if (typeof gsap !== 'undefined') {
-  if (typeof ScrollTrigger !== 'undefined') {
-    gsap.registerPlugin(ScrollTrigger);
-  }
+  if (typeof ScrollTrigger !== 'undefined') gsap.registerPlugin(ScrollTrigger);
 
   const mm = gsap.matchMedia();
   mm.add('(prefers-reduced-motion: no-preference)', () => {
-    // 1. Hero entrance timeline
     const heroTl = gsap.timeline({ defaults: { ease: 'power3.out' } });
     heroTl
-      .from('.site-header', { y: -12, opacity: 0, duration: 0.6 })
-      .from('.hero-stagger', { y: 20, opacity: 0, duration: 0.75, stagger: 0.1 }, '-=0.35')
-      .from('#heroPanelCenter', { y: 30, scale: 0.985, opacity: 0, duration: 0.85 }, '-=0.45')
-      .from('#heroPanelLeft', { x: 26, y: 18, opacity: 0, duration: 0.85 }, '-=0.65')
-      .from('#heroPanelRight', { x: -24, y: 20, opacity: 0, duration: 0.85 }, '-=0.72')
-      .from('#chartBars .bar-fill', { scaleY: 0, duration: 0.7, stagger: 0.025, ease: 'power3.out' }, '-=0.55');
+      .from('.site-header', { y: -10, opacity: 0, duration: 0.55 })
+      .from('.solar-hero', { scale: 0.985, opacity: 0, duration: 0.8 }, '-=0.35')
+      .from('.hero-stagger', { y: 18, opacity: 0, duration: 0.72, stagger: 0.09 }, '-=0.5');
 
-    // 2. Subtle desktop scroll parallax on overlapping hero panels
-    if (typeof ScrollTrigger !== 'undefined' && window.innerWidth >= 1024) {
-      gsap.to('#heroPanelLeft', {
-        y: 26,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.showcase-wrap',
-          start: 'top 70%',
-          end: 'bottom top',
-          scrub: true,
-        },
-      });
-      gsap.to('#heroPanelRight', {
-        y: -28,
-        ease: 'none',
-        scrollTrigger: {
-          trigger: '.showcase-wrap',
-          start: 'top 70%',
-          end: 'bottom top',
-          scrub: true,
-        },
-      });
-    }
-
-    // 3. Scroll-triggered section headings, prefooter & footer
     if (typeof ScrollTrigger !== 'undefined') {
+      gsap.from('#heroPanelCenter', {
+        y: 30, scale: 0.985, opacity: 0, duration: 0.85, ease: 'power3.out',
+        scrollTrigger: { trigger: '.showcase-wrap', start: 'top 82%', once: true },
+      });
+      gsap.from('#heroPanelLeft', {
+        x: 24, y: 16, opacity: 0, duration: 0.85, delay: 0.12, ease: 'power3.out',
+        scrollTrigger: { trigger: '.showcase-wrap', start: 'top 82%', once: true },
+      });
+      gsap.from('#heroPanelRight', {
+        x: -24, y: 18, opacity: 0, duration: 0.85, delay: 0.18, ease: 'power3.out',
+        scrollTrigger: { trigger: '.showcase-wrap', start: 'top 82%', once: true },
+      });
+      gsap.from('#chartBars .bar-fill', {
+        scaleY: 0, duration: 0.7, stagger: 0.025, ease: 'power3.out',
+        scrollTrigger: { trigger: '#chartBars', start: 'top 88%', once: true },
+      });
+
       gsap.utils.toArray('.gsap-fade').forEach((el) => {
         gsap.from(el, {
-          y: 22,
-          opacity: 0,
-          duration: 0.8,
-          ease: 'power3.out',
-          scrollTrigger: {
-            trigger: el,
-            start: 'top 86%',
-            once: true,
-          },
+          y: 22, opacity: 0, duration: 0.8, ease: 'power3.out',
+          scrollTrigger: { trigger: el, start: 'top 86%', once: true },
         });
       });
 
-      // 4. Staggered 3D studio feature cards
       gsap.from('.gsap-card', {
-        y: 28,
-        scale: 0.975,
-        opacity: 0,
-        duration: 0.85,
-        stagger: 0.12,
-        ease: 'power3.out',
-        scrollTrigger: {
-          trigger: '.features-grid',
-          start: 'top 84%',
-          once: true,
-        },
+        y: 28, scale: 0.975, opacity: 0, duration: 0.85, stagger: 0.12, ease: 'power3.out',
+        scrollTrigger: { trigger: '.features-grid', start: 'top 84%', once: true },
       });
 
-      // 5. Integrations studio banner + staggered connector tiles
       gsap.from('.gsap-banner', {
-        y: 26,
-        scale: 0.98,
-        opacity: 0,
-        duration: 0.85,
-        ease: 'power3.out',
-        scrollTrigger: {
-          trigger: '.gsap-banner',
-          start: 'top 84%',
-          once: true,
-        },
+        y: 26, scale: 0.98, opacity: 0, duration: 0.85, ease: 'power3.out',
+        scrollTrigger: { trigger: '.gsap-banner', start: 'top 84%', once: true },
       });
 
       gsap.from('.int-tile', {
-        y: 14,
-        opacity: 0,
-        duration: 0.55,
-        stagger: 0.055,
-        ease: 'power2.out',
-        scrollTrigger: {
-          trigger: '#integrationsGrid',
-          start: 'top 85%',
-          once: true,
-        },
+        y: 14, opacity: 0, duration: 0.55, stagger: 0.055, ease: 'power2.out',
+        scrollTrigger: { trigger: '#integrationsGrid', start: 'top 85%', once: true },
       });
     }
   });

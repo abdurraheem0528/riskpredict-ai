@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aegis — Every risk to your business, mapped</title>
-  <meta name="description" content="Meet Aegis. Every supply-chain, market, sanctions, and cyber risk to your business, mapped." />
+  <title>AEGIS — Every risk to your business, mapped before it hits</title>
+  <meta name="description" content="Aegis monitors supply-chain, sanctions, maritime, and cyber signals against your internal data — so you act on real exposure in hours, not weeks." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="./design-system.css" />
   <link rel="stylesheet" href="./styles.css" />
 </head>
@@ -15,81 +15,104 @@
 
   <!-- HEADER -->
   <header class="site-header">
-    <div class="container header-inner">
-      <a href="/" class="brand" aria-label="Aegis Home">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
-          <line x1="12" y1="3" x2="12" y2="21" />
-          <line x1="4.5" y1="7.5" x2="19.5" y2="16.5" />
-          <line x1="19.5" y1="7.5" x2="4.5" y2="16.5" />
-        </svg>
-        <span class="brand-name">Aegis</span>
+    <div class="container-wide header-inner">
+      <a href="/" class="brand" aria-label="AEGIS Home">
+        <span class="brand-badge" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="M2.8 9h18.4M2.8 15h18.4" />
+            <path d="M12 2.5a14 14 0 0 1 0 19M12 2.5a14 14 0 0 0 0 19" />
+          </svg>
+        </span>
+        <span class="brand-wordmark">AEGIS</span>
       </a>
 
       <nav class="nav" aria-label="Primary Navigation">
-        <a href="#features" class="nav-link active">Features</a>
-        <a href="#docs" class="nav-link">Docs</a>
-        <a href="#blog" class="nav-link">Blog</a>
-        <a href="#company" class="nav-link">Company</a>
+        <div class="nav-group">
+          <button type="button" class="nav-trigger">
+            Products
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg>
+          </button>
+          <div class="nav-drop">
+            <a href="#dashboard"><strong>Interactive Risk Map</strong><span>Live supply-chain &amp; chokepoints</span></a>
+            <a href="#features"><strong>What-If Scenarios</strong><span>Simulate port &amp; supplier shocks</span></a>
+            <a href="#integrations"><strong>AI Risk Assistant</strong><span>Live Parallel web &amp; feed answers</span></a>
+          </div>
+        </div>
+
+        <div class="nav-group">
+          <button type="button" class="nav-trigger">
+            Resources
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></svg>
+          </button>
+          <div class="nav-drop compact">
+            <a href="#features">Risk Methodology</a>
+            <a href="#integrations">Integrations</a>
+            <a href="#footer">API Documentation</a>
+          </div>
+        </div>
+
+        <a href="#features" class="nav-link">Pricing</a>
+        <a href="#integrations" class="nav-link">Blog</a>
       </nav>
 
       <div class="header-actions">
-        <a href="./get-started.html?mode=signin" class="signin-link">Sign in</a>
-        <a href="./get-started.html" class="aegis-btn primary md">
-          Get Started
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
-        </a>
+        <a href="./get-started.html?mode=signin" class="aegis-btn outline sm">Login</a>
+        <a href="./get-started.html" class="aegis-btn outline sm">Contact</a>
+        <button type="button" class="icon-pill" id="themeBtn" aria-label="Theme">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- HERO SECTION -->
-  <main class="hero-main">
-    <section class="container hero-section" aria-label="Hero">
-      <div class="hero-copy">
-        <h1 class="t-display">
-          <span class="line-white hero-stagger">Meet Aegis</span>
-          <span class="line-muted hero-stagger">Every risk to your business, mapped</span>
-        </h1>
+  <main>
+    <!-- FRAMED GRAINY SOLAR-ORANGE HERO -->
+    <section class="container-wide hero-frame-wrap" aria-label="Hero">
+      <div class="solar-hero">
+        <svg class="solar-grain" aria-hidden="true">
+          <filter id="heroGrain">
+            <feTurbulence type="fractalNoise" baseFrequency="0.88" numOctaves="3" stitchTiles="stitch" />
+            <feColorMatrix type="saturate" values="0" />
+          </filter>
+          <rect width="100%" height="100%" filter="url(#heroGrain)" />
+        </svg>
 
-        <div class="hero-actions hero-stagger">
-          <a href="./get-started.html" class="aegis-btn primary lg">
-            Get Started
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+        <div class="solar-hero-inner">
+          <a href="#integrations" class="announce-pill hero-stagger">
+            <span aria-hidden="true">✦</span>
+            <span>Live global risk feeds &amp; Parallel AI search now live</span>
           </a>
 
-          <div class="integrations">
-            <span>Integrate with</span>
-            <div class="integration-icons">
-              <span title="Google Sheets &amp; Tables" aria-label="Google Sheets &amp; Tables">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <line x1="3" y1="9" x2="21" y2="9" />
-                  <line x1="3" y1="15" x2="21" y2="15" />
-                  <line x1="9" y1="3" x2="9" y2="21" />
-                </svg>
-              </span>
-              <span title="Parallel Live Web &amp; Global Feeds" aria-label="Parallel Live Web &amp; Global Feeds">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <circle cx="12" cy="12" r="9" />
-                  <path d="M3.6 9h16.8M3.6 15h16.8" />
-                  <path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-                </svg>
-              </span>
-              <span title="ERP, Invoices &amp; API" aria-label="ERP, Invoices &amp; API">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M12 2L3 7v10l9 5 9-5V7l-9-5z" />
-                  <path d="M3 7l9 5 9-5M12 22V12" />
-                </svg>
-              </span>
-            </div>
+          <h1 class="t-display solar-title hero-stagger">
+            Every risk to your business,<br />mapped before it hits
+          </h1>
+
+          <p class="solar-sub hero-stagger">
+            Aegis scores supply-chain, sanctions, maritime, and cyber signals against your internal data — so you act on real exposure in hours, not weeks.
+          </p>
+
+          <div class="solar-cta hero-stagger">
+            <a href="./get-started.html" class="aegis-btn ink lg">Start mapping free</a>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- LAYERED 3-PANEL #111111 DASHBOARD SHOWCASE -->
+    <!-- LIVE 3-PANEL DASHBOARD SHOWCASE -->
+    <section id="dashboard" class="container dashboard-section" aria-label="Live exposure dashboard">
+      <div class="section-head gsap-fade">
+        <h2 class="t-h1">
+          <span class="line-white">Live exposure at a glance</span>
+          <span class="line-muted">Every supplier, route, and signal in one view</span>
+        </h2>
+      </div>
+
       <div class="showcase-wrap">
         <div class="showcase">
-
           <aside class="panel-left" id="heroPanelLeft" aria-label="Risk feeds">
             <div class="panel-heading">Risk Feeds</div>
             <div class="search-box">
@@ -103,7 +126,7 @@
                 <div class="feed-sub">Weighted risk index</div>
               </button>
               <button type="button" class="feed-item active" data-key="taiwan">
-                <div class="feed-row"><span class="mono sym">#</span><span>Taiwan Sanctions</span></div>
+                <div class="feed-row"><span class="mono sym accent">#</span><span>Taiwan Sanctions</span></div>
                 <div class="feed-sub">Signals · 25.6 Low</div>
               </button>
               <button type="button" class="feed-item" data-key="bab">
@@ -118,29 +141,16 @@
                 <div class="feed-row"><span class="mono sym">#</span><span>Trade Policy</span></div>
                 <div class="feed-sub">Tariffs &amp; export rules</div>
               </button>
-
-              <div class="feed-ambient a1">
-                <div class="feed-row"><span class="mono sym">÷</span><span>Port Congestion</span></div>
-                <div class="feed-sub">Average wait hours</div>
-              </div>
-              <div class="feed-ambient a2">
-                <div class="feed-row"><span class="mono sym">#</span><span>Natural Hazards</span></div>
-                <div class="feed-sub">USGS &amp; GDACS</div>
-              </div>
-              <div class="feed-ambient a3">
-                <div class="feed-row"><span class="mono sym">#</span><span>FX Volatility</span></div>
-                <div class="feed-sub">Currency anomalies</div>
-              </div>
+              <div class="feed-ambient a1"><div class="feed-row"><span class="mono sym">÷</span><span>Port Congestion</span></div><div class="feed-sub">Average wait hours</div></div>
+              <div class="feed-ambient a2"><div class="feed-row"><span class="mono sym">#</span><span>Natural Hazards</span></div><div class="feed-sub">USGS &amp; GDACS</div></div>
             </div>
           </aside>
 
           <div class="panel-center" id="heroPanelCenter">
             <div class="center-head">
               <div>
-                <h2 id="mainTitle">Taiwan Sanctions</h2>
-                <p class="center-sub">
-                  Tracks <code id="mainEventCode" class="mono code-chip">taiwan.sanctions</code> signals
-                </p>
+                <h3 id="mainTitle">Taiwan Sanctions</h3>
+                <p class="center-sub">Tracks <code id="mainEventCode" class="mono code-chip">taiwan.sanctions</code> signals</p>
               </div>
               <button type="button" class="dots-btn" aria-label="More options">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="12" cy="19" r="1.6"/></svg>
@@ -155,7 +165,7 @@
                   <span id="mainUnit" class="metric-unit">signals</span>
                 </div>
                 <div class="metric-delta">
-                  <span id="mainDelta" class="delta-up">↗ 7.6%</span>
+                  <span id="mainDelta" class="delta-accent">↗ 7.6%</span>
                   <span>vs previous 7 days</span>
                 </div>
               </div>
@@ -171,39 +181,22 @@
 
             <div class="chart-wrap">
               <div class="chart-area">
-                <div class="y-axis" aria-hidden="true">
-                  <span>3.6K</span><span>2.7K</span><span>1.8K</span><span>0.9K</span><span>0</span>
-                </div>
+                <div class="y-axis" aria-hidden="true"><span>3.6K</span><span>2.7K</span><span>1.8K</span><span>0.9K</span><span>0</span></div>
                 <div class="plot-area">
-                  <div class="grid-lines" aria-hidden="true">
-                    <span></span><span></span><span></span><span></span><span class="base"></span>
-                  </div>
+                  <div class="grid-lines" aria-hidden="true"><span></span><span></span><span></span><span></span><span class="base"></span></div>
                   <div id="chartBars" class="chart-bars"></div>
                 </div>
               </div>
-              <div class="x-axis" aria-hidden="true">
-                <span>Dec 7</span><span>Dec 9</span><span>Dec 11</span><span>Dec 13</span>
-              </div>
+              <div class="x-axis" aria-hidden="true"><span>Dec 7</span><span>Dec 9</span><span>Dec 11</span><span>Dec 13</span></div>
             </div>
 
             <div class="entities-block">
               <div class="entities-heading">Top exposed entities</div>
               <div class="entities-table">
-                <div class="entities-head">
-                  <span>Entity</span><span>Risk stream</span><span class="num">Score</span><span class="num">Annual spend</span>
-                </div>
-                <div class="entities-row">
-                  <span class="ent-name"><i class="ent-dot">F</i>Formosa Micro</span>
-                  <span class="ent-stream">Taiwan Sanctions</span><span class="num">25.6</span><span class="num muted">$4.2M</span>
-                </div>
-                <div class="entities-row fade-1">
-                  <span class="ent-name"><i class="ent-dot">H</i>Hanbit Display</span>
-                  <span class="ent-stream">Bab el-Mandeb</span><span class="num">61.0</span><span class="num muted">$2.8M</span>
-                </div>
-                <div class="entities-row fade-2">
-                  <span class="ent-name"><i class="ent-dot">P</i>Penang Semicon</span>
-                  <span class="ent-stream">Trade Policy</span><span class="num">34.2</span><span class="num muted">$1.9M</span>
-                </div>
+                <div class="entities-head"><span>Entity</span><span>Risk stream</span><span class="num">Score</span><span class="num">Annual spend</span></div>
+                <div class="entities-row"><span class="ent-name"><i class="ent-dot">F</i>Formosa Micro</span><span class="ent-stream">Taiwan Sanctions</span><span class="num">25.6</span><span class="num muted">$4.2M</span></div>
+                <div class="entities-row fade-1"><span class="ent-name"><i class="ent-dot">H</i>Hanbit Display</span><span class="ent-stream">Bab el-Mandeb</span><span class="num">61.0</span><span class="num muted">$2.8M</span></div>
+                <div class="entities-row fade-2"><span class="ent-name"><i class="ent-dot">P</i>Penang Semicon</span><span class="ent-stream">Trade Policy</span><span class="num">34.2</span><span class="num muted">$1.9M</span></div>
               </div>
             </div>
           </div>
@@ -212,13 +205,9 @@
             <div class="insp-head">
               <div id="inspTitle" class="insp-title">Taiwan Sanctions</div>
               <button type="button" id="copyBtn" class="copy-btn" title="Copy feed ID" aria-label="Copy feed ID">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <rect x="9" y="9" width="13" height="13" rx="2" />
-                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-                </svg>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
               </button>
             </div>
-
             <dl class="insp-dl">
               <div><dt>Last signal</dt><dd id="inspSignal" class="mono">sanctions.tw</dd></div>
               <div><dt>Received</dt><dd id="inspReceived">5m ago</dd></div>
@@ -226,12 +215,10 @@
               <div><dt>Scope</dt><dd id="inspScope">HS 8542</dd></div>
               <div><dt>Updated</dt><dd>Dec 13, 2026</dd></div>
             </dl>
-
             <div class="insp-section">
               <div class="insp-label">Matches</div>
               <div id="inspMatch" class="mono match-chip">entity = formosa.micro</div>
             </div>
-
             <div class="insp-section">
               <div class="insp-label">Impacts</div>
               <ul id="inspImpacts" class="insp-list">
@@ -241,13 +228,12 @@
               </ul>
             </div>
           </div>
-
         </div>
         <div class="bottom-fade" aria-hidden="true"></div>
       </div>
     </section>
 
-    <!-- SECTION 2: 3-CARD FEATURE SHOWCASE -->
+    <!-- 3-CARD FEATURE SHOWCASE -->
     <section id="features" class="container features-section" aria-label="Core capabilities">
       <div class="section-head gsap-fade">
         <h2 class="t-h1">
@@ -258,41 +244,35 @@
 
       <div class="features-grid">
         <article class="feature-card gsap-card">
-          <div class="feature-media">
-            <img src="./assets/card-1.svg" alt="Live risk feeds cascading in monochrome 3D" loading="lazy" />
-          </div>
+          <div class="feature-media"><img src="./assets/card-1.svg" alt="Live risk feeds" loading="lazy" /></div>
           <div class="feature-body">
             <h3 class="t-h3">Live risk feeds</h3>
             <p>News, sanctions lists, port disruptions, and cyber advisories stream in continuously and match against your suppliers, sites, and routes.</p>
-            <a href="#feeds" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
+            <a href="#integrations" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
           </div>
         </article>
 
         <article class="feature-card gsap-card">
-          <div class="feature-media">
-            <img src="./assets/card-2.svg" alt="Balanced metallic risk card on lit pedestal" loading="lazy" />
-          </div>
+          <div class="feature-media"><img src="./assets/card-2.svg" alt="Map-first scoring" loading="lazy" /></div>
           <div class="feature-body">
             <h3 class="t-h3">Map-first scoring</h3>
             <p>Every risk is scored deterministically from 0 to 100 on an interactive world map, weighted by your supplier spend and criticality.</p>
-            <a href="#scoring" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
+            <a href="#dashboard" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
           </div>
         </article>
 
         <article class="feature-card gsap-card">
-          <div class="feature-media">
-            <img src="./assets/card-3.svg" alt="Stacked monochrome risk score cards" loading="lazy" />
-          </div>
+          <div class="feature-media"><img src="./assets/card-3.svg" alt="On-demand scenarios" loading="lazy" /></div>
           <div class="feature-body">
             <h3 class="t-h3">On-demand scenarios</h3>
             <p>Simulate a strait closure, supplier outage, or tariff shock in seconds. See which routes and plants take the hit before it happens.</p>
-            <a href="#scenarios" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
+            <a href="./get-started.html" class="feature-link">Learn more <span aria-hidden="true">→</span></a>
           </div>
         </article>
       </div>
     </section>
 
-    <!-- SECTION 3: LIVE INTEGRATIONS HUB BANNER -->
+    <!-- LIVE INTEGRATIONS HUB -->
     <section id="integrations" class="container setup-section" aria-label="Integrations">
       <div class="setup-head gsap-fade">
         <div class="section-head">
@@ -301,97 +281,57 @@
             <span class="line-muted">Live sync from every sheet, ledger, and table</span>
           </h2>
         </div>
-
-        <a href="#docs" class="setup-link">Explore integrations <span aria-hidden="true">→</span></a>
+        <a href="./get-started.html" class="setup-link">Explore integrations <span aria-hidden="true">→</span></a>
       </div>
 
       <div class="studio-backdrop gsap-banner">
         <svg class="studio-grain" aria-hidden="true">
-          <filter id="studioGrain">
-            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
-            <feColorMatrix type="saturate" values="0" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#studioGrain)" />
+          <filter id="studioGrain"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+          <rect width="100%" height="100%" filter="url(#studioGrain)"/>
         </svg>
 
         <div class="connectors-window">
           <div class="terminal-head">
             <div class="terminal-brand">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-                <line x1="12" y1="3" x2="12" y2="21" />
-                <line x1="4.5" y1="7.5" x2="19.5" y2="16.5" />
-                <line x1="19.5" y1="7.5" x2="4.5" y2="16.5" />
-              </svg>
+              <span class="brand-badge sm" aria-hidden="true">
+                <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/></svg>
+              </span>
               <span>Aegis Connectors</span>
             </div>
-            <div class="live-status mono">
-              <span class="live-dot" aria-hidden="true"></span>
-              <span>8 sources · live sync</span>
-            </div>
+            <div class="live-status mono"><span class="live-dot" aria-hidden="true"></span><span>8 sources · live sync</span></div>
           </div>
 
           <div class="int-grid" id="integrationsGrid">
             <button type="button" class="int-tile active" data-log="google_sheets · 42 suppliers, 18 shipping routes mapped → risk engine">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span>
-                <span class="int-text"><strong>Google Sheets</strong><span>Suppliers, sites &amp; routes</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg></span><span class="int-text"><strong>Google Sheets</strong><span>Suppliers, sites &amp; routes</span></span></span>
               <span class="int-state live mono">Live</span>
             </button>
-
             <button type="button" class="int-tile" data-log="airtable · 128 BOM components &amp; Tier 1–3 vendor links synced">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3L3 7.5 12 12l9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg></span>
-                <span class="int-text"><strong>Airtable</strong><span>BOM tables &amp; vendor tiers</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M12 3L3 7.5 12 12l9-4.5L12 3z"/><path d="M3 12l9 4.5 9-4.5"/><path d="M3 16.5L12 21l9-4.5"/></svg></span><span class="int-text"><strong>Airtable</strong><span>BOM tables &amp; vendor tiers</span></span></span>
               <span class="int-state live mono">Live</span>
             </button>
-
             <button type="button" class="int-tile" data-log="quickbooks · $18.4M annual supplier spend &amp; criticality weights updated">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 0 0 5h1V8m4 6.5a2.5 2.5 0 1 0 0-5h-1V16"/></svg></span>
-                <span class="int-text"><strong>QuickBooks</strong><span>Annual spend &amp; ledger</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 0 0 5h1V8m4 6.5a2.5 2.5 0 1 0 0-5h-1V16"/></svg></span><span class="int-text"><strong>QuickBooks</strong><span>Annual spend &amp; ledger</span></span></span>
               <span class="int-state mono">2m ago</span>
             </button>
-
             <button type="button" class="int-tile" data-log="xero · 64 active vendor accounts &amp; 5 billing currencies synced">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg></span>
-                <span class="int-text"><strong>Xero</strong><span>Payables &amp; FX exposure</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg></span><span class="int-text"><strong>Xero</strong><span>Payables &amp; FX exposure</span></span></span>
               <span class="int-state mono">4m ago</span>
             </button>
-
             <button type="button" class="int-tile" data-log="zoho_books · 31 open purchase orders &amp; origin ports indexed">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
-                <span class="int-text"><strong>Zoho Books</strong><span>Purchase orders &amp; vendors</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span><span class="int-text"><strong>Zoho Books</strong><span>Purchase orders &amp; vendors</span></span></span>
               <span class="int-state live mono">Live</span>
             </button>
-
             <button type="button" class="int-tile" data-log="notion · supplier contingency playbooks &amp; site owners linked">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 16V8l6 8V8"/></svg></span>
-                <span class="int-text"><strong>Notion</strong><span>Supplier databases &amp; docs</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 16V8l6 8V8"/></svg></span><span class="int-text"><strong>Notion</strong><span>Supplier databases &amp; docs</span></span></span>
               <span class="int-state mono">7m ago</span>
             </button>
-
             <button type="button" class="int-tile" data-log="uploads · PDF invoices, CSV &amp; XLSX parsed into entities automatically">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></span>
-                <span class="int-text"><strong>Invoices &amp; POs</strong><span>PDF, CSV &amp; Excel upload</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg></span><span class="int-text"><strong>Invoices &amp; POs</strong><span>PDF, CSV &amp; Excel upload</span></span></span>
               <span class="int-state mono">Auto-map</span>
             </button>
-
             <button type="button" class="int-tile" data-log="parallel_web · real-time news, sanctions &amp; chokepoint search active">
-              <span class="int-left">
-                <span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span>
-                <span class="int-text"><strong>Parallel Web</strong><span>Live global news &amp; feeds</span></span>
-              </span>
+              <span class="int-left"><span class="int-icon"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg></span><span class="int-text"><strong>Parallel Web</strong><span>Live global news &amp; feeds</span></span></span>
               <span class="int-state live mono">Active</span>
             </button>
           </div>
@@ -412,25 +352,23 @@
           <span class="line-muted">Start mapping your risks with Aegis.</span>
         </h2>
 
-        <a href="./get-started.html" class="aegis-btn primary lg">
-          Get Started
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
+        <a href="./get-started.html" class="aegis-btn brand lg">
+          Start mapping free
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg>
         </a>
       </div>
     </section>
   </main>
 
   <!-- FOOTER -->
-  <footer class="site-footer gsap-fade">
+  <footer id="footer" class="site-footer gsap-fade">
     <div class="container footer-grid">
       <div class="footer-brand-col">
-        <a href="/" class="footer-brand" aria-label="Aegis Home">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" aria-hidden="true">
-            <line x1="12" y1="3" x2="12" y2="21" />
-            <line x1="4.5" y1="7.5" x2="19.5" y2="16.5" />
-            <line x1="19.5" y1="7.5" x2="4.5" y2="16.5" />
-          </svg>
-          <span>Aegis</span>
+        <a href="/" class="brand" aria-label="AEGIS Home">
+          <span class="brand-badge lg" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="12" cy="12" r="9.5"/><path d="M2.8 9h18.4M2.8 15h18.4"/><path d="M12 2.5a14 14 0 0 1 0 19M12 2.5a14 14 0 0 0 0 19"/></svg>
+          </span>
+          <span class="brand-wordmark lg">AEGIS</span>
         </a>
 
         <div class="footer-legal">
@@ -443,48 +381,38 @@
         <div class="footer-col">
           <h3>Features</h3>
           <ul>
-            <li><a href="#features">Interactive Risk Map</a></li>
+            <li><a href="#dashboard">Interactive Risk Map</a></li>
             <li><a href="#features">Live Signal Feeds</a></li>
             <li><a href="#features">Supplier Scoring</a></li>
             <li><a href="#features">What-If Scenarios</a></li>
-            <li><a href="#features">AI Risk Assistant</a></li>
-            <li><a href="#features">Sanctions &amp; Trade</a></li>
-            <li><a href="#features">Chokepoint Alerts</a></li>
-            <li><a href="#features">Cyber Advisories</a></li>
-            <li><a href="#features">Executive Reports</a></li>
+            <li><a href="#integrations">AI Risk Assistant</a></li>
             <li><a href="#integrations">Data Connectors</a></li>
           </ul>
         </div>
-
         <div class="footer-col">
           <h3>Resources</h3>
           <ul>
             <li><a href="#integrations">Integrate</a></li>
             <li><a href="#features">Why Aegis</a></li>
-            <li><a href="#docs">Risk Methodology</a></li>
-            <li><a href="#pricing">Pricing</a></li>
-            <li><a href="#docs">API Reference</a></li>
+            <li><a href="#dashboard">Risk Methodology</a></li>
+            <li><a href="#footer">API Reference</a></li>
           </ul>
         </div>
-
         <div class="footer-col">
           <h3>Company</h3>
           <ul>
-            <li><a href="#company">About Aegis</a></li>
+            <li><a href="#footer">About Aegis</a></li>
             <li><a href="https://github.com/abdurraheem0528/riskpredict-ai" target="_blank" rel="noopener noreferrer">GitHub</a></li>
-            <li><a href="#x">X / Twitter</a></li>
-            <li><a href="#security">Security</a></li>
-            <li><a href="#legal">Legal</a></li>
-            <li><a href="#privacy">Privacy Policy</a></li>
+            <li><a href="#footer">Security</a></li>
+            <li><a href="#footer">Privacy Policy</a></li>
           </ul>
         </div>
-
         <div class="footer-col">
           <h3>Support</h3>
           <ul>
-            <li><a href="#docs">Docs</a></li>
-            <li><a href="#contact">Contact</a></li>
-            <li><a href="#status">Service Status</a></li>
+            <li><a href="#footer">Docs</a></li>
+            <li><a href="./get-started.html">Contact</a></li>
+            <li><a href="#footer">Service Status</a></li>
           </ul>
         </div>
       </div>
