@@ -50,6 +50,7 @@ export function Connect() {
   const { workspace, role } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
+  const executive = query.get('view') === 'executive';
   const returned = query.get('connection_id');
   const returnStatus = query.get('status');
   const returnCode = query.get('code');
@@ -133,9 +134,22 @@ export function Connect() {
         <Grab />
         <SheetHead back={{ to: '/', label: 'Overview', onClick: () => navigate('/') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 1 of 3</span> : undefined} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 }}>
-          <h1 className="h1">Connect a source</h1>
+          <h1 className="h1">{executive ? 'Sources' : 'Connect a source'}</h1>
           <span className="body15">Pick wherever you already keep suppliers, shipments or invoices. Access is read-only, and changes sync on their own.</span>
         </div>
+        {executive && <>
+          <h2>Connected sources</h2>
+          {sources.isPending ? <SkeletonRows n={2} h={48} /> : sources.isError ?
+            <ErrorState error={sources.error} retry={()=>void sources.refetch()} /> :
+            sources.data.items.length ? sources.data.items.map(source =>
+              <button className="ed-file" key={source.id} onClick={() => setSelected(source.connection_id)}>
+                <Icon name="spreadsheet" size={22} />
+                <strong>{source.name}</strong>
+                <span>{source.row_count ?? '—'} rows</span>
+                <span>{source.last_synced_at ? new Date(source.last_synced_at).toLocaleDateString() : source.status.replaceAll('_',' ')}</span>
+              </button>) : <span>No files connected yet.</span>}
+          <h2>Connect a source</h2>
+        </>}
         {returnStatus === 'error' && (
           <div className="note" role="alert">
             <Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />

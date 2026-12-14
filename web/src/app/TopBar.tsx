@@ -183,7 +183,7 @@ function ViewSwitch() {
   );
 }
 
-function ShareButton() {
+export function ShareButton() {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -205,7 +205,7 @@ function ShareButton() {
   );
 }
 
-function ExportButton() {
+export function ExportButton() {
   const { workspace } = useSession();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -337,7 +337,7 @@ export function TopBar({ onJump }: { onJump: () => void }) {
           <NavLinks section={section} ready={ready} count={count} broken={broken.length > 0} showAdmin={showAdmin} item="mi" onPick={close} />
           {ready && (
             <Link to="/executive" className={`mi${path === '/executive' ? ' on' : ''}`} aria-current={path === '/executive' ? 'page' : undefined} onClick={close}>
-              Executive brief
+              Executive
             </Link>
           )}
           <span className="mdiv mjump" />
@@ -372,7 +372,7 @@ function NavMenu({ open, onToggle, onClose, label, count, children }: { open: bo
   );
 }
 
-function WorkspaceMenu({ open, onToggle, onClose }: { open: boolean; onToggle: () => void; onClose: () => void }) {
+export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?: boolean; open: boolean; onToggle: () => void; onClose: () => void }) {
   const { workspace, memberships, switchWorkspace, role } = useSession();
   const ref = useDismiss(open, onClose);
   const [adding, setAdding] = useState(false);
@@ -396,8 +396,8 @@ function WorkspaceMenu({ open, onToggle, onClose }: { open: boolean; onToggle: (
   return (
     <div style={{ position: 'relative' }} ref={ref}>
       <button type="button" className="cap capbtn" aria-expanded={open} aria-haspopup="true" aria-label={`Workspace: ${workspace.name}`} onClick={onToggle}>
-        <span className="wsmark"><Icon name="signals" size={16} stroke={2} /></span>
-        <span className="wsn">RiskPredict</span>
+        {expanded ? <><span className="ed-initials">{initials(workspace.name, workspace.name)}</span><span className="ed-name"><strong>{workspace.name}</strong><small>{role}</small></span></> : <><span className="wsmark"><Icon name="signals" size={16} stroke={2} /></span>
+        <span className="wsn">RiskPredict</span></>}
         <Icon name="expand" size={12} stroke={1.75} className="chv" />
       </button>
       {open && (
@@ -446,7 +446,7 @@ function WorkspaceMenu({ open, onToggle, onClose }: { open: boolean; onToggle: (
   );
 }
 
-function AccountMenu({
+export function AccountMenu({
   open,
   onToggle,
   onClose,
@@ -593,7 +593,7 @@ function AccountMenu({
   );
 }
 
-function MfaDialog({ onClose }: { onClose: () => void }) {
+export function MfaDialog({ onClose }: { onClose: () => void }) {
   const { mfaEnabled } = useSession();
   const qc = useQueryClient();
   const [setupData, setSetupData] = useState<MfaSetupResponse | null>(null);

@@ -455,7 +455,10 @@ function summarizeDetails(details: Record<string, unknown> | null, summary: stri
 
 // --- Component ---
 
+import { useLocation } from '../lib/router';
+
 export function Compliance() {
+  const executive = useLocation().query.get('view') === 'executive';
   const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const qc = useQueryClient();
@@ -984,7 +987,7 @@ export function Compliance() {
               <span>{workspace.name}</span>
               {readOnly && <span className="cbadge ro">Read-Only View</span>}
             </span>
-            <h1>Regulatory Compliance &amp; Audit Control</h1>
+            <h1>{executive ? 'Compliance' : 'Regulatory Compliance & Audit Control'}</h1>
             <p className="chead-sub">
               Track global obligations, prioritize remediation gaps, verify closure evidence, and export audit-ready reports.
             </p>

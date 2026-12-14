@@ -8,7 +8,8 @@ import { useDisruptions, useEntities, useMapEntities, useRisk, useScenario, useS
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { ApiError, errorText } from '../api/errors';
-import { useSession, canEdit } from '../app/Session';
+import { Globe } from './exec/Globe';
+import { useSession, canEdit, isReadOnlyRole } from '../app/Session';
 import { navigate, useLocation } from '../lib/router';
 import { CATEGORIES, LEVELS, levelOf, ago, plural, signed, scoreText, type RiskCategory } from '../lib/format';
 import { countryName, placeOf } from '../map/geo';
@@ -46,9 +47,11 @@ const curName = (() => {
 })();
 
 export function Scenario() {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
+  const executive = query.get('view') === 'executive';
+  const initialGate = query.get('gate');
   const savedId = query.get('id');
   const fromRisk = query.get('risk');
   const qc = useQueryClient();
@@ -84,7 +87,7 @@ export function Scenario() {
   const [seeded, setSeeded] = useState(false);
 
   // Defaults once the lists arrive.
-  useEffect(() => { if (!choke && chokepoints[0]) setChoke(chokepoints[0].id); }, [chokepoints, choke]);
+  useEffect(() => { if (!choke && chokepoints[0]) setChoke(chokepoints.find(c => c.id === initialGate)?.id ?? chokepoints[0].id); }, [chokepoints, choke, initialGate]);
   useEffect(() => { if (!country && countries[0]) setCountry(countries[0]); }, [countries, country]);
   useEffect(() => { if (!currency && currencies[0]) setCurrency(currencies[0]); }, [currencies, currency]);
   useEffect(() => { if (!entityId && sanctionable[0]) setEntityId(sanctionable[0].id); }, [sanctionable, entityId]);
@@ -174,30 +177,33 @@ export function Scenario() {
   );
   useFit(map, box, () => sheetPadding('right', 400), 4);
 
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
   const loadingLists = entities.isPending || disruptions.isPending;
   const disabled: Record<Kind, boolean> = { route: chokepoints.length === 0, country: countries.length === 0, fx: currencies.length === 0, sanction: sanctionable.length === 0 };
   const pctVar = kind === 'fx' ? `${((move + 50) / 100) * 100}%` : `${((severity - 10) / 90) * 100}%`;
 
   return (
     <>
-      <CountryShade iso={kind === 'country' ? country : null} />
+      {!executive && <><CountryShade iso={kind === 'country' ? country : null} />
       {/* who it reaches stays bright; pills, heat and tint would show today's scores, not the what-if's */}
       <LanesLayer lanes={lanes} />
       <EntityMap data={placed?.fc ?? null} dimmed={res ? affectedIds : null} pills={0} heat={false} tint={false} />
       <Chokepoints laneCounts={lanes?.counts} />
-      <DotsLayer id="sc-shock" data={shockFc} color={P.high} radius={6} />
+      <DotsLayer id="sc-shock" data={shockFc} color={P.high} radius={6} /></>}
 
       <aside className="sheet right split glass" aria-label="What if">
         <Grab />
         <div className="sbody">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span className="lbl">What if</span>
-          <h1 className="h2">{spec?.title ?? 'Pick an event'}</h1>
+          <h1 className="h2">{executive ? 'Scenarios' : spec?.title ?? 'Pick an event'}</h1>
           <span className="t14">{spec?.sub ?? 'Choose what happens, then run it against your entities.'}</span>
         </div>
 
-        <div className="opts" role="radiogroup" aria-label="Event">
+        {executive ? <div className="field"><label htmlFor="ed-event">Event</label>
+          <select className="sel" id="ed-event" value={kind} onChange={e => { setKind(e.target.value as Kind); setResult(null); }}>
+            {OPTIONS.map(o => <option key={o.kind} value={o.kind} disabled={!loadingLists && disabled[o.kind]}>{o.name}</option>)}
+          </select></div> : <div className="opts" role="radiogroup" aria-label="Event">
           {OPTIONS.map((o) => (
             <button
               key={o.kind}
@@ -212,7 +218,7 @@ export function Scenario() {
               <span>{!loadingLists && disabled[o.kind] ? 'Nothing to pick yet' : o.hint}</span>
             </button>
           ))}
-        </div>
+        </div>}
 
         {loadingLists ? (
           <SkeletonRows n={2} />
@@ -281,7 +287,14 @@ export function Scenario() {
           </>
         )}
 
-        <Results result={result} running={run.isPending} />
+        {executive && <div className="ed-hero ed-model">
+          <Globe gate={kind === 'route' ? choke : undefined} point={shockAt} />
+          <div><span>{result?.results ? result.name : 'Selected event'}</span>
+            {result?.results ? <strong>{scoreText(result.results.baseline.portfolio_score)} → <em>{scoreText(result.results.scenario.portfolio_score)}</em></strong> : <h2>{spec?.title ?? 'Pick an event'}</h2>}
+            {editor && <button className="ed-action" disabled={!spec || run.isPending} onClick={() => run.mutate()}>{run.isPending ? 'Running…' : result ? 'Run again' : 'Run scenario'}</button>}
+          </div>
+        </div>}
+        <Results result={result} running={run.isPending} executive={executive} />
 
         {run.isError && (
           <div className="note" role="alert">
@@ -294,25 +307,25 @@ export function Scenario() {
 
         </div>
         <div className="sfoot">
-        <div style={{ display: 'flex', gap: 8 }}>
+        {!executive && <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" className="b pri" style={{ flex: 1 }} disabled={!editor || !spec || run.isPending} onClick={() => run.mutate()}>
             {run.isPending && <span className="spin" />}
             {run.isPending ? 'Running' : result ? 'Run again' : 'Run what-if'}
           </button>
-        </div>
+        </div>}
         <span className="t12">
           {editor ? 'An estimate from your current entities and today’s feeds, not a forecast. Saved for everyone in this workspace.' : 'Viewers can open saved what-ifs. An editor runs new ones.'}
         </span>
         </div>
       </aside>
 
-      <MapControls fit={box} fitLabel="Fit this what-if" side="right" sheet={400} />
-      <Legend side="right" sheet={400} marks={['shock', 'lane', 'choke']} />
+      {!executive && <><MapControls fit={box} fitLabel="Fit this what-if" side="right" sheet={400} />
+      <Legend side="right" sheet={400} marks={['shock', 'lane', 'choke']} /></>}
     </>
   );
 }
 
-function Results({ result, running }: { result: ScenarioT | null; running: boolean }) {
+function Results({ result, running, executive }: { executive: boolean; result: ScenarioT | null; running: boolean }) {
   if (running) return <SkeletonRows n={3} h={40} />;
   if (!result) return null;
   if (result.status === 'failed' || !result.results) {
@@ -373,6 +386,7 @@ function Results({ result, running }: { result: ScenarioT | null; running: boole
         {changes.length === 0 && <span className="t13" style={{ padding: '8px 0' }}>No score changes. Nothing you mapped is exposed to this.</span>}
         {changes.slice(0, 3).map((c) => (
           <div className="rw" key={c.fingerprint}>
+            {executive && <span className="ed-change"><i style={{ left: (c.baseline_score ?? 0)+'%' }} /><i style={{ left: (c.scenario_score ?? 0)+'%' }} /></span>}
             <span style={{ fontSize: 14, lineHeight: '20px', fontWeight: 500, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c.entity_name}</span>
             <span className={`tnum ${c.delta > 0 ? `tx-${levelOf(c.scenario_score ?? 0)}` : 't13'}`} style={{ fontSize: 13, lineHeight: '18px', fontWeight: 500, whiteSpace: 'nowrap' }}>
               {c.baseline_score == null ? `new, ${scoreText(c.scenario_score)}` : `${scoreText(c.baseline_score)} → ${scoreText(c.scenario_score)}`}

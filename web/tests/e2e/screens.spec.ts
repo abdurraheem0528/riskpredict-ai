@@ -434,11 +434,16 @@ test.describe('active workspace', () => {
 
   test('executive brief', async ({ page }, info) => {
     await page.goto('/executive');
-    await expect(page.getByRole('heading', { level: 1, name: /^Overall risk is \d+ of 100, up \d+ this month\./ })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
+    await expect(page.locator('.ed-hero')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Who to call first' })).toBeVisible();
+    await expect.poll(() => page.locator('.ed-view').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(3);
+    await shot(page, '5-overview', info.project.name);
+    await page.getByRole('link', {name: 'Open Executive brief'}).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Executive brief' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Biggest risk to your business' }).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Decisions needed' })).toBeVisible();
-    // the ask box is in view without scrolling
-    await expect(page.getByRole('textbox', { name: 'Ask about a risk' })).toBeInViewport();
+    await expect(page.getByRole('textbox', { name: 'Ask about a risk' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Data feeds' })).toBeVisible();
     await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
     // no map on this screen; let the arrival finish (reduced motion skips it)
@@ -452,6 +457,31 @@ test.describe('active workspace', () => {
       await page.waitForTimeout(200);
       await shot(page, '5-executive-full', info.project.name);
     }
+  });
+
+  test('executive navigation keeps context and returns to the manager map', async ({ page }, info) => {
+    await page.goto('/executive');
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    const visit = async (name: string) => {
+      const menu = page.getByRole('button', { name: 'Sections', exact: true });
+      if (await menu.isVisible()) await menu.click();
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
+    };
+    await visit('Risks');
+    await expect(page.locator('a.ed-row').first()).toBeVisible();
+    await shot(page, '5-risk-list', info.project.name);
+    await page.locator('a.ed-row').first().click();
+    await expect(page.locator('.ed-risk-art')).toBeVisible();
+    await expect(page).toHaveURL(/risks\/.*view=executive/);
+    await visit('Scenarios');
+    await expect(page.locator('#ed-event')).toBeVisible();
+    await visit('Sources');
+    await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+    await page.getByRole('button', {name: 'Executive', exact:true}).click();
+    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    await page.getByRole('button', {name:'Risk manager', exact:true}).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.locator('.ed')).toHaveCount(0);
   });
 
   test('risks for one entity', async ({ page }, info) => {

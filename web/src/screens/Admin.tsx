@@ -140,9 +140,12 @@ function csvCell(value: unknown): string {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
+import { useLocation } from '../lib/router';
+
 export function Admin() {
+  const executive = useLocation().query.get('view') === 'executive';
   const { user, workspace, role, portalRole, mfaEnabled } = useSession();
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>(executive ? 'users' : 'overview');
   const allowed = canAdmin(role) || portalRole === 'system_admin';
 
   if (!allowed) {
@@ -174,7 +177,7 @@ export function Admin() {
       <aside className="aside" aria-label="Admin sections">
         <div className="aside-head">
           <span className="aside-eyebrow">System Administration</span>
-          <h1 className="aside-title">{workspace.name}</h1>
+          <h1 className="aside-title">{executive ? 'Admin' : workspace.name}</h1>
         </div>
         <nav className="anav" aria-label="Admin navigation">
           {SECTIONS.map((s) => (

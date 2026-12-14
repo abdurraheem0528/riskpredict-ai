@@ -39,6 +39,8 @@ import {
 } from './exec/model';
 import { Ring, RiskFeedRow, riskSpendByEntity, type SpendBy } from './RiskFeed';
 import './exec/exec.css';
+import { ShareButton, ExportButton } from '../app/TopBar';
+import { Glyph } from './exec/Frame';
 
 type Alert = S['Alert'];
 type ForecastHorizon = 3 | 6 | 12;
@@ -533,6 +535,7 @@ export function Executive() {
     const endPoint = forecastPoints[forecastPoints.length - 1];
     const rows: (readonly unknown[])[] = [
       ['Section', 'Metric / Item', 'Value', 'Detail'],
+      ['Note', 'Illustrative values', 'Past scores, forecasts, decision details and expected savings', spend.live ? 'Route spend is estimated' : 'Spend is sample data'],
       ['Summary', 'Workspace', workspace.name, dateStamp],
       ['Summary', 'Overall Risk Posture', `${posture} of 100`, postureLine(posture, range)],
       ['Summary', 'Active Risks', storyCount, `${exposed} of ${suppliers.length} suppliers exposed`],
@@ -578,7 +581,7 @@ export function Executive() {
 
   return (
     <div className="xpage" ref={pageRef}>
-      {/* left: where things stand */}
+      <div className="ed-title"><h1>Executive brief</h1><span className="ed-badge"><Glyph name="lock" />Read only</span></div>
       <aside className="xrail" aria-label="Executive brief">
         <div className="xr-body">
         <div className="xr-top">
@@ -590,10 +593,7 @@ export function Executive() {
           </div>
         </div>
         <div className="xr-tools">
-          <span className="xro-badge">
-            <Icon name="info" size={12} />
-            Read-Only View
-          </span>
+          <ShareButton /><ExportButton />
           <button type="button" className="xbtn xexport" onClick={exportExecutiveCsv}>
             <Icon name="export" size={13} />
             Export CSV
@@ -603,7 +603,8 @@ export function Executive() {
           <div className="sk" style={{ height: 96, width: '90%' }} />
         ) : (
           <header className="xhead">
-            <h1 className="xh">{postureLine(posture, range)}</h1>
+            <h2 className="xh">Risk score over time</h2>
+            <p className="xsub">{posture} of 100 today · Earlier scores are illustrative</p>
             <p className="xsub">
               {top ? <>{levelWord(posture)} overall. {plural(storyCount, 'risk')} {storyCount === 1 ? 'reaches' : 'reach'} your business; the biggest is {rowPlace(top).replace(/^./, (c) => c.toLowerCase())}, at <span className={`tnum tx-${levelOf(top.score)}`}>{scoreText(top.score)}</span>.</> : 'Nothing touches your business right now.'}
             </p>
@@ -615,7 +616,7 @@ export function Executive() {
           <Kpi label="Open decisions" sub={ownerless === 0 ? 'Each has an owner' : ownerless === 1 ? 'One has no owner' : `${ownerless} have no owner`} value={<CountUp value={open} />} />
           <Kpi
             label="Spend at risk"
-            sub={`${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
+            sub={`${spend.live ? 'Estimated' : 'Sample'} · ${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
             value={money(atRisk, spend.currency)}
             tone={atRisk && totalShare >= 0.4 ? 'high' : undefined}
           />
@@ -647,7 +648,7 @@ export function Executive() {
           aside={<Link to="/register" className="xbtn">See all risks</Link>}
           className="xdecs"
         >
-          <p className="xc-lede">One step for each of your highest risks, and the risk it answers. Exposure cut is the yearly spend the step takes out of the risk.</p>
+          <p className="xc-lede">Suggested actions for your highest risks. Savings, owners, dates and status are examples.</p>
           {risks.isPending ? (
             <div className="sk" style={{ height: 200 }} />
           ) : decisions.length === 0 ? (
@@ -668,7 +669,7 @@ export function Executive() {
           )}
         </Card>
 
-        <Card id="x-kind" title="Score by kind of risk" aside={<span className="xc-note">Now, and the change from 30 days ago</span>}>
+        <Card id="x-kind" title="Score by kind of risk" aside={<span className="xc-note">Current scores with sample comparisons</span>}>
           {!ready ? (
             <div className="sk" style={{ height: 52 }} />
           ) : kinds.length === 0 ? (
@@ -864,7 +865,7 @@ export function Executive() {
             </div>
           }
         >
-          <p className="xc-lede">Projected overall risk posture with 80% and 95% confidence bands based on current momentum.</p>
+          <p className="xc-lede">Illustrative projection from today’s score. Shaded areas show the model’s 80% and 95% ranges.</p>
           {!ready ? (
             <div className="sk" style={{ height: 200 }} />
           ) : (
