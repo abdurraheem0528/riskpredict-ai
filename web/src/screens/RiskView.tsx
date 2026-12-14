@@ -429,7 +429,7 @@ function RiskCollaboration({ ws, riskId, editor }: { ws: string; riskId: string;
 
   const patchTaskMut = useMutation({
     mutationFn: (vars: { taskId: string; status: 'open' | 'in_progress' | 'done' }) =>
-      updateRiskTask(ws, riskId, vars.taskId, { status: vars.status }),
+      updateRiskTask(ws, vars.taskId, { status: vars.status }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'tasks'] });
     },

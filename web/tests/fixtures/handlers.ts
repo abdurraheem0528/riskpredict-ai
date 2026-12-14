@@ -11,6 +11,123 @@ const page = <T,>(items: T[]) => ({ items, next_cursor: null });
 const problem = (status: number, code: string, detail: string) =>
   HttpResponse.json({ type: 'about:blank', title: detail, status, code, detail }, { status, headers: { 'Content-Type': 'application/problem+json' } });
 
+type MockRegulation = {
+  id: string;
+  code: string;
+  name: string;
+  title: string;
+  jurisdiction: string;
+  category: string;
+  status: string;
+  gap_severity: string;
+  owner: string | null;
+  due_date: string | null;
+  effective_date: string | null;
+  score: number;
+  linked_risk_ids: string[];
+  summary: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type MockComplianceTask = {
+  id: string;
+  regulation_id: string | null;
+  title: string;
+  description: string | null;
+  assignee: string | null;
+  assignee_name: string | null;
+  assignee_email: string | null;
+  priority: string;
+  status: string;
+  due_date: string | null;
+  evidence_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type MockComplianceDoc = {
+  id: string;
+  regulation_id: string | null;
+  regulation_ref: string;
+  title: string;
+  doc_type: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  file_size_bytes: number;
+  version: number;
+  status: string;
+  uploaded_by: string;
+  uploaded_by_name: string | null;
+  effective_date: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type MockAdminUser = {
+  id: string;
+  user_id: string;
+  email: string;
+  display_name: string | null;
+  role: 'owner' | 'admin' | 'editor' | 'viewer';
+  portal_role: string;
+  status: 'active' | 'suspended';
+  disabled: boolean;
+  mfa_enabled: boolean;
+  last_login_at: string | null;
+  last_sign_in_at: string | null;
+  created_at: string;
+};
+
+type MockTemplate = {
+  id: string;
+  key: string;
+  name: string;
+  channel: 'email' | 'sms' | 'in_app';
+  subject: string;
+  body: string;
+  version: number;
+  active: boolean;
+  enabled: boolean;
+  updated_at: string;
+};
+
+type MockAuditLog = {
+  id: string;
+  actor_email: string;
+  actor_name: string | null;
+  action: string;
+  resource_type: string;
+  resource_id: string;
+  target_type: string;
+  target_id: string;
+  summary: string;
+  details: Record<string, unknown>;
+  created_at: string;
+};
+
+type MockRiskComment = {
+  id: string;
+  risk_id: string;
+  author_email: string;
+  author_name: string | null;
+  body: string;
+  created_at: string;
+};
+
+type MockRiskTask = {
+  id: string;
+  risk_id: string;
+  title: string;
+  assignee: string | null;
+  status: 'open' | 'in_progress' | 'done';
+  priority: string;
+  due_date: string | null;
+  created_at: string;
+};
+
 export function handlers(
   state: FixtureState = 'active',
   opts: { slow?: boolean; role?: 'owner' | 'admin' | 'editor' | 'viewer'; chats?: boolean; portalRole?: string } = {},
@@ -24,7 +141,7 @@ export function handlers(
   let mfaEnabled = false;
   let seq = 100;
 
-  const regulations = [
+  const regulations: MockRegulation[] = [
     {
       id: '7d1f3c2a-0000-4000-8000-000000c00001',
       code: 'EU-CBAM',
@@ -70,7 +187,7 @@ export function handlers(
       title: 'EU Corporate Sustainability Due Diligence Directive',
       jurisdiction: 'European Union',
       category: 'supply_chain',
-      status: 'in_progress',
+      status: 'review',
       gap_severity: 'medium',
       owner: 'ESG Office',
       due_date: '2027-01-15',
@@ -84,7 +201,7 @@ export function handlers(
     },
   ];
 
-  const complianceTasks = [
+  const complianceTasks: MockComplianceTask[] = [
     {
       id: '7d1f3c2a-0000-4000-8000-000000c10001',
       regulation_id: regulations[1].id,
@@ -94,7 +211,7 @@ export function handlers(
       assignee_name: 'Trade Counsel',
       assignee_email: 'counsel@kestrel.test',
       priority: 'high',
-      status: 'open',
+      status: 'not_started',
       due_date: '2026-12-20',
       evidence_note: null,
       created_at: F.iso(5 * 24 * 3600_000),
@@ -117,7 +234,7 @@ export function handlers(
     },
   ];
 
-  const complianceDocs = [
+  const complianceDocs: MockComplianceDoc[] = [
     {
       id: '7d1f3c2a-0000-4000-8000-000000c20001',
       regulation_id: regulations[0].id,
@@ -128,7 +245,7 @@ export function handlers(
       mime_type: 'application/pdf',
       size_bytes: 248320,
       file_size_bytes: 248320,
-      version: '1',
+      version: 1,
       status: 'verified',
       uploaded_by: F.user.id,
       uploaded_by_name: F.user.display_name,
@@ -138,7 +255,7 @@ export function handlers(
     },
   ];
 
-  const adminUsers = [
+  const adminUsers: MockAdminUser[] = [
     {
       id: F.user.id,
       user_id: F.user.id,
@@ -146,7 +263,7 @@ export function handlers(
       display_name: F.user.display_name,
       role,
       portal_role: role === 'owner' || role === 'admin' ? 'system_admin' : defaultPortalRole,
-      status: 'active' as const,
+      status: 'active',
       disabled: false,
       mfa_enabled: false,
       last_login_at: F.iso(15 * 60_000),
@@ -158,9 +275,9 @@ export function handlers(
       user_id: '7d1f3c2a-0000-4000-8000-0000000000bb',
       email: 'nina.patel@kestrel.test',
       display_name: 'Nina Patel',
-      role: 'editor' as const,
-      portal_role: 'compliance_officer' as const,
-      status: 'active' as const,
+      role: 'editor',
+      portal_role: 'compliance_officer',
+      status: 'active',
       disabled: false,
       mfa_enabled: true,
       last_login_at: F.iso(2 * 3600_000),
@@ -172,9 +289,9 @@ export function handlers(
       user_id: '7d1f3c2a-0000-4000-8000-0000000000cc',
       email: 'david.lind@kestrel.test',
       display_name: 'David Lind',
-      role: 'viewer' as const,
-      portal_role: 'executive' as const,
-      status: 'active' as const,
+      role: 'viewer',
+      portal_role: 'executive',
+      status: 'active',
       disabled: false,
       mfa_enabled: false,
       last_login_at: F.iso(12 * 3600_000),
@@ -184,27 +301,22 @@ export function handlers(
   ];
 
   let thresholds = {
-    low_max: 39,
-    medium_max: 59,
-    high_max: 60,
-    critical_min: 80,
-    alert_score_min: 60,
     alert_min_score: 60,
     high_threshold: 60,
     critical_threshold: 80,
-    digest_frequency: 'daily' as const,
-    auto_escalate_critical: true,
     updated_at: F.iso(3600_000),
   };
 
-  const templates = [
+  const templates: MockTemplate[] = [
     {
       id: '7d1f3c2a-0000-4000-8000-000000a10001',
       key: 'risk_high_email',
       name: 'High Risk Escalation Email',
-      channel: 'email' as const,
+      channel: 'email',
       subject: '[RiskPredict] {{risk_name}} reached score {{score}}',
       body: 'Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires attention.',
+      version: 1,
+      active: true,
       enabled: true,
       updated_at: F.iso(3600_000),
     },
@@ -212,28 +324,29 @@ export function handlers(
       id: '7d1f3c2a-0000-4000-8000-000000a10002',
       key: 'risk_high_in_app',
       name: 'In-App Risk Alert',
-      channel: 'in_app' as const,
+      channel: 'in_app',
       subject: '{{risk_name}} alert',
       body: '{{risk_name}} crossed threshold with score {{score}}.',
+      version: 1,
+      active: true,
       enabled: true,
       updated_at: F.iso(3600_000),
     },
   ];
 
   let securityPolicy = {
-    require_mfa: true,
     mfa_enforced_roles: ['system_admin', 'compliance_officer'],
-    min_password_length: 12,
+    mfa_required_roles: ['system_admin', 'compliance_officer'],
     password_min_length: 12,
     session_timeout_minutes: 60,
-    max_failed_logins: 5,
-    lockout_minutes: 15,
-    audit_retention_days: 365,
     retention_days: 365,
+    data_retention_days: 365,
+    high_threshold: 60,
+    critical_threshold: 80,
     updated_at: F.iso(3600_000),
   };
 
-  const auditLogs = [
+  const auditLogs: MockAuditLog[] = [
     {
       id: '1001',
       actor_email: F.user.email,
@@ -257,16 +370,13 @@ export function handlers(
       target_type: 'security_policy',
       target_id: F.WS,
       summary: 'Updated workspace MFA and retention policy',
-      details: { session_timeout_minutes: 60, audit_retention_days: 365 },
+      details: { session_timeout_minutes: 60, retention_days: 365 },
       created_at: F.iso(1 * 3600_000),
     },
   ];
 
-  const riskComments: Record<string, { id: string; risk_id: string; author_email: string; author_name: string; body: string; created_at: string }[]> = {};
-  const riskTasks: Record<
-    string,
-    { id: string; risk_id: string; title: string; assignee?: string | null; status: 'open' | 'in_progress' | 'done'; priority: string; due_date?: string | null; created_at: string }[]
-  > = {};
+  const riskComments: Record<string, MockRiskComment[]> = {};
+  const riskTasks: Record<string, MockRiskTask[]> = {};
 
   const wait = async () => {
     if (opts.slow) await delay(60_000);
@@ -308,24 +418,25 @@ export function handlers(
       const b = (await request.json()) as { email?: string; code?: string; new_password?: string };
       if (!b.code || b.code.length < 6) return problem(400, 'invalid_code', 'Invalid reset code');
       if (!b.new_password || b.new_password.length < 12) return problem(422, 'validation_error', 'Password too short');
-      return HttpResponse.json({ reset: true, message: 'Password updated.' });
+      return HttpResponse.json({ ok: true, reset: true, message: 'Password updated.' });
     }),
     http.post(u('/v1/auth/mfa/setup'), () =>
       HttpResponse.json({
         secret: 'JBSWY3DPEHPK3PXP',
+        otpauth_uri: 'otpauth://totp/RiskPredict:mira.okafor%40kestrel.test?secret=JBSWY3DPEHPK3PXP&issuer=RiskPredict',
         otpauth_url: 'otpauth://totp/RiskPredict:mira.okafor%40kestrel.test?secret=JBSWY3DPEHPK3PXP&issuer=RiskPredict',
-        backup_codes: ['1111-2222', '3333-4444'],
+        enabled: false,
       }),
     ),
     http.post(u('/v1/auth/mfa/verify'), async ({ request }) => {
       const b = (await request.json()) as { code?: string };
       if (!b.code || b.code.length !== 6) return problem(400, 'invalid_mfa_code', 'Invalid 6-digit verification code');
       mfaEnabled = true;
-      return HttpResponse.json({ mfa_enabled: true, backup_codes: ['1111-2222', '3333-4444'] });
+      return HttpResponse.json({ enabled: true, mfa_enabled: true });
     }),
     http.post(u('/v1/auth/mfa/disable'), () => {
       mfaEnabled = false;
-      return HttpResponse.json({ mfa_enabled: false });
+      return HttpResponse.json({ enabled: false, mfa_enabled: false });
     }),
     http.get(u('/v1/me'), async () => {
       await wait();
@@ -341,7 +452,7 @@ export function handlers(
         total_regulations: regulations.length,
         regulations_count: regulations.length,
         compliant_count: regulations.filter((r) => r.status === 'compliant').length,
-        in_progress_count: regulations.filter((r) => r.status === 'in_progress').length,
+        in_progress_count: regulations.filter((r) => r.status === 'review').length,
         at_risk_count: regulations.filter((r) => r.status === 'at_risk').length,
         non_compliant_count: regulations.filter((r) => r.status === 'non_compliant').length,
         open_gaps: regulations.filter((r) => r.status !== 'compliant').length,
@@ -363,20 +474,20 @@ export function handlers(
     http.post(u('/v1/compliance/regulations'), async ({ request }) => {
       const b = (await request.json()) as Record<string, unknown>;
       const title = String(b.name ?? b.title ?? 'New Regulation');
-      const created = {
+      const created: MockRegulation = {
         id: `7d1f3c2a-0000-4000-8000-000000c0${++seq}`,
         code: String(b.code ?? `REG-${seq}`),
         name: title,
         title,
         jurisdiction: String(b.jurisdiction ?? 'Global'),
         category: String(b.category ?? 'trade'),
-        status: String(b.status ?? 'in_progress'),
+        status: String(b.status ?? 'review'),
         gap_severity: String(b.gap_severity ?? 'medium'),
         owner: (b.owner as string | null) ?? null,
         due_date: (b.due_date as string | null) ?? null,
         effective_date: (b.effective_date as string | null) ?? null,
         score: 75,
-        linked_risk_ids: [] as string[],
+        linked_risk_ids: [],
         summary: (b.summary as string | null) ?? null,
         notes: (b.notes as string | null) ?? null,
         created_at: F.iso(0),
@@ -395,7 +506,7 @@ export function handlers(
     http.get(u('/v1/compliance/tasks'), () => HttpResponse.json({ items: complianceTasks })),
     http.post(u('/v1/compliance/tasks'), async ({ request }) => {
       const b = (await request.json()) as Record<string, unknown>;
-      const created = {
+      const created: MockComplianceTask = {
         id: `7d1f3c2a-0000-4000-8000-000000c1${++seq}`,
         regulation_id: (b.regulation_id as string | null) ?? null,
         title: String(b.title ?? 'Compliance task'),
@@ -404,7 +515,7 @@ export function handlers(
         assignee_name: (b.assignee_name as string | null) ?? (b.assignee as string | null) ?? null,
         assignee_email: (b.assignee_email as string | null) ?? null,
         priority: String(b.priority ?? 'medium'),
-        status: String(b.status ?? 'open'),
+        status: String(b.status ?? 'not_started'),
         due_date: (b.due_date as string | null) ?? null,
         evidence_note: (b.evidence_note as string | null) ?? null,
         created_at: F.iso(0),
@@ -423,7 +534,7 @@ export function handlers(
     http.get(u('/v1/compliance/documents'), () => HttpResponse.json({ items: complianceDocs })),
     http.post(u('/v1/compliance/documents'), async ({ request }) => {
       const b = (await request.json()) as Record<string, unknown>;
-      const created = {
+      const created: MockComplianceDoc = {
         id: `7d1f3c2a-0000-4000-8000-000000c2${++seq}`,
         regulation_id: (b.regulation_id as string | null) ?? null,
         regulation_ref: String(b.regulation_ref ?? 'GENERAL'),
@@ -433,8 +544,8 @@ export function handlers(
         mime_type: String(b.mime_type ?? 'application/pdf'),
         size_bytes: Number(b.size_bytes ?? b.file_size_bytes ?? 1024),
         file_size_bytes: Number(b.file_size_bytes ?? b.size_bytes ?? 1024),
-        version: String(b.version ?? '1'),
-        status: 'verified' as const,
+        version: Number(b.version ?? 1),
+        status: 'verified',
         uploaded_by: F.user.id,
         uploaded_by_name: F.user.display_name,
         effective_date: (b.effective_date as string | null) ?? null,
@@ -449,20 +560,18 @@ export function handlers(
     // --- System Admin Panel ---
     http.get(u('/v1/admin/overview'), () =>
       HttpResponse.json({
+        users_count: adminUsers.length,
         total_users: adminUsers.length,
         active_users: adminUsers.filter((x) => x.status === 'active').length,
         suspended_users: adminUsers.filter((x) => x.status === 'suspended').length,
-        mfa_enrolled_users: adminUsers.filter((x) => x.mfa_enabled).length,
-        active_sources: active ? 2 : 0,
+        sources_count: active ? 2 : 0,
         open_risks: active ? F.risks.length : 0,
-        compliance_score: 84,
         api_status: 'healthy',
-        db_status: 'ok',
-        feeds_up: 9,
+        ingestion_status: 'operational',
         feeds_ok: 9,
         feeds_total: 10,
-        recent_events_24h: auditLogs.length,
         audit_events_24h: auditLogs.length,
+        security_policy: securityPolicy,
       }),
     ),
     http.get(u('/v1/admin/users'), () => HttpResponse.json({ items: adminUsers })),
@@ -471,7 +580,7 @@ export function handlers(
       const target = adminUsers.find((x) => x.id === params.id);
       if (!target) return problem(404, 'not_found', 'User not found');
       if (b.role) target.role = b.role;
-      if (b.portal_role) target.portal_role = b.portal_role as typeof target.portal_role;
+      if (b.portal_role) target.portal_role = b.portal_role;
       auditLogs.unshift({
         id: String(++seq + 1000),
         actor_email: F.user.email,
@@ -491,7 +600,7 @@ export function handlers(
       const b = (await request.json()) as { status?: 'active' | 'suspended'; disabled?: boolean };
       const target = adminUsers.find((x) => x.id === params.id);
       if (!target) return problem(404, 'not_found', 'User not found');
-      const nextStatus = b.status ?? (b.disabled ? 'suspended' : 'active');
+      const nextStatus: 'active' | 'suspended' = b.status ?? (b.disabled ? 'suspended' : 'active');
       target.status = nextStatus;
       target.disabled = nextStatus === 'suspended';
       return HttpResponse.json(target);
@@ -509,15 +618,39 @@ export function handlers(
     }),
     http.get(u('/v1/admin/templates'), () => HttpResponse.json({ items: templates })),
     http.post(u('/v1/admin/templates'), async ({ request }) => {
-      const b = (await request.json()) as (typeof templates)[number];
-      const saved = { ...b, id: b.id ?? `7d1f3c2a-0000-4000-8000-000000a1${++seq}`, updated_at: F.iso(0) };
-      templates.push(saved);
+      const b = (await request.json()) as Partial<MockTemplate>;
+      const saved: MockTemplate = {
+        id: b.id ?? `7d1f3c2a-0000-4000-8000-000000a1${++seq}`,
+        key: b.key ?? `risk_alert_${b.channel ?? 'email'}`,
+        name: b.name ?? 'Alert Template',
+        channel: b.channel ?? 'email',
+        subject: b.subject ?? '',
+        body: b.body ?? '',
+        version: (b.version ?? 0) + 1,
+        active: b.active ?? true,
+        enabled: b.enabled ?? true,
+        updated_at: F.iso(0),
+      };
+      const idx = templates.findIndex((t) => t.id === saved.id || t.channel === saved.channel);
+      if (idx >= 0) templates[idx] = saved;
+      else templates.push(saved);
       return HttpResponse.json(saved, { status: 201 });
     }),
     http.put(u('/v1/admin/templates/:key'), async ({ params, request }) => {
-      const b = (await request.json()) as (typeof templates)[number];
+      const b = (await request.json()) as Partial<MockTemplate>;
       const idx = templates.findIndex((t) => t.key === params.key || t.id === params.key);
-      const saved = { ...b, key: String(params.key), updated_at: F.iso(0) };
+      const saved: MockTemplate = {
+        id: b.id ?? `7d1f3c2a-0000-4000-8000-000000a1${++seq}`,
+        key: String(params.key),
+        name: b.name ?? 'Alert Template',
+        channel: b.channel ?? 'email',
+        subject: b.subject ?? '',
+        body: b.body ?? '',
+        version: (b.version ?? 0) + 1,
+        active: b.active ?? true,
+        enabled: b.enabled ?? true,
+        updated_at: F.iso(0),
+      };
       if (idx >= 0) templates[idx] = saved;
       else templates.push(saved);
       return HttpResponse.json(saved);
@@ -553,11 +686,11 @@ export function handlers(
     http.post(u('/v1/risks/:id/comments'), async ({ params, request }) => {
       const id = String(params.id);
       const b = (await request.json()) as { body: string };
-      const item = {
+      const item: MockRiskComment = {
         id: `7d1f3c2a-0000-4000-8000-000000b1${++seq}`,
         risk_id: id,
         author_email: F.user.email,
-        author_name: F.user.display_name,
+        author_name: F.user.display_name ?? F.user.email,
         body: b.body,
         created_at: F.iso(0),
       };
@@ -570,13 +703,13 @@ export function handlers(
     }),
     http.post(u('/v1/risks/:id/tasks'), async ({ params, request }) => {
       const id = String(params.id);
-      const b = (await request.json()) as { title: string; priority?: string; due_date?: string | null; assignee?: string | null };
-      const item = {
+      const b = (await request.json()) as { title: string; priority?: string; due_date?: string | null; assignee?: string | null; assignee_name?: string | null };
+      const item: MockRiskTask = {
         id: `7d1f3c2a-0000-4000-8000-000000b2${++seq}`,
         risk_id: id,
         title: b.title,
-        assignee: b.assignee ?? null,
-        status: 'open' as const,
+        assignee: b.assignee ?? b.assignee_name ?? null,
+        status: 'open',
         priority: b.priority ?? 'medium',
         due_date: b.due_date ?? null,
         created_at: F.iso(0),

@@ -214,10 +214,9 @@ function OverviewSection({ ws }: { ws: string }) {
   if (q.isError) return <ErrorState error={q.error} title="System overview did not load" retry={() => void q.refetch()} />;
 
   const d = q.data;
-  const raw = d as unknown as Record<string, number | string | undefined>;
-  const feedsOk = typeof d.feeds_up === 'number' ? d.feeds_up : Number(raw.feeds_ok ?? 0);
+  const feedsOk = d.feeds_ok ?? 0;
   const feedsTotal = d.feeds_total ?? 0;
-  const audit24h = typeof d.recent_events_24h === 'number' ? d.recent_events_24h : Number(raw.audit_events_24h ?? 0);
+  const audit24h = d.audit_events_24h ?? 0;
   const feedsHealthy = feedsTotal > 0 && feedsOk >= feedsTotal;
 
   return (
@@ -275,8 +274,8 @@ function OverviewSection({ ws }: { ws: string }) {
             <span>PostgreSQL RLS Enforced</span>
           </div>
           <div className="kv">
-            <span>MFA enrolled members</span>
-            <span>{fmtInt(d.mfa_enrolled_users ?? 0)}</span>
+            <span>Session timeout</span>
+            <span>{d.security_policy?.session_timeout_minutes ?? 60} min</span>
           </div>
           <div className="kv">
             <span>Audit logging</span>
@@ -297,7 +296,7 @@ function OverviewSection({ ws }: { ws: string }) {
           </div>
           <div className="kv">
             <span>Active sources</span>
-            <span>{fmtInt(d.active_sources ?? 0)}</span>
+            <span>{d.sources_count != null ? fmtInt(d.sources_count) : 'Active'}</span>
           </div>
           <div style={{ marginTop: 4 }}>
             <Link to="/connect" className="abtn">
@@ -330,7 +329,7 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
       updateUserRole(ws, vars.userId, {
         role: vars.role,
         portal_role: vars.portal_role,
-        ...({ reason: vars.reason } as Record<string, unknown>),
+        reason: vars.reason,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
@@ -479,9 +478,8 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
             <tbody>
               {users.map((u) => {
                 const isSelf = u.id === currentUserId;
-                const rawUser = u as unknown as { disabled?: boolean; last_sign_in_at?: string | null };
-                const suspended = u.status === 'suspended' || Boolean(rawUser.disabled);
-                const lastSignIn = u.last_login_at ?? rawUser.last_sign_in_at ?? null;
+                const suspended = u.status === 'suspended' || u.disabled;
+                const lastSignIn = u.last_sign_in_at ?? u.last_login_at ?? null;
                 return (
                   <tr key={u.id}>
                     <td>
@@ -600,9 +598,8 @@ function RbacSection() {
 
 const CHANNELS: { id: Channel; label: string }[] = [
   { id: 'email', label: 'Email' },
+  { id: 'sms', label: 'SMS' },
   { id: 'in_app', label: 'In-App' },
-  { id: 'slack', label: 'Slack' },
-  { id: 'webhook', label: 'Webhook' },
 ];
 
 function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
@@ -625,21 +622,19 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
 
   useEffect(() => {
     if (threshQ.data && !threshSynced) {
-      const raw = threshQ.data as unknown as Record<string, number | undefined>;
-      setAlertMin(threshQ.data.alert_score_min ?? raw.alert_min_score ?? 60);
-      setHighThreshold(threshQ.data.high_max ?? raw.high_threshold ?? 60);
-      setCriticalThreshold(threshQ.data.critical_min ?? raw.critical_threshold ?? 80);
+      setAlertMin(threshQ.data.alert_min_score ?? 60);
+      setHighThreshold(threshQ.data.high_threshold ?? 60);
+      setCriticalThreshold(threshQ.data.critical_threshold ?? 80);
       setThreshSynced(true);
     }
   }, [threshQ.data, threshSynced]);
 
   const [channel, setChannel] = useState<Channel>('email');
   const [tplId, setTplId] = useState<string | undefined>(undefined);
-  const [tplKey, setTplKey] = useState('risk_high_email');
   const [tplName, setTplName] = useState('High Risk Escalation');
   const [tplSubject, setTplSubject] = useState('[RiskPredict] {{risk_name}} reached score {{score}}');
   const [tplBody, setTplBody] = useState('Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires review.');
-  const [tplEnabled, setTplEnabled] = useState(true);
+  const [tplActive, setTplActive] = useState(true);
 
   const templates = useMemo(() => tplQ.data?.items ?? [], [tplQ.data]);
 
@@ -648,18 +643,16 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
     const match = templates.find((t) => t.channel === ch);
     if (match) {
       setTplId(match.id);
-      setTplKey(match.key || `risk_alert_${ch}`);
       setTplName(match.name);
       setTplSubject(match.subject ?? '');
       setTplBody(match.body);
-      setTplEnabled(match.enabled ?? true);
+      setTplActive(match.active ?? true);
     } else {
       setTplId(undefined);
-      setTplKey(`risk_alert_${ch}`);
-      setTplName(ch === 'email' ? 'High Risk Email Alert' : ch === 'in_app' ? 'In-App Escalation' : `${ch} Risk Alert`);
+      setTplName(ch === 'email' ? 'High Risk Email Alert' : ch === 'sms' ? 'Critical SMS Alert' : 'In-App Escalation');
       setTplSubject('[RiskPredict] {{risk_name}} reached score {{score}}');
       setTplBody('Hello {{user_name}}, {{risk_name}} reached score {{score}}/100.');
-      setTplEnabled(true);
+      setTplActive(true);
     }
   };
 
@@ -669,11 +662,10 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
       if (first) {
         setChannel(first.channel);
         setTplId(first.id);
-        setTplKey(first.key || `risk_alert_${first.channel}`);
         setTplName(first.name);
         setTplSubject(first.subject ?? '');
         setTplBody(first.body);
-        setTplEnabled(first.enabled ?? true);
+        setTplActive(first.active ?? true);
       }
     }
   }, [templates, channel, tplId]);
@@ -681,9 +673,9 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
   const saveThreshMut = useMutation({
     mutationFn: () =>
       updateThresholds(ws, {
-        alert_score_min: alertMin,
-        high_max: highThreshold,
-        critical_min: criticalThreshold,
+        alert_min_score: alertMin,
+        high_threshold: highThreshold,
+        critical_threshold: criticalThreshold,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'thresholds'] });
@@ -697,12 +689,11 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
     mutationFn: () =>
       saveTemplate(ws, {
         ...(tplId ? { id: tplId } : {}),
-        key: tplKey.trim() || `risk_alert_${channel}`,
         name: tplName.trim(),
         channel,
         subject: tplSubject.trim(),
         body: tplBody,
-        enabled: tplEnabled,
+        active: tplActive,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'templates'] });
@@ -835,7 +826,7 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
               <textarea id="tpl-body" className="atextarea" value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
             </div>
             <label className="acheck">
-              <input type="checkbox" checked={tplEnabled} onChange={(e) => setTplEnabled(e.target.checked)} />
+              <input type="checkbox" checked={tplActive} onChange={(e) => setTplActive(e.target.checked)} />
               <span>Template active</span>
             </label>
             <div className="aactions">
@@ -889,26 +880,15 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
 
   useEffect(() => {
     if (policyQ.data && !synced) {
-      const raw = policyQ.data as unknown as {
-        mfa_enforced_roles?: PortalRole[];
-        password_min_length?: number;
-        retention_days?: number;
-      };
-      if (Array.isArray(raw.mfa_enforced_roles)) {
-        setMfaRoles(raw.mfa_enforced_roles);
-      } else if (policyQ.data.require_mfa) {
-        setMfaRoles(['system_admin', 'compliance_officer']);
-      } else {
-        setMfaRoles([]);
-      }
+      setMfaRoles(policyQ.data.mfa_enforced_roles ?? policyQ.data.mfa_required_roles ?? []);
       setSessionTimeout(policyQ.data.session_timeout_minutes ?? 30);
-      setMinPwLen(policyQ.data.min_password_length ?? raw.password_min_length ?? 12);
-      setRetentionDays(policyQ.data.audit_retention_days ?? raw.retention_days ?? 365);
+      setMinPwLen(policyQ.data.password_min_length ?? 12);
+      setRetentionDays(policyQ.data.retention_days ?? policyQ.data.data_retention_days ?? 365);
       setSynced(true);
     }
   }, [policyQ.data, synced]);
 
-  const [mfaSetup, setMfaSetup] = useState<{ secret: string; otpauth_url: string } | null>(null);
+  const [mfaSetup, setMfaSetup] = useState<{ secret: string; otpauth_uri: string } | null>(null);
   const [mfaCode, setMfaCode] = useState('');
   const [disableSecret, setDisableSecret] = useState('');
 
@@ -917,11 +897,10 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
   const savePolicyMut = useMutation({
     mutationFn: () =>
       updateSecurityPolicy(ws, {
-        require_mfa: mfaRoles.length > 0,
+        mfa_enforced_roles: mfaRoles,
         session_timeout_minutes: sessionTimeout,
-        min_password_length: minPwLen,
-        audit_retention_days: retentionDays,
-        ...({ mfa_enforced_roles: mfaRoles } as Record<string, unknown>),
+        password_min_length: minPwLen,
+        retention_days: retentionDays,
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'security-policy'] });
@@ -934,7 +913,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
   const setupMfaMut = useMutation({
     mutationFn: () => setupMfa(),
     onSuccess: (data) => {
-      setMfaSetup({ secret: data.secret, otpauth_url: data.otpauth_url });
+      setMfaSetup({ secret: data.secret, otpauth_uri: data.otpauth_uri });
       setMfaCode('');
     },
     onError: (err) => toast({ text: errorText(err) }),
@@ -1069,7 +1048,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
                 </div>
                 <div className="field">
                   <span className="lbl">Authenticator URI</span>
-                  <div className="acode">{mfaSetup.otpauth_url}</div>
+                  <div className="acode">{mfaSetup.otpauth_uri}</div>
                 </div>
                 <div className="field" style={{ maxWidth: 240 }}>
                   <label htmlFor="mfa-verify-code">6-digit verification code</label>
