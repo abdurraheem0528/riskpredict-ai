@@ -119,7 +119,6 @@ if (toggleAuthMode) {
 const googleBtn = document.getElementById('googleBtn');
 if (googleBtn) {
   googleBtn.addEventListener('click', () => {
-    // Wire to your OAuth endpoint when connected; advances to Personal details
     userEmail = 'you@company.com';
     if (signedInEmail) signedInEmail.textContent = userEmail;
     goTo(1);
@@ -182,8 +181,8 @@ if (businessForm) {
   });
 }
 
-// Chip selectors
-document.querySelectorAll('.chip').forEach((c) => {
+// Chip selectors (uses .aegis-chip from design-system.css)
+document.querySelectorAll('.aegis-chip').forEach((c) => {
   c.addEventListener('click', () => c.classList.toggle('selected'));
 });
 
