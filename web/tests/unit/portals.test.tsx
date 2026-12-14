@@ -116,7 +116,7 @@ describe('portals', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Audit Trail' }));
     expect(await screen.findByRole('heading', { name: 'Immutable Audit Trail' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
-    expect(await screen.findByText('security.policy_updated')).toBeInTheDocument();
+    expect((await screen.findAllByText('security.policy_updated')).length).toBeGreaterThan(0);
   });
 
   it('/admin blocks non-admin viewer with 403 Access Restricted', async () => {
