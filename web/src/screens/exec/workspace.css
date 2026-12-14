@@ -102,9 +102,8 @@
 .ed .ed-view .xr-body { gap:20px }
 .ed .ed-view .xkpis { order:-1; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin:12px 0 6px }
 .ed .ed-view .xkpi { flex-direction:column; gap:6px; position:relative; justify-content:flex-start; align-items:start; padding:0 18px; box-shadow:none; border-left:1px solid var(--line) }
-.ed .ed-view .xkpi:first-child { border:0; padding-left:0; order:2 }
+.ed .ed-view .xkpi:first-child { order:2 }
 .ed .ed-view .xkpi:nth-child(2) { border:0; padding-left:0 }
-.ed .ed-view .xkpi:first-child { border-left:1px solid var(--line); padding-left:18px }
 .ed .ed-view .xkpi:last-child { order:3 }
 .ed .xkpi dt { font-size:16px; color:var(--tx2) }
 .ed .xk-sub { margin-top:5px; font-size:12px }
@@ -240,4 +239,34 @@
 @media print {
   .ed .ed-bar,.ed .ed-rail { display:none }
   .ed,.ed .ed-view { position:static; display:block; overflow:visible; color:#111; background:white; height:auto }
+}
+
+.ed:not(.ed-light) {
+  --fill-2:#ffffff14; --solid:#19191c; --tx-live:#8fdac1; --danger:#ff7765;
+  --low-text:#b9bbc3; --med-text:#f7bd53; --high-text:#ff9746; --crit-text:#ff8461;
+  --high-fill:#ff931f; --accent-tint:#ff981a1f; --accent-hover:#ff981a13; --live-text:#89dcbc;
+}
+.ed .xh-cell { border-radius:9px }
+.ed .xh-cell.l-crit { background:#ff981e; color:#231509 }
+.ed .xh-cell.l-high { background:#ae5512; color:white }
+.ed .xh-cell.l-med { background:#794215; color:white }
+.ed .xh-cell.l-low { background:var(--fill-3); color:var(--ink) }
+.ed .xheat-grid .xh-cell.empty { opacity:.7 }
+.ed .xt-today i,.ed .xchoke .xq-bar i { background:var(--glow) }
+.ed .ed-view .xf-plot polyline { stroke:var(--glow)!important }
+.ed .ed-view .xch { flex-wrap:wrap }
+.ed .ed-hero h2 + p { margin-top:12px }
+.ed .ed-view .xrail { gap:6px }
+.ed .ed-view .xkpi { overflow-wrap:anywhere }
+.ed .ed-view .xa-sug button { min-height:38px }
+.ed .ed-view .xk-v { order:-1 }
+.ed .ed-view .xkpi dt { font-weight:590; color:var(--ink) }
+.ed .ed-view .sheet .sbody { padding:3px }
+.ed .ed-view .sheet .sbody .rsteps { padding-left:0 }
+.ed .ed-view .rcollab { padding:18px }
+.ed-row .ed-level svg { max-width:22px }
+.ed .ed-view :is(.ctable-wrap,.atable-wrap) { overflow:auto }
+@media (max-width:640px) {
+  .ed .ed-view .xr-tools button { font-size:12px }
+  .ed .ed-view .xchoke { grid-template-columns:minmax(0,1fr) auto; gap:8px }
 }

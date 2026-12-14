@@ -35,6 +35,24 @@ export function exposure(entities: Entity[], risks: Risk[]) {
   return { gate, rows, total };
 }
 
+export function SetUp({ pending }: { pending?: string }) {
+  const { role, portalRole } = useSession();
+  return <main>
+    <div className="ed-title"><h1>Overview</h1></div>
+    <section className="ed-hero">
+      <Globe />
+      <div><h2>Map your first supplier</h2>
+        {isReadOnlyRole(role, portalRole)
+          ? <p>Ask a workspace editor to connect a supplier list.</p>
+          : <><p>Start with a supplier list or an invoice.</p>
+            <Link className="ed-action" to={pending ? '/sources/'+pending+'/confirm' : '/connect'}>
+              {pending ? 'Review columns' : 'Connect a source'}<Glyph name="arrow" />
+            </Link></>}
+      </div>
+    </section>
+  </main>;
+}
+
 export function Overview() {
   const { workspace, role, portalRole } = useSession();
   const risks = useRisks(workspace.id, { sort: '-score', limit: 50 });

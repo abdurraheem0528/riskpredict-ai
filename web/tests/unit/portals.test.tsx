@@ -168,7 +168,11 @@ describe('portals', () => {
   it('/executive renders Read-Only badge, Heatmap, and Impact KPIs', async () => {
     server.use(...handlers('active', { role: 'viewer', portalRole: 'executive' }));
     boot('/executive');
-    expect(await screen.findByRole('heading', { level: 1, name: /^Overall risk is \d+ of 100/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByText('Read only')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
+    expect(await screen.findByRole('heading', { name: 'Risk score over time' })).toBeInTheDocument();
     expect(screen.getAllByText(/read[- ]only/i).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/heat\s*map|likelihood/i).length).toBeGreaterThan(0);
     for (const kpi of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) {

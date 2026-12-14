@@ -9,7 +9,7 @@ import type { Connection, S } from '../api/queries';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
-import { useSession, canAdmin, canEdit } from '../app/Session';
+import { isReadOnlyRole, useSession, canAdmin, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { navigate } from '../lib/router';
 import { plural } from '../lib/format';
@@ -26,11 +26,11 @@ const isSheet = (f: File) => /\.(csv|xlsx)$/i.test(f.name);
 
 /** The "Upload files" panel: two drop zones and the files already uploaded. */
 export function UploadPanel({ conn, sources }: { conn: Connection | null; sources: S['Source'][]; compact?: boolean }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const qc = useQueryClient();
   const toast = useToast();
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
   const mine = conn ? sources.filter((s) => s.connection_id === conn.id) : [];
   const [docs, setDocs] = useState<File[] | null>(null);
   const [sheetError, setSheetError] = useState<string | null>(null);
@@ -158,7 +158,7 @@ export function UploadPanel({ conn, sources }: { conn: Connection | null; source
               </div>
             ),
           )}
-          {canAdmin(role) && mine.length > 1 && (
+          {(canAdmin(role) && !isReadOnlyRole(role, portalRole)) && mine.length > 1 && (
             <button type="button" className="b plain muted bsm" style={{ alignSelf: 'flex-start', marginLeft: -8 }} onClick={() => setConfirmAll(true)}>
               Remove every upload…
             </button>

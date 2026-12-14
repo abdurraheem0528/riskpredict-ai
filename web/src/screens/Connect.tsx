@@ -10,7 +10,7 @@ import { useBrowse, useConnection, useConnections, useMapEntities, useProviders,
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
-import { useSession, canAdmin, canEdit } from '../app/Session';
+import { isReadOnlyRole, useSession, canAdmin, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useWorkspaceState } from '../app/TopBar';
 import { navigate, useLocation } from '../lib/router';
@@ -47,7 +47,7 @@ const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUN
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
 
 export function Connect() {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
   const executive = query.get('view') === 'executive';
@@ -94,7 +94,7 @@ export function Connect() {
   const selConn = selected === UPLOAD ? (byProvider.get(UPLOAD) ?? null) : ((connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null);
   // Uploads have no sign-in: the tile opens the drop zones, and the connection is made with the first file.
   const uploading = selected === UPLOAD || selConn?.provider === UPLOAD;
-  const admin = canAdmin(role);
+  const admin = (canAdmin(role) && !isReadOnlyRole(role, portalRole));
 
   const start = useMutation({
     mutationFn: async (p: S['Provider']) => {
@@ -227,7 +227,7 @@ export function Connect() {
 }
 
 function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection; sources: S['Source'][]; compact?: boolean }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const toast = useToast();
   const qc = useQueryClient();
@@ -236,7 +236,7 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
   const google = conn.provider === 'google_sheets';
   const [browsing, setBrowsing] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
 
   const addSource = useMutation({
     mutationFn: (body: { external_id: string; external_table_id?: string }) =>
@@ -355,15 +355,15 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
         {primary}
-        {!live && conn.status !== 'pending' && canAdmin(role) && (
+        {!live && conn.status !== 'pending' && (canAdmin(role) && !isReadOnlyRole(role, portalRole)) && (
           <button type="button" className="b pri" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
             {reconnect.isPending && <span className="spin" />}Reconnect
           </button>
         )}
-        {(addBtn || (canAdmin(role) && !compact)) && (
+        {(addBtn || ((canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact)) && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {addBtn}
-            {canAdmin(role) && !compact && (
+            {(canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact && (
               <button type="button" className="b plain muted" style={{ flex: addBtn ? 'none' : 1, padding: '0 14px', fontSize: 14 }} onClick={() => setConfirmDisconnect(true)}>
                 Disconnect…
               </button>

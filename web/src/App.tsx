@@ -8,14 +8,13 @@ import { SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
 import { TopBar, useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
-import { DASHBOARD_PATH, match, navigate, useLocation } from './lib/router';
+import { DASHBOARD_PATH, executivePath, match, navigate, useLocation } from './lib/router';
 import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
 import { ExecutiveFrame } from './screens/exec/Frame';
-import { Overview, Register } from './screens/exec/Overview';
-import { executivePath } from './lib/router';
+import { Overview, Register, SetUp } from './screens/exec/Overview';
 import { Executive } from './screens/Executive';
 import { Compliance } from './screens/Compliance';
 import { Admin } from './screens/Admin';
@@ -127,10 +126,9 @@ function useArrival() {
 function Shell() {
   const [jump, setJump] = useState(false);
   const { portalRole, profileReady } = useSession();
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
 
-  const { query } = useLocation();
   const executive = executivePath(path, query);
   useArrival();
 
@@ -185,6 +183,7 @@ function Screen() {
       );
     if (!ready) {
       const pending = sources.data.items.find((s) => s.status === 'new' || s.status === 'mapping_suggested') ?? null;
+      if (executivePath(path,query)) return <SetUp pending={pending?.id} />;
       return (
         <>
           <div className="veil" aria-hidden="true" />
