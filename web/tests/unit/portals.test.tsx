@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '../setup';
 import { App, makeQueryClient } from '../../src/App';
@@ -21,7 +21,7 @@ function boot(path: string, signedIn = true) {
 }
 
 describe('portals', () => {
-  it('Auth Portal renders standalone off the map with Role Portal tabs', async () => {
+  it('keeps sign-in off the map and lets people preview each role', async () => {
     boot('/sign-in', false);
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     // Standalone Auth Portal renders off the map (no MapRoot .mapbox mounted)
@@ -38,6 +38,35 @@ describe('portals', () => {
     expect(screen.getByRole('heading', { name: 'Compliance Officer Workspace' })).toBeInTheDocument();
   });
 
+  it('uses the signed-in membership even when a different preview is selected', async () => {
+    server.use(...handlers('active', { portalRole: 'compliance_officer' }));
+    boot('/sign-in', false);
+    await userEvent.click(await screen.findByRole('button', { name: /Executive/ }));
+    await userEvent.type(screen.getByLabelText('Email'), 'mira.okafor@kestrel.test');
+    await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/compliance'));
+  });
+
+  it('keeps details across steps and creates the workspace only after password confirmation', async () => {
+    boot('/sign-up', false);
+    const next = () => userEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await userEvent.type(await screen.findByLabelText('Email'), 'ops@example.test');
+    await next();
+    await userEvent.type(screen.getByLabelText('Company'), 'Acme');
+    await userEvent.selectOptions(screen.getByLabelText('Role'), 'compliance_officer');
+    await next();
+    expect(screen.getByRole('button', { name: 'Create workspace' })).toBeDisabled();
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.getByLabelText('Company')).toHaveValue('Acme');
+    expect(screen.getByLabelText('Role')).toHaveValue('compliance_officer');
+    await next();
+    await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
+    await userEvent.type(screen.getByLabelText('Confirm password'), 'correct horse battery');
+    await userEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+    await waitFor(() => expect(window.location.pathname).toBe('/compliance'));
+  });
+
   it('/forgot-password completes the 2-step verification and password reset flow', async () => {
     boot('/forgot-password', false);
     expect(await screen.findByRole('heading', { name: 'Reset password' })).toBeInTheDocument();
@@ -47,7 +76,7 @@ describe('portals', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Send reset code' }));
 
     const codeInput = await screen.findByLabelText('Verification code');
-    expect(screen.getByText('482910')).toBeInTheDocument();
+    expect(screen.queryByText('482910')).not.toBeInTheDocument();
 
     await userEvent.type(codeInput, '482910');
     await userEvent.type(screen.getByLabelText('New password'), 'fresh horse battery staple');
