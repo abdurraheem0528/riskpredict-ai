@@ -162,7 +162,7 @@ class Settings:
     # Live web search for the assistant (api/core/websearch.py): off unless PARALLEL_API_KEY is set.
     parallel_api_key: str = ""
     parallel_base_url: str = "https://api.parallel.ai"
-    expected_schema_version: str = "090_portals_compliance_admin"
+    expected_schema_version: str = "091_signup_verification"
     db_max_connections: int = 5
     db_max_idle_seconds: int = 60
     # work done inside a request (serverless: no background loop); Vercel stops at 300 s
@@ -211,7 +211,7 @@ class Settings:
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
             groq_vision_model=chat_model(_env("GROQ_VISION_MODEL") or DEFAULT_GROQ_VISION_MODEL),
-            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "090_portals_compliance_admin"),
+            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "091_signup_verification"),
             db_max_connections=_int("DB_MAX_CONNECTIONS", 5),
             inline_budget_seconds=_int("INLINE_BUDGET_SECONDS", 240),
             webhook_budget_seconds=_int("WEBHOOK_BUDGET_SECONDS", 20),

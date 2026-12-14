@@ -78,7 +78,12 @@ export async function signIn(email: string, password: string, mfaCode?: string):
   return r;
 }
 
+export function requestSignupCode(email: string): Promise<void> {
+  return post<void>('/v1/auth/sign-up/code', { email });
+}
+
 export async function signUp(body: {
+  verification_code: string;
   email: string;
   password: string;
   display_name?: string;

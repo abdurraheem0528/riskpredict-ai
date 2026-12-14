@@ -6,9 +6,25 @@ import json
 import uuid
 
 
+def signup_code(client, email: str) -> str:
+    # Exercise the real issuer, rate limiter and DB. Only replace the SMTP transport.
+    from unittest.mock import patch
+
+    with patch("api.routes.auth.require_sender"), patch("api.routes.auth.send_account_code") as deliver:
+        response = client.post("/v1/auth/sign-up/code", json={"email": email})
+    assert response.status_code == 204, response.text
+    assert not response.content
+    address, code, purpose = deliver.call_args.args
+    assert address == email and purpose == "signup"
+    return code
+
+
 def sign_up(client, email: str | None = None, password: str = "correct horse battery", workspace: str = "Acme") -> dict:
     email = email or f"user-{uuid.uuid4().hex[:8]}@example.test"
-    r = client.post("/v1/auth/sign-up", json={"email": email, "password": password, "workspace_name": workspace})
+    r = client.post("/v1/auth/sign-up", json={
+        "email": email, "verification_code": signup_code(client, email),
+        "password": password, "workspace_name": workspace,
+    })
     assert r.status_code == 201, r.text
     out = r.json()
     out["email"], out["password"] = email, password

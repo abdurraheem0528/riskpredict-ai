@@ -48,7 +48,7 @@ describe('portals', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/compliance'));
   });
 
-  it('keeps details across steps and creates the workspace only after password confirmation', async () => {
+  it('keeps details across steps and creates the workspace only after inbox verification', async () => {
     boot('/sign-up', false);
     const next = () => userEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await userEvent.type(await screen.findByLabelText('Email'), 'ops@example.test');
@@ -56,14 +56,24 @@ describe('portals', () => {
     await userEvent.type(screen.getByLabelText('Company'), 'Acme');
     await userEvent.selectOptions(screen.getByLabelText('Role'), 'compliance_officer');
     await next();
-    expect(screen.getByRole('button', { name: 'Create workspace' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Send verification code' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Company')).toHaveValue('Acme');
     expect(screen.getByLabelText('Role')).toHaveValue('compliance_officer');
     await next();
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct horse battery');
-    await userEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Send verification code' }));
+    const code = await screen.findByLabelText('Verification code');
+    expect(window.location.pathname).toBe('/sign-up');
+    const verify = screen.getByRole('button', { name: 'Verify and create workspace' });
+    expect(verify).toBeDisabled();
+    await userEvent.type(code, '123456');
+    await userEvent.click(verify);
+    expect(await screen.findByText('That code is incorrect or expired.')).toBeInTheDocument();
+    await userEvent.clear(code);
+    await userEvent.type(code, '027314');
+    await userEvent.click(verify);
     await waitFor(() => expect(window.location.pathname).toBe('/compliance'));
   });
 

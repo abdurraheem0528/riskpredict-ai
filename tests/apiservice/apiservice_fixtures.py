@@ -72,7 +72,7 @@ def app_dsn():
 def owner_db(app_dsn):
     """Superuser connection for arranging fixtures and inspecting results."""
     with psycopg.connect(DSN, autocommit=True, row_factory=psycopg.rows.dict_row) as conn:
-        conn.execute("TRUNCATE biz.workspaces, biz.users, biz.rate_limits CASCADE")
+        conn.execute("TRUNCATE biz.workspaces, biz.users, biz.rate_limits, biz.signup_codes CASCADE")
         conn.execute("TRUNCATE feeds.events, feeds.series, feeds.anomalies, feeds.source_health, feeds.analysis_status,"
                      " feeds.sanctions_entries CASCADE")
         conn.execute("DELETE FROM feeds.watch_terms WHERE origin = 'workspace'")

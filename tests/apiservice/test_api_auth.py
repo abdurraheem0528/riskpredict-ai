@@ -10,7 +10,7 @@ pytest.importorskip("fastapi")  # the repository-wide CI job does not install th
 
 import jwt  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
-from apiservice_helpers import hdr, sign_up  # noqa: E402
+from apiservice_helpers import hdr, sign_up, signup_code  # noqa: E402
 
 from api import auth  # noqa: E402
 
@@ -34,7 +34,9 @@ def test_sign_up_stores_argon2id_with_the_contract_parameters(client, owner_db):
 
 def test_duplicate_email_is_409_case_insensitive(client):
     sign_up(client, "dup@example.test")
-    r = client.post("/v1/auth/sign-up", json={"email": "DUP@example.test", "password": "x" * 12, "workspace_name": "W"})
+    r = client.post("/v1/auth/sign-up", json={
+        "email": "DUP@example.test", "verification_code": "123456", "password": "x" * 12, "workspace_name": "W",
+    })
     assert r.status_code == 409 and r.json()["code"] == "email_taken"
     assert r.headers["content-type"].startswith("application/problem+json")
 
@@ -147,3 +149,46 @@ def test_password_change_revokes_other_sessions(client):
     assert client.get("/v1/me", headers=hdr(me)).status_code == 200
     assert client.get("/v1/me", headers=hdr(other)).status_code == 401
     assert client.post("/v1/auth/sign-in", json={"email": me["email"], "password": "a new password!"}).status_code == 200
+
+
+def test_verification_requires_the_correct_mailbox_and_code(client, owner_db):
+    body = {"email": "verify@example.test", "password": "correct horse battery", "workspace_name": "Acme"}
+    code = signup_code(client, body["email"])
+    assert client.post("/v1/auth/sign-up", json=body).status_code == 422
+    wrong = "000001" if code != "000001" else "000002"
+    assert client.post("/v1/auth/sign-up", json={**body, "verification_code": wrong}).status_code == 400
+    body["verification_code"] = code
+    assert client.post("/v1/auth/sign-up", json={**body, "email": "other@example.test"}).status_code == 400
+    for table in ("users", "workspaces", "sessions"):
+        assert owner_db.execute(f"SELECT count(*) AS n FROM biz.{table}").fetchone()["n"] == 0
+    assert client.post("/v1/auth/sign-up", json=body).status_code == 201
+    assert owner_db.execute("SELECT * FROM biz.signup_codes").fetchone() is None
+    assert client.post("/v1/auth/sign-up", json=body).status_code == 409
+
+
+def test_signup_resend_expiry_and_attempt_limit(client, owner_db, monkeypatch):
+    body = {"email": "resend@example.test", "password": "correct horse battery", "workspace_name": "Acme"}
+    monkeypatch.setattr(auth, "new_reset_code", lambda: ("002314", b""))
+    first = signup_code(client, body["email"])
+    assert client.post("/v1/auth/sign-up/code", json={"email": body["email"]}).status_code == 429
+    owner_db.execute("TRUNCATE biz.rate_limits")
+    monkeypatch.setattr(auth, "new_reset_code", lambda: ("014238", b""))
+    second = signup_code(client, body["email"])
+    for _ in range(5):
+        assert client.post("/v1/auth/sign-up", json={**body, "verification_code": first}).status_code == 400
+    assert client.post("/v1/auth/sign-up", json={**body, "verification_code": second}).status_code == 400
+    owner_db.execute("UPDATE biz.signup_codes SET attempts = 0, expires_at = now() - interval '1 minute'")
+    assert client.post("/v1/auth/sign-up", json={**body, "verification_code": second}).status_code == 400
+
+
+def test_account_email_has_matching_plain_and_html_parts(monkeypatch):
+    from api.account_mail import account_message
+
+    monkeypatch.setenv("SMTP_FROM", "RiskPredict AI <sender@example.test>")
+    for purpose in ("signup", "reset"):
+        message = account_message("buyer@example.test", "023457", purpose)
+        assert "023457" not in message["Subject"]
+        for part in ("html", "plain"):
+            content = message.get_body(preferencelist=(part,)).get_content()
+            assert "023457" in content and "15 minutes" in content
+        assert "RISKPREDICT AI" in message.get_body(preferencelist=("html",)).get_content()

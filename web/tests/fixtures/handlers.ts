@@ -386,8 +386,10 @@ export function handlers(
     // first: the assistant, and /v1/me as it saves interests (not for the slow sign-in tests)
     ...(opts.slow ? [] : assistantHandlers({ role: opts.role, chats: opts.chats })),
     http.post(u('/v1/auth/refresh'), () => HttpResponse.json(F.tokens())),
+    http.post(u('/v1/auth/sign-up/code'), () => new HttpResponse(null, { status: 204 })),
     http.post(u('/v1/auth/sign-up'), async ({ request }) => {
-      const b = (await request.json()) as { email: string; workspace_name: string; portal_role: string };
+      const b = (await request.json()) as { email: string; workspace_name: string; portal_role: string; verification_code: string };
+      if (b.verification_code !== '027314') return problem(400, 'bad_request', 'That code is incorrect or expired.');
       if (!b.email || !b.workspace_name) return problem(422, 'validation_error', 'Missing workspace details');
       return HttpResponse.json({ ...F.tokens(), user: F.user, workspace_id: F.WS, portal_role: b.portal_role });
     }),

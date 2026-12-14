@@ -16,7 +16,7 @@ import pytest
 pytest.importorskip("fastapi")  # the repository-wide CI job does not install the API
 
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
-from apiservice_helpers import hdr, sign_up  # noqa: E402
+from apiservice_helpers import hdr, sign_up, signup_code  # noqa: E402
 
 
 def _totp_code(secret_b32: str, *, for_time: int | None = None, step: int = 30, digits: int = 6) -> str:
@@ -68,6 +68,7 @@ def test_sign_up_with_portal_role_and_auth_profile(client):
         "/v1/auth/sign-up",
         json={
             "email": "officer@example.test",
+            "verification_code": signup_code(client, "officer@example.test"),
             "password": "correct horse battery",
             "display_name": "Claire Officer",
             "workspace_name": "Compliance Corp",
@@ -511,6 +512,7 @@ def test_executive_read_only_enforcement(client, owner_db):
         "/v1/auth/sign-up",
         json={
             "email": "exec-only@example.test",
+            "verification_code": signup_code(client, "exec-only@example.test"),
             "password": "correct horse battery",
             "workspace_name": "Exec Org",
             "portal_role": "executive",
