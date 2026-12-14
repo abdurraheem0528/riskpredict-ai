@@ -1,7 +1,6 @@
-# Serve the public homepage at its canonical URLs before the app fallback.
+# Static landing pages live at /index.html and /es/index.html; static app routes live at
+# /<route>.html (Cloudflare Pages Pretty URLs). Keep exact aliases above dynamic rewrites.
 /sources  /connect  302
 /overview  /dashboard  302
-/  /landing/index.html  200
-/es  /landing/es/index.html  200
-/es/  /landing/es/index.html  200
-/*  /index.html  200
+/risks/*  /app  200
+/sources/*  /app  200

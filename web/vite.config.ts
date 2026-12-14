@@ -1,7 +1,7 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -50,26 +50,56 @@ const mapDataVersion = createHash('sha256')
   .digest('hex')
   .slice(0, 12);
 
-// Cloudflare applies the exact landing-page rewrites in public/_redirects.
+// Cloudflare Pages serves static files before _redirects, so the public landing pages must
+// occupy dist/index.html and dist/es/index.html directly while the React SPA shell lives at
+// dist/app.html (and each static app route's .html file for Pretty URLs).
+const APP_ROUTES = ['app', '404', 'sign-in', 'sign-up', 'dashboard', 'connect', 'register', 'risks', 'scenarios', 'executive'];
+
 function landingPages(): Plugin {
-  const pages = new Map([
+  let outDir = 'dist';
+  const devPages = new Map([
     ['/', '/landing/index.html'],
     ['/es', '/landing/es/index.html'],
     ['/es/', '/landing/es/index.html'],
   ]);
-  function rewrite(req: IncomingMessage, _res: ServerResponse, next: () => void) {
-    const url = new URL(req.url ?? '/', 'http://localhost');
-    const page = pages.get(url.pathname);
-    if (page) req.url = page + url.search;
-    next();
-  }
   return {
     name: 'rp-landing-pages',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir);
+    },
+    closeBundle() {
+      const indexFile = resolve(outDir, 'index.html');
+      const landingEn = resolve(outDir, 'landing/index.html');
+      const landingEs = resolve(outDir, 'landing/es/index.html');
+      if (!existsSync(indexFile) || !existsSync(landingEn)) return;
+      const appHtml = readFileSync(indexFile, 'utf8');
+      for (const route of APP_ROUTES) writeFileSync(resolve(outDir, `${route}.html`), appHtml);
+      renameSync(landingEn, indexFile);
+      if (existsSync(landingEs)) {
+        mkdirSync(resolve(outDir, 'es'), { recursive: true });
+        renameSync(landingEs, resolve(outDir, 'es/index.html'));
+        rmSync(resolve(outDir, 'landing/es'), { recursive: true, force: true });
+      }
+    },
     configureServer(server) {
-      server.middlewares.use(rewrite);
+      server.middlewares.use((req: IncomingMessage, _res: ServerResponse, next: () => void) => {
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const page = devPages.get(url.pathname);
+        if (page) req.url = page + url.search;
+        next();
+      });
     },
     configurePreviewServer(server) {
-      server.middlewares.use(rewrite);
+      server.middlewares.use((req: IncomingMessage, _res: ServerResponse, next: () => void) => {
+        const url = new URL(req.url ?? '/', 'http://localhost');
+        const p = url.pathname;
+        if (p === '/es') {
+          req.url = '/es/index.html' + url.search;
+        } else if (p !== '/' && p !== '/es/' && !/\.[^/]+$/.test(p)) {
+          req.url = '/app.html' + url.search;
+        }
+        next();
+      });
     },
   };
 }
