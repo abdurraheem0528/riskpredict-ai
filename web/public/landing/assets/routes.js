@@ -193,7 +193,7 @@
     lastY = 0,
     speed = 0;
   const width = () => Math.round(planet.clientWidth);
-  const globe = createGlobe(canvas, {
+  const globe = window.createGlobe(canvas, {
     width: width(),
     height: width(),
     devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),

@@ -19,7 +19,7 @@ const SAMPLE = [
   // design sample content
   'Atlas Electronics', 'Atlas · Supply base', 'Gulf Components', 'Shenzhen Bright Parts', 'Penang Circuit Works',
   'Chennai Cable', 'Formosa Memory', 'Hsinchu Micro', 'Taipei Passive Parts', '9 of 9 feeds live', '8 of 9 feeds live',
-  'J. Rivera', 'A. Chen', 'Red Sea transit', 'Hamburg · your warehouse', 'you pay in euros', 'R-011', 'R-014', 'R-016',
+  'J. Rivera', 'A. Chen', 'Red Sea transit', 'Hamburg · your warehouse', 'Hamburg · you pay in euros', 'R-011', 'R-014', 'R-016',
   'Excel stopped syncing', '31 of 38', '+€41k', 'Sun 23 Nov',
   // test fixtures and mock tooling (tests/ only)
   'Kestrel Components', 'kestrel.test', 'Anatolia Fasteners', 'Lumen Display Co', 'mswjs', 'setupWorker', 'FakeEventSource',
