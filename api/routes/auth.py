@@ -8,6 +8,8 @@ import os
 import re
 import uuid
 from datetime import timedelta
+from email.errors import MessageError
+from email.headerregistry import Address
 from typing import Literal
 
 import psycopg
@@ -37,7 +39,16 @@ def _email(v: str) -> str:
     v = v.strip()
     if not EMAIL_RE.match(v) or len(v) > 254:
         raise ValueError("not a valid email address")
-    if not re.fullmatch(r"[A-Za-z0-9_+%.'!#    if not v.isascii() or any(c in v for c in '<>,;:"()[]\\') or Address(addr_spec=v).addr_spec != v:*=/^~{}|?-]+@[A-Za-z0-9.-]+", v):
+    return v
+
+
+def _signup_email(v: str) -> str:
+    v = _email(v)
+    try:
+        addr = Address(addr_spec=v)
+    except (ValueError, MessageError, IndexError) as exc:
+        raise ValueError("enter a single email address") from exc
+    if not v.isascii() or addr.addr_spec != v:
         raise ValueError("enter a single email address")
     return v
 
@@ -50,7 +61,7 @@ class SignUp(BaseModel):
     workspace_name: str = Field(min_length=1, max_length=120)
     portal_role: PortalRole = "risk_manager"
 
-    _e = field_validator("email")(lambda cls, v: _email(v))
+    _e = field_validator("email")(lambda cls, v: _signup_email(v))
 
 
 class SignIn(BaseModel):
@@ -71,6 +82,11 @@ class MePatch(BaseModel):
     display_name: str | None = Field(default=None, max_length=120)
     current_password: str | None = Field(default=None, max_length=128)
     new_password: str | None = Field(default=None, min_length=12, max_length=128)
+
+
+class SignupEmailBody(BaseModel):
+    email: str = Field(max_length=254)
+    _e = field_validator("email")(lambda cls, v: _signup_email(v))
 
 
 class EmailBody(BaseModel):
@@ -172,7 +188,7 @@ def _check_available(conn, email: str) -> None:
 
 
 @router.post("/v1/auth/sign-up/code", status_code=204)
-def request_signup_code(body: EmailBody, request: Request, st: StateDep) -> Response:
+def request_signup_code(body: SignupEmailBody, request: Request, st: StateDep) -> Response:
     _require_key(st)
     email = body.email
     st.limiter.hit(f"signup-send-ip:{client_ip(request)}", 12, 3600)
