@@ -45,7 +45,7 @@ WORKSPACE_TABLES = [
     "mitigation_tasks", "risk_comments", "notification_templates",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
-DEFINER_ONLY = ["rate_limits", "password_reset_tokens"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
+DEFINER_ONLY = ["rate_limits", "password_reset_tokens", "signup_codes"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
 
 
 # --- connections ------------------------------------------------------------------
@@ -423,6 +423,8 @@ def test_rp_app_cannot_bypass_rls(two):
         "DELETE FROM feeds.watch_terms",
         "SELECT count(*) FROM biz.rate_limits",
         "DELETE FROM biz.rate_limits",
+        "SELECT count(*) FROM biz.signup_codes",
+        "DELETE FROM biz.signup_codes",
         "SELECT count(*) FROM biz.password_reset_tokens",
         "DELETE FROM biz.password_reset_tokens",
         "UPDATE biz.events SET data = '{}'",
@@ -489,7 +491,7 @@ def test_definer_lookups_return_only_what_they_name(two):
         assert {r[0] for r in c.execute("SELECT workspace_id FROM biz.worker_workspace_ids()")} == {a["ws"], b["ws"]}
         assert c.execute("SELECT * FROM biz.auth_session_by_refresh_hash(%s)", (b"\0" * 32,)).fetchall() == []
         assert c.execute("SELECT enabled FROM biz.auth_mfa_for_user(%s)", (a["user"],)).fetchall() == [(False,)]
-    with psycopg.connect(DSN) as conn:  # exactly ten SECURITY DEFINER functions, all owned by rp_definer
+    with psycopg.connect(DSN) as conn:  # exactly twelve SECURITY DEFINER functions, all owned by rp_definer
         rows = conn.execute("SELECT proname, pg_get_userbyid(proowner) FROM pg_proc"
                             " WHERE pronamespace = 'biz'::regnamespace AND prosecdef ORDER BY 1").fetchall()  # fmt: skip
         assert rows == [
@@ -497,7 +499,9 @@ def test_definer_lookups_return_only_what_they_name(two):
             for n in (
                 "admin_set_user_disabled",
                 "auth_consume_reset_token",
+                "auth_consume_signup_code",
                 "auth_create_reset_token",
+                "auth_issue_signup_code",
                 "auth_mfa_for_user",
                 "auth_session_by_refresh_hash",
                 "auth_user_by_email",

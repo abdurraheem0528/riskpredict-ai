@@ -111,6 +111,29 @@ paths:
                   schema_version: {type: string, description: "latest applied migration, e.g. 007_biz_lookups"}
 
   # --- auth ------------------------------------------------------------------
+  /v1/auth/sign-up/code:
+    post:
+      tags: [auth]
+      operationId: requestSignupCode
+      summary: Email a single-use signup code valid for 15 minutes
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+      responses:
+        "204":
+          description: Code sent
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/Unavailable"}
+
   /v1/auth/sign-up:
     post:
       tags: [auth]
@@ -123,12 +146,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [email, password, workspace_name]
+              required: [email, password, workspace_name, verification_code]
               properties:
                 email: {type: string, format: email, maxLength: 254}
                 password: {type: string, minLength: 12, maxLength: 128, description: "Hashed with argon2id (m=19456 KiB, t=2, p=1); never logged"}
                 display_name: {type: string, maxLength: 120}
                 workspace_name: {type: string, minLength: 1, maxLength: 120}
+                verification_code: {type: string, pattern: "^[0-9]{6}$"}
+                portal_role: {type: string, enum: [risk_manager, compliance_officer, executive, system_admin, analyst]}
       responses:
         "201":
           description: Signed up and signed in

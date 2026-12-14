@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { signIn, signUp } from '../api/auth';
+import { requestSignupCode, signIn, signUp } from '../api/auth';
 import { ApiError, errorText } from '../api/errors';
 import {
   forgotPassword,
@@ -47,6 +47,7 @@ const STEPS = [
   ['Your details', 'Name and email'],
   ['Workspace', 'Company and role'],
   ['Password', 'Secure your account'],
+  ['Verify email', 'Confirm your address'],
 ] as const;
 
 function landingTheme() {
@@ -68,6 +69,15 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
 
   const [selectedPortal, setSelectedPortal] = useState<PortalRole>(() => urlPortal ?? getPreferredPortal());
   const [step, setStep] = useState(0);
+  const [signupCode, setSignupCode] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  const [resent, setResent] = useState(false);
+  useEffect(() => {
+    if (seconds < 1) return;
+    const timer = window.setTimeout(() => setSeconds(seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [seconds]);
   const [theme] = useState(landingTheme);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
@@ -104,6 +114,8 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
   useEffect(() => {
     setError(null);
     setStep(0);
+    setSignupCode('');
+    setResent(false);
     setPassword('');
     setConfirmPassword('');
     setMfaRequired(false);
@@ -149,6 +161,26 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
     }
   };
 
+  async function sendCode() {
+    if (busy) return;
+    setError(null);
+    setBusy(true);
+    setResent(false);
+    try {
+      await requestSignupCode(email.trim());
+      setSentTo(email.trim());
+      setSeconds(60);
+      setResent(step === 3);
+      setSignupCode('');
+      setStep(3);
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'email_taken') setStep(0);
+      setError(err);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const handleSignUp = async (e: FormEvent) => {
     e.preventDefault();
     if (busy) return;
@@ -158,10 +190,20 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
       return;
     }
     if (password.length < 12 || password !== confirmPassword) return;
+    if (step === 2) {
+      if (sentTo === email.trim() && seconds > 0) {
+        setError(null);
+        setStep(3);
+        return;
+      }
+      return sendCode();
+    }
+    if (signupCode.length !== 6 || email.trim() !== sentTo) return;
     setBusy(true);
     setError(null);
     try {
       const r = await signUp({
+        verification_code: signupCode,
         email: email.trim(),
         password,
         workspace_name: company.trim(),
@@ -220,10 +262,11 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
   const showBannerError = error != null && !['email', 'workspace_name', 'password'].some(fieldError);
 
   const heading = isSignUp
-    ? ['Create your workspace', 'Where do you work?', 'Choose a password'][step]
+    ? ['Create your workspace', 'Where do you work?', 'Choose a password', 'Check your email'][step]
     : isForgot ? 'Reset password' : 'Sign in';
   const description = isSignUp
-    ? ['Use the email you’ll sign in with.', 'Your role determines which dashboard opens first.', 'You’ll sign in as ' + email + '.'][step]
+    ? ['Use the email you’ll sign in with.', 'Your role determines which dashboard opens first.', 'You’ll sign in as ' + email + '.',
+        'Enter the six-digit code we sent to ' + sentTo + '. It expires in 15 minutes.'][step]
     : isForgot ? (resetStep === 'request' ? 'Enter your account email to request a reset code.' : '')
     : 'Use your workspace email to continue.';
 
@@ -235,7 +278,7 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
           RiskPredict AI
         </a>
         <div className="ap-body">
-          {isSignUp && <p className="ap-counter">Step {step + 1} of 3</p>}
+          {isSignUp && <p className="ap-counter">Step {step + 1} of {STEPS.length}</p>}
           <h1 className="ap-title" ref={titleRef} tabIndex={-1}>{heading}</h1>
           {description && <p className="ap-sub">{description}</p>}
 
@@ -342,7 +385,9 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
                     onChange={e => setSignupRole(e.target.value as PortalRole)}>
                     {SIGNUP_ROLES.map(r => <option key={r} value={r}>{PORTAL_META[r].label}</option>)}
                   </select>
-                  <span className="t12">{PREVIEW[signupRole]}</span>
+                  <span className="t12">{signupRole === 'executive'
+                    ? 'Read-only, even for the workspace owner. Choose Risk Manager to add data or manage risks.'
+                    : PREVIEW[signupRole]}</span>
                 </div>
               </>}
               {step === 2 && <>
@@ -383,6 +428,21 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
                   {mismatch && <span className="err">Passwords do not match.</span>}
                 </div>
               </>}
+              {step === 3 && (
+                <div className="field">
+                  <label htmlFor="signup-code">Verification code</label>
+                  <input id="signup-code" className="inp ap-code" type="text" autoComplete="one-time-code"
+                    inputMode="numeric" pattern="[0-9]{6}" required value={signupCode}
+                    onChange={e => setSignupCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+                  <div className="ap-label-row">
+                    <button type="button" className="ap-minor" disabled={busy}
+                      onClick={() => { setError(null); setSignupCode(''); setStep(0); }}>Change email</button>
+                    <button type="button" className="ap-minor" disabled={busy || seconds > 0}
+                      onClick={() => void sendCode()}>{seconds ? 'Resend in ' + seconds + 's' : 'Resend code'}</button>
+                  </div>
+                  {resent && <span className="t12" role="status">New code sent. Use the most recent email.</span>}
+                </div>
+              )}
 
               {showBannerError && (
                 <div className="note" role="alert">
@@ -400,9 +460,11 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
                 )}
                 <button type="submit" className="b pri ap-submit"
                   disabled={busy || (step === 1 && !company.trim()) ||
-                    (step === 2 && (password.length < 12 || password !== confirmPassword))}>
+                    (step === 2 && (password.length < 12 || password !== confirmPassword)) ||
+                    (step === 3 && signupCode.length !== 6)}>
                   {busy && <span className="spin" />}
-                  {step < 2 ? 'Continue' : 'Create workspace'}
+                  {step === 3 ? 'Verify and create workspace'
+                    : step === 2 && !(sentTo === email.trim() && seconds > 0) ? 'Send verification code' : 'Continue'}
                 </button>
               </div>
             </form>

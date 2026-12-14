@@ -166,7 +166,11 @@ with TestClient(app.app, base_url="https://api.example.test") as c:
     out["health"] = h.status_code
     if os.environ.get("SMOKE_DB"):
         import uuid
-        r = c.post("/v1/auth/sign-up", json={"email": f"smoke-{uuid.uuid4().hex[:8]}@example.test",
+        from unittest.mock import patch
+        email = f"smoke-{uuid.uuid4().hex[:8]}@example.test"
+        with patch("api.routes.auth.require_sender"), patch("api.routes.auth.send_account_code") as sender:
+            assert c.post("/v1/auth/sign-up/code", json={"email": email}).status_code == 204
+        r = c.post("/v1/auth/sign-up", json={"email": email, "verification_code": sender.call_args.args[1],
                                              "password": "smoke test password", "workspace_name": "Smoke"})
         out["sign_up"] = r.status_code
         if r.status_code == 201:

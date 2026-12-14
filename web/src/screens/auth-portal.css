@@ -164,3 +164,8 @@
   .ap-right { display: none; }
   .ap-form :is(.inp,.sel) { font-size: 16px; }
 }
+
+.ap-form .ap-code { font-size: 22px; letter-spacing: .3em; font-variant-numeric: tabular-nums; }
+.ap-form .ap-minor { padding: 6px 0; color: var(--text); background: none; border: 0; font-size: 13px; }
+.ap-form .ap-minor:hover:not(:disabled) { text-decoration: underline; }
+.ap-form .ap-minor:disabled { color: var(--muted); cursor: default; }

@@ -6,11 +6,10 @@ import hashlib
 import hmac
 import os
 import re
-import smtplib
-import ssl
 import uuid
 from datetime import timedelta
-from email.message import EmailMessage
+from email.errors import MessageError
+from email.headerregistry import Address
 from typing import Literal
 
 import psycopg
@@ -20,6 +19,7 @@ from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
 from api import auth
+from api.account_mail import require_sender, send_account_code
 from api.context import StateDep, UserCtx, audit, client_ip
 from api.core import serialize as ser
 from api.core.db import set_user, set_workspace
@@ -42,14 +42,26 @@ def _email(v: str) -> str:
     return v
 
 
+def _signup_email(v: str) -> str:
+    v = _email(v)
+    try:
+        addr = Address(addr_spec=v)
+    except (ValueError, MessageError, IndexError) as exc:
+        raise ValueError("enter a single email address") from exc
+    if not v.isascii() or addr.addr_spec != v:
+        raise ValueError("enter a single email address")
+    return v
+
+
 class SignUp(BaseModel):
     email: str
+    verification_code: str = Field(pattern=r"^[0-9]{6}$")
     password: str = Field(min_length=12, max_length=128)
     display_name: str | None = Field(default=None, max_length=120)
     workspace_name: str = Field(min_length=1, max_length=120)
     portal_role: PortalRole = "risk_manager"
 
-    _e = field_validator("email")(lambda cls, v: _email(v))
+    _e = field_validator("email")(lambda cls, v: _signup_email(v))
 
 
 class SignIn(BaseModel):
@@ -72,7 +84,12 @@ class MePatch(BaseModel):
     new_password: str | None = Field(default=None, min_length=12, max_length=128)
 
 
-class ForgotPasswordBody(BaseModel):
+class SignupEmailBody(BaseModel):
+    email: str = Field(max_length=254)
+    _e = field_validator("email")(lambda cls, v: _signup_email(v))
+
+
+class EmailBody(BaseModel):
     email: str = Field(max_length=254)
     _e = field_validator("email")(lambda cls, v: _email(v))
 
@@ -158,13 +175,47 @@ def _require_key(st) -> None:
         raise Problem(503, "internal", "the API has no JWT signing key configured")
 
 
+def _signup_proof(st, email: str, code: str) -> tuple[bytes, bytes]:
+    # Keep both the mailbox and its low-entropy code opaque in storage.
+    mailbox = st.limiter.key_hash("signup-mailbox:" + email.lower())
+    digest = st.limiter.key_hash(f"signup-code:{email.lower()}:{code}")
+    return mailbox, digest
+
+
+def _check_available(conn, email: str) -> None:
+    if conn.execute("SELECT 1 FROM biz.auth_user_by_email(%s)", (email,)).fetchone():
+        raise conflict("an account with this email already exists", code="email_taken")
+
+
+@router.post("/v1/auth/sign-up/code", status_code=204)
+def request_signup_code(body: SignupEmailBody, request: Request, st: StateDep) -> Response:
+    _require_key(st)
+    email = body.email
+    st.limiter.hit(f"signup-send-ip:{client_ip(request)}", 12, 3600)
+    st.limiter.hit(f"signup-send:{email.lower()}", 5, 3600)
+    st.limiter.hit(f"signup-cooldown:{email.lower()}", 1, 60)
+    require_sender()
+    code, _ = auth.new_reset_code()
+    with st.db.tx() as conn:
+        _check_available(conn, email)
+        conn.execute("SELECT biz.auth_issue_signup_code(%s, %s)", _signup_proof(st, email, code))
+    send_account_code(email, code, "signup")
+    return Response(status_code=204)
+
+
 @router.post("/v1/auth/sign-up", status_code=201)
 def sign_up(body: SignUp, request: Request, st: StateDep) -> dict:
     _require_key(st)
     st.limiter.hit(f"signup:{client_ip(request)}", 10, 3600)
     with st.db.tx() as conn:
-        if conn.execute("SELECT 1 FROM biz.auth_user_by_email(%s)", (body.email,)).fetchone():
-            raise conflict("an account with this email already exists", code="email_taken")
+        _check_available(conn, body.email)
+        verified = conn.execute(
+            "SELECT biz.auth_consume_signup_code(%s, %s) AS ok",
+            _signup_proof(st, body.email, body.verification_code),
+        ).fetchone()["ok"]
+    # Raise outside the transaction so failed attempts count across instances.
+    if not verified:
+        raise bad_request("That code is incorrect or expired. Check your latest email or request a new code.")
     password_hash = auth.hash_password(body.password)
     uid, ws, family = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
     try:
@@ -395,26 +446,15 @@ def get_profile(ctx: UserCtx) -> dict:
 
 
 def _send_reset_email(recipient: str, code: str) -> None:
-    message = EmailMessage()
-    message["From"] = os.environ["SMTP_FROM"]
-    message["To"] = recipient
-    message["Subject"] = "Reset your RiskPredict password"
-    message.set_content(
-        f"Your RiskPredict password reset code is {code}. It expires in 15 minutes.\n"
-        "If you didn't request a password reset, you can ignore this email."
-    )
-    with smtplib.SMTP_SSL(os.environ["SMTP_HOST"], 465, timeout=10, context=ssl.create_default_context()) as smtp:
-        smtp.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
-        smtp.send_message(message)
+    send_account_code(recipient, code, "reset")
 
 
 @router.post("/v1/auth/forgot-password")
-def forgot_password(body: ForgotPasswordBody, request: Request, st: StateDep, tasks: BackgroundTasks) -> dict:
+def forgot_password(body: EmailBody, request: Request, st: StateDep, tasks: BackgroundTasks) -> dict:
     email = body.email.strip()
     st.limiter.hit(f"forgot-ip:{client_ip(request)}", 10, 3600)
     st.limiter.hit(f"forgot-acct:{email.lower()}", 5, 3600)
-    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")):
-        raise Problem(503, "upstream_unavailable", "Password reset emails are currently unavailable.")
+    require_sender()
     with st.db.tx() as conn:
         found = conn.execute("SELECT user_id, disabled FROM biz.auth_user_by_email(%s)", (email,)).fetchone()
         if found is not None and not found["disabled"]:
