@@ -1,7 +1,7 @@
-# Cloudflare Pages: the first rule that matches wins, so specific rules go above the
-# catch-all. `/sources` is the nav's name for the Connect screen and `/overview` the Overview's
-# old name (the router aliases both too); each matches only that exact path, never
-# `/sources/:id/confirm`.
+# Serve the public homepage at its canonical URLs before the app fallback.
 /sources  /connect  302
-/overview  /  302
+/overview  /dashboard  302
+/  /landing/index.html  200
+/es  /landing/es/index.html  200
+/es/  /landing/es/index.html  200
 /*  /index.html  200

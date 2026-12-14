@@ -48,7 +48,7 @@ function boot(path: string, signedIn = true) {
 
 describe('screens', () => {
   it('sends a signed-out visitor to sign in', async () => {
-    boot('/', false);
+    boot('/dashboard', false);
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(window.location.pathname).toBe('/sign-in');
   });
@@ -63,7 +63,7 @@ describe('screens', () => {
 
   it('Empty: a new workspace, with feed counts from the API', async () => {
     server.use(...handlers('new'));
-    boot('/');
+    boot('/dashboard');
     expect(await screen.findByRole('heading', { name: 'Nothing on this map is yours yet' })).toBeInTheDocument();
     expect(await screen.findByText('9 of 10 feeds live')).toBeInTheDocument();
     // the down feed is named for hover and keyboard focus
@@ -78,7 +78,7 @@ describe('screens', () => {
   });
 
   it('Home: the briefing beside the globe, the top three stories, and a send button', async () => {
-    boot('/');
+    boot('/dashboard');
     // the card opens small; "Brief me on today's risks" opens the briefing
     await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
@@ -135,13 +135,13 @@ describe('screens', () => {
     const view = screen.getByRole('group', { name: 'View' });
     expect(within(view).getByRole('button', { name: 'Executive' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(within(view).getByRole('button', { name: 'Risk manager' }));
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/dashboard');
     expect(document.body.textContent).not.toMatch(/stories|noisy-OR/);
   });
 
   it('Risks tab: counts stories', async () => {
     server.use(http.get(`${API}/v1/risks/summary`, () => HttpResponse.json({ ...summary, story_count: 41, open_count: 66, story_scores: [72, 61, ...Array(39).fill(12)] })));
-    boot('/');
+    boot('/dashboard');
     const nav = await screen.findByRole('navigation', { name: 'Main' });
     expect(await within(nav).findByTitle('41 risks')).toHaveTextContent('41');
     const risksLink = await within(nav).findByRole('link', { name: /^Risks/ });
@@ -167,7 +167,7 @@ describe('screens', () => {
     await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Sort' }), '-last_seen_at');
     expect(within(panel).getByRole('combobox', { name: 'Sort' })).toHaveValue('-last_seen_at');
     await userEvent.click(within(panel).getByRole('button', { name: 'Close risks' }));
-    expect(window.location.pathname).toBe('/');
+    expect(window.location.pathname).toBe('/dashboard');
     expect(screen.queryByRole('complementary', { name: 'Risks' })).not.toBeInTheDocument();
   });
 
@@ -178,7 +178,7 @@ describe('screens', () => {
   });
 
   it('Home: /overview opens the briefing', async () => {
-    // (a typed or bookmarked /overview is replaced by / before the first render: tests/e2e)
+    // (a typed or bookmarked /overview is replaced by /dashboard before the first render: tests/e2e)
     boot('/overview');
     await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
@@ -467,7 +467,7 @@ describe('screens', () => {
         return HttpResponse.json(cursor === 'p2' ? { items: second, next_cursor: null, unread_count: 22 } : { items: first, next_cursor: 'p2', unread_count: 22 });
       }),
     );
-    boot('/');
+    boot('/dashboard');
     await userEvent.click(await screen.findByRole('button', { name: 'Account, 22 unread alerts' }));
     const menu = screen.getByRole('menu', { name: 'Account' });
     expect(within(menu).getByText('Alerts · 22 unread')).toBeInTheDocument();

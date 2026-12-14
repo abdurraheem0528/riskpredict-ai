@@ -62,7 +62,7 @@ describe('/sources', () => {
     expect(canonical('/sources/?a=1')).toBe('/connect?a=1');
     expect(canonical('/sources/abc/confirm')).toBe('/sources/abc/confirm');
     expect(canonical('/register/')).toBe('/register');
-    expect(canonical('/')).toBe('/');
+    expect(canonical('/')).toBe('/dashboard');
     const lines = redirectsFile.split('\n').filter((l) => l.trim() && !l.startsWith('#')).map((l) => l.trim().split(/\s+/));
     // The first matching rule wins: the alias must come before the SPA catch-all.
     expect(lines[0]).toEqual(['/sources', '/connect', '302']);

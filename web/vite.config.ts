@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import { createHash } from 'node:crypto';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
@@ -49,8 +50,32 @@ const mapDataVersion = createHash('sha256')
   .digest('hex')
   .slice(0, 12);
 
+// Cloudflare applies the exact landing-page rewrites in public/_redirects.
+function landingPages(): Plugin {
+  const pages = new Map([
+    ['/', '/landing/index.html'],
+    ['/es', '/landing/es/index.html'],
+    ['/es/', '/landing/es/index.html'],
+  ]);
+  function rewrite(req: IncomingMessage, _res: ServerResponse, next: () => void) {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+    const page = pages.get(url.pathname);
+    if (page) req.url = page + url.search;
+    next();
+  }
+  return {
+    name: 'rp-landing-pages',
+    configureServer(server) {
+      server.middlewares.use(rewrite);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewrite);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), pagesHeaders()],
+  plugins: [react(), landingPages(), pagesHeaders()],
   define: { __MAP_DATA_VERSION__: JSON.stringify(mapDataVersion) },
   build: {
     target: 'es2022',

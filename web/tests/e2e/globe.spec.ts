@@ -16,7 +16,7 @@ test('the imagery layer is added and its three textures load', async ({ page }) 
     const m = /\/globe\/(day\.jpg|night\.jpg|water\.png)/.exec(r.url());
     if (m) loaded.set(m[1], r.status());
   });
-  await page.goto('/');
+  await page.goto('/dashboard');
   await openBriefing(page);
   // 'on' once the custom layer is on the map and the day texture is drawn
   await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
@@ -33,7 +33,7 @@ test('with the imagery off, the vector globe stays and nothing is fetched', asyn
   page.on('request', (r) => {
     if (r.url().includes('/globe/')) fetched++;
   });
-  await page.goto('/?imagery=off');
+  await page.goto('/dashboard?imagery=off');
   await openBriefing(page);
   await mapSettled(page);
   await page.waitForTimeout(2000);
@@ -50,7 +50,7 @@ test.describe('idle rotation', () => {
     test.setTimeout(180_000);
     // only the globe turns when idle; the map opens flat unless the globe was chosen
     await page.addInitScript(() => localStorage.setItem('rp.projection.v2', 'globe'));
-    await page.goto('/');
+    await page.goto('/dashboard');
     await openBriefing(page);
     await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
     const marker = page.locator('.mstrait').first();
