@@ -8,6 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./design-system.css" />
   <link rel="stylesheet" href="./onboarding.css" />
 </head>
 <body>
@@ -17,7 +18,6 @@
     <div class="left-pane">
       <div class="left-inner">
 
-        <!-- Brand Top -->
         <header class="top-bar">
           <a href="./index.html" class="brand" aria-label="Aegis Home">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true">
@@ -30,12 +30,11 @@
           <span id="stagePill" class="stage-pill">Account</span>
         </header>
 
-        <!-- Dynamic Step Content -->
         <main class="form-stage">
 
           <!-- STEP 0: SIGN IN WITH GOOGLE OR EMAIL -->
           <section id="step0" class="step-panel">
-            <h1 id="authHeading">Get started with Aegis</h1>
+            <h1 id="authHeading" class="t-h2">Get started with Aegis</h1>
             <p id="authSub" class="step-subtext">Sign in with Google or your work email to set up your risk workspace.</p>
 
             <button type="button" id="googleBtn" class="oauth-btn">
@@ -53,12 +52,12 @@
             <form id="authForm" class="stack" novalidate>
               <div class="field">
                 <label for="authEmail">Work Email</label>
-                <input id="authEmail" type="email" class="inp" placeholder="name@company.com" autocomplete="email" required />
+                <input id="authEmail" type="email" class="aegis-input" placeholder="name@company.com" autocomplete="email" required />
               </div>
 
               <div class="field">
                 <label for="authPassword">Password</label>
-                <input id="authPassword" type="password" class="inp" placeholder="At least 12 characters" autocomplete="new-password" required />
+                <input id="authPassword" type="password" class="aegis-input" placeholder="At least 12 characters" autocomplete="new-password" required />
                 <p id="pwHint" class="hint">Minimum 12 characters to secure your workspace.</p>
               </div>
 
@@ -66,14 +65,14 @@
                 <button type="button" id="toggleAuthMode" class="link-btn">
                   Already have an account? <u>Sign in</u>
                 </button>
-                <button type="submit" id="authContinueBtn" class="continue-btn" disabled>Continue</button>
+                <button type="submit" id="authContinueBtn" class="aegis-btn primary sm" disabled>Continue</button>
               </div>
             </form>
           </section>
 
           <!-- STEP 1: PERSONAL DETAILS -->
           <section id="step1" class="step-panel" hidden>
-            <h1>Let's get to know you</h1>
+            <h1 class="t-h2">Let's get to know you</h1>
             <p class="step-subtext">
               Signed in as <span id="signedInEmail" class="email-highlight">you@company.com</span>. Tell us a bit about yourself to get started.
             </p>
@@ -82,17 +81,17 @@
               <div class="grid-2">
                 <div class="field">
                   <label for="firstName">First Name</label>
-                  <input id="firstName" type="text" class="inp" placeholder="Jane" autocomplete="given-name" required />
+                  <input id="firstName" type="text" class="aegis-input" placeholder="Jane" autocomplete="given-name" required />
                 </div>
                 <div class="field">
                   <label for="lastName">Last Name</label>
-                  <input id="lastName" type="text" class="inp" placeholder="Doe" autocomplete="family-name" required />
+                  <input id="lastName" type="text" class="aegis-input" placeholder="Doe" autocomplete="family-name" required />
                 </div>
               </div>
 
               <div class="field">
                 <label for="country">Country</label>
-                <select id="country" class="inp">
+                <select id="country" class="aegis-input">
                   <option value="Pakistan" selected>Pakistan</option>
                   <option value="United States">United States</option>
                   <option value="United Kingdom">United Kingdom</option>
@@ -109,24 +108,24 @@
               <div class="field">
                 <label>Date of Birth</label>
                 <div class="grid-3">
-                  <select id="dobMonth" class="inp" aria-label="Month">
+                  <select id="dobMonth" class="aegis-input" aria-label="Month">
                     <option value="" disabled selected>Month</option>
                     <option>January</option><option>February</option><option>March</option>
                     <option>April</option><option>May</option><option>June</option>
                     <option>July</option><option>August</option><option>September</option>
                     <option>October</option><option>November</option><option>December</option>
                   </select>
-                  <select id="dobDay" class="inp" aria-label="Day">
+                  <select id="dobDay" class="aegis-input" aria-label="Day">
                     <option value="" disabled selected>Day</option>
                   </select>
-                  <select id="dobYear" class="inp" aria-label="Year">
+                  <select id="dobYear" class="aegis-input" aria-label="Year">
                     <option value="" disabled selected>Year</option>
                   </select>
                 </div>
               </div>
 
               <label class="terms-row">
-                <input id="agreeTerms" type="checkbox" class="check-box" />
+                <input id="agreeTerms" type="checkbox" class="aegis-check" />
                 <span>
                   I agree to Aegis's
                   <a href="#terms">Terms</a>,
@@ -136,26 +135,26 @@
               </label>
 
               <div class="form-foot end">
-                <button type="submit" id="step1Btn" class="continue-btn" disabled>Continue</button>
+                <button type="submit" id="step1Btn" class="aegis-btn primary sm" disabled>Continue</button>
               </div>
             </form>
           </section>
 
           <!-- STEP 2: BUSINESS DETAILS -->
           <section id="step2" class="step-panel" hidden>
-            <h1>Business details</h1>
+            <h1 class="t-h2">Business details</h1>
             <p class="step-subtext">Tell us about your organization. One workspace per company—invite teammates anytime.</p>
 
             <form id="businessForm" class="stack top-gap" novalidate>
               <div class="field">
                 <label for="orgName">Organization Name</label>
-                <input id="orgName" type="text" class="inp" placeholder="Atlas Electronics" required />
+                <input id="orgName" type="text" class="aegis-input" placeholder="Atlas Electronics" required />
               </div>
 
               <div class="grid-2">
                 <div class="field">
                   <label for="industry">Industry</label>
-                  <select id="industry" class="inp">
+                  <select id="industry" class="aegis-input">
                     <option value="Electronics & Hardware">Electronics &amp; Hardware</option>
                     <option value="Automotive & Mobility">Automotive &amp; Mobility</option>
                     <option value="Logistics & Freight">Logistics &amp; Freight</option>
@@ -167,7 +166,7 @@
                 </div>
                 <div class="field">
                   <label for="role">Your Role</label>
-                  <select id="role" class="inp">
+                  <select id="role" class="aegis-input">
                     <option value="Supply Chain">Supply Chain</option>
                     <option value="Risk & Compliance">Risk &amp; Compliance</option>
                     <option value="Procurement">Procurement</option>
@@ -180,44 +179,44 @@
               <div class="field">
                 <label>Primary operating regions</label>
                 <div class="chip-wrap" id="regionChips">
-                  <button type="button" class="chip selected">Asia-Pacific</button>
-                  <button type="button" class="chip selected">Europe</button>
-                  <button type="button" class="chip">North America</button>
-                  <button type="button" class="chip">Middle East</button>
-                  <button type="button" class="chip">Global</button>
+                  <button type="button" class="aegis-chip selected">Asia-Pacific</button>
+                  <button type="button" class="aegis-chip selected">Europe</button>
+                  <button type="button" class="aegis-chip">North America</button>
+                  <button type="button" class="aegis-chip">Middle East</button>
+                  <button type="button" class="aegis-chip">Global</button>
                 </div>
               </div>
 
               <div class="form-foot between">
                 <button type="button" id="backTo1" class="link-btn">← Back</button>
-                <button type="submit" id="step2Btn" class="continue-btn" disabled>Continue</button>
+                <button type="submit" id="step2Btn" class="aegis-btn primary sm" disabled>Continue</button>
               </div>
             </form>
           </section>
 
           <!-- STEP 3: RISK & DATA FOCUS -->
           <section id="step3" class="step-panel" hidden>
-            <h1>Risk &amp; data focus</h1>
+            <h1 class="t-h2">Risk &amp; data focus</h1>
             <p class="step-subtext">Choose what Aegis should monitor first and how you'd like to connect your data.</p>
 
             <form id="focusForm" class="stack top-gap" novalidate>
               <div class="field">
                 <label>Risk categories to watch</label>
                 <div class="chip-wrap" id="categoryChips">
-                  <button type="button" class="chip selected">Shipping &amp; logistics</button>
-                  <button type="button" class="chip selected">Sanctions</button>
-                  <button type="button" class="chip selected">Trade policy</button>
-                  <button type="button" class="chip">Geopolitics</button>
-                  <button type="button" class="chip">Natural hazards</button>
-                  <button type="button" class="chip">Cyber</button>
-                  <button type="button" class="chip">Financial</button>
-                  <button type="button" class="chip">Labour</button>
+                  <button type="button" class="aegis-chip selected">Shipping &amp; logistics</button>
+                  <button type="button" class="aegis-chip selected">Sanctions</button>
+                  <button type="button" class="aegis-chip selected">Trade policy</button>
+                  <button type="button" class="aegis-chip">Geopolitics</button>
+                  <button type="button" class="aegis-chip">Natural hazards</button>
+                  <button type="button" class="aegis-chip">Cyber</button>
+                  <button type="button" class="aegis-chip">Financial</button>
+                  <button type="button" class="aegis-chip">Labour</button>
                 </div>
               </div>
 
               <div class="field">
                 <label for="startSource">First data source</label>
-                <select id="startSource" class="inp">
+                <select id="startSource" class="aegis-input">
                   <option value="Google Sheets">Google Sheets (Suppliers &amp; routes)</option>
                   <option value="Airtable">Airtable</option>
                   <option value="QuickBooks">QuickBooks</option>
@@ -229,7 +228,7 @@
 
               <div class="form-foot between">
                 <button type="button" id="backTo2" class="link-btn">← Back</button>
-                <button type="submit" id="finishBtn" class="continue-btn">Create workspace →</button>
+                <button type="submit" id="finishBtn" class="aegis-btn primary sm">Create workspace →</button>
               </div>
             </form>
           </section>
@@ -239,17 +238,16 @@
             <div class="done-badge" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
             </div>
-            <h1>Your workspace is ready</h1>
+            <h1 class="t-h2">Your workspace is ready</h1>
             <p id="doneSummary" class="step-subtext"></p>
             <div class="done-actions">
-              <a href="./index.html" class="continue-btn link-pill">Open Aegis Map →</a>
+              <a href="./index.html" class="aegis-btn primary md">Open Aegis Map →</a>
               <button type="button" id="restartBtn" class="link-btn">Restart</button>
             </div>
           </section>
 
         </main>
 
-        <!-- Bottom Left Utility Links -->
         <footer class="bottom-links">
           <div id="signedOutLinks" class="link-group">
             <a href="./index.html">← Back to home</a>
@@ -345,7 +343,6 @@
           </g>
         </svg>
 
-        <!-- Floating Dark Stepper Card -->
         <div class="stepper-card">
           <ol id="stepperList" class="stepper-list">
             <li data-step="1">

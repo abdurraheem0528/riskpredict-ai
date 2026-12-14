@@ -1,0 +1,308 @@
+/* ==========================================================================
+   Aegis Design System v1.0 — Single Source of Truth
+   Shared tokens, typography, radii, elevation, and base UI primitives across
+   all Aegis marketing, auth, and onboarding pages.
+   ========================================================================== */
+
+:root {
+  /* 1. Surfaces (strict 5-step dark ramp) */
+  --bg-canvas: #090909;
+  --bg-chrome: #0d0d0e;
+  --bg-surface: #111111;
+  --bg-control: #161618;
+  --bg-control-hover: #1c1c1f;
+
+  /* 2. Borders */
+  --border-hairline: rgba(255, 255, 255, 0.06);
+  --border-control: rgba(255, 255, 255, 0.10);
+  --border-focus: rgba(255, 255, 255, 0.30);
+
+  /* 3. Text (strict 4-step ramp) */
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-muted: #71717a;
+  --text-faint: #52525b;
+
+  /* 4. Accents & Semantic Status */
+  --accent-primary: #ffffff;
+  --accent-primary-hover: #e4e4e7;
+  --accent-primary-fg: #090909;
+  --accent-data: #3b82f6;
+  --accent-data-hover: #60a5fa;
+  --accent-data-muted: #383c44;
+  --accent-data-muted-hover: #64748b;
+  --status-live: #34d399;
+  --status-warn: #f59e0b;
+  --status-risk: #f25430;
+
+  /* 5. Typography */
+  --font-sans: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* 6. Radii (strictly 4 values across the entire product) */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-pill: 9999px;
+
+  /* 7. Layout & Spacing */
+  --container-max: 1140px;
+  --container-pad: 24px;
+  --control-h-sm: 38px;
+  --control-h-md: 42px;
+  --control-h-lg: 46px;
+
+  /* 8. Elevation (clean directional seams — zero muddy halos) */
+  --shadow-overlap-left: -16px 0 36px -8px rgba(0, 0, 0, 0.55);
+  --shadow-overlap-right: -14px 4px 32px -6px rgba(0, 0, 0, 0.58);
+  --shadow-float: 0 24px 64px rgba(0, 0, 0, 0.65);
+
+  /* 9. Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 160ms;
+  --dur-base: 320ms;
+}
+
+/* Base Reset */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+::selection {
+  background: var(--accent-primary);
+  color: var(--accent-primary-fg);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.container {
+  width: 100%;
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding: 0 var(--container-pad);
+}
+
+/* Typography Helpers */
+.t-display {
+  margin: 0;
+  font-size: clamp(38px, 5vw, 56px);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.14;
+}
+
+.t-h1 {
+  margin: 0;
+  font-size: clamp(32px, 4vw, 44px);
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1.16;
+}
+
+.t-h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 400;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+}
+
+.t-h3 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.line-white {
+  display: block;
+  color: var(--text-primary);
+}
+
+.line-muted {
+  display: block;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Shared Primary & Secondary Pill Buttons */
+.aegis-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  font-family: inherit;
+  font-weight: 400;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    transform var(--dur-fast) var(--ease-out),
+    opacity var(--dur-fast) var(--ease-out);
+}
+
+.aegis-btn.sm {
+  height: var(--control-h-sm);
+  padding: 0 18px;
+  font-size: 13.5px;
+}
+
+.aegis-btn.md {
+  height: var(--control-h-md);
+  padding: 0 20px;
+  font-size: 14.5px;
+}
+
+.aegis-btn.lg {
+  height: var(--control-h-lg);
+  padding: 0 24px;
+  font-size: 15px;
+}
+
+.aegis-btn.primary {
+  background: var(--accent-primary);
+  color: var(--accent-primary-fg);
+}
+
+.aegis-btn.primary:hover:not(:disabled) {
+  background: var(--accent-primary-hover);
+  transform: translateY(-1px);
+}
+
+.aegis-btn.secondary {
+  background: var(--bg-control);
+  border-color: var(--border-control);
+  color: var(--text-primary);
+}
+
+.aegis-btn.secondary:hover:not(:disabled) {
+  background: var(--bg-control-hover);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.aegis-btn:disabled {
+  background: #46464b;
+  color: #141416;
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+/* Shared Form Controls (42px height, 10px radius) */
+.aegis-input {
+  width: 100%;
+  height: var(--control-h-md);
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-control);
+  border: 1px solid var(--border-control);
+  color: var(--text-primary);
+  font: 400 14px/1 var(--font-sans);
+  outline: none;
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    background-color var(--dur-fast) var(--ease-out);
+}
+
+.aegis-input::placeholder {
+  color: var(--text-faint);
+}
+
+.aegis-input:focus {
+  border-color: var(--border-focus);
+  background: var(--bg-control-hover);
+}
+
+select.aegis-input {
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%2371717a' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  padding-right: 34px;
+  cursor: pointer;
+}
+
+select.aegis-input option {
+  background: var(--bg-control);
+  color: var(--text-primary);
+}
+
+.aegis-check {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--bg-control);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  display: inline-grid;
+  place-content: center;
+  flex-shrink: 0;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease;
+}
+
+.aegis-check:checked {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.aegis-check:checked::after {
+  content: "";
+  width: 8px;
+  height: 5px;
+  border-left: 1.8px solid var(--accent-primary-fg);
+  border-bottom: 1.8px solid var(--accent-primary-fg);
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
+}
+
+.aegis-chip {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-control);
+  border: 1px solid var(--border-control);
+  color: var(--text-secondary);
+  font: 400 12.5px/1 var(--font-sans);
+  display: inline-flex;
+  align-items: center;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out),
+    border-color var(--dur-fast) var(--ease-out);
+}
+
+.aegis-chip:hover {
+  color: var(--text-primary);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.aegis-chip.selected {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary-fg);
+  font-weight: 500;
+}
