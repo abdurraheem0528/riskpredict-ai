@@ -41,9 +41,11 @@ WORKSPACE_TABLES = [
     "workspaces", "memberships", "connections", "sources", "column_mappings", "entities", "risks",
     "risk_evidence", "risk_history", "scenarios", "alerts", "audit_log", "webhook_events", "events", "worker_state",
     "chats", "chat_messages", "briefings", "uploads",
+    "security_policies", "compliance_regulations", "compliance_tasks", "compliance_documents",
+    "mitigation_tasks", "risk_comments", "notification_templates",
 ]  # fmt: skip
-ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions"])  # what rp_app can reach (under RLS)
-DEFINER_ONLY = ["rate_limits"]  # rp_app has no privilege at all; only biz.rate_hit() touches it
+ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
+DEFINER_ONLY = ["rate_limits", "password_reset_tokens"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
 
 
 # --- connections ------------------------------------------------------------------
@@ -118,6 +120,10 @@ def make_workspace(app_dsn: str, label: str) -> dict:
             "INSERT INTO biz.sessions (user_id, family_id, refresh_token_hash, expires_at) VALUES (%s, %s, %s, %s)",
             (user, uuid.uuid4(), secrets.token_bytes(32), NOW + timedelta(days=30)),
         )
+        c.execute(
+            "INSERT INTO biz.mfa_settings (user_id, secret_enc, enabled) VALUES (%s, %s, false)",
+            (user, secrets.token_bytes(32)),
+        )
     with tx(app_dsn, workspace=ws, user=user) as c:
         c.execute("INSERT INTO biz.workspaces (id, name) VALUES (%s, %s)", (ws, f"Workspace {label}"))
         c.execute("INSERT INTO biz.memberships (workspace_id, user_id, role) VALUES (%s, %s, 'owner')", (ws, user))
@@ -189,6 +195,37 @@ def make_workspace(app_dsn: str, label: str) -> dict:
         c.execute("INSERT INTO biz.uploads (workspace_id, connection_id, method, name, grid)"
                   " VALUES (%s, %s, 'spreadsheet', 'Suppliers', '[[\"Supplier\"], [\"Formosa\"]]')", (ws, up_conn))  # fmt: skip
         ids["upload_conn"] = up_conn
+        c.execute("INSERT INTO biz.security_policies (workspace_id) VALUES (%s)", (ws,))
+        reg_id = c.execute(
+            "INSERT INTO biz.compliance_regulations (workspace_id, code, title) VALUES (%s, 'ISO-27001', 'Security')"
+            " RETURNING id",
+            (ws,),
+        ).fetchone()[0]
+        c.execute(
+            "INSERT INTO biz.compliance_tasks (workspace_id, regulation_id, title, created_by)"
+            " VALUES (%s, %s, 'Review control', %s)",
+            (ws, reg_id, user),
+        )
+        c.execute(
+            "INSERT INTO biz.compliance_documents (workspace_id, regulation_ref, title, file_name, uploaded_by)"
+            " VALUES (%s, 'ISO-27001', 'Security Policy', 'policy.pdf', %s)",
+            (ws, user),
+        )
+        c.execute(
+            "INSERT INTO biz.mitigation_tasks (workspace_id, risk_id, title, created_by)"
+            " VALUES (%s, %s, 'Mitigate risk', %s)",
+            (ws, str(ids["risk"]), user),
+        )
+        c.execute(
+            "INSERT INTO biz.risk_comments (workspace_id, risk_id, author_user_id, author_name, body)"
+            " VALUES (%s, %s, %s, 'Owner', 'Initial review')",
+            (ws, str(ids["risk"]), user),
+        )
+        c.execute(
+            "INSERT INTO biz.notification_templates (workspace_id, channel, name, subject, body)"
+            " VALUES (%s, 'email', 'High risk', 'Alert', 'Risk threshold reached')",
+            (ws,),
+        )
     return ids
 
 
@@ -280,9 +317,10 @@ def test_workspace_a_cannot_read_b(two):
             seen = {r[0] for r in c.execute(sql.SQL("SELECT {} FROM biz.{}").format(sql.Identifier(ws_col), sql.Identifier(t)))}
             assert seen == {a["ws"]}, t
         assert c.execute("SELECT id FROM biz.risks WHERE id = %s", (b["risk"],)).fetchall() == []
-        # users: yourself and co-members only; sessions: only your own
+        # users: yourself and co-members only; sessions and mfa_settings: only your own
         assert {r[0] for r in c.execute("SELECT id FROM biz.users")} == {a["user"]}
         assert {r[0] for r in c.execute("SELECT user_id FROM biz.sessions")} == {a["user"]}
+        assert {r[0] for r in c.execute("SELECT user_id FROM biz.mfa_settings")} == {a["user"]}
 
 
 def test_workspace_a_cannot_write_b(two):
@@ -323,6 +361,7 @@ def test_missing_workspace_setting_returns_nothing(two):
     # a user id alone shows that user's own identity rows and nothing of any workspace's data
     with tx(logins["app"], user=a["user"]) as c:
         assert count(c, "users") == 1 and count(c, "sessions") == 1 and count(c, "memberships") == 1
+        assert count(c, "mfa_settings") == 1
         assert count(c, "workspaces") == 1  # listed through the membership, read-only
         for t in WORKSPACE_TABLES:
             if t not in ("workspaces", "memberships"):
@@ -384,6 +423,8 @@ def test_rp_app_cannot_bypass_rls(two):
         "DELETE FROM feeds.watch_terms",
         "SELECT count(*) FROM biz.rate_limits",
         "DELETE FROM biz.rate_limits",
+        "SELECT count(*) FROM biz.password_reset_tokens",
+        "DELETE FROM biz.password_reset_tokens",
         "UPDATE biz.events SET data = '{}'",
         "DELETE FROM biz.worker_state",
     ]
@@ -447,11 +488,25 @@ def test_definer_lookups_return_only_what_they_name(two):
         assert c.execute("SELECT * FROM biz.route_composio_account('missing')").fetchall() == []
         assert {r[0] for r in c.execute("SELECT workspace_id FROM biz.worker_workspace_ids()")} == {a["ws"], b["ws"]}
         assert c.execute("SELECT * FROM biz.auth_session_by_refresh_hash(%s)", (b"\0" * 32,)).fetchall() == []
-    with psycopg.connect(DSN) as conn:  # exactly six SECURITY DEFINER functions, all owned by rp_definer
+        assert c.execute("SELECT enabled FROM biz.auth_mfa_for_user(%s)", (a["user"],)).fetchall() == [(False,)]
+    with psycopg.connect(DSN) as conn:  # exactly ten SECURITY DEFINER functions, all owned by rp_definer
         rows = conn.execute("SELECT proname, pg_get_userbyid(proowner) FROM pg_proc"
                             " WHERE pronamespace = 'biz'::regnamespace AND prosecdef ORDER BY 1").fetchall()  # fmt: skip
-        assert rows == [(n, "rp_definer") for n in ("auth_session_by_refresh_hash", "auth_user_by_email", "rate_hit",
-                                                    "route_composio_account", "route_drive_channel", "worker_workspace_ids")]
+        assert rows == [
+            (n, "rp_definer")
+            for n in (
+                "admin_set_user_disabled",
+                "auth_consume_reset_token",
+                "auth_create_reset_token",
+                "auth_mfa_for_user",
+                "auth_session_by_refresh_hash",
+                "auth_user_by_email",
+                "rate_hit",
+                "route_composio_account",
+                "route_drive_channel",
+                "worker_workspace_ids",
+            )
+        ]
 
 
 def test_rate_hit_is_the_only_way_to_the_rate_limits(two):

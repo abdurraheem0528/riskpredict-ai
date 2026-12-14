@@ -5,9 +5,9 @@ Order inside every workspace transaction (contracts decisions 3 and 5):
 
 1. ``set_config('app.user_id', <token sub>, true)``: the user's own sessions and
    memberships become visible.
-2. Check that the token's session is not revoked, and read the caller's role in
-   the workspace. Not a member → ``404 not_found`` (ids don't leak); role too
-   low → ``403 forbidden``.
+2. Check that the token's session is not revoked, and read the caller's role and
+   portal_role in the workspace. Not a member → ``404 not_found`` (ids don't leak);
+   role too low or executive write → ``403 forbidden``.
 3. Only then ``set_config('app.workspace_id', <id>, true)``.
 
 The workspace comes from ``X-Workspace-Id``, except for ``/v1/workspaces/{id}…``,
@@ -17,6 +17,7 @@ on a pooled connection.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Iterator
@@ -32,6 +33,7 @@ from api.core.errors import Problem, bad_request, forbidden, not_found, unauthen
 from api.ratelimit import RateLimiter
 
 ROLE_RANK = {"viewer": 0, "editor": 1, "admin": 2, "owner": 3}
+PORTAL_ROLES = ("risk_manager", "compliance_officer", "executive", "system_admin", "analyst")
 
 
 @dataclass
@@ -72,7 +74,8 @@ _SESSION_OK = """
 SELECT EXISTS (SELECT 1 FROM biz.sessions s
                WHERE s.id = %(sid)s AND s.user_id = %(uid)s AND s.revoked_at IS NULL AND s.expires_at > now())
        AND EXISTS (SELECT 1 FROM biz.users u WHERE u.id = %(uid)s AND u.disabled_at IS NULL) AS ok,
-       (SELECT m.role FROM biz.memberships m WHERE m.workspace_id = %(ws)s AND m.user_id = %(uid)s) AS role
+       (SELECT m.role FROM biz.memberships m WHERE m.workspace_id = %(ws)s AND m.user_id = %(uid)s) AS role,
+       (SELECT m.portal_role FROM biz.memberships m WHERE m.workspace_id = %(ws)s AND m.user_id = %(uid)s) AS portal_role
 """
 
 
@@ -82,6 +85,7 @@ class Ctx:
     principal: Principal
     workspace_id: UUID | None = None
     role: str | None = None
+    portal_role: str | None = None
 
     @property
     def user_id(self) -> UUID:
@@ -116,9 +120,24 @@ class Ctx:
             if row["role"] is None:
                 raise not_found("workspace not found")
             self.role = row["role"]
+            self.portal_role = row["portal_role"]
             if ROLE_RANK[self.role] < ROLE_RANK[min_role]:
                 raise forbidden(f"this needs the {min_role} role")
+            if self.portal_role == "executive" and min_role != "viewer":
+                raise Problem(403, "forbidden", "Executive accounts have read-only access.")
             set_workspace(conn, self.workspace_id)
+            yield conn
+
+    @contextmanager
+    def tx_portal(
+        self,
+        min_role: str = "viewer",
+        allowed_portals: Collection[str] | None = None,
+    ) -> Iterator[psycopg.Connection]:
+        """A workspace transaction that also checks the caller's ``portal_role``."""
+        with self.tx(min_role) as conn:
+            if allowed_portals is not None and self.portal_role not in allowed_portals:
+                raise forbidden("your portal role does not allow this")
             yield conn
 
 
