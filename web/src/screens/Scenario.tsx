@@ -11,7 +11,7 @@ import { ApiError, errorText } from '../api/errors';
 import { useSession, canEdit } from '../app/Session';
 import { navigate, useLocation } from '../lib/router';
 import { CATEGORIES, LEVELS, levelOf, ago, plural, signed, scoreText, type RiskCategory } from '../lib/format';
-import { countryName, placeOf } from '../map/geo';
+import { countryName } from '../map/geo';
 import { useMap } from '../map/MapRoot';
 import { sheetPadding, useFit, boxOfPoints, type LonLat } from '../map/camera';
 import { DotsLayer } from '../map/layers';
@@ -27,8 +27,7 @@ import { usePlaced, useGazetteer } from '../map/data';
 import { Icon } from '../ui/Icon';
 import { ErrorState, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
-
-type Kind = 'route' | 'country' | 'fx' | 'sanction';
+import { FORM_CATEGORIES, describeShocks, formOf, shockPoints, type Kind } from './scenarioForm';
 const OPTIONS: { kind: Kind; name: string; hint: string }[] = [
   { kind: 'route', name: 'Choke point closes', hint: 'Shipping' },
   { kind: 'country', name: 'Event in a country', hint: 'Geopolitical or hazard' },
@@ -81,7 +80,15 @@ export function Scenario() {
   const [severity, setSeverity] = useState(80);
   const [move, setMove] = useState(10);
   const [result, setResult] = useState<ScenarioT | null>(null);
+  // `result` is a saved what-if the form can't show (several shocks, ports, other categories…):
+  // the title and a read-only line describe it, the map marks its places, and "Run again" reruns
+  // its inputs as saved. Any change in the form ends it, as it clears the result.
+  const [asSaved, setAsSaved] = useState(false);
   const [seeded, setSeeded] = useState(false);
+  // The saved what-if (?id=) last shown, and last read into the form: each happens once per id.
+  const [shownId, setShownId] = useState<string | null>(null);
+  const [filledId, setFilledId] = useState<string | null>(null);
+  const clear = () => { setResult(null); setAsSaved(false); };
 
   // Defaults once the lists arrive.
   useEffect(() => { if (!choke && chokepoints[0]) setChoke(chokepoints[0].id); }, [chokepoints, choke]);
@@ -89,10 +96,12 @@ export function Scenario() {
   useEffect(() => { if (!currency && currencies[0]) setCurrency(currencies[0]); }, [currencies, currency]);
   useEffect(() => { if (!entityId && sanctionable[0]) setEntityId(sanctionable[0].id); }, [sanctionable, entityId]);
 
-  // Coming from a risk: start from its kind of event, place and entity.
+  // Coming from a risk: start from its kind of event, place and entity. A saved what-if (?id=)
+  // wins over it.
+  const listsReady = !entities.isPending && !disruptions.isPending;
   useEffect(() => {
     const r = seed.data;
-    if (!r || seeded) return;
+    if (!r || seeded || savedId || !listsReady) return; // the choke point is looked up in the list
     setSeeded(true);
     if (r.category === 'sanctions') {
       setKind('sanction');
@@ -109,12 +118,30 @@ export function Scenario() {
       setCountry(r.countries[0]);
       setEventCat(r.category === 'logistics' || r.category === 'cyber' ? 'geopolitical' : r.category);
     }
-  }, [seed.data, seeded, chokepoints]);
+  }, [seed.data, seeded, savedId, listsReady, chokepoints]);
 
-  // A saved scenario opened from the list.
+  // A saved what-if (?id=: opened from the list, the chat or a link): its result at once...
+  const loaded = savedOne.data && savedOne.data.id === savedId ? savedOne.data : null;
   useEffect(() => {
-    if (savedOne.data) setResult(savedOne.data);
-  }, [savedOne.data]);
+    if (!loaded || shownId === loaded.id) return;
+    setShownId(loaded.id);
+    setResult(loaded);
+  }, [loaded, shownId]);
+  // ...and its inputs in the form, once the lists the pickers need have arrived. This runs after
+  // the "defaults once the lists arrive" effects, and they only fill empty fields, so they never
+  // overwrite it.
+  useEffect(() => {
+    if (!loaded || !listsReady || filledId === loaded.id) return;
+    setFilledId(loaded.id);
+    const f = formOf(loaded.inputs, { chokepoints: chokepoints.map((c) => c.id), countries, currencies, entities: sanctionable.map((e) => e.id), base: workspace.base_currency ?? null });
+    setAsSaved(!f);
+    if (!f) return;
+    setKind(f.kind);
+    if (f.kind === 'route') { setChoke(f.choke); setSeverity(f.severity); }
+    if (f.kind === 'country') { setCountry(f.country); setEventCat(f.eventCat); setSeverity(f.severity); }
+    if (f.kind === 'fx') { setCurrency(f.currency); setMove(f.move); }
+    if (f.kind === 'sanction') setEntityId(f.entityId);
+  }, [loaded, listsReady, filledId, chokepoints, countries, currencies, sanctionable, workspace.base_currency]);
 
   const cp = chokepoints.find((c) => c.id === choke);
   const ent = items.find((e) => e.id === entityId);
@@ -138,9 +165,15 @@ export function Scenario() {
     }
   })();
 
+  const saved1 = asSaved ? result : null; // the saved what-if shown as saved, not in the form
+  const savedLine = saved1 ? describeShocks(saved1.inputs, { chokepoint: (id) => chokepoints.find((c) => c.id === id)?.name, entity: (id) => items.find((e) => e.id === id)?.name }) : null;
+  // When a result is on screen, the title is its own name: it always describes what is shown.
+  const title = result ? result.name : spec?.title;
+  const sub = savedLine ? `${savedLine}. Run again reruns it as saved; pick an event to start a new one.` : spec?.sub;
+
   const run = useMutation({
     mutationFn: () =>
-      unwrap(api.POST('/v1/scenarios', { params: { header: wsh(ws) }, body: { name: spec!.title, inputs: { shocks: [spec!.shock] } } })),
+      unwrap(api.POST('/v1/scenarios', { params: { header: wsh(ws) }, body: saved1 ? { name: saved1.name, inputs: saved1.inputs } : { name: spec!.title, inputs: { shocks: [spec!.shock] } } })),
     onSuccess: (s) => {
       setResult(s);
       void qc.invalidateQueries({ queryKey: [ws, 'scenarios'] });
@@ -154,23 +187,29 @@ export function Scenario() {
   const res = result?.results ?? null;
   const affectedIds = useMemo(() => new Set(res?.changes.map((c) => c.entity_id) ?? []), [res]);
   const affected = useMemo(() => (placed ? { ...placed.fc, features: placed.fc.features.filter((f) => affectedIds.has(f.properties._id)) } : null), [placed, affectedIds]);
-  const shockAt = useMemo<[number, number] | null>(() => {
-    if (!ready) return null;
-    if (kind === 'route') return cp?.at ?? null;
-    if (kind === 'country') return placeOf({ countries: [country] });
-    if (kind === 'sanction') return placed?.fc.features.find((f) => f.properties._id === entityId)?.geometry.coordinates as [number, number] ?? null;
-    return null;
-  }, [ready, kind, cp, country, entityId, placed]);
-  const shockFc = useMemo<FeatureCollection<Point> | null>(
-    () => (shockAt ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: shockAt } }] } : null),
-    [shockAt],
+  // Where the shock happens: the form's one place, or every place a saved what-if names.
+  const shockAts = useMemo<LonLat[]>(
+    () =>
+      ready
+        ? shockPoints({
+            saved: saved1?.inputs ?? null, kind, choke, country, entityId,
+            chokepointAt: (id) => chokepoints.find((c) => c.id === id)?.at ?? null,
+            entityAt: (id) => (placed?.fc.features.find((f) => f.properties._id === id)?.geometry.coordinates as LonLat | undefined) ?? null,
+          })
+        : [],
+    [ready, saved1, kind, choke, country, entityId, placed, chokepoints],
   );
+  const shockFc = useMemo<FeatureCollection<Point> | null>(
+    () => (shockAts.length ? { type: 'FeatureCollection', features: shockAts.map((at) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: at } })) } : null),
+    [shockAts],
+  );
+  const shadeIsos = saved1 ? (saved1.inputs.shocks ?? []).flatMap((s) => (s.type === 'event' ? s.countries ?? [] : [])) : kind === 'country' && country ? [country] : [];
   const { map } = useMap();
   const P = usePalette();
   const lanes = useLanes(mapEntities.data, disruptions.data);
   const box = useMemo(
-    () => boxOfPoints([...(shockAt ? [shockAt] : []), ...((affected?.features ?? []).map((f) => f.geometry.coordinates as LonLat))]),
-    [shockAt, affected],
+    () => boxOfPoints([...shockAts, ...((affected?.features ?? []).map((f) => f.geometry.coordinates as LonLat))]),
+    [shockAts, affected],
   );
   useFit(map, box, () => sheetPadding('right', 400), 4);
 
@@ -181,7 +220,7 @@ export function Scenario() {
 
   return (
     <>
-      <CountryShade iso={kind === 'country' ? country : null} />
+      <CountryShade isos={shadeIsos} />
       {/* who it reaches stays bright; pills, heat and tint would show today's scores, not the what-if's */}
       <LanesLayer lanes={lanes} />
       <EntityMap data={placed?.fc ?? null} dimmed={res ? affectedIds : null} pills={0} heat={false} tint={false} />
@@ -193,8 +232,8 @@ export function Scenario() {
         <div className="sbody">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           <span className="lbl">What if</span>
-          <h1 className="h2">{spec?.title ?? 'Pick an event'}</h1>
-          <span className="t14">{spec?.sub ?? 'Choose what happens, then run it against your entities.'}</span>
+          <h1 className="h2">{title ?? 'Pick an event'}</h1>
+          <span className="t14">{sub ?? 'Choose what happens, then run it against your entities.'}</span>
         </div>
 
         <div className="opts" role="radiogroup" aria-label="Event">
@@ -203,10 +242,10 @@ export function Scenario() {
               key={o.kind}
               type="button"
               role="radio"
-              aria-checked={kind === o.kind}
-              className={`op${kind === o.kind ? ' on' : ''}`}
+              aria-checked={!saved1 && kind === o.kind}
+              className={`op${!saved1 && kind === o.kind ? ' on' : ''}`}
               disabled={!loadingLists && disabled[o.kind]}
-              onClick={() => { setKind(o.kind); setResult(null); }}
+              onClick={() => { setKind(o.kind); clear(); }}
             >
               <b>{o.name}</b>
               <span>{!loadingLists && disabled[o.kind] ? 'Nothing to pick yet' : o.hint}</span>
@@ -218,13 +257,13 @@ export function Scenario() {
           <SkeletonRows n={2} />
         ) : entities.isError ? (
           <ErrorState error={entities.error} retry={() => void entities.refetch()} />
-        ) : (
+        ) : saved1 ? null : (
           <>
             <div className="field">
               {kind === 'route' && (
                 <>
                   <label htmlFor="sc-pick">Choke point</label>
-                  <select id="sc-pick" className="sel" value={choke} onChange={(e) => { setChoke(e.target.value); setResult(null); }}>
+                  <select id="sc-pick" className="sel" value={choke} onChange={(e) => { setChoke(e.target.value); clear(); }}>
                     {chokepoints.map((c) => <option key={c.id} value={c.id}>{c.name}{c.status !== 'normal' ? ` · ${c.status}` : ''}</option>)}
                   </select>
                 </>
@@ -233,11 +272,11 @@ export function Scenario() {
                 <>
                   <label htmlFor="sc-pick">Country, from your entities</label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 140px', gap: 8 }}>
-                    <select id="sc-pick" className="sel" value={country} onChange={(e) => { setCountry(e.target.value); setResult(null); }}>
+                    <select id="sc-pick" className="sel" value={country} onChange={(e) => { setCountry(e.target.value); clear(); }}>
                       {countries.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
                     </select>
-                    <select className="sel" aria-label="Kind of event" value={eventCat} onChange={(e) => { setEventCat(e.target.value as RiskCategory); setResult(null); }}>
-                      {(['geopolitical', 'natural_hazard', 'trade_policy', 'labour'] as RiskCategory[]).map((c) => <option key={c} value={c}>{CATEGORIES[c].name}</option>)}
+                    <select className="sel" aria-label="Kind of event" value={eventCat} onChange={(e) => { setEventCat(e.target.value as RiskCategory); clear(); }}>
+                      {FORM_CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORIES[c].name}</option>)}
                     </select>
                   </div>
                 </>
@@ -245,7 +284,7 @@ export function Scenario() {
               {kind === 'fx' && (
                 <>
                   <label htmlFor="sc-pick">Currency you pay or sell in</label>
-                  <select id="sc-pick" className="sel" value={currency} onChange={(e) => { setCurrency(e.target.value); setResult(null); }}>
+                  <select id="sc-pick" className="sel" value={currency} onChange={(e) => { setCurrency(e.target.value); clear(); }}>
                     {currencies.map((c) => <option key={c} value={c}>{c} · {curName(c)}</option>)}
                   </select>
                 </>
@@ -253,7 +292,7 @@ export function Scenario() {
               {kind === 'sanction' && (
                 <>
                   <label htmlFor="sc-pick">Entity</label>
-                  <select id="sc-pick" className="sel" value={entityId} onChange={(e) => { setEntityId(e.target.value); setResult(null); }}>
+                  <select id="sc-pick" className="sel" value={entityId} onChange={(e) => { setEntityId(e.target.value); clear(); }}>
                     {sanctionable.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
                   </select>
                 </>
@@ -273,7 +312,7 @@ export function Scenario() {
                   max={kind === 'fx' ? 50 : 100}
                   step={kind === 'fx' ? 5 : 10}
                   value={kind === 'fx' ? move : severity}
-                  onChange={(e) => { (kind === 'fx' ? setMove : setSeverity)(Number(e.target.value)); setResult(null); }}
+                  onChange={(e) => { (kind === 'fx' ? setMove : setSeverity)(Number(e.target.value)); clear(); }}
                   style={{ ['--p' as string]: pctVar }}
                 />
               </div>
@@ -295,7 +334,7 @@ export function Scenario() {
         </div>
         <div className="sfoot">
         <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="b pri" style={{ flex: 1 }} disabled={!editor || !spec || run.isPending} onClick={() => run.mutate()}>
+          <button type="button" className="b pri" style={{ flex: 1 }} disabled={!editor || !(saved1 || spec) || run.isPending} onClick={() => run.mutate()}>
             {run.isPending && <span className="spin" />}
             {run.isPending ? 'Running' : result ? 'Run again' : 'Run what-if'}
           </button>
@@ -402,10 +441,11 @@ function SavedList({ items, current }: { items: S['ScenarioSummary'][]; current:
   );
 }
 
-/** Tint one country on the base map (uses the style's own `countries` source). */
-function CountryShade({ iso }: { iso: string | null }) {
+/** Tint countries on the base map (uses the style's own `countries` source). */
+function CountryShade({ isos }: { isos: string[] }) {
   const { map } = useMap();
   const P = usePalette();
+  const key = isos.join(',');
   useEffect(() => {
     if (!map) return;
     const id = 'shock-country';
@@ -413,11 +453,11 @@ function CountryShade({ iso }: { iso: string | null }) {
       if (!map.getLayer(id)) map.addLayer({ id, type: 'fill', source: 'countries', paint: { 'fill-color': P.high, 'fill-opacity': 0.12 * P.tintK }, filter: ['==', ['get', 'iso'], ''] }, map.getLayer(slotId('tint')) ? slotId('tint') : undefined);
       map.setPaintProperty(id, 'fill-color', P.high);
       map.setPaintProperty(id, 'fill-opacity', 0.12 * P.tintK);
-      map.setFilter(id, ['==', ['get', 'iso'], iso ?? '']);
+      map.setFilter(id, ['in', ['get', 'iso'], ['literal', key ? key.split(',') : []]]);
     } catch {
       /* style not ready */
     }
-  }, [map, iso, P]);
+  }, [map, key, P]);
   useEffect(() => () => {
     try {
       if (map?.getLayer('shock-country')) map.removeLayer('shock-country');
