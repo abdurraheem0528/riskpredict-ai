@@ -1,0 +1,1264 @@
+// System Admin Panel: overview & system health, workspace user & role management,
+// RBAC matrix, alert thresholds & notification templates, security/MFA policies, and immutable audit trail.
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  PORTAL_META,
+  disableMfa,
+  fetchAdminAuditLogs,
+  fetchAdminOverview,
+  fetchAdminUsers,
+  fetchPortalProfile,
+  fetchSecurityPolicy,
+  fetchTemplates,
+  fetchThresholds,
+  saveTemplate,
+  setupMfa,
+  updateSecurityPolicy,
+  updateThresholds,
+  updateUserRole,
+  updateUserStatus,
+  verifyMfa,
+  type NotificationTemplate,
+  type PortalRole,
+  type WorkspaceRole,
+} from '../api/portal';
+import { errorText } from '../api/errors';
+import { canAdmin, useSession } from '../app/Session';
+import { useToast } from '../app/Toast';
+import { fmtDate, fmtHm, fmtInt } from '../lib/format';
+import { Link, navigate } from '../lib/router';
+import { Icon, type IconName } from '../ui/Icon';
+import { ErrorState, SkeletonRows } from '../ui/parts';
+import './admin.css';
+
+type AdminTab = 'overview' | 'users' | 'rbac' | 'alerts' | 'security' | 'audit';
+type Channel = NotificationTemplate['channel'];
+
+const ALL_PORTAL_ROLES: PortalRole[] = ['system_admin', 'risk_manager', 'compliance_officer', 'executive', 'analyst'];
+
+const SECTIONS: { id: AdminTab; label: string; icon: IconName }[] = [
+  { id: 'overview', label: 'Overview & Health', icon: 'overview' },
+  { id: 'users', label: 'Users & Roles', icon: 'register' },
+  { id: 'rbac', label: 'RBAC Matrix', icon: 'cyber' },
+  { id: 'alerts', label: 'Thresholds & Templates', icon: 'alerts' },
+  { id: 'security', label: 'Security & MFA', icon: 'cyber' },
+  { id: 'audit', label: 'Audit Trail', icon: 'clock' },
+];
+
+type AccessLevel = 'Full Access' | 'Read / Write' | 'Read-Only' | 'No Access';
+
+const RBAC_MODULES: { module: string; perms: Record<PortalRole, AccessLevel> }[] = [
+  {
+    module: 'Risk Dashboard',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'Read / Write',
+      compliance_officer: 'Read-Only',
+      executive: 'Read-Only',
+      analyst: 'Read / Write',
+    },
+  },
+  {
+    module: 'Risk Register & Tasks',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'Read / Write',
+      compliance_officer: 'Read / Write',
+      executive: 'Read-Only',
+      analyst: 'Read / Write',
+    },
+  },
+  {
+    module: 'Scenarios',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'Read / Write',
+      compliance_officer: 'Read-Only',
+      executive: 'Read-Only',
+      analyst: 'Read / Write',
+    },
+  },
+  {
+    module: 'Compliance',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'Read-Only',
+      compliance_officer: 'Full Access',
+      executive: 'Read-Only',
+      analyst: 'Read-Only',
+    },
+  },
+  {
+    module: 'Executive Brief',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'Read-Only',
+      compliance_officer: 'Read-Only',
+      executive: 'Read-Only',
+      analyst: 'Read-Only',
+    },
+  },
+  {
+    module: 'Admin & Audit',
+    perms: {
+      system_admin: 'Full Access',
+      risk_manager: 'No Access',
+      compliance_officer: 'No Access',
+      executive: 'No Access',
+      analyst: 'No Access',
+    },
+  },
+];
+
+function portalRoleLabel(role: PortalRole): string {
+  return PORTAL_META[role]?.label ?? role;
+}
+
+function badgeClassForAccess(level: AccessLevel): string {
+  if (level === 'Full Access' || level === 'Read / Write') return 'abadge ok';
+  if (level === 'Read-Only') return 'abadge ro';
+  return 'abadge neutral';
+}
+
+function formatTs(iso: string | null | undefined): string {
+  if (!iso) return 'Never';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return `${fmtDate(d)}, ${fmtHm(d)}`;
+}
+
+function renderTemplateTokens(text: string, userName: string): string {
+  return text
+    .replace(/\{\{\s*risk_name\s*\}\}/g, 'Port of Rotterdam Shipping Congestion')
+    .replace(/\{\{\s*score\s*\}\}/g, '78')
+    .replace(/\{\{\s*user_name\s*\}\}/g, userName);
+}
+
+function csvCell(value: unknown): string {
+  const s = value == null ? '' : typeof value === 'string' ? value : JSON.stringify(value);
+  return `"${s.replace(/"/g, '""')}"`;
+}
+
+export function Admin() {
+  const { user, workspace, role, portalRole, mfaEnabled } = useSession();
+  const [tab, setTab] = useState<AdminTab>('overview');
+  const allowed = canAdmin(role) || portalRole === 'system_admin';
+
+  if (!allowed) {
+    return (
+      <div className="adenied-wrap">
+        <section className="adenied" role="region" aria-label="403 Access Restricted">
+          <span className="adenied-code">403 Forbidden</span>
+          <h1 className="h2">403 Access Restricted</h1>
+          <p className="body15" style={{ margin: 0 }}>
+            The System Admin Panel is protected by role-based access control (RBAC). Only workspace owners, admins,
+            or System Administrators can manage users, security policies, thresholds, and audit logs.
+          </p>
+          <p className="t13" style={{ margin: 0 }}>
+            Current workspace role: <strong className="ink">{role}</strong> ({portalRoleLabel(portalRole)}). Contact a
+            System Administrator if you need elevated permissions.
+          </p>
+          <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+            <button type="button" className="b pri" onClick={() => navigate('/dashboard')}>
+              Return to dashboard
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return (
+    <div className="apage">
+      <aside className="aside" aria-label="Admin sections">
+        <div className="aside-head">
+          <span className="aside-eyebrow">System Administration</span>
+          <h1 className="aside-title">{workspace.name}</h1>
+        </div>
+        <nav className="anav" aria-label="Admin navigation">
+          {SECTIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              className={`anav-btn${tab === s.id ? ' on' : ''}`}
+              aria-current={tab === s.id ? 'page' : undefined}
+              onClick={() => setTab(s.id)}
+            >
+              <Icon name={s.icon} size={16} />
+              <span>{s.label}</span>
+            </button>
+          ))}
+        </nav>
+      </aside>
+
+      <main className="amain">
+        {tab === 'overview' && <OverviewSection ws={workspace.id} />}
+        {tab === 'users' && <UsersSection ws={workspace.id} currentUserId={user.id} />}
+        {tab === 'rbac' && <RbacSection />}
+        {tab === 'alerts' && <AlertsSection ws={workspace.id} userName={user.display_name || user.email} />}
+        {tab === 'security' && <SecuritySection ws={workspace.id} initialMfaEnabled={mfaEnabled} />}
+        {tab === 'audit' && <AuditSection ws={workspace.id} />}
+      </main>
+    </div>
+  );
+}
+
+function OverviewSection({ ws }: { ws: string }) {
+  const q = useQuery({
+    queryKey: [ws, 'admin', 'overview'],
+    queryFn: () => fetchAdminOverview(ws),
+  });
+
+  if (q.isPending) return <SkeletonRows n={5} h={52} />;
+  if (q.isError) return <ErrorState error={q.error} title="System overview did not load" retry={() => void q.refetch()} />;
+
+  const d = q.data;
+  const raw = d as unknown as Record<string, number | string | undefined>;
+  const feedsOk = typeof d.feeds_up === 'number' ? d.feeds_up : Number(raw.feeds_ok ?? 0);
+  const feedsTotal = d.feeds_total ?? 0;
+  const audit24h = typeof d.recent_events_24h === 'number' ? d.recent_events_24h : Number(raw.audit_events_24h ?? 0);
+  const feedsHealthy = feedsTotal > 0 && feedsOk >= feedsTotal;
+
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>Overview &amp; System Health</h2>
+          <span className="t13">Workspace telemetry, global data feed ingestion status, and recent security activity.</span>
+        </div>
+        <div className="aheader-actions">
+          <Link to="/connect" className="abtn pri">
+            <Icon name="sources" size={14} />
+            Manage data sources
+          </Link>
+        </div>
+      </div>
+
+      <div className="akpis">
+        <div className="akpi">
+          <span className="akpi-label">Active users</span>
+          <span className="akpi-val">{fmtInt(d.active_users ?? 0)}</span>
+          <span className="akpi-sub">
+            {fmtInt(d.total_users ?? d.active_users ?? 0)} total workspace accounts
+          </span>
+        </div>
+        <div className="akpi">
+          <span className="akpi-label">Feeds health</span>
+          <span className="akpi-val">
+            {feedsOk} / {feedsTotal}
+          </span>
+          <span className="akpi-sub">{feedsHealthy ? 'All configured feeds live' : 'One or more feeds throttled or degraded'}</span>
+        </div>
+        <div className="akpi">
+          <span className="akpi-label">Open risks</span>
+          <span className="akpi-val">{fmtInt(d.open_risks ?? 0)}</span>
+          <span className="akpi-sub">Active scored risks in workspace</span>
+        </div>
+        <div className="akpi">
+          <span className="akpi-label">Audit events (24h)</span>
+          <span className="akpi-val">{fmtInt(audit24h)}</span>
+          <span className="akpi-sub">Recorded immutable governance logs</span>
+        </div>
+      </div>
+
+      <div className="agrid2">
+        <section className="acard" aria-label="API service status">
+          <div className="acard-head">
+            <h3>API &amp; Security Controls</h3>
+            <span className={d.api_status === 'down' ? 'abadge bad' : d.api_status === 'degraded' ? 'abadge warn' : 'abadge ok'}>
+              {d.api_status ?? 'healthy'}
+            </span>
+          </div>
+          <div className="kv">
+            <span>Tenant isolation</span>
+            <span>PostgreSQL RLS Enforced</span>
+          </div>
+          <div className="kv">
+            <span>MFA enrolled members</span>
+            <span>{fmtInt(d.mfa_enrolled_users ?? 0)}</span>
+          </div>
+          <div className="kv">
+            <span>Audit logging</span>
+            <span>Append-only enabled</span>
+          </div>
+        </section>
+
+        <section className="acard" aria-label="Ingestion pipeline status">
+          <div className="acard-head">
+            <h3>Data Ingestion &amp; Feeds</h3>
+            <span className={feedsHealthy ? 'abadge ok' : 'abadge warn'}>
+              {feedsHealthy ? 'Operational' : 'Degraded'}
+            </span>
+          </div>
+          <div className="kv">
+            <span>Live feeds</span>
+            <span>{feedsOk} of {feedsTotal}</span>
+          </div>
+          <div className="kv">
+            <span>Active sources</span>
+            <span>{fmtInt(d.active_sources ?? 0)}</span>
+          </div>
+          <div style={{ marginTop: 4 }}>
+            <Link to="/connect" className="abtn">
+              Open source connections
+              <Icon name="chev" size={14} />
+            </Link>
+          </div>
+        </section>
+      </div>
+    </>
+  );
+}
+
+function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const q = useQuery({
+    queryKey: [ws, 'admin', 'users'],
+    queryFn: () => fetchAdminUsers(ws),
+  });
+
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [nextTier, setNextTier] = useState<WorkspaceRole>('editor');
+  const [nextPortalRole, setNextPortalRole] = useState<PortalRole>('analyst');
+  const [reason, setReason] = useState('');
+  const [reasonErr, setReasonErr] = useState<string | null>(null);
+
+  const roleMut = useMutation({
+    mutationFn: (vars: { userId: string; role: WorkspaceRole; portal_role: PortalRole; reason: string }) =>
+      updateUserRole(ws, vars.userId, {
+        role: vars.role,
+        portal_role: vars.portal_role,
+        ...({ reason: vars.reason } as Record<string, unknown>),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      setEditingId(null);
+      setReason('');
+      setReasonErr(null);
+      toast({ text: 'User role updated and recorded in audit trail.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  const statusMut = useMutation({
+    mutationFn: (vars: { userId: string; status: 'active' | 'suspended' }) =>
+      updateUserStatus(ws, vars.userId, vars.status),
+    onSuccess: (_data, vars) => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      toast({ text: vars.status === 'suspended' ? 'User suspended.' : 'User reinstated.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  if (q.isPending) return <SkeletonRows n={5} h={44} />;
+  if (q.isError) return <ErrorState error={q.error} title="Workspace users did not load" retry={() => void q.refetch()} />;
+
+  const users = q.data.items ?? [];
+  const editingUser = users.find((u) => u.id === editingId) ?? null;
+
+  const openEditor = (u: (typeof users)[number]) => {
+    setEditingId(u.id);
+    setNextTier(u.role);
+    setNextPortalRole(u.portal_role);
+    setReason('');
+    setReasonErr(null);
+  };
+
+  const submitRole = (e: FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    const trimmed = reason.trim();
+    if (trimmed.length < 10) {
+      setReasonErr('Please provide an audit reason of at least 10 characters.');
+      return;
+    }
+    setReasonErr(null);
+    roleMut.mutate({ userId: editingUser.id, role: nextTier, portal_role: nextPortalRole, reason: trimmed });
+  };
+
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>Users &amp; Role Assignment</h2>
+          <span className="t13">
+            Assign workspace tiers and portal roles with mandatory audit justification. Self-role modification is blocked.
+          </span>
+        </div>
+      </div>
+
+      {editingUser && (
+        <form className="adrawer" onSubmit={submitRole} aria-label="Change user role">
+          <div className="acard-head">
+            <h3>Change role for {editingUser.display_name || editingUser.email}</h3>
+            <button type="button" className="abtn" onClick={() => setEditingId(null)}>
+              Cancel
+            </button>
+          </div>
+          <div className="aform-row">
+            <div className="field">
+              <label htmlFor="admin-role-tier">Workspace tier</label>
+              <select
+                id="admin-role-tier"
+                className="sel"
+                value={nextTier}
+                onChange={(e) => setNextTier(e.target.value as WorkspaceRole)}
+              >
+                <option value="owner">Owner</option>
+                <option value="admin">Admin</option>
+                <option value="editor">Editor</option>
+                <option value="viewer">Viewer (Read-Only)</option>
+              </select>
+            </div>
+            <div className="field">
+              <label htmlFor="admin-portal-role">Portal role</label>
+              <select
+                id="admin-portal-role"
+                className="sel"
+                value={nextPortalRole}
+                onChange={(e) => setNextPortalRole(e.target.value as PortalRole)}
+              >
+                {ALL_PORTAL_ROLES.map((pr) => (
+                  <option key={pr} value={pr}>
+                    {portalRoleLabel(pr)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="field">
+            <label htmlFor="admin-role-reason">
+              Audit reason <span className="t12">(required, minimum 10 characters)</span>
+            </label>
+            <textarea
+              id="admin-role-reason"
+              className="atextarea"
+              required
+              minLength={10}
+              placeholder="Explain why this user's role is changing (recorded in the immutable audit log)..."
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                if (reasonErr && e.target.value.trim().length >= 10) setReasonErr(null);
+              }}
+            />
+            <span className={reasonErr ? 'err' : 't12'}>
+              {reasonErr ?? `${reason.trim().length} / 10 characters minimum`}
+            </span>
+          </div>
+          <div className="aactions">
+            <button type="submit" className="abtn pri" disabled={roleMut.isPending || reason.trim().length < 10}>
+              {roleMut.isPending ? 'Saving...' : 'Save role change'}
+            </button>
+            <button type="button" className="abtn" onClick={() => setEditingId(null)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      <section className="acard" aria-label="Workspace users">
+        <div className="atable-wrap">
+          <table className="atable">
+            <thead>
+              <tr>
+                <th>Email</th>
+                <th>Name</th>
+                <th>Workspace Tier</th>
+                <th>Portal Role</th>
+                <th>MFA</th>
+                <th>Status</th>
+                <th>Last Sign-In</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {users.map((u) => {
+                const isSelf = u.id === currentUserId;
+                const rawUser = u as unknown as { disabled?: boolean; last_sign_in_at?: string | null };
+                const suspended = u.status === 'suspended' || Boolean(rawUser.disabled);
+                const lastSignIn = u.last_login_at ?? rawUser.last_sign_in_at ?? null;
+                return (
+                  <tr key={u.id}>
+                    <td>
+                      <span className="ink" style={{ fontWeight: 500 }}>{u.email}</span>
+                      {isSelf && <span className="t12" style={{ marginLeft: 6 }}>(You)</span>}
+                    </td>
+                    <td>{u.display_name || '—'}</td>
+                    <td>
+                      <span className="abadge neutral">{u.role}</span>
+                    </td>
+                    <td>
+                      <span className={u.portal_role === 'executive' ? 'abadge ro' : 'abadge neutral'}>
+                        {portalRoleLabel(u.portal_role)}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={u.mfa_enabled ? 'abadge ok' : 'abadge neutral'}>
+                        {u.mfa_enabled ? 'MFA On' : 'MFA Off'}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={suspended ? 'abadge bad' : 'abadge ok'}>
+                        {suspended ? 'Suspended' : 'Active'}
+                      </span>
+                    </td>
+                    <td className="t12 tnum">{formatTs(lastSignIn)}</td>
+                    <td>
+                      <div className="aactions">
+                        <button
+                          type="button"
+                          className="abtn"
+                          disabled={isSelf}
+                          title={isSelf ? 'You cannot modify your own role' : `Change role for ${u.email}`}
+                          onClick={() => openEditor(u)}
+                        >
+                          Change role
+                        </button>
+                        <button
+                          type="button"
+                          className={suspended ? 'abtn pri' : 'abtn danger'}
+                          disabled={isSelf || statusMut.isPending}
+                          title={isSelf ? 'You cannot suspend your own account' : undefined}
+                          onClick={() => statusMut.mutate({ userId: u.id, status: suspended ? 'active' : 'suspended' })}
+                        >
+                          {suspended ? 'Reinstate' : 'Suspend'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function RbacSection() {
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>RBAC Permissions Matrix</h2>
+          <span className="t13">Module-level permissions across all five RiskPredict enterprise roles.</span>
+        </div>
+      </div>
+
+      <div className="note info" role="note">
+        <Icon name="info" style={{ flex: 'none', marginTop: 1 }} />
+        <span>
+          <strong className="ink">Executive Read-Only Enforcement:</strong> The Executive portal role is strictly
+          Read-Only and enforced server-side on all write endpoints. Any mutation attempt by an Executive session
+          returns HTTP 403 Forbidden.
+        </span>
+      </div>
+
+      <section className="acard" aria-label="Role permissions matrix">
+        <div className="atable-wrap">
+          <table className="atable">
+            <thead>
+              <tr>
+                <th>Module</th>
+                {ALL_PORTAL_ROLES.map((pr) => (
+                  <th key={pr}>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                      <span>{portalRoleLabel(pr)}</span>
+                      {pr === 'executive' && <span className="abadge ro">Read-Only (Server-Enforced)</span>}
+                    </div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {RBAC_MODULES.map((row) => (
+                <tr key={row.module}>
+                  <td style={{ fontWeight: 600 }}>{row.module}</td>
+                  {ALL_PORTAL_ROLES.map((pr) => {
+                    const level = row.perms[pr];
+                    return (
+                      <td key={pr}>
+                        <span className={badgeClassForAccess(level)}>{level}</span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
+
+const CHANNELS: { id: Channel; label: string }[] = [
+  { id: 'email', label: 'Email' },
+  { id: 'in_app', label: 'In-App' },
+  { id: 'slack', label: 'Slack' },
+  { id: 'webhook', label: 'Webhook' },
+];
+
+function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+
+  const threshQ = useQuery({
+    queryKey: [ws, 'admin', 'thresholds'],
+    queryFn: () => fetchThresholds(ws),
+  });
+  const tplQ = useQuery({
+    queryKey: [ws, 'admin', 'templates'],
+    queryFn: () => fetchTemplates(ws),
+  });
+
+  const [alertMin, setAlertMin] = useState(60);
+  const [highThreshold, setHighThreshold] = useState(60);
+  const [criticalThreshold, setCriticalThreshold] = useState(80);
+  const [threshSynced, setThreshSynced] = useState(false);
+
+  useEffect(() => {
+    if (threshQ.data && !threshSynced) {
+      const raw = threshQ.data as unknown as Record<string, number | undefined>;
+      setAlertMin(threshQ.data.alert_score_min ?? raw.alert_min_score ?? 60);
+      setHighThreshold(threshQ.data.high_max ?? raw.high_threshold ?? 60);
+      setCriticalThreshold(threshQ.data.critical_min ?? raw.critical_threshold ?? 80);
+      setThreshSynced(true);
+    }
+  }, [threshQ.data, threshSynced]);
+
+  const [channel, setChannel] = useState<Channel>('email');
+  const [tplId, setTplId] = useState<string | undefined>(undefined);
+  const [tplKey, setTplKey] = useState('risk_high_email');
+  const [tplName, setTplName] = useState('High Risk Escalation');
+  const [tplSubject, setTplSubject] = useState('[RiskPredict] {{risk_name}} reached score {{score}}');
+  const [tplBody, setTplBody] = useState('Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires review.');
+  const [tplEnabled, setTplEnabled] = useState(true);
+
+  const templates = useMemo(() => tplQ.data?.items ?? [], [tplQ.data]);
+
+  const selectChannel = (ch: Channel) => {
+    setChannel(ch);
+    const match = templates.find((t) => t.channel === ch);
+    if (match) {
+      setTplId(match.id);
+      setTplKey(match.key || `risk_alert_${ch}`);
+      setTplName(match.name);
+      setTplSubject(match.subject ?? '');
+      setTplBody(match.body);
+      setTplEnabled(match.enabled ?? true);
+    } else {
+      setTplId(undefined);
+      setTplKey(`risk_alert_${ch}`);
+      setTplName(ch === 'email' ? 'High Risk Email Alert' : ch === 'in_app' ? 'In-App Escalation' : `${ch} Risk Alert`);
+      setTplSubject('[RiskPredict] {{risk_name}} reached score {{score}}');
+      setTplBody('Hello {{user_name}}, {{risk_name}} reached score {{score}}/100.');
+      setTplEnabled(true);
+    }
+  };
+
+  useEffect(() => {
+    if (templates.length > 0 && !tplId) {
+      const first = templates.find((t) => t.channel === channel) ?? templates[0];
+      if (first) {
+        setChannel(first.channel);
+        setTplId(first.id);
+        setTplKey(first.key || `risk_alert_${first.channel}`);
+        setTplName(first.name);
+        setTplSubject(first.subject ?? '');
+        setTplBody(first.body);
+        setTplEnabled(first.enabled ?? true);
+      }
+    }
+  }, [templates, channel, tplId]);
+
+  const saveThreshMut = useMutation({
+    mutationFn: () =>
+      updateThresholds(ws, {
+        alert_score_min: alertMin,
+        high_max: highThreshold,
+        critical_min: criticalThreshold,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'thresholds'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      toast({ text: 'Alert thresholds saved.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  const saveTplMut = useMutation({
+    mutationFn: () =>
+      saveTemplate(ws, {
+        ...(tplId ? { id: tplId } : {}),
+        key: tplKey.trim() || `risk_alert_${channel}`,
+        name: tplName.trim(),
+        channel,
+        subject: tplSubject.trim(),
+        body: tplBody,
+        enabled: tplEnabled,
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'templates'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      toast({ text: 'Notification template saved.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  if (threshQ.isPending || tplQ.isPending) return <SkeletonRows n={5} h={48} />;
+  if (threshQ.isError) return <ErrorState error={threshQ.error} title="Alert thresholds did not load" retry={() => void threshQ.refetch()} />;
+  if (tplQ.isError) return <ErrorState error={tplQ.error} title="Notification templates did not load" retry={() => void tplQ.refetch()} />;
+
+  const invalidOrder = criticalThreshold <= highThreshold;
+
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>Alert Thresholds &amp; Notification Templates</h2>
+          <span className="t13">Tune workspace risk scoring bands and customize multi-channel notification copy.</span>
+        </div>
+      </div>
+
+      <section className="acard" aria-label="Alert thresholds">
+        <div className="acard-head">
+          <h3>Risk Score Thresholds</h3>
+          <span className="t12">0–100 scoring scale</span>
+        </div>
+
+        <div className="athresh-item">
+          <div className="athresh-top">
+            <label htmlFor="thresh-min" style={{ fontWeight: 500 }}>Alert Min Score</label>
+            <span className="tnum" style={{ fontWeight: 600 }}>{alertMin}</span>
+          </div>
+          <input
+            id="thresh-min"
+            type="range"
+            className="rng"
+            min={0}
+            max={100}
+            value={alertMin}
+            style={{ '--p': `${alertMin}%` } as CSSProperties}
+            onChange={(e) => setAlertMin(Number(e.target.value))}
+          />
+          <span className="t12">Minimum risk score required to trigger workspace alerts.</span>
+        </div>
+
+        <div className="athresh-item">
+          <div className="athresh-top">
+            <label htmlFor="thresh-high" style={{ fontWeight: 500 }}>High Threshold</label>
+            <span className="tnum tx-high" style={{ fontWeight: 600 }}>{highThreshold}</span>
+          </div>
+          <input
+            id="thresh-high"
+            type="range"
+            className="rng"
+            min={10}
+            max={95}
+            value={highThreshold}
+            style={{ '--p': `${highThreshold}%` } as CSSProperties}
+            onChange={(e) => setHighThreshold(Number(e.target.value))}
+          />
+        </div>
+
+        <div className="athresh-item">
+          <div className="athresh-top">
+            <label htmlFor="thresh-crit" style={{ fontWeight: 500 }}>Critical Threshold</label>
+            <span className="tnum tx-crit" style={{ fontWeight: 600 }}>{criticalThreshold}</span>
+          </div>
+          <input
+            id="thresh-crit"
+            type="range"
+            className="rng"
+            min={20}
+            max={100}
+            value={criticalThreshold}
+            style={{ '--p': `${criticalThreshold}%` } as CSSProperties}
+            onChange={(e) => setCriticalThreshold(Number(e.target.value))}
+          />
+        </div>
+
+        {invalidOrder && <span className="err">Critical threshold must be greater than High threshold.</span>}
+
+        <div className="aactions">
+          <button
+            type="button"
+            className="abtn pri"
+            disabled={invalidOrder || saveThreshMut.isPending}
+            onClick={() => saveThreshMut.mutate()}
+          >
+            {saveThreshMut.isPending ? 'Saving...' : 'Save thresholds'}
+          </button>
+        </div>
+      </section>
+
+      <section className="acard" aria-label="Notification templates">
+        <div className="acard-head">
+          <h3>Notification Templates</h3>
+          <div className="atpl-list" role="tablist" aria-label="Notification channels">
+            {CHANNELS.map((ch) => (
+              <button
+                key={ch.id}
+                type="button"
+                role="tab"
+                aria-selected={channel === ch.id}
+                className={`abtn${channel === ch.id ? ' pri' : ''}`}
+                onClick={() => selectChannel(ch.id)}
+              >
+                {ch.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="agrid2">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="field">
+              <label htmlFor="tpl-name">Template name</label>
+              <input id="tpl-name" className="inp" value={tplName} onChange={(e) => setTplName(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="tpl-subject">Subject / Headline</label>
+              <input id="tpl-subject" className="inp" value={tplSubject} onChange={(e) => setTplSubject(e.target.value)} />
+            </div>
+            <div className="field">
+              <label htmlFor="tpl-body">
+                Message body <span className="t12">(tokens: {'{{risk_name}}'}, {'{{score}}'}, {'{{user_name}}'})</span>
+              </label>
+              <textarea id="tpl-body" className="atextarea" value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
+            </div>
+            <label className="acheck">
+              <input type="checkbox" checked={tplEnabled} onChange={(e) => setTplEnabled(e.target.checked)} />
+              <span>Template active</span>
+            </label>
+            <div className="aactions">
+              <button
+                type="button"
+                className="abtn pri"
+                disabled={saveTplMut.isPending || !tplName.trim() || !tplBody.trim()}
+                onClick={() => saveTplMut.mutate()}
+              >
+                {saveTplMut.isPending ? 'Saving...' : 'Save template'}
+              </button>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span className="lbl">Live Token Preview</span>
+            <div className="apreview" aria-label="Template preview">
+              {tplSubject && (
+                <div>
+                  <span className="t12">Subject: </span>
+                  <strong>{renderTemplateTokens(tplSubject, userName)}</strong>
+                </div>
+              )}
+              <div>{renderTemplateTokens(tplBody, userName)}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnabled: boolean }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+
+  const policyQ = useQuery({
+    queryKey: [ws, 'admin', 'security-policy'],
+    queryFn: () => fetchSecurityPolicy(ws),
+  });
+  const profileQ = useQuery({
+    queryKey: ['portal-profile'],
+    queryFn: () => fetchPortalProfile(ws),
+  });
+
+  const [mfaRoles, setMfaRoles] = useState<PortalRole[]>(['system_admin', 'compliance_officer']);
+  const [sessionTimeout, setSessionTimeout] = useState(30);
+  const [minPwLen, setMinPwLen] = useState(12);
+  const [retentionDays, setRetentionDays] = useState(365);
+  const [synced, setSynced] = useState(false);
+
+  useEffect(() => {
+    if (policyQ.data && !synced) {
+      const raw = policyQ.data as unknown as {
+        mfa_enforced_roles?: PortalRole[];
+        password_min_length?: number;
+        retention_days?: number;
+      };
+      if (Array.isArray(raw.mfa_enforced_roles)) {
+        setMfaRoles(raw.mfa_enforced_roles);
+      } else if (policyQ.data.require_mfa) {
+        setMfaRoles(['system_admin', 'compliance_officer']);
+      } else {
+        setMfaRoles([]);
+      }
+      setSessionTimeout(policyQ.data.session_timeout_minutes ?? 30);
+      setMinPwLen(policyQ.data.min_password_length ?? raw.password_min_length ?? 12);
+      setRetentionDays(policyQ.data.audit_retention_days ?? raw.retention_days ?? 365);
+      setSynced(true);
+    }
+  }, [policyQ.data, synced]);
+
+  const [mfaSetup, setMfaSetup] = useState<{ secret: string; otpauth_url: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [disableSecret, setDisableSecret] = useState('');
+
+  const isMfaOn = profileQ.data?.mfa_enabled ?? initialMfaEnabled;
+
+  const savePolicyMut = useMutation({
+    mutationFn: () =>
+      updateSecurityPolicy(ws, {
+        require_mfa: mfaRoles.length > 0,
+        session_timeout_minutes: sessionTimeout,
+        min_password_length: minPwLen,
+        audit_retention_days: retentionDays,
+        ...({ mfa_enforced_roles: mfaRoles } as Record<string, unknown>),
+      }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'security-policy'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      toast({ text: 'Security & retention policy updated.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  const setupMfaMut = useMutation({
+    mutationFn: () => setupMfa(),
+    onSuccess: (data) => {
+      setMfaSetup({ secret: data.secret, otpauth_url: data.otpauth_url });
+      setMfaCode('');
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  const verifyMfaMut = useMutation({
+    mutationFn: (code: string) => verifyMfa(code),
+    onSuccess: () => {
+      setMfaSetup(null);
+      setMfaCode('');
+      void qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      toast({ text: '2FA Authenticator enabled for your account.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  const disableMfaMut = useMutation({
+    mutationFn: (password: string) => disableMfa(password),
+    onSuccess: () => {
+      setDisableSecret('');
+      void qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      toast({ text: '2FA Authenticator disabled.' });
+    },
+    onError: (err) => toast({ text: errorText(err) }),
+  });
+
+  if (policyQ.isPending) return <SkeletonRows n={5} h={48} />;
+  if (policyQ.isError) return <ErrorState error={policyQ.error} title="Security policy did not load" retry={() => void policyQ.refetch()} />;
+
+  const toggleMfaRole = (pr: PortalRole) => {
+    setMfaRoles((prev) => (prev.includes(pr) ? prev.filter((x) => x !== pr) : [...prev, pr]));
+  };
+
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>Security &amp; MFA Policies</h2>
+          <span className="t13">Enforce multi-factor authentication, session timeouts, password strength, and data retention.</span>
+        </div>
+      </div>
+
+      <section className="acard" aria-label="Workspace security policy">
+        <h3>Workspace Security Policy</h3>
+        <div className="field">
+          <span className="lbl">MFA-enforced portal roles</span>
+          <div className="amfa-roles">
+            {ALL_PORTAL_ROLES.map((pr) => (
+              <label key={pr} className="acheck">
+                <input
+                  type="checkbox"
+                  checked={mfaRoles.includes(pr)}
+                  onChange={() => toggleMfaRole(pr)}
+                />
+                <span>{portalRoleLabel(pr)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="aform-row">
+          <div className="field">
+            <label htmlFor="sec-timeout">Session timeout (5–120 minutes)</label>
+            <input
+              id="sec-timeout"
+              type="number"
+              className="inp"
+              min={5}
+              max={120}
+              value={sessionTimeout}
+              onChange={(e) => setSessionTimeout(Math.max(5, Math.min(120, Number(e.target.value) || 5)))}
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="sec-pwlen">Minimum password length</label>
+            <input
+              id="sec-pwlen"
+              type="number"
+              className="inp"
+              min={8}
+              max={64}
+              value={minPwLen}
+              onChange={(e) => setMinPwLen(Math.max(8, Math.min(64, Number(e.target.value) || 12)))}
+            />
+          </div>
+        </div>
+
+        <div className="field" style={{ maxWidth: 320 }}>
+          <label htmlFor="sec-retention">Data retention period (30–3650 days)</label>
+          <input
+            id="sec-retention"
+            type="number"
+            className="inp"
+            min={30}
+            max={3650}
+            value={retentionDays}
+            onChange={(e) => setRetentionDays(Math.max(30, Math.min(3650, Number(e.target.value) || 30)))}
+          />
+        </div>
+
+        <div className="aactions">
+          <button type="button" className="abtn pri" disabled={savePolicyMut.isPending} onClick={() => savePolicyMut.mutate()}>
+            {savePolicyMut.isPending ? 'Saving...' : 'Save security policy'}
+          </button>
+        </div>
+      </section>
+
+      <section className="acard" aria-label="Two-factor authentication enrollment">
+        <div className="acard-head">
+          <h3>Your 2FA / TOTP Authenticator</h3>
+          <span className={isMfaOn ? 'abadge ok' : 'abadge neutral'}>
+            {isMfaOn ? '2FA Enabled' : '2FA Not Enrolled'}
+          </span>
+        </div>
+
+        {!isMfaOn ? (
+          <>
+            <p className="t13" style={{ margin: 0 }}>
+              Protect your administrator account with a time-based one-time password (TOTP) authenticator app.
+            </p>
+            {!mfaSetup ? (
+              <div className="aactions">
+                <button type="button" className="abtn pri" disabled={setupMfaMut.isPending} onClick={() => setupMfaMut.mutate()}>
+                  {setupMfaMut.isPending ? 'Generating secret...' : 'Set up 2FA Authenticator'}
+                </button>
+              </div>
+            ) : (
+              <div className="adrawer">
+                <div className="field">
+                  <span className="lbl">Manual setup secret (Base32)</span>
+                  <div className="acode">{mfaSetup.secret}</div>
+                </div>
+                <div className="field">
+                  <span className="lbl">Authenticator URI</span>
+                  <div className="acode">{mfaSetup.otpauth_url}</div>
+                </div>
+                <div className="field" style={{ maxWidth: 240 }}>
+                  <label htmlFor="mfa-verify-code">6-digit verification code</label>
+                  <input
+                    id="mfa-verify-code"
+                    className="inp tnum"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    value={mfaCode}
+                    onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  />
+                </div>
+                <div className="aactions">
+                  <button
+                    type="button"
+                    className="abtn pri"
+                    disabled={verifyMfaMut.isPending || mfaCode.length !== 6}
+                    onClick={() => verifyMfaMut.mutate(mfaCode)}
+                  >
+                    {verifyMfaMut.isPending ? 'Verifying...' : 'Verify & Enable 2FA'}
+                  </button>
+                  <button type="button" className="abtn" onClick={() => setMfaSetup(null)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <p className="t13" style={{ margin: 0 }}>
+              Two-factor authentication is active on your account. Confirm your password to disable 2FA.
+            </p>
+            <div className="afilters">
+              <input
+                aria-label="Confirm password to disable 2FA"
+                type="password"
+                className="inp"
+                placeholder="Account password"
+                value={disableSecret}
+                onChange={(e) => setDisableSecret(e.target.value)}
+              />
+              <button
+                type="button"
+                className="abtn danger"
+                disabled={disableMfaMut.isPending || !disableSecret.trim()}
+                onClick={() => disableMfaMut.mutate(disableSecret.trim())}
+              >
+                {disableMfaMut.isPending ? 'Disabling...' : 'Disable 2FA'}
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+    </>
+  );
+}
+
+function AuditSection({ ws }: { ws: string }) {
+  const [actionFilter, setActionFilter] = useState('');
+  const [search, setSearch] = useState('');
+
+  const q = useQuery({
+    queryKey: [ws, 'admin', 'audit', actionFilter],
+    queryFn: () =>
+      fetchAdminAuditLogs(ws, {
+        ...(actionFilter ? { action: actionFilter } : {}),
+        limit: 200,
+      }),
+  });
+
+  const logs = useMemo(() => q.data?.items ?? [], [q.data]);
+
+  const filtered = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return logs.filter((entry) => {
+      if (actionFilter && entry.action !== actionFilter) return false;
+      if (!term) return true;
+      const hay = `${entry.actor_name ?? ''} ${entry.actor_email ?? ''} ${entry.action} ${entry.target_type ?? ''} ${entry.target_id ?? ''} ${JSON.stringify(entry.details ?? {})}`.toLowerCase();
+      return hay.includes(term);
+    });
+  }, [logs, actionFilter, search]);
+
+  const exportCsv = () => {
+    const header = ['Timestamp', 'Actor', 'Action', 'Target Type', 'Target ID', 'Details'];
+    const rows = filtered.map((e) => [
+      csvCell(e.created_at),
+      csvCell(e.actor_email ?? e.actor_name ?? ''),
+      csvCell(e.action),
+      csvCell(e.target_type ?? ''),
+      csvCell(e.target_id ?? ''),
+      csvCell(e.details ?? {}),
+    ]);
+    const csv = [header.map(csvCell).join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `riskpredict-audit-${ws.slice(0, 8)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  if (q.isPending) return <SkeletonRows n={6} h={42} />;
+  if (q.isError) return <ErrorState error={q.error} title="Audit trail did not load" retry={() => void q.refetch()} />;
+
+  return (
+    <>
+      <div className="aheader">
+        <div className="aheader-text">
+          <h2>Immutable Audit Trail</h2>
+          <span className="t13">Append-only governance log of role changes, policy updates, and compliance events.</span>
+        </div>
+        <div className="aheader-actions">
+          <button type="button" className="abtn pri" onClick={exportCsv}>
+            <Icon name="export" size={14} />
+            Export CSV
+          </button>
+        </div>
+      </div>
+
+      <section className="acard" aria-label="Audit logs">
+        <div className="afilters">
+          <input
+            aria-label="Filter audit logs"
+            className="inp"
+            placeholder="Search actor, target, or details..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <select
+            aria-label="Filter by action"
+            className="sel"
+            value={actionFilter}
+            onChange={(e) => setActionFilter(e.target.value)}
+          >
+            <option value="">All actions</option>
+            <option value="user.role_updated">user.role_updated</option>
+            <option value="user.status_updated">user.status_updated</option>
+            <option value="thresholds.updated">thresholds.updated</option>
+            <option value="template.saved">template.saved</option>
+            <option value="security.policy_updated">security.policy_updated</option>
+            <option value="mfa.enabled">mfa.enabled</option>
+            <option value="mfa.disabled">mfa.disabled</option>
+          </select>
+        </div>
+
+        <div className="atable-wrap">
+          <table className="atable">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Details</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="t13">
+                    No audit events match the current filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="t12 tnum" style={{ whiteSpace: 'nowrap' }}>{formatTs(entry.created_at)}</td>
+                    <td>{entry.actor_email || entry.actor_name || 'System'}</td>
+                    <td>
+                      <span className="abadge neutral">{entry.action}</span>
+                    </td>
+                    <td className="t12">
+                      {[entry.target_type, entry.target_id].filter(Boolean).join(': ') || '—'}
+                    </td>
+                    <td>
+                      <code className="acode" style={{ display: 'inline-block', padding: '3px 6px' }}>
+                        {JSON.stringify(entry.details ?? {})}
+                      </code>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  );
+}
