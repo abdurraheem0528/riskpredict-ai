@@ -5,7 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { signIn, signUp } from '../api/auth';
 import { setWorkspaceId } from '../api/workspace';
 import { ApiError, errorText } from '../api/errors';
-import { Link, navigate } from '../lib/router';
+import { DASHBOARD_PATH, Link, navigate } from '../lib/router';
 import { Icon } from '../ui/Icon';
 
 export function SignIn({ mode }: { mode: 'sign-in' | 'sign-up' }) {
@@ -30,7 +30,7 @@ export function SignIn({ mode }: { mode: 'sign-in' | 'sign-up' }) {
         : await signIn(email, password);
       qc.clear();
       if (r.workspace_id) setWorkspaceId(r.workspace_id);
-      navigate('/', { replace: true });
+      navigate(DASHBOARD_PATH, { replace: true });
     } catch (err) {
       setError(err);
     } finally {

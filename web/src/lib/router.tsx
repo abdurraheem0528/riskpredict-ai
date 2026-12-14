@@ -33,10 +33,17 @@ const subscribe = (l: () => void) => {
 
 /**
  * Other addresses for a route. The nav calls the Connect screen "Sources", so `/sources`
- * opens it too, and `/overview` is the Overview at `/` (web/public/_redirects sends both there
- * on Cloudflare Pages as well). `/risks` and `/register` are both the Risks list.
+ * opens it too, and `/overview` opens the dashboard (Cloudflare Pages redirects it too). `/risks` and `/register` are both the Risks list.
  */
-export const ALIASES: Record<string, string> = { '/sources': '/connect', '/overview': '/' };
+export const DASHBOARD_PATH = '/dashboard';
+
+// Existing app navigation to `/` still points to the dashboard. The public landing page
+// is a separate document, outside the app router.
+export const ALIASES: Record<string, string> = {
+  '/': DASHBOARD_PATH,
+  '/sources': '/connect',
+  '/overview': DASHBOARD_PATH,
+};
 
 /** `/sources?x=1` → `/connect?x=1`, `/register/` → `/register`; anything else unchanged. */
 export function canonical(href: string): string {

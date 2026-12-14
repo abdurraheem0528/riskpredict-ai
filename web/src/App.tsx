@@ -7,7 +7,7 @@ import { SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
 import { TopBar, useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
-import { match, navigate, useLocation } from './lib/router';
+import { DASHBOARD_PATH, match, navigate, useLocation } from './lib/router';
 import { SignIn } from './screens/SignIn';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
@@ -63,7 +63,7 @@ function Root() {
 
   useEffect(() => {
     if (status === 'signed-out' && !authPath) navigate('/sign-in', { replace: true });
-    if (status === 'signed-in' && authPath) navigate('/', { replace: true });
+    if (status === 'signed-in' && authPath) navigate(DASHBOARD_PATH, { replace: true });
   }, [status, authPath]);
 
   if (!API_CONFIGURED)
@@ -152,7 +152,7 @@ function Screen() {
   if ((m = match('/sources/:id/confirm', path))) return <Confirm key={m.id} id={m.id} />;
   if (path === '/connect') return <Connect />;
 
-  if (path === '/' || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
+  if (path === DASHBOARD_PATH || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
     if (sources.isPending || connections.isPending) return null;
     if (sources.isError || connections.isError)
       return (
@@ -171,9 +171,9 @@ function Screen() {
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
     if (path === '/executive') return <Executive key={`${workspace.id}:exec`} />;
-    // The Risks list answers at /register (its first address) and at /risks; / is the assistant
+    // The Risks list answers at /register and /risks. The dashboard is the assistant
     // beside the globe.
-    if (path === '/') return <Home key={workspace.id} />;
+    if (path === DASHBOARD_PATH) return <Home key={workspace.id} />;
     return <Main key={`${workspace.id}:risks`} />;
   }
   return (

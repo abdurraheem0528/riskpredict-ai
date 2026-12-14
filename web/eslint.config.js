@@ -4,7 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist', 'src/api/schema.d.ts', 'test-results', 'playwright-report', 'screenshots'] },
+  { ignores: ['dist', 'src/api/schema.d.ts', 'test-results', 'playwright-report', 'screenshots', 'public/landing/assets/cobe.js'] },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
     files: ['**/*.{ts,tsx}'],
@@ -24,5 +24,9 @@ export default tseslint.config(
     files: ['**/*.{js,mjs}'],
     extends: [js.configs.recommended],
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: globals.node },
+  },
+  {
+    files: ['public/landing/assets/*.js'],
+    languageOptions: { globals: globals.browser },
   },
 );

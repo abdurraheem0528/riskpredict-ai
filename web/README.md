@@ -59,7 +59,7 @@ src/
   live/       the live sequence: what a poll plays, map effects, count-ups, list motion, live dot
   map/        the one MapLibre map (globe or flat), the satellite imagery, layers as components,
               camera, sea lanes, strait circles, placing features, static lookups
-  screens/    SignIn, Empty, Connect, Confirm, Home (the assistant and the globe, on /), Main (the
+  screens/    SignIn, Empty, Connect, Confirm, Home (the assistant and the globe, on /dashboard), Main (the
               Risks list), RiskView, Scenario
   ui/         icons (copied from System-Icons), shared parts, the score scale, risk rows
   styles.css  tokens (light and night) and parts; map/map.css and live/live.css beside their code
@@ -198,9 +198,13 @@ of type `country`/`port` are joined on `place_key` the same way.
 The 1:50m set is used (not 1:110m) because 1:110m has no Singapore, Hong Kong, Bahrain or
 Malta. `ports.json` and `centroids.json` load once, in parallel with MapLibre.
 
+## Public homepage
+
+`/` and `/es/` serve the static landing pages in `public/landing`. Sign-in and signup open the app on the same origin and take authenticated users to `/dashboard`.
+
 ## The assistant
 
-The home screen (`/`) is the assistant beside the satellite globe (`screens/Home.tsx`,
+The dashboard (`/dashboard`) is the assistant beside the satellite globe (`screens/Home.tsx`,
 `assistant/`), against the assistant API of PR #34 (`docs/contracts/openapi.yaml`). The engine
 decides, the assistant explains: **every number on screen comes from the briefing's fields and
 the cards the server builds, never from the reply's text**, which is shown as plain prose.
@@ -353,7 +357,7 @@ suppliers ship through it", `lib/story.ts`).
   The top three stories are its risks card; each opens the risk page.
 - The legend says "N of M feeds live" from feed health, or names a broken source with Fix.
 
-**Risks** (the tab, at `/register` and `/risks`, also as `/risks?category=…`; `/overview` is `/`)
+**Risks** (the tab, at `/register` and `/risks`, also as `/risks?category=…`; `/overview` redirects to `/dashboard`)
 - The phone design's list, used at every width: "Highest first" / "Newest first" in a menu,
   category chips with counts on one scrolling row, and "Show more" paging.
 

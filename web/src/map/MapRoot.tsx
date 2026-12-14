@@ -7,6 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson';
 import type { GeoJSONSource, Map as MlMap, StyleSpecification } from 'maplibre-gl';
 import { D2, reducedMotion } from '../lib/motion';
+import { canonical, DASHBOARD_PATH } from '../lib/router';
 import { onThemeChange, palette } from '../lib/theme';
 import { allCentroids, loadGazetteer } from './geo';
 import { FONT, addLabelImages, loadMapFonts } from './labels';
@@ -88,11 +89,11 @@ function style(proj: Projection): StyleSpecification {
 export const WIDE_START = { center: [20, 22] as [number, number], zoom: 0.8 };
 export { WORLD } from './camera';
 
-/** The overview (signed in, on / or /register) opens wide, for the opening move. */
+/** The overview (signed in, on /dashboard or /register) opens wide, for the opening move. */
 function opensOnOverview() {
   try {
-    const p = window.location.pathname.replace(/\/+$/, '') || '/';
-    return (p === '/' || p === '/register') && !!localStorage.getItem('rp.refresh');
+    const p = canonical(window.location.pathname);
+    return (p === DASHBOARD_PATH || p === '/register') && !!localStorage.getItem('rp.refresh');
   } catch {
     return false;
   }

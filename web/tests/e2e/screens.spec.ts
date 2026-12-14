@@ -155,10 +155,22 @@ async function fitsEachWindow(page: Page, project: string, total: number) {
 test.describe('signed out', () => {
   test.use({ signedIn: false });
   test('sign in', async ({ page }, info) => {
-    await page.goto('/');
+    await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     await mapSettled(page);
     await shot(page, '0-sign-in', info.project.name);
+  });
+
+  test('homepage sign-in opens the dashboard', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'A port closes. Which suppliers do you call first?' })).toBeVisible();
+    await page.getByRole('link', { name: 'Sign in', exact: true }).filter({ visible: true }).click();
+    await expect(page).toHaveURL(/\/sign-in$/);
+    await page.getByLabel('Email').fill('buyer@example.test');
+    await page.getByLabel('Password', { exact: true }).fill('correct horse battery');
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await openBriefing(page);
   });
 
   test('security headers', async ({ page }) => {
@@ -179,7 +191,7 @@ test.describe('signed out', () => {
 test.describe('new workspace', () => {
   test.use({ state: 'new' });
   test('empty', async ({ page }, info) => {
-    await page.goto('/');
+    await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Nothing on this map is yours yet' })).toBeVisible();
     await expect(page.getByText('9 of 10 feeds live')).toBeAttached();
     await mapSettled(page);
@@ -262,7 +274,7 @@ test.describe('active workspace', () => {
 
   test('assistant: the briefing, a why answer and a what-if answer', async ({ page }, info) => {
     const phone = info.project.name.startsWith('phone');
-    await page.goto('/');
+    await page.goto('/dashboard');
     await openBriefing(page);
     await expect(page.getByText('1 is High, 17 Low.')).toBeVisible();
     await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
@@ -315,7 +327,7 @@ test.describe('active workspace', () => {
 
   test('assistant: routes on hover, for a supplier and for a strait', async ({ page }, info) => {
     test.skip(info.project.name.startsWith('phone'), 'no hover on a phone (a tap on a circle is the same toggle)');
-    await page.goto('/');
+    await page.goto('/dashboard');
     await openBriefing(page);
     await mapSettled(page);
     // a strait: its routes drawn, the other circles dimmed, a tip with the routes and the spend
@@ -363,7 +375,7 @@ test.describe('active workspace', () => {
   });
 
   test('assistant: the history of chats and What I watch', async ({ page }, info) => {
-    await page.goto('/');
+    await page.goto('/dashboard');
     await openBriefing(page);
     await page.getByRole('button', { name: 'Chat history' }).click();
     const list = page.getByRole('list', { name: 'Your chats' });
@@ -392,7 +404,7 @@ test.describe('active workspace', () => {
           HttpResponse.json({ type: 'about:blank', title: 'Unavailable', status: 503, code: 'assistant_unavailable', detail: 'The assistant is busy right now. Try again in a minute.' }, { status: 503 }),
         ),
       );
-      await page.goto('/');
+      await page.goto('/dashboard');
       await openBriefing(page);
       await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }).click();
       await expect(page.getByRole('log').getByText('The assistant is busy right now. Try again in a minute.')).toBeVisible();
@@ -403,10 +415,10 @@ test.describe('active workspace', () => {
     });
   });
 
-  test('overview is at /', async ({ page }) => {
+  test('overview opens the dashboard', async ({ page }) => {
     await page.goto('/overview');
     await openBriefing(page);
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 
   test('risks', async ({ page }, info) => {
@@ -417,7 +429,7 @@ test.describe('active workspace', () => {
     await mapSettled(page);
     await shot(page, '5-risks', info.project.name);
     await page.getByRole('button', { name: 'Close risks' }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.getByRole('complementary', { name: 'Risks' })).toHaveCount(0);
   });
 
