@@ -85,7 +85,7 @@ export function SessionProvider({
   // Optional portal profile (portalRole + mfaEnabled); falls back cleanly to 'risk_manager'
   // when offline or when a fixture server does not implement /v1/auth/profile.
   const profile = useQuery({
-    queryKey: ['portal-profile'],
+    queryKey: ['portal-profile', activeId],
     enabled: !!activeId,
     queryFn: async () => {
       try {

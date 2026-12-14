@@ -240,7 +240,6 @@ export type PortalProfile = {
 export type ForgotPasswordResponse = {
   sent?: boolean;
   message?: string;
-  dev_code?: string | null;
   expires_in_seconds?: number;
 };
 

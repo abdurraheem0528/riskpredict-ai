@@ -85,14 +85,24 @@ def test_sign_up_with_portal_role_and_auth_profile(client):
     assert body["memberships"][0]["workspace_id"] == me["workspace_id"]
 
 
-def test_forgot_and_reset_password_end_to_end(client):
+def test_reset_requires_a_sender(client, monkeypatch):
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    response = client.post("/v1/auth/forgot-password", json={"email": "buyer@example.test"})
+    assert response.status_code == 503
+
+
+def test_forgot_and_reset_password_end_to_end(client, monkeypatch):
+    for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD"):
+        monkeypatch.setenv(key, "test")
+    mail = {}
+    monkeypatch.setattr("api.routes.auth._send_reset_email", lambda address, code: mail.update({address: code}))
     me = sign_up(client, "reset-me@example.test")
 
     forgot = client.post("/v1/auth/forgot-password", json={"email": me["email"]})
     assert forgot.status_code == 200, forgot.text
-    fbody = forgot.json()
-    code = fbody.get("dev_code") or fbody.get("reset_code") or fbody.get("code") or fbody.get("token")
-    assert code, f"expected reset code in dev/test response: {fbody}"
+    assert forgot.json() == {"sent": True}
+    code = mail[me["email"]]
+    assert code
 
     new_pw = "brand-new-secure-password!"
     reset = client.post(

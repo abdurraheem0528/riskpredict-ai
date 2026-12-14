@@ -6,14 +6,17 @@ import hashlib
 import hmac
 import os
 import re
+import smtplib
+import ssl
 import uuid
 from datetime import timedelta
+from email.message import EmailMessage
 from typing import Literal
 
 import psycopg
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Request, Response
 from pydantic import BaseModel, Field, field_validator
 
 from api import auth
@@ -71,6 +74,7 @@ class MePatch(BaseModel):
 
 class ForgotPasswordBody(BaseModel):
     email: str = Field(max_length=254)
+    _e = field_validator("email")(lambda cls, v: _email(v))
 
 
 class ResetPasswordBody(BaseModel):
@@ -390,20 +394,38 @@ def get_profile(ctx: UserCtx) -> dict:
     }
 
 
+def _send_reset_email(recipient: str, code: str) -> None:
+    message = EmailMessage()
+    message["From"] = os.environ["SMTP_FROM"]
+    message["To"] = recipient
+    message["Subject"] = "Reset your RiskPredict password"
+    message.set_content(
+        f"Your RiskPredict password reset code is {code}. It expires in 15 minutes.\n"
+        "If you didn't request a password reset, you can ignore this email."
+    )
+    with smtplib.SMTP_SSL(os.environ["SMTP_HOST"], 465, timeout=10, context=ssl.create_default_context()) as smtp:
+        smtp.login(os.environ["SMTP_USERNAME"], os.environ["SMTP_PASSWORD"])
+        smtp.send_message(message)
+
+
 @router.post("/v1/auth/forgot-password")
-def forgot_password(body: ForgotPasswordBody, request: Request, st: StateDep) -> dict:
+def forgot_password(body: ForgotPasswordBody, request: Request, st: StateDep, tasks: BackgroundTasks) -> dict:
     email = body.email.strip()
     st.limiter.hit(f"forgot-ip:{client_ip(request)}", 10, 3600)
     st.limiter.hit(f"forgot-acct:{email.lower()}", 5, 3600)
-    dev_code: str | None = None
+    if not all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USERNAME", "SMTP_PASSWORD")):
+        raise Problem(503, "upstream_unavailable", "Password reset emails are currently unavailable.")
     with st.db.tx() as conn:
         found = conn.execute("SELECT user_id, disabled FROM biz.auth_user_by_email(%s)", (email,)).fetchone()
         if found is not None and not found["disabled"]:
+            uid = found["user_id"]
+            set_user(conn, uid)
+            account = conn.execute("SELECT email FROM biz.users WHERE id = %s", (uid,)).fetchone()
             code, code_hash = auth.new_reset_code()
             expires_at = auth.utcnow() + RESET_CODE_TTL
-            conn.execute("SELECT biz.auth_create_reset_token(%s, %s, %s)", (found["user_id"], code_hash, expires_at))
-            dev_code = code
-    return {"sent": True, "dev_code": dev_code}
+            conn.execute("SELECT biz.auth_create_reset_token(%s, %s, %s)", (uid, code_hash, expires_at))
+            tasks.add_task(_send_reset_email, account["email"], code)
+    return {"sent": True}
 
 
 @router.post("/v1/auth/reset-password")
