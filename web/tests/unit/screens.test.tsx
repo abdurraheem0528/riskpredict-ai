@@ -65,16 +65,27 @@ describe('screens', () => {
     server.use(...handlers('new'));
     boot('/dashboard');
     expect(await screen.findByRole('heading', { name: 'Nothing on this map is yours yet' })).toBeInTheDocument();
-    expect(await screen.findByText('9 of 10 feeds live')).toBeInTheDocument();
+    expect(await screen.findByText('9 of 10 feeds reporting at last check')).toBeInTheDocument();
     // the down feed is named for hover and keyboard focus
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent('NewsData: paused by its rate limit (daily limit reached)');
-    expect(screen.getByText(/what 10 global feeds see/)).toBeInTheDocument();
+    expect(screen.getByText(/recent reports from 10 global feeds/)).toBeInTheDocument();
     // six tools: three by name, so the line stays short
     expect(screen.getByText('Google Sheets, QuickBooks, Zoho Books and 3 more tools, or upload a file')).toBeInTheDocument();
     // Register and Scenarios wait for a source; one blue button.
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByText('Risks').closest('.ib')).toHaveAttribute('aria-disabled', 'true');
     expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
+  });
+
+  it('opens the feed status list without starting source setup', async () => {
+    server.use(...handlers('new'));
+    boot('/dashboard');
+    await userEvent.click(await screen.findByRole('link', { name: 'See feeds' }));
+    const panel = await screen.findByRole('complementary', { name: 'Data feeds' });
+    expect(await within(panel).findByText('NewsData')).toBeInTheDocument();
+    expect(within(panel).getByText(/Rate limited/)).toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole('button', { name: 'Workspace sources' }));
+    expect(await screen.findByRole('heading', { name: 'Connect a source' })).toBeInTheDocument();
   });
 
   it('Home: the briefing beside the globe, the top three stories, and a send button', async () => {

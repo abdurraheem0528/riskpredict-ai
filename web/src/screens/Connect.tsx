@@ -6,7 +6,7 @@
 // (src/screens/Upload.tsx).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useBrowse, useConnection, useConnections, useMapEntities, useProviders, useSources, type Connection, type S } from '../api/queries';
+import { useFeedHealth, useBrowse, useConnection, useConnections, useMapEntities, useProviders, useSources, type Connection, type S } from '../api/queries';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
@@ -14,7 +14,8 @@ import { isReadOnlyRole, useSession, canAdmin, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useWorkspaceState } from '../app/TopBar';
 import { navigate, useLocation } from '../lib/router';
-import { ago, fmtInt, fmtTime, plural } from '../lib/format';
+import { feedSummary, isLive } from '../lib/feeds';
+import { ago, feedName, fmtDate, fmtInt, fmtTime, plural } from '../lib/format';
 import { pickSpreadsheet } from '../lib/picker';
 import { EntitiesLayer } from '../map/layers';
 import { usePlaced } from '../map/data';
@@ -46,7 +47,50 @@ const ACCOUNTING = 'Suppliers, bills';
 const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUNTING, zoho_books: ACCOUNTING, zoho_inventory: ACCOUNTING, excel: 'OneDrive files', airtable: 'Bases and tables' };
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
 
+function FeedDetails() {
+  const health = useFeedHealth();
+  const feeds = feedSummary(health.data);
+  const sources = [...(health.data?.sources ?? [])].sort((a, b) =>
+    Number(isLive(a)) - Number(isLive(b)) || feedName(a.source).localeCompare(feedName(b.source))
+  );
+  return (
+    <aside className="sheet glass" aria-label="Data feeds">
+      <Grab />
+      <SheetHead back={{ to: '/dashboard', label: 'Risk map', onClick: () => navigate('/dashboard') }} />
+      <h1 className="h1">Data feeds</h1>
+      {health.isPending ? <SkeletonRows n={5} h={56} /> : health.isError ? (
+        <ErrorState title="Could not check feeds" error={health.error} retry={() => void health.refetch()} />
+      ) : (
+        <>
+          <span className="body15">{feeds.text}</span>
+          <ul style={{ listStyle: 'none', padding: 0, margin: 0, overflowY: 'auto' }}>
+            {sources.map((source) => (
+              <li key={source.source} style={{ display: 'grid', gap: 4, padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
+                <strong>{feedName(source.source)}</strong>
+                <span className="t13">
+                  {source.status === 'ok' ? 'Updated' : source.status === 'empty' ? 'No new records'
+                    : source.status === 'partial' ? 'Partial update' : source.status === 'throttled' ? 'Rate limited'
+                    : source.status === 'skipped' ? 'Skipped' : 'Update failed'}
+                  {' · '}{fmtDate(source.last_run_at)} {fmtTime(source.last_run_at)}
+                </span>
+                {!isLive(source) && <span className="t12">{source.last_success_at
+                  ? 'Last successful update ' + ago(source.last_success_at) : 'No successful update yet'}</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <button type="button" className="b sec2" onClick={() => navigate('/connect')}>Workspace sources</button>
+    </aside>
+  );
+}
+
 export function Connect() {
+  const { query } = useLocation();
+  return query.get('panel') === 'feeds' ? <FeedDetails /> : <WorkspaceSources />;
+}
+
+function WorkspaceSources() {
   const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();

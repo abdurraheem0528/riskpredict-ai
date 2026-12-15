@@ -192,13 +192,23 @@ test.describe('new workspace', () => {
   test('empty', async ({ page }, info) => {
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Nothing on this map is yours yet' })).toBeVisible();
-    await expect(page.getByText('9 of 10 feeds live')).toBeAttached();
+    await expect(page.getByText('9 of 10 feeds reporting at last check')).toBeAttached();
     await mapSettled(page);
     await shot(page, '1-empty', info.project.name);
   });
 });
 
 test.describe('active workspace', () => {
+  test('compliance task from creation to the list', async ({ page }) => {
+    await page.goto('/compliance');
+    await page.getByRole('tab', { name: /Compliance Tasks/ }).click();
+    await page.getByRole('button', { name: 'New Task' }).click();
+    await page.getByLabel('Task Title').fill('Check test waybill');
+    await page.getByRole('button', { name: 'Create Task' }).click();
+    await expect(page.getByText('Check test waybill')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+
   test('connect', async ({ page }, info) => {
     await page.goto('/connect');
     await expect(page.getByRole('heading', { name: 'Connect a source' })).toBeVisible();

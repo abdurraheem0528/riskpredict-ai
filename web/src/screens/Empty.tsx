@@ -1,7 +1,7 @@
 // design/project/Empty.dc.html — a new workspace. The grey dots are real feed events
 // (GET /v1/map/events), and the legend's feed count comes from GET /v1/feeds/health.
 import { useFeedHealth, useMapEvents, useProviders, type Source } from '../api/queries';
-import { useSession, canEdit } from '../app/Session';
+import { useSession, canEdit, isReadOnlyRole } from '../app/Session';
 import { navigate } from '../lib/router';
 import { feedSummary } from '../lib/feeds';
 import { fmtInt } from '../lib/format';
@@ -12,7 +12,7 @@ import { useMap } from '../map/MapRoot';
 import { useWorldView } from '../map/camera';
 
 export function Empty({ pending, hasConnection }: { pending: Source | null; hasConnection: boolean }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const events = useMapEvents();
   const health = useFeedHealth();
   const providers = useProviders();
@@ -24,13 +24,13 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
   const named = all.length > 3 ? [`${all.slice(0, 3).join(', ')} and ${all.length - 3} more tools`] : all;
   const tools = usable.some((p) => p.kind === 'upload') ? [named.length ? `${named.join(', ')}${all.length > 3 ? ',' : ''} or upload a file` : 'Upload a file'] : named;
   const step = pending ? 2 : 1;
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
   // the whole globe behind the card
   useWorldView(useMap().map);
 
   const intro = health.isSuccess && feeds.total > 0
-    ? `The grey dots are what ${fmtInt(feeds.total)} global feeds see right now.`
-    : 'The grey dots are what the global feeds see right now.';
+    ? `The grey dots show recent reports from ${fmtInt(feeds.total)} global feeds.`
+    : 'The grey dots show recent reports from global feeds.';
   const signalNote =
     events.isSuccess && events.data.features.length === 0 ? ' No signals in the last 7 days yet.' : events.isError ? ' The signals did not load.' : '';
 
