@@ -379,6 +379,21 @@ const loadTimes = new WeakMap<MlMap, number>();
 export const markLoaded = (map: MlMap) => loadTimes.set(map, performance.now());
 const loadedAt = (map: MlMap) => loadTimes.get(map) ?? performance.now();
 
+// The satellite shader can saturate a software renderer. Measure actual frame
+// intervals (the animation clock clamps dt) and only scale the rotating canvas
+// after sustained stalls. DOM labels and controls stay at native resolution.
+export function idleResolution() {
+  let last: number | null = null;
+  let slow = 0;
+  return (now: number, ratio: number) => {
+    if (last !== null) {
+      slow = now - last > 125 ? slow + 1 : Math.max(0, slow - 1);
+    }
+    last = now;
+    return slow >= 5 ? Math.min(ratio, 1, Math.max(0.65, ratio * 0.65)) : ratio;
+  };
+}
+
 // --- idle rotation ---------------------------------------------------------------------------------
 
 const IDLE_MS = 8000;
@@ -396,6 +411,7 @@ export function useIdleRotation(map: MlMap | null, enabled: boolean) {
     const m: MlMap = map;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let stopSpin: (() => void) | null = null;
+    let originalRatio: number | null = null;
     const allowed = () => {
       const f = getFocus();
       const maxZ = (overviewZoom ?? ramps.spin - 0.4) + 0.4;
@@ -409,17 +425,31 @@ export function useIdleRotation(map: MlMap | null, enabled: boolean) {
     const halt = () => {
       stopSpin?.();
       stopSpin = null;
+      if (originalRatio !== null) {
+        const ratio = originalRatio;
+        originalRatio = null;
+        if (m.getCanvas().isConnected) m.setPixelRatio(ratio);
+      }
     };
     function tryStart() {
       timer = null;
       if (sinceInput() < IDLE_MS) return arm();
       if (!allowed()) return arm(1000);
       let speed = 0;
-      stopSpin = onFrame((_now, dt) => {
+      const resolution = idleResolution();
+      stopSpin = onFrame((now, dt) => {
         if (!allowed() || sinceInput() < IDLE_MS) {
-          stopSpin = null;
+          halt();
           arm(1000);
           return false;
+        }
+        if (originalRatio === null && m.getContainer().dataset.imagery === 'on') {
+          const ratio = m.getPixelRatio();
+          const next = resolution(now, ratio);
+          if (next < ratio) {
+            originalRatio = ratio;
+            m.setPixelRatio(next);
+          }
         }
         speed = Math.min(1, speed + dt / SPIN_UP_MS);
         const v = SPIN_DEG_PER_S * speed * speed * (3 - 2 * speed);

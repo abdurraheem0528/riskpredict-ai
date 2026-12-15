@@ -192,13 +192,23 @@ test.describe('new workspace', () => {
   test('empty', async ({ page }, info) => {
     await page.goto('/dashboard');
     await expect(page.getByRole('heading', { name: 'Nothing on this map is yours yet' })).toBeVisible();
-    await expect(page.getByText('9 of 10 feeds live')).toBeAttached();
+    await expect(page.getByText('9 of 10 feeds reporting at last check')).toBeAttached();
     await mapSettled(page);
     await shot(page, '1-empty', info.project.name);
   });
 });
 
 test.describe('active workspace', () => {
+  test('compliance task from creation to the list', async ({ page }) => {
+    await page.goto('/compliance');
+    await page.getByRole('tab', { name: /Compliance Tasks/ }).click();
+    await page.getByRole('button', { name: 'New Task' }).click();
+    await page.getByLabel('Task Title').fill('Check test waybill');
+    await page.getByRole('button', { name: 'Create Task' }).click();
+    await expect(page.getByText('Check test waybill')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+  });
+
   test('connect', async ({ page }, info) => {
     await page.goto('/connect');
     await expect(page.getByRole('heading', { name: 'Connect a source' })).toBeVisible();
@@ -467,7 +477,19 @@ test.describe('active workspace', () => {
       if (await menu.isVisible()) await menu.click();
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
     };
+    const sections = page.getByRole('button', { name: 'Sections', exact: true });
+    if (await sections.isVisible()) {
+      await sections.click();
+      await expect(page.locator('.ed-view')).toHaveAttribute('inert', '');
+      await page.keyboard.press('Escape');
+      await expect(sections).toBeFocused();
+      await expect(sections).toHaveAttribute('aria-expanded', 'false');
+    }
     await visit('Risks');
+    const find = page.getByRole('searchbox', { name: 'Search risks' });
+    await find.fill('no-such-qa-supplier');
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(find).toHaveValue('');
     await expect(page.locator('a.ed-row').first()).toBeVisible();
     await shot(page, '5-risk-list', info.project.name);
     await page.locator('a.ed-row').first().click();

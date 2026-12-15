@@ -158,15 +158,15 @@ function FeedPill({ broken }: { broken: string[] }) {
   const warn = broken.length > 0 || f.tone === 'warn';
   const text = broken.length
     ? `${broken[0]} stopped syncing`
-    : !f.total ? 'No feeds have run yet' : f.down.length ? `${f.live} of ${f.total} feeds up` : `All ${f.total} feeds up`;
+    : !f.total ? 'No feeds have run yet' : f.down.length ? `${f.live} of ${f.total} feeds reported` : `All ${f.total} feeds reported`;
   return (
     <div className={`fpill${warn ? ' warn' : ''}`} title={f.downText.join('\n') || undefined}>
       <span className={`sdot${f.tone === 'none' ? '' : warn ? ' warn' : ' live'}`} aria-hidden="true">
         {tick > 0 && <i key={tick} className="sdot-ring" />}
       </span>
       <span className="fpt">{text}</span>
-      {ran && !broken.length && <span className="fpwhen">{`updated ${ago(ran, now)}`}</span>}
-      <Link to="/connect" className="fpgo">{broken.length ? 'Fix' : 'See feeds'}</Link>
+      {ran && !broken.length && <span className="fpwhen">{`checked ${ago(ran, now)}`}</span>}
+      <Link to={broken.length ? '/connect' : '/connect?panel=feeds'} className="fpgo">{broken.length ? 'Fix' : 'See feeds'}</Link>
     </div>
   );
 }
@@ -282,7 +282,7 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const [mfaOpen, setMfaOpen] = useState(false);
   const close = () => setOpen(null);
   const count = summary.data?.story_count ?? null;
-  const showAdmin = canAdmin(role) || portalRole === 'system_admin';
+  const showAdmin = canAdmin(role, portalRole);
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
 
   const sectionName =

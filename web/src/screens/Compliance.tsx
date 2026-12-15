@@ -297,7 +297,7 @@ function normalizeSummary(raw: unknown, regs: readonly NormRegulation[], tasks: 
   const s = asRec(raw);
   const complianceIndex = Math.max(
     0,
-    Math.min(100, Math.round(asNum(s.compliance_index ?? s.score, regs.length ? 100 : 100))),
+    Math.min(100, Math.round(asNum(s.compliance_index ?? s.score, 0))),
   );
   const rawBand = s.band;
   const band = rawBand === 'green' || rawBand === 'amber' || rawBand === 'red' ? rawBand : bandOf(complianceIndex);
@@ -488,7 +488,7 @@ export function Compliance() {
   const [regNotes, setRegNotes] = useState('');
 
   // Tasks filters & forms
-  const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'in_progress' | 'complete' | 'overdue'>('all');
+  const [taskFilter, setTaskFilter] = useState<'all' | 'open' | 'in_progress' | 'blocked' | 'complete' | 'overdue'>('all');
   const [showAddTask, setShowAddTask] = useState(false);
   const [taskTitle, setTaskTitle] = useState('');
   const [taskRegId, setTaskRegId] = useState('');
@@ -611,6 +611,7 @@ export function Compliance() {
     return tasks.filter((t) => {
       if (taskFilter === 'all') return true;
       if (taskFilter === 'overdue') return isTaskOverdue(t);
+      if (t.blocked) return taskFilter === 'blocked';
       return t.status === taskFilter;
     });
   }, [tasks, taskFilter]);
@@ -680,11 +681,11 @@ export function Compliance() {
   });
 
   const createTaskMut = useMutation({
-    mutationFn: (payload: Record<string, unknown>) =>
-      createComplianceTask(ws, payload as unknown as Parameters<typeof createComplianceTask>[1]),
+    mutationFn: (payload: Parameters<typeof createComplianceTask>[1]) => createComplianceTask(ws, payload),
     onSuccess: () => {
       invalidateCompliance();
       setShowAddTask(false);
+      setTaskFilter('all');
       setTaskTitle('');
       setTaskRegId('');
       setTaskAssignee('');
@@ -697,8 +698,7 @@ export function Compliance() {
   });
 
   const updateTaskMut = useMutation({
-    mutationFn: ({ id, payload }: { id: string; payload: Record<string, unknown> }) =>
-      updateComplianceTask(ws, id, payload as unknown as Parameters<typeof updateComplianceTask>[2]),
+    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof updateComplianceTask>[2] }) => updateComplianceTask(ws, id, payload),
     onSuccess: () => {
       invalidateCompliance();
       setCompletingTaskId(null);
@@ -809,7 +809,7 @@ export function Compliance() {
       regulation_id: taskRegId || null,
       assignee_name: taskAssignee.trim() || null,
       priority: taskPriority,
-      status: 'open',
+      status: 'not_started',
       due_date: taskDue || null,
       description: taskDesc.trim() || null,
     });
@@ -826,10 +826,9 @@ export function Compliance() {
 
   const handleMarkTaskBlocked = (task: NormTask) => {
     if (readOnly) return;
-    const base = task.description ? task.description.replace(/^\[Blocked\]\s*/i, '') : 'Awaiting dependency clearance';
     updateTaskMut.mutate({
       id: task.id,
-      payload: { status: 'in_progress', description: `[Blocked] ${base}` },
+      payload: { status: 'blocked' },
     });
   };
 
@@ -877,13 +876,16 @@ export function Compliance() {
     });
   };
 
+  const hasIndex = summary.regulationsCount > 0 && Number.isFinite(summaryQ.data?.compliance_index);
+  const reportReady = [summaryQ, regsQ, tasksQ, docsQ, auditQ].every(q => q.isSuccess && !q.isFetching);
   const handleExportFullReport = () => {
+    if (!reportReady) return;
     const rows: (readonly unknown[])[] = [
       ['Section', 'Code / Ref', 'Title / Action', 'Jurisdiction / Actor', 'Status / Priority', 'Severity / Version', 'Date', 'Details'],
       [
         'Summary',
         'INDEX',
-        `Compliance Index ${summary.complianceIndex}% (${bandLabel(summary.band)})`,
+        hasIndex ? `Compliance Index ${summary.complianceIndex}% (${bandLabel(summary.band)})` : 'Compliance Index: Not assessed',
         workspace.name,
         `${summary.regulationsCount} regulations`,
         `${summary.openGaps} open gaps (${summary.criticalGaps} critical)`,
@@ -987,13 +989,14 @@ export function Compliance() {
               <span>{workspace.name}</span>
               {readOnly && <span className="cbadge ro">Read-Only View</span>}
             </span>
-            <h1>{executive ? 'Compliance' : 'Regulatory Compliance & Audit Control'}</h1>
+            <h1>{executive ? 'Compliance' : 'Compliance overview'}</h1>
             <p className="chead-sub">
-              Track global obligations, prioritize remediation gaps, verify closure evidence, and export audit-ready reports.
+              Review obligations, assign tasks and record evidence.
             </p>
           </div>
           <div className="chead-actions">
-            <button type="button" className="cbtn" onClick={handleExportFullReport}>
+            <button type="button" className="cbtn" onClick={handleExportFullReport} disabled={!reportReady}
+              title={reportReady ? undefined : 'Wait for all report sections to load'}>
               <Icon name="export" size={14} />
               Export Audit Report (CSV)
             </button>
@@ -1005,7 +1008,19 @@ export function Compliance() {
         </header>
 
         {/* Top Summary Strip */}
+        {summaryQ.isError ? (
+          <ErrorState title="Could not load the compliance summary" error={summaryQ.error} retry={() => void summaryQ.refetch()} />
+        ) : summaryQ.isPending ? <SkeletonRows n={1} h={92} /> : (
         <section className="csummary" aria-label="Compliance summary">
+          {!hasIndex ? (
+            <div className="cindex">
+              <div className="cindex-meta">
+                <span className="cindex-label">Compliance Index</span>
+                <strong>Not assessed</strong>
+                <span className="cindex-sub">{summary.regulationsCount ? 'Score unavailable' : 'No regulations tracked'}</span>
+              </div>
+            </div>
+          ) : (
           <div className={`cindex band-${summary.band}`}>
             <div className="cring" aria-label={`Compliance Index ${summary.complianceIndex}%`}>
               <svg viewBox="0 0 72 72" aria-hidden="true">
@@ -1034,11 +1049,12 @@ export function Compliance() {
             </div>
           </div>
 
+          )}
           <div className="ckpi">
             <span className="ckpi-label">Active Regulations</span>
             <span className="ckpi-val">{fmtInt(summary.regulationsCount)}</span>
             <span className="ckpi-sub">
-              <span className="cbadge ok">{fmtInt(compliantCount)} compliant</span>
+              <span className="cbadge ok">{regsQ.isSuccess ? `${fmtInt(compliantCount)} compliant` : 'Details unavailable'}</span>
             </span>
           </div>
 
@@ -1049,7 +1065,7 @@ export function Compliance() {
               {summary.criticalGaps > 0 ? (
                 <span className="cbadge crit">{fmtInt(summary.criticalGaps)} critical</span>
               ) : (
-                <span>No critical gaps</span>
+                <span>{summary.regulationsCount ? 'No critical gaps' : 'Not assessed yet'}</span>
               )}
             </span>
           </div>
@@ -1061,7 +1077,7 @@ export function Compliance() {
               {summary.overdueTasks > 0 ? (
                 <span className="cbadge crit">{fmtInt(summary.overdueTasks)} overdue</span>
               ) : (
-                <span>All on schedule</span>
+                <span>{summary.openTasks ? 'None overdue' : 'No open tasks'}</span>
               )}
             </span>
           </div>
@@ -1070,10 +1086,11 @@ export function Compliance() {
             <span className="ckpi-label">Versioned Documents</span>
             <span className="ckpi-val">{fmtInt(summary.documentsCount)}</span>
             <span className="ckpi-sub">
-              <span>Evidence &amp; filings vault</span>
+              <span>File names and versions</span>
             </span>
           </div>
         </section>
+        )}
 
         {/* Tabbed Navigation */}
         <nav className="ctabs" role="tablist" aria-label="Compliance sections">
@@ -1110,14 +1127,16 @@ export function Compliance() {
           <div className="cgrid-main" role="tabpanel" aria-label="Overview and Gaps">
             <section className="ccard">
               <div className="ccard-head">
-                <h2>AI-Flagged Compliance Gaps</h2>
+                <h2>Open compliance gaps</h2>
                 <span className="cbadge neutral">Ranked by severity</span>
               </div>
-              {regsQ.isPending ? (
+              {regsQ.isError ? (
+                <ErrorState title="Could not load regulations" error={regsQ.error} retry={() => void regsQ.refetch()} />
+              ) : regsQ.isPending ? (
                 <SkeletonRows n={4} h={56} />
               ) : flaggedGaps.length === 0 ? (
                 <p className="cempty">
-                  Every tracked regulation is currently compliant. Add regulations in the Regulatory Library to monitor new obligations.
+                  {regulations.length ? 'No open gaps in the regulations reviewed.' : readOnly ? 'This workspace has no regulations yet.' : 'Open the Regulatory Library to add your first regulation.'}
                 </p>
               ) : (
                 <div className="cgaps">
@@ -1214,7 +1233,7 @@ export function Compliance() {
                   Open Library
                 </button>
               </div>
-              {summaryQ.isPending && regsQ.isPending ? (
+              {summaryQ.isError ? <p className="cempty">Updates unavailable.</p> : summaryQ.isPending ? (
                 <SkeletonRows n={4} h={40} />
               ) : summary.recentUpdates.length === 0 ? (
                 <p className="cempty">No regulatory updates recorded yet.</p>
@@ -1381,7 +1400,9 @@ export function Compliance() {
                     Close
                   </button>
                 </div>
-                {risksQ.isPending ? (
+                {risksQ.isError ? (
+                <ErrorState title="Could not load workspace risks" error={risksQ.error} retry={() => void risksQ.refetch()} />
+              ) : risksQ.isPending ? (
                   <SkeletonRows n={3} h={42} />
                 ) : workspaceRisks.length === 0 ? (
                   <p className="cempty">No active workspace risks available to link yet.</p>
@@ -1459,10 +1480,12 @@ export function Compliance() {
               </select>
             </div>
 
-            {regsQ.isPending ? (
+            {regsQ.isError ? (
+                <ErrorState title="Could not load regulations" error={regsQ.error} retry={() => void regsQ.refetch()} />
+              ) : regsQ.isPending ? (
               <SkeletonRows n={5} h={44} />
             ) : filteredRegulations.length === 0 ? (
-              <p className="cempty">No regulations match your current filters.</p>
+              <p className="cempty">{regulations.length ? 'No regulations match these filters.' : 'No regulations yet.'}</p>
             ) : (
               <div className="ctable-wrap">
                 <table className="ctable">
@@ -1652,7 +1675,7 @@ export function Compliance() {
             )}
 
             <div className="cfilters">
-              {(['all', 'open', 'in_progress', 'complete', 'overdue'] as const).map((f) => (
+              {(['all', 'open', 'in_progress', 'blocked', 'complete', 'overdue'] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
@@ -1665,17 +1688,17 @@ export function Compliance() {
                       ? 'In Progress'
                       : f === 'complete'
                         ? 'Complete'
-                        : f === 'overdue'
-                          ? 'Overdue'
-                          : 'Open'}
+                        : f === 'blocked' ? 'Blocked' : f === 'overdue' ? 'Overdue' : 'Open'}
                 </button>
               ))}
             </div>
 
-            {tasksQ.isPending ? (
+            {tasksQ.isError ? (
+                <ErrorState title="Could not load compliance tasks" error={tasksQ.error} retry={() => void tasksQ.refetch()} />
+              ) : tasksQ.isPending ? (
               <SkeletonRows n={4} h={52} />
             ) : filteredTasks.length === 0 ? (
-              <p className="cempty">No compliance tasks match this filter.</p>
+              <p className="cempty">{tasks.length ? 'No tasks match this filter.' : 'No compliance tasks yet.'}</p>
             ) : (
               <div className="ctable-wrap">
                 <table className="ctable">
@@ -1825,7 +1848,7 @@ export function Compliance() {
         {tab === 'documents' && (
           <section className="ccard" role="tabpanel" aria-label="Versioned Documents">
             <div className="ccard-head">
-              <h2>Versioned Document Repository</h2>
+              <h2>Document versions</h2>
               {!readOnly && (
                 <button
                   type="button"
@@ -1833,7 +1856,7 @@ export function Compliance() {
                   onClick={() => setShowUploadDoc((v) => !v)}
                 >
                   <Icon name={showUploadDoc ? 'close' : 'upload'} size={14} />
-                  {showUploadDoc ? 'Close Upload' : 'Upload Version'}
+                  {showUploadDoc ? 'Close form' : 'Record version'}
                 </button>
               )}
             </div>
@@ -1841,7 +1864,7 @@ export function Compliance() {
             {showUploadDoc && !readOnly && (
               <form className="cdrawer" onSubmit={handleUploadDoc}>
                 <div className="cdrawer-head">
-                  <h3>Add or Upload New Document Version</h3>
+                  <h3>Record a document version</h3>
                 </div>
                 <div className="cform-grid two">
                   <div className="field">
@@ -1898,7 +1921,7 @@ export function Compliance() {
                   </div>
                 </div>
                 <div className="field">
-                  <label htmlFor="c-doc-file">File Metadata Picker (reads filename &amp; size locally)</label>
+                  <label htmlFor="c-doc-file">Choose a file to read its name and size. The file itself stays on your device.</label>
                   <div className="cfile-box">
                     <input id="c-doc-file" type="file" onChange={handleFileChange} />
                     <input
@@ -1949,10 +1972,12 @@ export function Compliance() {
               </select>
             </div>
 
-            {docsQ.isPending ? (
+            {docsQ.isError ? (
+                <ErrorState title="Could not load document records" error={docsQ.error} retry={() => void docsQ.refetch()} />
+              ) : docsQ.isPending ? (
               <SkeletonRows n={4} h={44} />
             ) : filteredDocs.length === 0 ? (
-              <p className="cempty">No compliance documents uploaded yet.</p>
+              <p className="cempty">{documents.length ? 'No documents match these filters.' : 'No document records yet.'}</p>
             ) : (
               <div className="ctable-wrap">
                 <table className="ctable">
@@ -1963,7 +1988,7 @@ export function Compliance() {
                       <th>Type</th>
                       <th>Version</th>
                       <th>File Name</th>
-                      <th>Uploaded By</th>
+                      <th>Recorded by</th>
                       <th>Date</th>
                     </tr>
                   </thead>
@@ -2033,7 +2058,9 @@ export function Compliance() {
               />
             </div>
 
-            {auditQ.isPending ? (
+            {auditQ.isError ? (
+                <ErrorState title="Could not load audit history" error={auditQ.error} retry={() => void auditQ.refetch()} />
+              ) : auditQ.isPending ? (
               <SkeletonRows n={5} h={42} />
             ) : filteredAudit.length === 0 ? (
               <p className="cempty">No audit events match your filter.</p>

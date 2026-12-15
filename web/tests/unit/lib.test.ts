@@ -117,7 +117,7 @@ describe('feed health', () => {
         { source: 'newsdata', status: 'throttled', last_run_at: at, last_success_at: at, consecutive_failures: 0, records_last_run: 0 },
       ],
     });
-    expect(s.text).toBe('1 of 2 feeds live');
+    expect(s.text).toBe('1 of 2 feeds reporting at last check');
     expect(s.names).toEqual(['USGS', 'NewsData']);
     expect(s.tone).toBe('warn');
     expect(s.downText).toEqual(['NewsData: paused by its rate limit']);

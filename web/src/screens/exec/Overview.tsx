@@ -66,7 +66,7 @@ export function Overview() {
   const count = plural(rows.length,'supplier');
   return <main>
     <div className="ed-title">
-      <div><h1>Overview</h1><p>Supplier exposure · {scope}</p></div>
+      <div><h1>Overview</h1><p>Supplier exposure · {scope}{risks.hasNextPage && ` · First ${items.length} risks`}</p></div>
       <span className="ed-badge"><Glyph name={readOnly ? 'lock' : 'key'} />{readOnly ? 'Read only' : role}</span>
     </div>
     <section className="ed-hero" aria-label="Supplier exposure">
@@ -86,7 +86,8 @@ export function Overview() {
       <b>{spend != null && currency ? money(spend,currency) : '—'}</b><Glyph name="arrow" />
     </Link>)}
     {!rows.length && <p className="ed-note">Suppliers appear here when an open risk matches them. <Link to="/connect">Check sources</Link></p>}
-    {risks.hasNextPage && <div className="ed-note">Showing matches from the first {items.length} risks. <button disabled={risks.isFetching} onClick={() => void risks.fetchNextPage()}>Load more risks</button></div>}
+    {risks.isFetchNextPageError && <ErrorState title="Could not load more risks" error={risks.error} retry={() => void risks.fetchNextPage()} />}
+    {risks.hasNextPage && !risks.isFetchNextPageError && <div className="ed-note">Showing matches from the first {items.length} risks. <button disabled={risks.isFetching} onClick={() => void risks.fetchNextPage()}>Load more risks</button></div>}
     {risks.isFetchNextPageError && <p role="alert">Couldn’t load more risks. Try again.</p>}
     <p className="ed-note">Sorted by highest open score. <Link to="/executive?panel=brief">Open Executive brief</Link></p>
   </main>;
@@ -113,10 +114,11 @@ export function Register() {
   const [limit,setLimit] = useState(10);
   const entityId = query.get('entity');
   const risks = useRisks(workspace.id, { sort, category: category || null, entityId, group: entityId ? null : 'story', limit: 50 });
-  const rows = (risks.data?.pages.flatMap(p=>p.items) ?? []).filter(r =>
+  const waiting = risks.isPending || risks.isPlaceholderData;
+  const rows = (waiting ? [] : risks.data?.pages.flatMap(p=>p.items) ?? []).filter(r =>
     [rowPlace(r),r.title,r.entity.name,reachWords(r),...r.story.entities.map(e=>e.name)].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
   return <main>
-    <div className="ed-title"><div><h1>Risks</h1><p>{workspace.name} · {plural(rows.length,'risk')}{risks.hasNextPage ? ' loaded' : ''}</p></div>
+    <div className="ed-title"><div><h1>Risks</h1><p>{workspace.name} · {waiting ? 'Loading risks…' : risks.isLoadingError ? 'Risks unavailable' : plural(rows.length,'risk') + (risks.hasNextPage ? ' loaded' : '')}</p></div>
       {entityId && <Link to="/register">All suppliers</Link>}
     </div>
     <div className="ed-filters">
@@ -129,14 +131,17 @@ export function Register() {
       </select>
     </div>
     <div className="ed-row ed-label"><span>Risk</span><span>Score</span><span>Trend</span><span>Status</span></div>
-    {risks.isPending && <SkeletonRows n={5} h={70} />}
-    {risks.isError && <ErrorState error={risks.error} retry={()=>void risks.refetch()} />}
-    {risks.isSuccess && !rows.length && <p className="ed-note">No matching risks. Try another search or category.</p>}
+    {waiting && <SkeletonRows n={5} h={70} />}
+    {risks.isError && <ErrorState error={risks.error} retry={()=>void (risks.isFetchNextPageError ? risks.fetchNextPage() : risks.refetch())} />}
+    {risks.isSuccess && !waiting && !rows.length && <p className="ed-note" role="status">
+      {risks.hasNextPage ? 'No matches in the risks loaded so far.' : term.trim() || category ? 'No matching risks.' : 'No open risks.'}
+      {(term.trim() || category) && <> <button onClick={() => { setTerm(''); setCategory(''); setLimit(10); }}>Clear filters</button></>}
+    </p>}
     {rows.slice(0,limit).map(r=><Link className="ed-row" key={r.id} to={'/risks/'+r.id}>
       <span><Icon name={CATEGORIES[r.category].icon} size={26}/><span><strong>{rowPlace(r)}</strong><small>{reachWords(r)} · {CATEGORIES[r.category].name}</small></span></span>
       <b>{scoreText(r.score)}</b><span className={'ed-'+levelOf(r.score)}><History id={r.id}/></span><Badge score={r.score}/><Glyph name="arrow" />
     </Link>)}
-    {(rows.length>limit || risks.hasNextPage) && <button className="ed-more" disabled={risks.isFetching} onClick={()=>{
+    {!waiting && !risks.isFetchNextPageError && (rows.length>limit || risks.hasNextPage) && <button className="ed-more" disabled={risks.isFetching} onClick={()=>{
       if (limit >= rows.length && risks.hasNextPage) void risks.fetchNextPage();
       setLimit(limit+10);
     }}>Load more risks</button>}

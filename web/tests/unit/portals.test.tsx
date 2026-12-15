@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { server } from '../setup';
 import { App, makeQueryClient } from '../../src/App';
 import { __resetAuth } from '../../src/api/auth';
@@ -21,6 +22,56 @@ function boot(path: string, signedIn = true) {
 }
 
 describe('portals', () => {
+  it('hides admin and setup writes for an owner with an Executive account', async () => {
+    server.use(...handlers('new', { role: 'owner', portalRole: 'executive' }));
+    boot('/dashboard');
+    expect(await screen.findByText(/You can view this workspace/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect a source' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    await userEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Executive' }));
+    expect(await screen.findByText(/Ask a workspace editor/)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  it('explains why an Executive owner cannot open Admin directly', async () => {
+    server.use(...handlers('active', { role: 'owner', portalRole: 'executive' }));
+    boot('/admin');
+    expect(await screen.findByText(/Executive accounts have read-only access/)).toBeInTheDocument();
+  });
+
+  it('retries profile loading instead of assuming a risk manager role', async () => {
+    server.use(http.get('*/v1/auth/profile', () => new HttpResponse(null, { status: 503 }), { once: true }));
+    boot('/admin');
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Users & Roles')).toBeInTheDocument();
+  });
+
+  it('creates a compliance task with the server status vocabulary', async () => {
+    boot('/compliance');
+    await userEvent.click(await screen.findByRole('tab', { name: /Compliance Tasks/ }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New Task' }));
+    await userEvent.type(screen.getByLabelText('Task Title'), 'Check test waybill');
+    await userEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    expect(await screen.findByText('Check test waybill')).toBeInTheDocument();
+  });
+
+  it('does not award a score before the first regulation', async () => {
+    server.use(
+      http.get('*/v1/compliance/summary', () => HttpResponse.json({ compliance_index: 100, regulations_count: 0 })),
+      http.get('*/v1/compliance/regulations', () => HttpResponse.json({ items: [] })),
+    );
+    boot('/compliance');
+    expect(await screen.findByText('Not assessed')).toBeInTheDocument();
+    expect(screen.getByText('No regulations tracked')).toBeInTheDocument();
+  });
+
+  it('distinguishes a failed task request from an empty checklist', async () => {
+    server.use(http.get('*/v1/compliance/tasks', () => new HttpResponse(null, { status: 503 })));
+    boot('/compliance');
+    await userEvent.click(await screen.findByRole('tab', { name: /Compliance Tasks/ }));
+    expect(await screen.findByText('Could not load compliance tasks')).toBeInTheDocument();
+  });
+
   it('keeps sign-in off the map and lets people preview each role', async () => {
     boot('/sign-in', false);
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();

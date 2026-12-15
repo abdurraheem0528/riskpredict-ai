@@ -29,8 +29,8 @@ export function InterestsSheet() {
 }
 
 function Sheet() {
-  const { workspace, role } = useSession();
-  const admin = canAdmin(role);
+  const { workspace, role, portalRole } = useSession();
+  const admin = canAdmin(role, portalRole);
   const briefing = useBriefing(workspace.id);
   const save = useSaveInterests(workspace.id);
   const [all, setAll] = useState(workspace.interests === null);

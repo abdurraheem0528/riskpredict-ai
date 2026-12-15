@@ -158,7 +158,7 @@ export function UploadPanel({ conn, sources }: { conn: Connection | null; source
               </div>
             ),
           )}
-          {(canAdmin(role) && !isReadOnlyRole(role, portalRole)) && mine.length > 1 && (
+          {canAdmin(role, portalRole) && mine.length > 1 && (
             <button type="button" className="b plain muted bsm" style={{ alignSelf: 'flex-start', marginLeft: -8 }} onClick={() => setConfirmAll(true)}>
               Remove every upload…
             </button>

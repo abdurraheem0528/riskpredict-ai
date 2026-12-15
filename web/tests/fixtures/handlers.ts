@@ -512,6 +512,9 @@ export function handlers(
     http.get(u('/v1/compliance/tasks'), () => HttpResponse.json({ items: complianceTasks })),
     http.post(u('/v1/compliance/tasks'), async ({ request }) => {
       const b = (await request.json()) as Record<string, unknown>;
+      if (b.status !== undefined && !['not_started', 'in_progress', 'blocked', 'complete'].includes(String(b.status))) {
+        return problem(422, 'invalid_status', 'Invalid compliance task status');
+      }
       const created: MockComplianceTask = {
         id: `7d1f3c2a-0000-4000-8000-000000c1${++seq}`,
         regulation_id: (b.regulation_id as string | null) ?? null,

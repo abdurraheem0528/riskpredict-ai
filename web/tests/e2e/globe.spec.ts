@@ -78,5 +78,9 @@ test.describe('idle rotation', () => {
     test.info().annotations.push({ type: 'rotation', description: d });
     console.log(`rotation · ${d}`);
     expect(t.length).toBeGreaterThan(60);
+    const canvas = page.locator('.mapbox canvas.maplibregl-canvas');
+    console.log('Idle canvas width', await canvas.evaluate((c) => c.getAttribute('width')));
+    await page.keyboard.press('Shift');
+    await expect.poll(() => canvas.evaluate((c) => Number(c.getAttribute('width')) - c.clientWidth)).toBe(0);
   });
 });

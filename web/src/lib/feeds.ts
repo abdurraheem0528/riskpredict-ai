@@ -21,7 +21,7 @@ export function feedSummary(h: Health | undefined) {
     live: live.length,
     down,
     names,
-    text: sources.length ? `${live.length} of ${sources.length} feeds live` : 'No feeds have run yet',
+    text: sources.length ? `${live.length} of ${sources.length} feeds reporting at last check` : 'No feeds have run yet',
     /** The dot's state (FeedStatus): grey before any run, amber with a feed down, else green. */
     tone: (!sources.length ? 'none' : down.length ? 'warn' : 'live') as 'none' | 'warn' | 'live',
     /** "NewsData: paused by its rate limit (daily limit reached)" per down feed. */

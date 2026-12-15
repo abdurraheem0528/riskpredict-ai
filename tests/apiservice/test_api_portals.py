@@ -244,6 +244,12 @@ def test_compliance_regulations_tasks_documents_and_summary(client):
     )
     assert t_res.status_code == 201, t_res.text
     task = t_res.json()
+    assert task["status"] == "not_started"
+    blocked = client.patch(f"/v1/compliance/tasks/{task['id']}", headers=h, json={"status": "blocked"})
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()["status"] == "blocked"
+    listed = client.get("/v1/compliance/tasks", headers=h).json()["items"]
+    assert any(item["id"] == task["id"] and item["status"] == "blocked" for item in listed)
 
     # Summary before completing task: index = round((100 + 50) / 2) = 75 (amber), 1 overdue task
     mid_sum = client.get("/v1/compliance/summary", headers=h).json()

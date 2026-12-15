@@ -585,7 +585,7 @@ export function Executive() {
       <aside className="xrail" aria-label="Executive brief">
         <div className="xr-body">
         <div className="xr-top">
-          <span className="xlive"><i aria-hidden="true" />{summary.data?.last_scored_at ? `Live, updated ${shortAgo(summary.data.last_scored_at, now)} ago` : 'Live'}</span>
+          <span className="xlive"><i aria-hidden="true" />{summary.data?.last_scored_at ? `Last scored ${shortAgo(summary.data.last_scored_at, now)} ago` : 'Awaiting first score'}</span>
           <div className="xseg" role="group" aria-label="Trend range">
             {([7, 30, 90] as demo.Range[]).map((r) => (
               <button key={r} type="button" aria-pressed={range === r} className={range === r ? 'on' : undefined} onClick={() => setRange(r)}>{r}d</button>
@@ -613,7 +613,7 @@ export function Executive() {
         {ready && <Trend series={series} range={range} today={posture} />}
 
         <dl className="xkpis">
-          <Kpi label="Open decisions" sub={ownerless === 0 ? 'Each has an owner' : ownerless === 1 ? 'One has no owner' : `${ownerless} have no owner`} value={<CountUp value={open} />} />
+          <Kpi label="Open decisions" sub={open ? `Sample assignments · ${ownerless} unassigned` : 'No decisions pending'} value={<CountUp value={open} />} />
           <Kpi
             label="Spend at risk"
             sub={`${spend.live ? 'Estimated' : 'Sample'} · ${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
