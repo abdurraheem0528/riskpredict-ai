@@ -282,7 +282,7 @@ export function TopBar({ onJump }: { onJump: () => void }) {
   const [mfaOpen, setMfaOpen] = useState(false);
   const close = () => setOpen(null);
   const count = summary.data?.story_count ?? null;
-  const showAdmin = canAdmin(role) || portalRole === 'system_admin';
+  const showAdmin = canAdmin(role, portalRole);
   const toggle = (m: 'ws' | 'nav' | 'acct') => setOpen((o) => (o === m ? null : m));
 
   const sectionName =

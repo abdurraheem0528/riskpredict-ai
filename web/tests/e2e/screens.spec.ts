@@ -477,7 +477,19 @@ test.describe('active workspace', () => {
       if (await menu.isVisible()) await menu.click();
       await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
     };
+    const sections = page.getByRole('button', { name: 'Sections', exact: true });
+    if (await sections.isVisible()) {
+      await sections.click();
+      await expect(page.locator('.ed-view')).toHaveAttribute('inert', '');
+      await page.keyboard.press('Escape');
+      await expect(sections).toBeFocused();
+      await expect(sections).toHaveAttribute('aria-expanded', 'false');
+    }
     await visit('Risks');
+    const find = page.getByRole('searchbox', { name: 'Search risks' });
+    await find.fill('no-such-qa-supplier');
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(find).toHaveValue('');
     await expect(page.locator('a.ed-row').first()).toBeVisible();
     await shot(page, '5-risk-list', info.project.name);
     await page.locator('a.ed-row').first().click();

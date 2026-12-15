@@ -30,7 +30,9 @@ export function useSession(): Ctx {
 
 /** True when the role may change sources, mappings, risks and scenarios. */
 export const canEdit = (role: S['Role']) => role !== 'viewer';
-export const canAdmin = (role: S['Role']) => role === 'admin' || role === 'owner';
+// Admin endpoints require workspace admin or owner and reject the Executive portal.
+export const canAdmin = (role: S['Role'], portalRole: PortalRole) =>
+  (role === 'admin' || role === 'owner') && portalRole !== 'executive';
 
 /** True when the user has read-only access (viewer workspace role or executive portal role). */
 export const isReadOnlyRole = (role: S['Role'], portalRole: PortalRole = 'risk_manager') =>
@@ -82,18 +84,11 @@ export function SessionProvider({
 
   const activeId = chosen?.workspace.id ?? null;
 
-  // Optional portal profile (portalRole + mfaEnabled); falls back cleanly to 'risk_manager'
-  // when offline or when a fixture server does not implement /v1/auth/profile.
+  // Wait for the active workspace's role before showing edit and admin actions.
   const profile = useQuery({
     queryKey: ['portal-profile', activeId],
     enabled: !!activeId,
-    queryFn: async () => {
-      try {
-        return await fetchPortalProfile(activeId ?? undefined);
-      } catch {
-        return null;
-      }
-    },
+    queryFn: () => fetchPortalProfile(activeId ?? undefined),
     retry: false,
     staleTime: 5 * 60_000,
   });
@@ -122,6 +117,8 @@ export function SessionProvider({
   if (me.isPending) return <>{loading}</>;
   if (me.isError) return <>{error(() => void me.refetch(), me.error)}</>;
   if (!chosen) return <>{noWorkspace}</>;
+  if (profile.isPending) return <>{loading}</>;
+  if (profile.isError) return <>{error(() => void profile.refetch(), profile.error)}</>;
 
   const portalRole: PortalRole = isPortalRole(profile.data?.portal_role) ? profile.data.portal_role : 'risk_manager';
   const mfaEnabled = Boolean(profile.data?.mfa_enabled);

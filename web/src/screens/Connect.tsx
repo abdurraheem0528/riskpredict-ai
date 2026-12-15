@@ -138,7 +138,7 @@ function WorkspaceSources() {
   const selConn = selected === UPLOAD ? (byProvider.get(UPLOAD) ?? null) : ((connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null);
   // Uploads have no sign-in: the tile opens the drop zones, and the connection is made with the first file.
   const uploading = selected === UPLOAD || selConn?.provider === UPLOAD;
-  const admin = (canAdmin(role) && !isReadOnlyRole(role, portalRole));
+  const admin = canAdmin(role, portalRole);
 
   const start = useMutation({
     mutationFn: async (p: S['Provider']) => {
@@ -399,15 +399,15 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
         {primary}
-        {!live && conn.status !== 'pending' && (canAdmin(role) && !isReadOnlyRole(role, portalRole)) && (
+        {!live && conn.status !== 'pending' && canAdmin(role, portalRole) && (
           <button type="button" className="b pri" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
             {reconnect.isPending && <span className="spin" />}Reconnect
           </button>
         )}
-        {(addBtn || ((canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact)) && (
+        {(addBtn || (canAdmin(role, portalRole) && !compact)) && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {addBtn}
-            {(canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact && (
+            {canAdmin(role, portalRole) && !compact && (
               <button type="button" className="b plain muted" style={{ flex: addBtn ? 'none' : 1, padding: '0 14px', fontSize: 14 }} onClick={() => setConfirmDisconnect(true)}>
                 Disconnect…
               </button>

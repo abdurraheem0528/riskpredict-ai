@@ -146,7 +146,7 @@ export function Admin() {
   const executive = useLocation().query.get('view') === 'executive';
   const { user, workspace, role, portalRole, mfaEnabled } = useSession();
   const [tab, setTab] = useState<AdminTab>(executive ? 'users' : 'overview');
-  const allowed = canAdmin(role) || portalRole === 'system_admin';
+  const allowed = canAdmin(role, portalRole);
 
   if (!allowed) {
     return (
@@ -155,8 +155,9 @@ export function Admin() {
           <span className="adenied-code">403 Forbidden</span>
           <h1 className="h2">403 Access Restricted</h1>
           <p className="body15" style={{ margin: 0 }}>
-            The System Admin Panel is protected by role-based access control (RBAC). Only workspace owners, admins,
-            or System Administrators can manage users, security policies, thresholds, and audit logs.
+            {portalRole === 'executive'
+              ? 'Executive accounts have read-only access, even if you own this workspace. Switching views keeps the same permissions.'
+              : 'Only workspace owners and admins can manage users, security policies, thresholds and audit logs.'}
           </p>
           <p className="t13" style={{ margin: 0 }}>
             Current workspace role: <strong className="ink">{role}</strong> ({portalRoleLabel(portalRole)}). Contact a

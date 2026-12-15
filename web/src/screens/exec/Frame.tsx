@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccountMenu, MfaDialog, WorkspaceMenu, useWorkspaceState } from '../../app/TopBar';
 import { canAdmin, useSession } from '../../app/Session';
 import { PORTAL_META } from '../../api/portal';
@@ -41,12 +41,14 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
   const { path, query } = useLocation();
   const { role, user, workspace, portalRole } = useSession();
   const { ready } = useWorkspaceState();
-  const showAdmin = canAdmin(role) || portalRole === 'system_admin';
+  const showAdmin = canAdmin(role, portalRole);
   const active = path === '/executive' ? (query.get('panel') === 'brief' ? 'brief' : 'overview')
     : path.startsWith('/risks') || path === '/register' ? 'risks'
     : path.startsWith('/sources') || path === '/connect' ? 'sources' : path.slice(1);
   const [open, setOpen] = useState<'ws' | 'acct' | 'mfa' | null>(null);
   const [drawer, setDrawer] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const rail = useRef<HTMLElement>(null);
   const light = useThemeChoice() === 'light';
   const close = () => setOpen(null);
   useEffect(() => {
@@ -55,14 +57,27 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
   }, [path, active, workspace.id]);
   useEffect(() => {
     if (!drawer) return;
-    const dismiss = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(false); };
+    const desktop = window.matchMedia('(min-width: 861px)');
+    const resize = () => { if (desktop.matches) setDrawer(false); };
+    rail.current?.querySelector<HTMLElement>('nav a[aria-current="page"], nav a')?.focus();
+    desktop.addEventListener('change', resize);
+    return () => desktop.removeEventListener('change', resize);
+  }, [drawer]);
+  useEffect(() => {
+    if (!drawer || open) return;
+    const dismiss = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setDrawer(false);
+        trigger.current?.focus();
+      }
+    };
     window.addEventListener('keydown', dismiss);
     return () => window.removeEventListener('keydown', dismiss);
-  }, [drawer]);
+  }, [drawer, open]);
 
   return <div className={'ed' + (light ? ' ed-light' : '')}>
     <header className="ed-bar">
-      <button className="ed-menu" aria-label="Sections" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Glyph name="menu" /></button>
+      <button ref={trigger} className="ed-menu" aria-controls="ed-navigation" aria-label="Sections" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Glyph name="menu" /></button>
       <Link className="ed-brand" to="/executive" aria-label="RiskPredict AI"><Glyph name="globe" /><span>RISKPREDICT AI</span></Link>
       <div className="ed-switch" role="group" aria-label="View">
         <button aria-pressed="false" onClick={() => navigate('/dashboard')}>Risk manager</button>
@@ -71,7 +86,7 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
       <button aria-label={light ? 'Dark mode' : 'Light mode'} onClick={() => setThemeChoice(light ? 'dark' : 'light')}><Glyph name={light ? 'moon' : 'sun'} /></button>
     </header>
     {drawer && <button className="ed-shade" aria-label="Close navigation" onClick={() => setDrawer(false)} />}
-    <aside className={'ed-rail' + (drawer ? ' ed-open' : '')}>
+    <aside id="ed-navigation" ref={rail} className={'ed-rail' + (drawer ? ' ed-open' : '')}>
       <WorkspaceMenu expanded open={open === 'ws'} onToggle={() => setOpen(open === 'ws' ? null : 'ws')} onClose={close} />
       <nav aria-label="Main">
         {sections.map(([key, label, to]) => {
@@ -91,7 +106,7 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
         <button aria-label="Jump to" title="Jump to (⌘K)" onClick={() => { setDrawer(false); onJump(); }}><Glyph name="search" /></button>
       </footer>
     </aside>
-    <div className={'ed-view ed-' + active} key={path + active + workspace.id}>{children}</div>
+    <div inert={drawer} className={'ed-view ed-' + active} key={path + active + workspace.id}>{children}</div>
     {open === 'mfa' && <MfaDialog onClose={close} />}
   </div>;
 }
