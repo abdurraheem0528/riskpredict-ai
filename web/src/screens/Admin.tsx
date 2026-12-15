@@ -466,17 +466,17 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
 
       <section className="acard" aria-label="Workspace users">
         <div className="atable-wrap">
-          <table className="atable">
+          <table className="atable admin-users" role="table">
             <thead>
-              <tr>
-                <th>Email</th>
-                <th>Name</th>
-                <th>Workspace Tier</th>
-                <th>Portal Role</th>
-                <th>MFA</th>
-                <th>Status</th>
-                <th>Last Sign-In</th>
-                <th>Actions</th>
+              <tr role="row">
+                <th scope="col" role="columnheader">Email</th>
+                <th scope="col" role="columnheader">Name</th>
+                <th scope="col" role="columnheader">Workspace Tier</th>
+                <th scope="col" role="columnheader">Portal Role</th>
+                <th scope="col" role="columnheader">MFA</th>
+                <th scope="col" role="columnheader">Status</th>
+                <th scope="col" role="columnheader">Last Sign-In</th>
+                <th scope="col" role="columnheader">Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -485,32 +485,32 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
                 const suspended = u.status === 'suspended' || u.disabled;
                 const lastSignIn = u.last_sign_in_at ?? u.last_login_at ?? null;
                 return (
-                  <tr key={u.id}>
-                    <td>
+                  <tr key={u.id} role="row">
+                    <td role="cell" data-label="Email">
                       <span className="ink" style={{ fontWeight: 500 }}>{u.email}</span>
                       {isSelf && <span className="t12" style={{ marginLeft: 6 }}>(You)</span>}
                     </td>
-                    <td>{u.display_name || '—'}</td>
-                    <td>
+                    <td role="cell" data-label="Name">{u.display_name || '—'}</td>
+                    <td role="cell" data-label="Workspace Tier">
                       <span className="abadge neutral">{u.role}</span>
                     </td>
-                    <td>
+                    <td role="cell" data-label="Portal Role">
                       <span className={u.portal_role === 'executive' ? 'abadge ro' : 'abadge neutral'}>
                         {portalRoleLabel(u.portal_role)}
                       </span>
                     </td>
-                    <td>
+                    <td role="cell" data-label="MFA">
                       <span className={u.mfa_enabled ? 'abadge ok' : 'abadge neutral'}>
                         {u.mfa_enabled ? 'MFA On' : 'MFA Off'}
                       </span>
                     </td>
-                    <td>
+                    <td role="cell" data-label="Status">
                       <span className={suspended ? 'abadge bad' : 'abadge ok'}>
                         {suspended ? 'Suspended' : 'Active'}
                       </span>
                     </td>
-                    <td className="t12 tnum">{formatTs(lastSignIn)}</td>
-                    <td>
+                    <td className="t12 tnum" role="cell" data-label="Last Sign-In">{formatTs(lastSignIn)}</td>
+                    <td role="cell" data-label="Actions">
                       <div className="aactions">
                         <button
                           type="button"

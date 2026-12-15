@@ -454,6 +454,11 @@ test.describe('active workspace', () => {
     await expect(page.getByRole('region', { name: 'Biggest risk to your business' }).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeVisible();
     await expect(page.getByRole('table', { name: 'Decisions needed' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Ask about a risk' })).toBeVisible();
+    if ((page.viewportSize()?.width ?? 0) <= 760) {
+      const suggestions = await page.locator('.xa-sug').boundingBox();
+      const question = await page.locator('.xa-box').boundingBox();
+      expect(question!.y).toBeGreaterThanOrEqual(suggestions!.y + suggestions!.height);
+    }
     await expect(page.getByRole('heading', { name: 'Data feeds' })).toBeVisible();
     await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
     // no map on this screen; let the arrival finish (reduced motion skips it)
@@ -497,6 +502,13 @@ test.describe('active workspace', () => {
     await expect(page).toHaveURL(/risks\/.*view=executive/);
     await visit('Scenarios');
     await expect(page.locator('#ed-event')).toBeVisible();
+    await visit('Admin');
+    const users = page.getByRole('region', { name: 'Workspace users' });
+    await expect(users.getByRole('button', { name: 'Change role' }).first()).toBeVisible();
+    if ((page.viewportSize()?.width ?? 0) <= 760) {
+      expect(await users.locator('.atable-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
+      await shot(page, 'admin-users', info.project.name);
+    }
     await visit('Sources');
     await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
     await page.getByRole('button', {name: 'Executive', exact:true}).click();
