@@ -223,7 +223,9 @@ describe('portals', () => {
     server.use(...handlers('active', { role: 'viewer', portalRole: 'executive' }));
     boot('/executive');
     expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
-    expect(await screen.findByText('Read only')).toBeInTheDocument();
+    const workspaceMenu = screen.getByRole('button', { name: /^Workspace:/ });
+    expect(workspaceMenu).toHaveTextContent('Read only');
+    expect(within(screen.getByRole('main')).getByText('Read only')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
     expect(await screen.findByRole('heading', { name: 'Risk score over time' })).toBeInTheDocument();
