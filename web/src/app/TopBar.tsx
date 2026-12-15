@@ -373,7 +373,8 @@ function NavMenu({ open, onToggle, onClose, label, count, children }: { open: bo
 }
 
 export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?: boolean; open: boolean; onToggle: () => void; onClose: () => void }) {
-  const { workspace, memberships, switchWorkspace, role } = useSession();
+  const { workspace, memberships, switchWorkspace, role, portalRole } = useSession();
+  const access = portalRole === 'executive' ? 'Read only' : role;
   const ref = useDismiss(open, onClose);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -396,7 +397,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
   return (
     <div style={{ position: 'relative' }} ref={ref}>
       <button type="button" className="cap capbtn" aria-expanded={open} aria-haspopup="true" aria-label={`Workspace: ${workspace.name}`} onClick={onToggle}>
-        {expanded ? <><span className="ed-initials">{initials(workspace.name, workspace.name)}</span><span className="ed-name"><strong>{workspace.name}</strong><small>{role}</small></span></> : <><span className="wsmark"><Icon name="signals" size={16} stroke={2} /></span>
+        {expanded ? <><span className="ed-initials">{initials(workspace.name, workspace.name)}</span><span className="ed-name"><strong>{workspace.name}</strong><small>{access}</small></span></> : <><span className="wsmark"><Icon name="signals" size={16} stroke={2} /></span>
         <span className="wsn">RiskPredict</span></>}
         <Icon name="expand" size={12} stroke={1.75} className="chv" />
       </button>
@@ -417,7 +418,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
               }}
             >
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.workspace.name}</span>
-              <small>{m.role}</small>
+              <small>{m.workspace.id === workspace.id ? access : m.role}</small>
             </button>
           ))}
           <span className="mdiv" />
@@ -439,7 +440,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
               New workspace
             </button>
           )}
-          <span className="mh" style={{ paddingBottom: 8 }}>Your role here: {role}</span>
+          <span className="mh" style={{ paddingBottom: 8 }}>{portalRole === 'executive' ? 'Executive · Read only' : 'Your role here: ' + role}</span>
         </div>
       )}
     </div>

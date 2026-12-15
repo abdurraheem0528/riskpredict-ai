@@ -25,11 +25,14 @@ describe('portals', () => {
   it('hides admin and setup writes for an owner with an Executive account', async () => {
     server.use(...handlers('new', { role: 'owner', portalRole: 'executive' }));
     boot('/dashboard');
-    expect(await screen.findByText(/You can view this workspace/)).toBeInTheDocument();
+    expect(await screen.findByText(/You can view this workspace/)).toHaveTextContent('New workspace');
+    expect(screen.queryByText('Connect a source')).toBeNull();
+    expect(screen.queryByText('Check how we read it')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Connect a source' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
     await userEvent.click(within(screen.getByRole('group', { name: 'View' })).getByRole('button', { name: 'Executive' }));
-    expect(await screen.findByText(/Ask a workspace editor/)).toBeInTheDocument();
+    expect(await screen.findByText(/This workspace is read-only.*New workspace/)).toBeInTheDocument();
+    expect(screen.queryByText('Map your first supplier')).toBeNull();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
   });
 
