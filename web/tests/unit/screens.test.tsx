@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { server } from '../setup';
 import { App, makeQueryClient } from '../../src/App';
 import { __resetAuth } from '../../src/api/auth';
 import { handlers } from '../fixtures/handlers';
-import { API, PENDING, WS, entities, risks, summary } from '../fixtures/data';
+import { API, PENDING, WS, entities, fields, preview, risks, sourcePending, suggestion, summary } from '../fixtures/data';
 import type { SheetMeasure } from '../../src/lib/fit';
 
 // jsdom lays nothing out, so the risk page's sheet measures no height and shows every step and
@@ -361,6 +361,37 @@ describe('screens', () => {
   it('Risk: a missing risk says so', async () => {
     boot('/risks/7d1f3c2a-0000-4000-8000-000000000999');
     expect(await screen.findByText('This risk is not in this workspace')).toBeInTheDocument();
+  });
+
+  it('Confirm: lets the user correct an ambiguous currency before importing spend', async () => {
+    const names = ['Supplier', 'Annual Spend', 'Currency'];
+    const spec = { entity_kind: 'supplier', columns: ['name', 'annual_spend', 'currency'].map(
+      (field, i) => ({ field, column: names[i], confidence: 1 }),
+    ) };
+    const problem = { row_number: 2, column: names[1], value: '142000', message: 'annual spend needs a spend currency' };
+    server.use(
+      http.get(`${API}/v1/sources/:id`, () => HttpResponse.json({
+        ...sourcePending, columns: names.map((name, i) => ({ ...sourcePending.columns[i], name })),
+      })),
+      http.get(`${API}/v1/sources/:id/mapping`, () => HttpResponse.json({
+        suggested: { ...suggestion, spec }, confirmed: null,
+        fields: [...fields, { field: 'spend_currency', label: 'Spend currency', kinds: ['supplier'], multi: false }],
+      })),
+      http.post(`${API}/v1/sources/:id/mapping/preview`, async ({ request }) => {
+        const body = await request.json() as typeof spec;
+        const corrected = body.columns.some(c => c.column === 'Currency' && c.field === 'spend_currency');
+        return HttpResponse.json({ ...preview, problems: corrected ? [] : [problem] });
+      }),
+    );
+    boot(`/sources/${PENDING}/confirm`);
+    const side = within(await screen.findByRole('region', { name: 'What happens when you confirm' }));
+    const fix = await side.findByRole('button', { name: 'Use “Currency” for annual spend' }, { timeout: 3000 });
+    expect(screen.getByLabelText('Read Currency as')).toHaveValue('currency');
+    expect(side.getByRole('button', { name: 'Skip those amounts and continue' })).toBeEnabled();
+    await userEvent.click(fix);
+    expect(screen.getByLabelText('Read Currency as')).toHaveValue('spend_currency');
+    await waitFor(() => expect(side.getByRole('button', { name: 'Start monitoring' })).toBeEnabled(), { timeout: 3000 });
+    expect(side.queryByText(/annual spend needs a spend currency/)).toBeNull();
   });
 
   it('Confirm: flags the low-confidence column and confirms the mapping', async () => {

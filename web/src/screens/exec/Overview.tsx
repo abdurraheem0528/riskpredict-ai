@@ -41,9 +41,11 @@ export function SetUp({ pending }: { pending?: string }) {
     <div className="ed-title"><h1>Overview</h1></div>
     <section className="ed-hero">
       <Globe />
-      <div><h2>Map your first supplier</h2>
+      <div><h2>{isReadOnlyRole(role, portalRole) ? 'No suppliers yet' : 'Map your first supplier'}</h2>
         {isReadOnlyRole(role, portalRole)
-          ? <p>Ask a workspace editor to connect a supplier list.</p>
+          ? <p>{role === 'owner'
+            ? 'This workspace is read-only. To add data, open the workspace menu and choose New workspace.'
+            : 'Ask a workspace editor to connect a supplier list.'}</p>
           : <><p>Start with a supplier list or an invoice.</p>
             <Link className="ed-action" to={pending ? '/sources/'+pending+'/confirm' : '/connect'}>
               {pending ? 'Review columns' : 'Connect a source'}<Glyph name="arrow" />

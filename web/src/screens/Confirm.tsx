@@ -139,15 +139,32 @@ export function Confirm({ id }: { id: string }) {
   const setField = (col: string, field: Field | '') =>
     setChoices((c) => ({ ...c, [col]: { ...c[col], field, currency: field === 'annual_spend' ? (c[col]?.currency ?? headerCurrency(col)) : undefined, touched: true } }));
 
+  // A supplier's trading currency can differ from the currency used for spend.
+  // Only offer a shortcut when the server would actually discard spend.
+  const previewCurrent = valid && debounced === specKey && preview.isSuccess &&
+    JSON.stringify(preview.variables) === specKey;
+  const missingSpend = previewCurrent && !!preview.data?.problems.some(
+    (p) => p.message === 'annual spend needs a spend currency'
+  );
+  const currencies = columns.filter((col) => choices[col.name]?.field === 'currency');
+  const candidate = missingSpend && currencies.length === 1 &&
+    !columns.some((col) => choices[col.name]?.field === 'spend_currency') &&
+    offered.some((f) => f.field === 'spend_currency') ? currencies[0].name : null;
+
   const summaryText = !base
     ? 'Reading your column headers and a few sample values.'
+    : missingSpend
+      ? 'Some amounts have no currency and will be left out. Choose Spend currency for the column with codes like USD or EUR.'
     : needCount
       ? `${columns.length - needCount} of ${columns.length} columns matched. ${needCount === 1 ? 'One needs' : `${needCount} need`} your choice.`
       : `All ${columns.length} columns are matched. Check anything that looks off, then start monitoring.`;
 
   const card = (
     <PreviewCard
-      preview={preview.data ?? null}
+      preview={previewCurrent ? preview.data ?? null : null}
+      retryPreview={() => { if (spec) runPreview(spec); }}
+      missingSpend={missingSpend}
+      spendChoice={editor && candidate ? { column: candidate, choose: () => setField(candidate, 'spend_currency') } : null}
       loading={preview.isPending || (valid && debounced !== specKey)}
       error={preview.error}
       valid={valid}
@@ -155,7 +172,7 @@ export function Confirm({ id }: { id: string }) {
       kind={kindByColumn ? null : kind}
       confirming={confirm.isPending}
       confirmError={confirm.error}
-      canConfirm={editor && valid}
+      canConfirm={editor && previewCurrent}
       onConfirm={() => confirm.mutate()}
     />
   );
@@ -208,7 +225,7 @@ export function Confirm({ id }: { id: string }) {
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {columns.map((col) => {
                     const c = choices[col.name];
-                    const need = needs(col.name);
+                    const need = needs(col.name) || candidate === col.name;
                     const k = conf(col.name);
                     return (
                       <div key={col.index} className={`mr${need ? ' need' : ''}`}>
@@ -268,6 +285,9 @@ export function Confirm({ id }: { id: string }) {
 
 function PreviewCard({
   preview,
+  retryPreview,
+  missingSpend,
+  spendChoice,
   loading,
   error,
   valid,
@@ -279,6 +299,9 @@ function PreviewCard({
   onConfirm,
 }: {
   preview: S['MappingPreview'] | null;
+  retryPreview: () => void;
+  missingSpend: boolean;
+  spendChoice: { column: string; choose: () => void } | null;
   loading: boolean;
   error: unknown;
   valid: boolean;
@@ -304,7 +327,10 @@ function PreviewCard({
         ) : loading && !preview ? (
           <span className="sk" style={{ height: 22, width: 220 }} />
         ) : error ? (
-          <span className="t13">{errorText(error)}</span>
+          <div role="alert">
+            <span className="t13">{errorText(error)}</span>
+            <button type="button" className="b sec2" onClick={retryPreview}>Retry preview</button>
+          </div>
         ) : preview ? (
           <>
             <span className="h3">{fmtInt(feats.length)} {things} from {plural(preview.rows_read, 'row')}</span>
@@ -322,6 +348,12 @@ function PreviewCard({
           </>
         ) : null}
       </div>
+      {spendChoice && (
+        <button type="button" className="b sec2" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 44, overflowWrap: 'anywhere' }}
+          disabled={confirming} onClick={spendChoice.choose}>
+          Use “{spendChoice.column}” for annual spend
+        </button>
+      )}
       {valid && preview && preview.problems.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column' }}>
           {preview.problems.slice(0, 4).map((p, i) => (
@@ -340,7 +372,7 @@ function PreviewCard({
         <div className="note" role="alert"><Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />{confirmError instanceof ApiError && confirmError.errors.length ? confirmError.errors.map((e) => e.message).join(' ') : errorText(confirmError)}</div>
       )}
       <button type="button" className="b pri" disabled={!canConfirm || confirming} onClick={onConfirm}>
-        {confirming && <span className="spin" />}Start monitoring
+        {confirming && <span className="spin" />}{missingSpend ? 'Skip those amounts and continue' : 'Start monitoring'}
       </button>
     </>
   );

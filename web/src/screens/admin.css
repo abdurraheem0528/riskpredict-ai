@@ -576,3 +576,41 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Keep each person's details and actions together in a narrow workspace. */
+@media (max-width: 760px) {
+  .admin-users, .admin-users tbody, .admin-users tr { display: block; }
+  .admin-users thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .admin-users tr + tr {
+    border-top: 1px solid var(--sep);
+    margin-top: 16px;
+    padding-top: 16px;
+  }
+  .apage .acard .admin-users tbody td {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .admin-users td::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--tx2);
+    font-size: 13px;
+  }
+  .apage .acard .admin-users tbody td:first-child,
+  .apage .acard .admin-users tbody td:last-child { display: block; text-align: left; }
+  .admin-users td:first-child::before, .admin-users td:last-child::before { display: none; }
+  .admin-users .abtn { flex: 1; min-height: 44px; }
+}

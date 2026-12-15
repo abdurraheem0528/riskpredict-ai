@@ -43,10 +43,10 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
           <h1 className="h1">Nothing on this map is yours yet</h1>
           <span className="body15">
             {intro}
-            {signalNote} Connect where you keep suppliers, shipments or invoices, and the ones that touch you turn red.
+            {signalNote}{editor && ' Connect a supplier list, shipments or invoices to see which reports affect you.'}
           </span>
         </div>
-        <div>
+        {editor && <div>
           <div className="st">
             <span className={`stn${step === 1 ? ' on' : ''}`}>1</span>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -70,15 +70,19 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
               <span className="t13">Risks appear the moment something matches</span>
             </div>
           </div>
-        </div>
+        </div>}
         {editor ? (
           <button type="button" className="b pri" onClick={() => navigate(pending ? `/sources/${pending.id}/confirm` : '/connect')}>
             {pending ? 'Check how we read it' : 'Connect a source'}
           </button>
         ) : (
-          <div className="note info">You can view this workspace. An editor or admin connects its sources.</div>
+          <div className="note info">
+            {role === 'owner' && portalRole === 'executive'
+              ? 'You can view this workspace. To add your own data, open the workspace menu and choose New workspace. This workspace will stay read-only.'
+              : 'You can view this workspace. Ask an editor or admin to connect a supplier list.'}
+          </div>
         )}
-        <span className="t12" style={{ textAlign: 'center', marginTop: -8 }}>Read-only access. No row becomes part of your map until you confirm how we read it.</span>
+        {editor && <span className="t12" style={{ textAlign: 'center', marginTop: -8 }}>You’ll review the columns before any rows appear on your map.</span>}
       </section>
       <div className="legend left glass">
         <span className="k"><span className="sw signal" />Global signals</span>
