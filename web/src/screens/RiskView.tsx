@@ -15,7 +15,11 @@ import { errorText } from '../api/errors';
 import { useSession, canEdit, isReadOnlyRole } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useDismiss } from '../app/TopBar';
-import { navigate } from '../lib/router';
+import { Globe } from './exec/Globe';
+import { riskSpendByEntity } from './RiskFeed';
+import { money, storySpend } from './exec/model';
+import { useEntities } from '../api/queries';
+import { navigate, useLocation } from '../lib/router';
 import { LEVELS, levelOf, fmtDate, fmtHm, fmtInt, feedName, scoreText } from '../lib/format';
 import { headlineText, latestReports, receipt, shownReports, trendText, whySentence } from '../lib/story';
 import { fitCounts, measureSheet, type Fit } from '../lib/fit';
@@ -140,13 +144,30 @@ export function RiskView({ id }: { id: string }) {
   );
 }
 
+function RiskExposure({ risk }: { risk: RiskDetail }) {
+  const { workspace } = useSession();
+  const entities = useEntities(workspace.id);
+  const spend = storySpend(risk, riskSpendByEntity(entities.data?.items));
+  return <div className="ed-risk-art">
+    <div><Globe gate={risk.where?.match_type === 'chokepoint' ? risk.where.match_value : undefined}
+      point={risk.lon != null && risk.lat != null ? [risk.lon, risk.lat] : null} /></div>
+    <div><strong>{scoreText(risk.score)} / 100</strong>
+      <ScoreScale score={risk.score} />
+      <span>{LEVELS[levelOf(risk.score)].name} risk</span>
+      {spend && <><span>Annual spend exposed</span><b>{money(spend.total,spend.currency)}</b></>}
+    </div>
+  </div>;
+}
+
 function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
   const { workspace } = useSession();
   const qc = useQueryClient();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
   const [working, setWorking] = useState(false);
-  const [collabOpen, setCollabOpen] = useState(false);
+  const executive = useLocation().query.get('view') === 'executive';
+  const [collabOpen, setCollabOpen] = useState(executive);
+  const opened = useRef(false);
   const [allNews, setAllNews] = useState(false);
   const [allSteps, setAllSteps] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -184,7 +205,8 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
     if (working && workingRef.current) revealInSheet(workingRef.current);
   }, [working]);
   useEffect(() => {
-    if (collabOpen && collabRef.current) revealInSheet(collabRef.current);
+    if (opened.current && collabOpen && collabRef.current) revealInSheet(collabRef.current);
+    if (!collabOpen) opened.current = true;
   }, [collabOpen]);
 
   // Where the sheet has a fixed height, the page shows fewer steps (then fewer news items) rather
@@ -268,9 +290,10 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         <span className="t14">{why.text}</span>
       </div>
 
+      {executive && <RiskExposure risk={r} />}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-          <span className="figxl">{scoreText(r.score)}</span>
+          {!executive && <span className="figxl">{scoreText(r.score)}</span>}
           <span className={`tx-${lvl}`} style={{ fontSize: 17, lineHeight: '22px', fontWeight: 600 }}>{LEVELS[lvl].name}</span>
           {trend && (
             <span className="trend" style={{ marginLeft: 'auto' }}>
@@ -279,7 +302,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
             </span>
           )}
         </div>
-        <ScoreScale score={r.score} />
+        {!executive && <ScoreScale score={r.score} />}
       </div>
 
       {/* engine 1.4.0: Impact says why it matters to the business, when the engine has more to say than a rating */}

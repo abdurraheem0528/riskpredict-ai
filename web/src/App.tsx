@@ -8,11 +8,13 @@ import { SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
 import { TopBar, useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
-import { DASHBOARD_PATH, match, navigate, useLocation } from './lib/router';
+import { DASHBOARD_PATH, executivePath, match, navigate, useLocation } from './lib/router';
 import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
+import { ExecutiveFrame } from './screens/exec/Frame';
+import { Overview, Register, SetUp } from './screens/exec/Overview';
 import { Executive } from './screens/Executive';
 import { Compliance } from './screens/Compliance';
 import { Admin } from './screens/Admin';
@@ -124,9 +126,10 @@ function useArrival() {
 function Shell() {
   const [jump, setJump] = useState(false);
   const { portalRole, profileReady } = useSession();
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
 
+  const executive = executivePath(path, query);
   useArrival();
 
   useEffect(() => {
@@ -148,8 +151,9 @@ function Shell() {
 
   return (
     <>
-      <TopBar onJump={() => setJump(true)} />
-      <Screen />
+      {executive
+        ? <ExecutiveFrame onJump={() => setJump(true)}><Screen /></ExecutiveFrame>
+        : <><TopBar onJump={() => setJump(true)} /><Screen /></>}
       {jump && <JumpTo onClose={() => setJump(false)} />}
       <InterestsSheet />
     </>
@@ -157,7 +161,7 @@ function Shell() {
 }
 
 function Screen() {
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const { workspace } = useSession();
   const { ready, sources, connections } = useWorkspaceState();
 
@@ -179,6 +183,7 @@ function Screen() {
       );
     if (!ready) {
       const pending = sources.data.items.find((s) => s.status === 'new' || s.status === 'mapping_suggested') ?? null;
+      if (executivePath(path,query)) return <SetUp pending={pending?.id} />;
       return (
         <>
           <div className="veil" aria-hidden="true" />
@@ -187,7 +192,9 @@ function Screen() {
       );
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
-    if (path === '/executive') return <Executive key={`${workspace.id}:exec`} />;
+    if (path === '/executive') return query.get('panel') === 'brief'
+      ? <Executive key={workspace.id} /> : <Overview key={workspace.id} />;
+    if (executivePath(path, query) && (path === '/register' || path === '/risks')) return <Register key={workspace.id} />;
     // The Risks list answers at /register and /risks. The dashboard is the assistant
     // beside the globe.
     if (path === DASHBOARD_PATH) return <Home key={workspace.id} />;

@@ -10,7 +10,7 @@ import { useBrowse, useConnection, useConnections, useMapEntities, useProviders,
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
-import { useSession, canAdmin, canEdit } from '../app/Session';
+import { isReadOnlyRole, useSession, canAdmin, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useWorkspaceState } from '../app/TopBar';
 import { navigate, useLocation } from '../lib/router';
@@ -47,9 +47,10 @@ const SUBTITLES: Record<string, string> = { quickbooks: ACCOUNTING, xero: ACCOUN
 const appOf = (provider: string) => provider.replace(/^composio:/, '');
 
 export function Connect() {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
+  const executive = query.get('view') === 'executive';
   const returned = query.get('connection_id');
   const returnStatus = query.get('status');
   const returnCode = query.get('code');
@@ -93,7 +94,7 @@ export function Connect() {
   const selConn = selected === UPLOAD ? (byProvider.get(UPLOAD) ?? null) : ((connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null);
   // Uploads have no sign-in: the tile opens the drop zones, and the connection is made with the first file.
   const uploading = selected === UPLOAD || selConn?.provider === UPLOAD;
-  const admin = canAdmin(role);
+  const admin = (canAdmin(role) && !isReadOnlyRole(role, portalRole));
 
   const start = useMutation({
     mutationFn: async (p: S['Provider']) => {
@@ -133,9 +134,22 @@ export function Connect() {
         <Grab />
         <SheetHead back={{ to: '/', label: 'Overview', onClick: () => navigate('/') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 1 of 3</span> : undefined} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 }}>
-          <h1 className="h1">Connect a source</h1>
+          <h1 className="h1">{executive ? 'Sources' : 'Connect a source'}</h1>
           <span className="body15">Pick wherever you already keep suppliers, shipments or invoices. Access is read-only, and changes sync on their own.</span>
         </div>
+        {executive && <>
+          <h2>Connected sources</h2>
+          {sources.isPending ? <SkeletonRows n={2} h={48} /> : sources.isError ?
+            <ErrorState error={sources.error} retry={()=>void sources.refetch()} /> :
+            sources.data.items.length ? sources.data.items.map(source =>
+              <button className="ed-file" key={source.id} onClick={() => setSelected(source.connection_id)}>
+                <Icon name="spreadsheet" size={22} />
+                <strong>{source.name}</strong>
+                <span>{source.row_count ?? '—'} rows</span>
+                <span>{source.last_synced_at ? new Date(source.last_synced_at).toLocaleDateString() : source.status.replaceAll('_',' ')}</span>
+              </button>) : <span>No files connected yet.</span>}
+          <h2>Connect a source</h2>
+        </>}
         {returnStatus === 'error' && (
           <div className="note" role="alert">
             <Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />
@@ -213,7 +227,7 @@ export function Connect() {
 }
 
 function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection; sources: S['Source'][]; compact?: boolean }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const toast = useToast();
   const qc = useQueryClient();
@@ -222,7 +236,7 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
   const google = conn.provider === 'google_sheets';
   const [browsing, setBrowsing] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
 
   const addSource = useMutation({
     mutationFn: (body: { external_id: string; external_table_id?: string }) =>
@@ -341,15 +355,15 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
         {primary}
-        {!live && conn.status !== 'pending' && canAdmin(role) && (
+        {!live && conn.status !== 'pending' && (canAdmin(role) && !isReadOnlyRole(role, portalRole)) && (
           <button type="button" className="b pri" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>
             {reconnect.isPending && <span className="spin" />}Reconnect
           </button>
         )}
-        {(addBtn || (canAdmin(role) && !compact)) && (
+        {(addBtn || ((canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact)) && (
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             {addBtn}
-            {canAdmin(role) && !compact && (
+            {(canAdmin(role) && !isReadOnlyRole(role, portalRole)) && !compact && (
               <button type="button" className="b plain muted" style={{ flex: addBtn ? 'none' : 1, padding: '0 14px', fontSize: 14 }} onClick={() => setConfirmDisconnect(true)}>
                 Disconnect…
               </button>

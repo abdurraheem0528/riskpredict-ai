@@ -61,8 +61,26 @@ function replaceAlias() {
 // An alias typed or bookmarked is replaced before the first render.
 replaceAlias();
 
+// Executive uses the same authenticated tools and IDs. Keep its navigation
+// context in the URL, including on refresh and browser history traversal.
+export function executivePath(path: string, query: URLSearchParams) {
+  return path === '/executive' || (query.get('view') === 'executive' &&
+    /^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(path));
+}
+
+export function destination(href: string) {
+  if (typeof window === 'undefined' || !executivePath(location.pathname, new URLSearchParams(location.search))) return canonical(href);
+  if (href === '/') return '/executive';
+  const url = new URL(canonical(href), location.origin);
+  if (/^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(url.pathname)) {
+    url.searchParams.set('view', 'executive');
+    return url.pathname + url.search + url.hash;
+  }
+  return canonical(href);
+}
+
 export function navigate(href: string, opts: { replace?: boolean } = {}) {
-  const to = canonical(href);
+  const to = destination(href);
   const from = snapshot();
   if (to === from) return;
   // List ↔ risk morphs the title and slides the sheet; anything else swaps at once.
@@ -99,5 +117,5 @@ export function Link({ to, onClick, ...rest }: { to: string } & AnchorHTMLAttrib
     e.preventDefault();
     navigate(to);
   };
-  return <a href={canonical(to)} onClick={go} {...rest} />;
+  return <a href={destination(to)} onClick={go} {...rest} />;
 }

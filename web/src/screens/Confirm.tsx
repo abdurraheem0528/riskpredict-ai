@@ -7,7 +7,7 @@ import { useMapping, useSource, useSources, type S } from '../api/queries';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { ApiError, errorText } from '../api/errors';
-import { useSession, canEdit } from '../app/Session';
+import { isReadOnlyRole, useSession, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useWorkspaceState } from '../app/TopBar';
 import { navigate } from '../lib/router';
@@ -29,7 +29,7 @@ const SURE = 0.6;
 const MAX_UNPLACED = 6; // port codes named in the corner card; the rest as "+N"
 
 export function Confirm({ id }: { id: string }) {
-  const { workspace, role } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const source = useSource(ws, id);
   const mapping = useMapping(ws, id);
@@ -133,7 +133,7 @@ export function Confirm({ id }: { id: string }) {
   const siblings = (all.data?.items ?? []).filter((s) => source.data && s.connection_id === source.data.connection_id && s.external_id === source.data.external_id);
   const fields = mapping.data?.fields ?? [];
   const offered = fields.filter((f) => f.field !== 'ignore' && (kindByColumn || !kind || f.kinds.length === 0 || f.kinds.includes(kind)));
-  const editor = canEdit(role);
+  const editor = canEdit(role) && !isReadOnlyRole(role, portalRole);
   const waiting = mapping.isSuccess && !base;
 
   const setField = (col: string, field: Field | '') =>
