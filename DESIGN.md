@@ -84,6 +84,8 @@ components:
     height: "32px"
   button-primary-hover:
     backgroundColor: "#E5E5EA"
+  button-primary-active:
+    backgroundColor: "#D1D1D6"
   button-secondary:
     backgroundColor: "{colors.control}"
     textColor: "{colors.label}"
@@ -198,11 +200,12 @@ Weights are regular, semibold and bold only. Light and thin weights are not used
 ## Layout
 
 - **Window:** a 260px sidebar, then the main area. The main area has a 56px toolbar and content padded 20px top and 28px sides.
-- **Toolbar:** three groups at most. The leading side has the sidebar toggle. The centre has the Risk manager / Executive switch. The trailing side has "Ask or search", Share and the one primary action ("Export…").
+- **Toolbar:** three groups at most. The leading side has the sidebar toggle. The centre holds the portal switch, but only for people who hold more than one role; a view-only executive sees no switch. The trailing side has "Ask or search" (⌘K), Share and Export….
+- **Primary action rule:** a view has one white primary button. Export… is the primary on every screen except when a single decision card is on screen. Then Accept is the primary and Export… turns secondary. In a list of several recommendations, every row's Accept is secondary.
 - **Content:** a large title row, then work areas laid out as two columns. Typical splits are a flexible column plus a 420–440px column (lists or an inspector), or 480px plus a flexible column.
 - **Gaps:** 28px between columns and between sections, 20px inside chart panels, 12px inside rows.
 - **One screen:** executive pages fit 1920×1080 without scrolling.
-- **Breakpoints:** at 1500px the right column narrows to 380px and metric rows wrap to 2×2. At 1180px the sidebar collapses to icons and columns stack.
+- **Breakpoints:** at 1500px the right column narrows to 380px, lists show their top items with a "Top 10" link, and the figures wrap to three columns. At 1180px the sidebar collapses to icons and columns stack. At 760px (phones) the sidebar becomes a bottom tab bar (Overview, Brief, Risks, Scenarios, More). The page then reads in this order: score, sentence, decision, drivers, chart, figures, risks. Targets are at least 44px.
 
 ## Elevation & Depth
 
@@ -250,6 +253,11 @@ The system is flat, with tonal layers: ground, then sidebar, then group, then co
 - Numbers are tabular.
 
 **Inspector.** A right-hand panel for the selected item. It shows a score, a 90-day chart with its limit line and crossing note, the drivers of the score with bars, and "Contact risk manager" because the view is view only.
+
+**Decision card.** It shows one recommendation: the title, who suggested it, and a disclosure for confidence ("Held up in 84% of similar cases").
+- **Content:** the reason; cuts and costs over the same period as Money at risk; effort; a status line with a "decide by" date; Accept and Decline…; and one line on what happens next.
+- **States:** accepted, declined, saving, could not save, undo expired, changed and decided by someone else. All are on the states board.
+- **Accessibility:** the status line is `role="status"`, and a failure is `role="alert"`. Focus moves to Undo or Try again.
 
 **Limit chart (signature).**
 - **Lines:** a white line for actual values and a dotted line for the forecast. The 80% range is a translucent band, and the forecast area has a faint tint.
