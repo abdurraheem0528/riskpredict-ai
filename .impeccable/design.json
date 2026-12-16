@@ -1,0 +1,292 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T10:03:25Z",
+  "title": "Design System: RiskPredict",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Ground",
+        "canonical": "#111214"
+      },
+      "sidebar-layer": {
+        "role": "neutral",
+        "displayName": "Sidebar Layer",
+        "canonical": "#17181B"
+      },
+      "group-layer": {
+        "role": "neutral",
+        "displayName": "Group Layer",
+        "canonical": "#1C1D20"
+      },
+      "control": {
+        "role": "neutral",
+        "displayName": "Control",
+        "canonical": "#2A2B2F"
+      },
+      "control-raised": {
+        "role": "neutral",
+        "displayName": "Control Raised",
+        "canonical": "#3A3B40"
+      },
+      "control-selected": {
+        "role": "neutral",
+        "displayName": "Control Selected",
+        "canonical": "#5B5C62"
+      },
+      "label": {
+        "role": "neutral",
+        "displayName": "Label",
+        "canonical": "#FFFFFF"
+      },
+      "label-secondary": {
+        "role": "neutral",
+        "displayName": "Secondary Label",
+        "canonical": "rgba(235,235,245,0.70)"
+      },
+      "label-tertiary": {
+        "role": "neutral",
+        "displayName": "Tertiary Label",
+        "canonical": "rgba(235,235,245,0.54)"
+      },
+      "separator": {
+        "role": "neutral",
+        "displayName": "Separator",
+        "canonical": "rgba(84,84,88,0.55)"
+      },
+      "severity-critical": {
+        "role": "status",
+        "displayName": "Critical",
+        "canonical": "#FF4245",
+        "tonalRamp": [
+          "#4a0d0e",
+          "#7a1517",
+          "#a81d20",
+          "#d42a2d",
+          "#ff4245",
+          "#ff7476",
+          "#ffa6a7",
+          "#ffd8d8"
+        ]
+      },
+      "severity-high": {
+        "role": "status",
+        "displayName": "High",
+        "canonical": "#FF9230",
+        "tonalRamp": [
+          "#4a2508",
+          "#7a3d0e",
+          "#a85514",
+          "#d4701e",
+          "#ff9230",
+          "#ffad62",
+          "#ffc994",
+          "#ffe4c9"
+        ]
+      },
+      "severity-medium": {
+        "role": "status",
+        "displayName": "Medium",
+        "canonical": "#FFD600",
+        "tonalRamp": [
+          "#4a3e00",
+          "#7a6600",
+          "#a88d00",
+          "#d4b200",
+          "#ffd600",
+          "#ffe14d",
+          "#ffeb8c",
+          "#fff6c9"
+        ]
+      },
+      "severity-low": {
+        "role": "status",
+        "displayName": "Low",
+        "canonical": "#8E8E93",
+        "tonalRamp": [
+          "#262628",
+          "#3a3a3c",
+          "#4f4f53",
+          "#6c6c70",
+          "#8e8e93",
+          "#aeaeb2",
+          "#c7c7cc",
+          "#e5e5ea"
+        ]
+      },
+      "status-good": {
+        "role": "status",
+        "displayName": "Good",
+        "canonical": "#30D158",
+        "tonalRamp": [
+          "#0d3a18",
+          "#145c26",
+          "#1c8034",
+          "#25a844",
+          "#30d158",
+          "#62dc80",
+          "#94e7a8",
+          "#c9f3d3"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "score": {
+        "displayName": "Score",
+        "purpose": "The one headline number on a page."
+      },
+      "large-title": {
+        "displayName": "Large Title",
+        "purpose": "Page title at the top of the content."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Card and decision titles."
+      },
+      "row-title": {
+        "displayName": "Row Title",
+        "purpose": "Main line of a list or table row."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanations and rationale."
+      },
+      "subhead": {
+        "displayName": "Subhead",
+        "purpose": "Secondary lines and captions."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Column headings, axis labels, keys."
+      }
+    },
+    "shadows": [
+      {
+        "name": "segment-selected",
+        "value": "0 1px 2px rgba(0,0,0,.3)",
+        "purpose": "Only shadow in the system: the selected segment."
+      }
+    ],
+    "motion": [
+      {
+        "name": "state",
+        "value": "150-200ms ease-out",
+        "purpose": "Hover, press and selection changes only; no page-load choreography; off under reduced motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "narrow-columns",
+        "value": "1500px"
+      },
+      {
+        "name": "collapse-sidebar",
+        "value": "1180px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one most likely action in a view, such as Export… or Accept.",
+      "html": "<button class=\"ds-btn-pri\">Export…</button>",
+      "css": ".ds-btn-pri{height:32px;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#000;font:600 13px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif;cursor:pointer}.ds-btn-pri:hover{background:#E5E5EA}.ds-btn-pri:active{background:#D1D1D6}.ds-btn-pri:focus-visible{outline:3px solid rgba(235,235,245,.6);outline-offset:2px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Every other action, and the second choice in a pair.",
+      "html": "<button class=\"ds-btn\">Decline</button>",
+      "css": ".ds-btn{height:32px;padding:0 16px;border:0;border-radius:999px;background:#2A2B2F;color:#fff;font:600 13px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif;cursor:pointer}.ds-btn:hover{background:#3A3B40}.ds-btn:active{filter:brightness(1.2)}.ds-btn:focus-visible{outline:3px solid rgba(235,235,245,.6);outline-offset:2px}"
+    },
+    {
+      "name": "Segmented Control",
+      "kind": "custom",
+      "refersTo": "segmented-control",
+      "description": "Time range, grouping or severity filter; up to five equal noun segments.",
+      "html": "<div class=\"ds-seg\" role=\"group\" aria-label=\"Time range\"><button>1M</button><button aria-pressed=\"true\">3M</button><button>6M</button><button>1Y</button></div>",
+      "css": ".ds-seg{display:inline-flex;padding:3px;border-radius:10px;background:#2A2B2F;font:500 13px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif}.ds-seg button{min-width:48px;height:28px;padding:0 14px;border:0;border-radius:7px;background:none;color:#fff;cursor:pointer;font:inherit}.ds-seg button:hover{background:rgba(235,235,245,.06)}.ds-seg button[aria-pressed=true]{background:#5B5C62;box-shadow:0 1px 2px rgba(0,0,0,.3)}.ds-seg button:focus-visible{outline:3px solid rgba(235,235,245,.6)}"
+    },
+    {
+      "name": "Sidebar Item",
+      "kind": "nav",
+      "refersTo": "sidebar-item",
+      "description": "Navigation between areas of the app.",
+      "html": "<nav class=\"ds-side\"><a href=\"#\" aria-current=\"page\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"><rect x=\"3\" y=\"3\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"11\" y=\"3\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"3\" y=\"11\" width=\"6\" height=\"6\" rx=\"1.5\"/><rect x=\"11\" y=\"11\" width=\"6\" height=\"6\" rx=\"1.5\"/></svg><span>Overview</span></a><a href=\"#\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"><path d=\"M7.5 5h9M7.5 10h9M7.5 15h9\"/></svg><span>Risks</span><small>18</small></a></nav>",
+      "css": ".ds-side{width:240px;padding:10px;background:#17181B;font:400 14px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif}.ds-side a{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;color:#fff;text-decoration:none}.ds-side a svg{color:rgba(235,235,245,.7)}.ds-side a span{flex:1}.ds-side a small{font-size:12px;color:rgba(235,235,245,.7)}.ds-side a:hover{background:rgba(235,235,245,.06)}.ds-side a[aria-current=page]{background:#3A3B40;font-weight:600}.ds-side a[aria-current=page] svg{color:#fff}.ds-side a:focus-visible{outline:3px solid rgba(235,235,245,.6)}"
+    },
+    {
+      "name": "Risk Row",
+      "kind": "card",
+      "refersTo": "list-row",
+      "description": "A risk in a grouped list: severity shape, name, place, score with severity word, disclosure chevron.",
+      "html": "<div class=\"ds-grp\"><a class=\"ds-row\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 20 20\"><path d=\"M7 2.5h6l4.5 4.5v6L13 17.5H7L2.5 13V7z\" fill=\"#FF4245\"/><path d=\"M10 6.2v4.6M10 13.4h.01\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\"/></svg><span class=\"ds-rt\"><b>Red Sea shipping disruption</b><small>Shipping, Middle East</small></span><span class=\"ds-rs\"><b>82</b><small>Critical</small></span><svg width=\"14\" height=\"14\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"rgba(235,235,245,.54)\" stroke-width=\"2\" stroke-linecap=\"round\"><path d=\"M8 5l5 5-5 5\"/></svg></a></div>",
+      "css": ".ds-grp{width:440px;padding:4px;border-radius:14px;background:#1C1D20;font:400 14px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif}.ds-row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;border-radius:10px;color:#fff;text-decoration:none}.ds-row:hover{background:rgba(235,235,245,.04)}.ds-row:active{background:rgba(235,235,245,.08)}.ds-row:focus-visible{outline:3px solid rgba(235,235,245,.6)}.ds-rt{flex:1;display:flex;flex-direction:column}.ds-rt b{font-size:15px;font-weight:600}.ds-rt small,.ds-rs small{font-size:13px;color:rgba(235,235,245,.7)}.ds-rs{display:flex;flex-direction:column;align-items:flex-end}.ds-rs b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Search Field",
+      "kind": "input",
+      "refersTo": "search-field",
+      "description": "Ask or search, in the toolbar.",
+      "html": "<label class=\"ds-search\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 20 20\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><circle cx=\"8.5\" cy=\"8.5\" r=\"5\"/><path d=\"M12.5 12.5L17 17\"/></svg><input type=\"search\" placeholder=\"Ask or search\" aria-label=\"Ask or search\"></label>",
+      "css": ".ds-search{display:flex;align-items:center;gap:6px;width:260px;height:32px;padding:0 10px;border-radius:9px;background:#2A2B2F;color:rgba(235,235,245,.7);font:400 13px -apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif}.ds-search input{flex:1;border:0;outline:0;background:none;color:#fff;font:inherit}.ds-search input::placeholder{color:rgba(235,235,245,.7)}.ds-search:focus-within{outline:3px solid rgba(235,235,245,.6)}"
+    },
+    {
+      "name": "Limit Marker",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Signature: a dashed limit line labelled on the trailing side and a marker where the trend crossed it.",
+      "html": "<div class=\"ds-lim\"><svg viewBox=\"0 0 400 120\" width=\"400\" height=\"120\"><line x1=\"0\" x2=\"340\" y1=\"60\" y2=\"60\" stroke=\"#FF9230\" stroke-opacity=\".6\" stroke-dasharray=\"3 4\"/><line x1=\"190\" x2=\"190\" y1=\"8\" y2=\"60\" stroke=\"#FF9230\" stroke-dasharray=\"3 3\"/><path d=\"M0 100 C60 95 120 85 190 60 S300 40 340 30\" fill=\"none\" stroke=\"#fff\" stroke-width=\"2\"/><text x=\"196\" y=\"18\" font-size=\"12\" font-weight=\"600\" fill=\"#FF9230\">Crossed High, 3 Nov</text><text x=\"348\" y=\"64\" font-size=\"12\" font-weight=\"600\" fill=\"#FF9230\">60 High</text></svg></div>",
+      "css": ".ds-lim{padding:16px;border-radius:14px;background:#1C1D20;font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",Inter,system-ui,sans-serif}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Quiet Instrument",
+    "overview": "RiskPredict should feel like a precise instrument on a calm desk. It stays silent until a number crosses a line, and then it says so plainly. The interface follows Apple's Human Interface Guidelines for a macOS-style window: a sidebar for areas of the app, one toolbar, large titles in the content, and grouped inset lists and tables. It recedes so the company's own risk data leads. Restraint is the default: grey and white carry structure, and colour appears only when it means something.\n\nThe instrument has one signature: **every trend shows the limit it is measured against and marks the moment it crossed it.** A dashed reference line sits at the High (60) or Critical (80) limit, or at the compliance target (85%). A marker names the crossing (\"Crossed High, 3 Nov\"), and the summary sentence repeats it in words. This is how the product earns attention instead of shouting for it.\n\nThe design rejects these:\n- blue as an interface colour, which the team turned down\n- orange as a brand colour\n- hero-metric dashboards with rows of identical cards\n- small eyebrow labels above headings\n- decorative motion\n- colour used without a word or shape next to it",
+    "keyCharacteristics": [
+      "Dark appearance first, on cool-tinted neutral layers: ground, sidebar and group.",
+      "Four label tiers in white: primary, 70%, 54%, and separators. Every text tier passes 4.5:1.",
+      "Severity colour only, always paired with a distinct shape and a word.",
+      "One family (the system font), with rounded figures for scores.",
+      "Limit lines and crossing markers on every trend."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "A colour means one thing everywhere. Red is critical, and only critical. Period-over-period changes are neutral grey with an arrow and words, never red or green.",
+        "section": "colors"
+      },
+      {
+        "name": "The Never Alone Rule",
+        "body": "Severity colour always travels with its shape and its word (\"82 Critical\"). If you remove the colour, the screen must still read correctly.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Blue Rule",
+        "body": "Interface colour never uses blue. The primary action is a white capsule with black text.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "**Do** keep colour for severity and status only (#FF4245, #FF9230, #FFD600, #8E8E93, #30D158), each with its shape and word.",
+      "**Do** mark when a trend crossed a limit, both on the chart and in the summary sentence.",
+      "**Do** use sentence case, plain verbs and the company's own figures. Say \"View only\", \"Contact risk manager\", \"Export…\".",
+      "**Do** keep executive screens to one 1920×1080 view and put detail one click away (tabs, \"Show all\" rows, the inspector).",
+      "**Do** keep every text tier at or above 4.5:1 contrast."
+    ],
+    "donts": [
+      "**Don't** use blue, gradients, glass, glows or decorative motion.",
+      "**Don't** put an eyebrow label above a heading, or number sections unless the order means something. Ranked lists and priority recommendations are allowed.",
+      "**Don't** build pages from rows of identical metric cards. Group figures in one panel with hairline dividers.",
+      "**Don't** colour period-over-period changes red or green. Use a neutral arrow and words.",
+      "**Don't** show light or thin type weights, or repeat the page title in the toolbar."
+    ]
+  }
+}
