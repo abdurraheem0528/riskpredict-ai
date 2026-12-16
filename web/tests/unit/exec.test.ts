@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as demo from '../../src/screens/exec/demo';
+import * as ov from '../../src/screens/exec/overview';
 import { risks, entities } from '../fixtures/data';
 import { spendOf } from '../../src/map/straits';
 import {
@@ -116,5 +117,51 @@ describe('executive model', () => {
       const mixed = new Map([...by].map(([id, v], i) => [id, { ...v, currency: i % 2 ? 'EUR' : v.currency }]));
       expect(storySpend(byKey('logistics|chokepoint:bab_el_mandeb'), mixed)).toBeNull();
     });
+  });
+});
+
+// --- the executive Overview (src/screens/exec/overview.ts) ------------------------------------
+
+describe('executive overview', () => {
+  const r = (score: number, i: number) => ({ ...risks[0], id: `r${i}`, score }) as (typeof risks)[number];
+  it('drivers add up to the score exactly (the mean of the five highest)', () => {
+    const list = [61, 30, 24, 20, 18, 12].map(r);
+    const score = Math.round((61 + 30 + 24 + 20 + 18) / 5);
+    const d = ov.drivers(list, score);
+    expect(d.named.map((n) => n.points)).toEqual([12, 6, 5]);
+    expect(d.restCount).toBe(2);
+    expect(d.named.reduce((a, n) => a + n.points, 0) + d.rest).toBe(score);
+  });
+  it('finds the day the score last rose through a limit and stayed above', () => {
+    expect(ov.crossedAgo([50, 58, 61, 59, 62, 65], 60)).toBe(1);
+    expect(ov.crossedAgo([50, 55, 58], 60)).toBeNull();
+    expect(ov.crossedAgo([70, 71, 72], 60)).toBeNull();
+  });
+  it('says when a 1 in 20 chance of Critical applies, and only then', () => {
+    const now = new Date('2026-12-16T12:00:00Z');
+    const top = risks[0];
+    const near = { mid: 72, lo80: 64, hi80: 79, lo95: 60, hi95: 84 };
+    expect(ov.summary(65, [55, 58, 61, 63, 65], near, top, now)).toMatch(/1 in 20 chance it reaches Critical\.$/);
+    const far = { mid: 40, lo80: 35, hi80: 45, lo95: 30, hi95: 50 };
+    expect(ov.summary(31, [25, 28, 31], far, top, now)).toMatch(/^Risk is low, mostly from .+\. By March it is likely between 35 and 45\.$/);
+    expect(ov.summary(0, [0], far, undefined, now)).toBe('No open risk touches your suppliers right now.');
+  });
+  it('counts risks by level in words', () => {
+    expect(ov.levelCountText(ov.levelCounts([61, 30, 24].map(r)))).toBe('1 High, 2 lower');
+    expect(ov.levelCountText(ov.levelCounts([85].map(r)))).toBe('1 Critical');
+  });
+  it('allows undo for 24 hours only', () => {
+    const at = Date.parse('2026-12-16T10:00:00Z');
+    expect(ov.canUndo({ status: 'accepted', at }, at + ov.DAY - 1)).toBe(true);
+    expect(ov.canUndo({ status: 'accepted', at }, at + ov.DAY)).toBe(false);
+    expect(ov.canUndo(undefined, at)).toBe(false);
+  });
+  it('keeps the forecast bands nested and widening', () => {
+    const f = ov.forecast(65, 90);
+    expect(f[0]).toMatchObject({ lo80: 65, hi80: 65 });
+    const end = f[90];
+    expect(end.lo95).toBeLessThanOrEqual(end.lo80);
+    expect(end.hi95).toBeGreaterThanOrEqual(end.hi80);
+    expect(end.hi80 - end.lo80).toBeGreaterThan(f[30].hi80 - f[30].lo80);
   });
 });

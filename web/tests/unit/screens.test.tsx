@@ -105,51 +105,59 @@ describe('screens', () => {
     expect(document.body.textContent).not.toMatch(/signals matched|open stories|same country|noisy-OR/);
   });
 
-  it('Executive: overall risk, four figures, the biggest risk, decisions, kinds, chokepoints, risks to the business and data feeds', async () => {
+  it('Executive: the Overview answers where we stand and what to decide; the brief has a heatmap, forecast and recommendations', async () => {
+    localStorage.removeItem(`rp.decisions.${WS}`);
     boot('/executive');
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
+    const score = await screen.findByRole('region', { name: 'Risk score' });
+    // the sentence names the biggest risk and the likely range
+    expect(within(score).getByText(/mostly from Shipping through Bab el-Mandeb\. By \w+ it is likely between \d+ and \d+/)).toBeInTheDocument();
+    // what the score is made of adds up to the score, and each part opens its risk
+    const big = score.querySelector('.big .num')!.textContent;
+    const pts = [...score.querySelectorAll('.why .pts')].map((b) => Number(b.textContent!.replace('+', '')));
+    expect(pts.reduce((a, b) => a + b, 0)).toBe(Number(big));
+    expect(within(score).getByRole('link', { name: /^Shipping through Bab el-Mandeb \+\d+$/ })).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
+    expect(within(score).getByRole('img', { name: /^Risk score over the last 3 months and the next 3 months\./ })).toBeInTheDocument();
+    // the decision: accept, undo for 24 hours, then the next one
+    const decision = screen.getByRole('region', { name: /decisions waiting$/ });
+    expect(within(decision).getByRole('heading', { level: 3, name: /^Ask your carriers for transit times/ })).toBeInTheDocument();
+    await userEvent.click(within(decision).getByRole('button', { name: 'Accept' }));
+    expect(await within(decision).findByRole('status')).toHaveTextContent('Accepted by you just now.');
+    expect(within(decision).getByRole('button', { name: /^Undo until/ })).toHaveFocus();
+    expect(within(decision).getByRole('button', { name: /^Next: / })).toBeInTheDocument();
+    await userEvent.click(within(decision).getByRole('button', { name: /^Undo until/ }));
+    expect(await within(decision).findByRole('button', { name: 'Accept' })).toBeInTheDocument();
+    // the highest risks, and what is sample says so
+    const top = screen.getByRole('region', { name: 'Highest risks' });
+    expect(within(top).getAllByRole('link')[0]).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
+    expect(screen.getByText(/Sample until the API keeps them: past scores, the forecast/)).toBeInTheDocument();
+
+    // the brief: heatmap, forecast with its range, recommendations with history
     await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
     expect(window.location.search).toBe('?panel=brief');
-    const brief = await screen.findByRole('complementary', { name: 'Executive brief' });
-    expect(await within(brief).findByRole('heading', { name: 'Risk score over time' })).toBeInTheDocument();
-    for (const k of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) expect(within(brief).getByText(k)).toBeInTheDocument();
-    // the range switch updates the plotted period
-    const range = within(brief).getByRole('group', { name: 'Trend range' });
-    await userEvent.click(within(range).getByRole('button', { name: '7d' }));
-    expect(within(brief).getByRole('figure', { name: /last 7 days/ })).toBeInTheDocument();
-    expect(within(brief).getByRole('textbox', { name: 'Ask about a risk' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
+    expect(await screen.findByRole('heading', { name: 'Where risk is concentrated' })).toBeInTheDocument();
+    expect(screen.getByRole('grid', { name: 'Risks by likelihood and impact' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('link', { name: 'Forecast' }));
+    expect(await screen.findByRole('heading', { name: 'Risk score and forecast' })).toBeInTheDocument();
+    const ahead = screen.getByRole('radiogroup', { name: 'Forecast' });
+    await userEvent.click(within(ahead).getByRole('radio', { name: '12 months' }));
+    expect(within(ahead).getByRole('radio', { name: '12 months' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('img', { name: /the next year\./ })).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(14);
+    await userEvent.click(screen.getByRole('link', { name: 'Recommendations' }));
+    expect(await screen.findByRole('heading', { name: 'What the AI suggests' })).toBeInTheDocument();
+    const recs = screen.getByRole('region', { name: 'What the AI suggests' });
+    await userEvent.click(within(recs).getAllByRole('button', { name: 'Accept' })[0]);
+    const history = screen.getByRole('region', { name: 'History' });
+    expect(await within(history).findByText(/^Accepted by you/)).toBeInTheDocument();
 
-    const mid = screen.getByRole('main');
-    // the biggest risk, said as a risk to the business, not a headline
-    const topCard = within(mid).getByRole('region', { name: 'Biggest risk to your business' });
-    expect(within(topCard).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeInTheDocument();
-    expect(within(topCard).getByText('7 suppliers and 8 routes')).toBeInTheDocument();
-    expect(await within(topCard).findByText(/^Ask your carriers for transit times/)).toBeInTheDocument();
-    expect(topCard.textContent).not.toMatch(/Houthis/);
-    expect(within(mid).getByRole('heading', { name: 'Score by kind of risk' })).toBeInTheDocument();
-    const table = within(mid).getByRole('table', { name: 'Decisions needed' });
-    const rows = within(table).getAllByRole('row').filter((r) => r.hasAttribute('href'));
-    expect(rows.length).toBeGreaterThan(0);
-    expect(rows.length).toBeLessThanOrEqual(5);
-    expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
-    // each decision asks for its own step
-    const steps = rows.map((r) => r.querySelector('.xd-step')?.textContent);
-    expect(new Set(steps).size).toBe(steps.length);
-    expect(within(mid).getByRole('heading', { name: 'Spend through each chokepoint' })).toBeInTheDocument();
-
-    const side = screen.getByRole('complementary', { name: 'Risks to your business' });
-    expect(within(side).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
-    expect(side.textContent).not.toMatch(/Dutch Government Lobbies/);
-    expect(within(side).getByRole('heading', { name: 'Data feeds' })).toBeInTheDocument();
-    expect(within(side).getAllByRole('link').some((a) => a.getAttribute('href') === `/risks/${risks[0].id}?view=executive`)).toBe(true);
-    // what is sample data says so
-    expect(screen.getByText(/are sample data for the demo\./)).toBeInTheDocument();
     // the view switch knows where it is, and goes back to the Risk manager
     const view = screen.getByRole('group', { name: 'View' });
     expect(within(view).getByRole('button', { name: 'Executive' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(within(view).getByRole('button', { name: 'Risk manager' }));
     expect(window.location.pathname).toBe('/dashboard');
     expect(document.body.textContent).not.toMatch(/stories|noisy-OR/);
+    localStorage.removeItem(`rp.decisions.${WS}`);
   });
 
   it('Risks tab: counts stories', async () => {

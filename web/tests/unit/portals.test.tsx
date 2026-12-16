@@ -219,21 +219,19 @@ describe('portals', () => {
     expect(screen.queryByRole('button', { name: 'Users & Roles' })).not.toBeInTheDocument();
   });
 
-  it('/executive renders Read-Only badge, Heatmap, and Impact KPIs', async () => {
+  it('/executive for a view-only executive: no Admin, no portal switch, the brief says view only', async () => {
     server.use(...handlers('active', { role: 'viewer', portalRole: 'executive' }));
     boot('/executive');
-    expect(await screen.findByRole('heading', { name: 'Overview' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     const workspaceMenu = screen.getByRole('button', { name: /^Workspace:/ });
     expect(workspaceMenu).toHaveTextContent('Read only');
-    expect(within(screen.getByRole('main')).getByText('Read only')).toBeInTheDocument();
+    expect(screen.getByText('Executive, view only')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'View' })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
-    expect(await screen.findByRole('heading', { name: 'Risk score over time' })).toBeInTheDocument();
-    expect(screen.getAllByText(/read[- ]only/i).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/heat\s*map|likelihood/i).length).toBeGreaterThan(0);
-    for (const kpi of ['Open decisions', 'Spend at risk', 'Suppliers exposed', 'Feeds up']) {
-      expect(screen.getByText(kpi)).toBeInTheDocument();
-    }
+    expect(await screen.findByRole('heading', { name: 'Where risk is concentrated' })).toBeInTheDocument();
+    expect(screen.getByText(/View only\./)).toBeInTheDocument();
+    expect(screen.getAllByText(/likelihood/i).length).toBeGreaterThan(0);
   });
 
   it('RiskView keeps Tasks & Comments collapsed by default and supports creating tasks and comments', async () => {

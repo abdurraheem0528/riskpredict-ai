@@ -15,7 +15,7 @@ import { Main } from './screens/Main';
 import { Home } from './screens/Home';
 import { ExecutiveFrame } from './screens/exec/Frame';
 import { Overview, Register, SetUp } from './screens/exec/Overview';
-import { Executive } from './screens/Executive';
+import { Brief } from './screens/exec/Brief';
 import { Compliance } from './screens/Compliance';
 import { Admin } from './screens/Admin';
 import { InterestsSheet } from './assistant/Interests';
@@ -193,7 +193,7 @@ function Screen() {
     }
     if (path === '/scenarios') return <Scenario key={workspace.id} />;
     if (path === '/executive') return query.get('panel') === 'brief'
-      ? <Executive key={workspace.id} /> : <Overview key={workspace.id} />;
+      ? <Brief key={workspace.id} /> : <Overview key={workspace.id} />;
     if (executivePath(path, query) && (path === '/register' || path === '/risks')) return <Register key={workspace.id} />;
     // The Risks list answers at /register and /risks. The dashboard is the assistant
     // beside the globe.
