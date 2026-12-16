@@ -239,7 +239,8 @@ The system is flat, with tonal layers: ground, then sidebar, then group, then co
 - **States:** hover, press and disabled (45% opacity), with a visible focus ring.
 
 **Segmented control.** For time ranges, grouping and severity filters.
-- Equal segments with noun labels, five at most.
+- Equal segments with noun labels, five at most. Time labels use words ("1 mo", "1 yr"), never "1M", which reads as a million.
+- The executive Overview has no range controls. It is fixed at the past 3 months and the next 3, with a "Change range" link to Brief › Forecast.
 - The selected segment uses the Control Selected fill.
 
 **Grouped list.** The Group Layer with a 4px inset.
