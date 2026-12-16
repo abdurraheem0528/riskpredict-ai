@@ -445,59 +445,52 @@ test.describe('active workspace', () => {
   test('executive brief', async ({ page }, info) => {
     await page.goto('/executive');
     await expect(page.getByRole('heading', { level: 1, name: 'Overview' })).toBeVisible();
-    await expect(page.locator('.ed-hero')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Who to call first' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Risk score' })).toBeVisible();
+    await expect(page.getByRole('region', { name: /decisions waiting$/ }).getByRole('button', { name: 'Accept' })).toBeVisible();
     await expect.poll(() => page.locator('.ed-view').evaluate(e=>e.scrollWidth-e.clientWidth)).toBeLessThan(3);
-    await shot(page, '5-overview', info.project.name);
-    await page.getByRole('link', {name: 'Open Executive brief'}).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Executive brief' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Biggest risk to your business' }).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.')).toBeVisible();
-    await expect(page.getByRole('table', { name: 'Decisions needed' })).toBeVisible();
-    await expect(page.getByRole('textbox', { name: 'Ask about a risk' })).toBeVisible();
-    if ((page.viewportSize()?.width ?? 0) <= 760) {
-      const suggestions = await page.locator('.xa-sug').boundingBox();
-      const question = await page.locator('.xa-box').boundingBox();
-      expect(question!.y).toBeGreaterThanOrEqual(suggestions!.y + suggestions!.height);
-    }
-    await expect(page.getByRole('heading', { name: 'Data feeds' })).toBeVisible();
     await expect(page.getByText('stories', { exact: false })).toHaveCount(0);
-    // no map on this screen; let the arrival finish (reduced motion skips it)
-    await page.waitForTimeout(300);
+    await shot(page, '5-overview', info.project.name);
+    const phone = await page.locator('.tabbar').isVisible();
+    if (phone) await page.locator('.tabbar').getByRole('link', { name: 'Brief' }).click();
+    else await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Executive brief' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Executive brief' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Where risk is concentrated' })).toBeVisible();
     await shot(page, '5-executive', info.project.name);
-    // the whole page, for review on a phone where it scrolls inside its own panel
-    if (info.project.name.startsWith('phone')) {
-      const h = await page.locator('.xpage').evaluate((el) => el.scrollHeight);
-      const v = page.viewportSize()!;
-      await page.setViewportSize({ width: v.width, height: Math.min(6000, h + 52) });
-      await page.waitForTimeout(200);
-      await shot(page, '5-executive-full', info.project.name);
-    }
+    await page.getByRole('navigation', { name: 'Brief sections' }).getByRole('link', { name: 'Forecast' }).click();
+    await expect(page.getByRole('heading', { name: 'Risk score and forecast' })).toBeVisible();
+    await shot(page, '5-executive-forecast', info.project.name);
+    await page.getByRole('navigation', { name: 'Brief sections' }).getByRole('link', { name: 'Recommendations' }).click();
+    await expect(page.getByRole('heading', { name: 'What the AI suggests' })).toBeVisible();
+    await shot(page, '5-executive-recommendations', info.project.name);
   });
 
   test('executive navigation keeps context and returns to the manager map', async ({ page }, info) => {
     await page.goto('/executive');
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+    const tabbar = page.locator('.tabbar');
+    const phone = await tabbar.isVisible();
+    const more = tabbar.getByRole('button', { name: 'More' });
     const visit = async (name: string) => {
-      const menu = page.getByRole('button', { name: 'Sections', exact: true });
-      if (await menu.isVisible()) await menu.click();
-      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
+      const tab = { Risks: 'Risks', Scenarios: 'Scenarios', 'Executive brief': 'Brief', Overview: 'Overview' }[name];
+      if (phone && tab) return tabbar.getByRole('link', { name: tab, exact: true }).click();
+      if (phone) await more.click();
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: new RegExp(`^${name}( \\d+)?$`) }).click();
     };
-    const sections = page.getByRole('button', { name: 'Sections', exact: true });
-    if (await sections.isVisible()) {
-      await sections.click();
-      await expect(page.locator('.ed-view')).toHaveAttribute('inert', '');
+    if (phone) {
+      await more.click();
+      await expect(page.locator('.hmain')).toHaveAttribute('inert', '');
       await page.keyboard.press('Escape');
-      await expect(sections).toBeFocused();
-      await expect(sections).toHaveAttribute('aria-expanded', 'false');
+      await expect(more).toBeFocused();
+      await expect(more).toHaveAttribute('aria-expanded', 'false');
     }
     await visit('Risks');
     const find = page.getByRole('searchbox', { name: 'Search risks' });
     await find.fill('no-such-qa-supplier');
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await expect(find).toHaveValue('');
-    await expect(page.locator('a.ed-row').first()).toBeVisible();
+    await expect(page.locator('.rlist a.row').first()).toBeVisible();
     await shot(page, '5-risk-list', info.project.name);
-    await page.locator('a.ed-row').first().click();
+    await page.locator('.rlist a.row').first().click();
     await expect(page.locator('.ed-risk-art')).toBeVisible();
     await expect(page).toHaveURL(/risks\/.*view=executive/);
     await visit('Scenarios');
@@ -505,15 +498,18 @@ test.describe('active workspace', () => {
     await visit('Admin');
     const users = page.getByRole('region', { name: 'Workspace users' });
     await expect(users.getByRole('button', { name: 'Change role' }).first()).toBeVisible();
-    if ((page.viewportSize()?.width ?? 0) <= 760) {
+    if (phone) {
       expect(await users.locator('.atable-wrap').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThan(2);
       await shot(page, 'admin-users', info.project.name);
     }
     await visit('Sources');
     await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
-    await page.getByRole('button', {name: 'Executive', exact:true}).click();
-    await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
-    await page.getByRole('button', {name:'Risk manager', exact:true}).click();
+    if (phone) {
+      await more.click();
+      await page.getByRole('button', { name: 'Open Risk manager' }).click();
+    } else {
+      await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Risk manager' }).click();
+    }
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('.ed')).toHaveCount(0);
   });

@@ -129,7 +129,7 @@ components:
 
 # Design System: RiskPredict
 
-<!-- Recorded from the approved Executive design boards in design/executive/ (16 Dec 2026). The React app in web/ still uses an older light and orange shell; this file is the target the app moves to, screen by screen. -->
+<!-- Recorded from the approved Executive design boards in design/executive/ (16 Dec 2026). The executive workspace in web/ (src/screens/exec: the shell, Overview and Executive brief) is built to this file; the Risk manager's map screens still use their older light and orange look and move to it screen by screen. -->
 
 ## Overview
 

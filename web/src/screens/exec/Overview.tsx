@@ -1,20 +1,17 @@
 import { useState } from 'react';
-import { type Entity, type Risk, useEntities, useRisk, useRisks } from '../../api/queries';
+import { type Entity, type Risk, useRisk, useRisks } from '../../api/queries';
 import { useSession, isReadOnlyRole } from '../../app/Session';
-import { CATEGORIES, fmtInt, levelOf, plural, scoreText } from '../../lib/format';
+import { CATEGORIES, levelOf, plural, scoreText } from '../../lib/format';
 import { Link, useLocation } from '../../lib/router';
 import { useGazetteer } from '../../map/data';
-import { Icon } from '../../ui/Icon';
-import { ErrorState, SkeletonRows } from '../../ui/parts';
+import { ErrorState } from '../../ui/parts';
 import { rowPlace } from '../../ui/rows';
-import { levelWord, money, reachWords, spendOf } from './model';
+import { money, reachWords, spendOf } from './model';
 import { Glyph } from './Frame';
 import { Globe } from './Globe';
+import { Chev, SEV, SevGlyph } from './parts';
+export { Overview } from './OverviewPage';
 
-function Badge({ score }: { score: number }) {
-  const severe = score >= 60;
-  return <span className={'ed-level ed-' + levelOf(score)}><Glyph name={severe ? 'risks' : 'circle'} />{levelWord(score)}</span>;
-}
 
 // Use the actual entity-level risks for the call order. A grouped story's
 // score belongs to its leading entity and must not be copied to every supplier.
@@ -55,46 +52,6 @@ export function SetUp({ pending }: { pending?: string }) {
   </main>;
 }
 
-export function Overview() {
-  const { workspace, role, portalRole } = useSession();
-  const risks = useRisks(workspace.id, { sort: '-score', limit: 50 });
-  const entities = useEntities(workspace.id);
-  const readOnly = isReadOnlyRole(role,portalRole);
-  if (risks.isPending || entities.isPending) return <SkeletonRows n={5} h={80} />;
-  if (risks.isLoadingError || entities.isError) return <ErrorState error={risks.error ?? entities.error} retry={() => { void risks.refetch(); void entities.refetch(); }} />;
-  const items = risks.data?.pages.flatMap(p => p.items) ?? [];
-  const { gate, rows, total } = exposure(entities.data.items,items);
-  const scope = gate ? gate.label : 'Open risks';
-  const count = plural(rows.length,'supplier');
-  return <main>
-    <div className="ed-title">
-      <div><h1>Overview</h1><p>Supplier exposure · {scope}{risks.hasNextPage && ` · First ${items.length} risks`}</p></div>
-      <span className="ed-badge"><Glyph name={readOnly ? 'lock' : 'key'} />{readOnly ? 'Read only' : role}</span>
-    </div>
-    <section className="ed-hero" aria-label="Supplier exposure">
-      <Globe gate={gate?.match_value} />
-      <div>
-        <span>{total ? count + (gate ? ' on this route' : ' exposed') : 'Suppliers exposed'}</span>
-        <strong>{total ?? fmtInt(rows.length)}</strong>
-        <p>{total ? 'Annual spend with these suppliers' : rows.length ? 'See available spend by supplier below' : 'No supplier matches in the loaded risks'}</p>
-        {gate && !readOnly ? <Link className="ed-action" to={'/scenarios?gate='+encodeURIComponent(gate.match_value)}>Test a closure <Glyph name="arrow" /></Link>
-          : <Link className="ed-action" to="/register">View risks <Glyph name="arrow" /></Link>}
-      </div>
-    </section>
-    <div className="ed-title ed-sub"><h2>Who to call first</h2><span>Annual spend</span></div>
-    {rows.map(({supplier,risk,spend,currency}) => <Link key={supplier.id} className="ed-contact" to={'/risks/'+risk.id}>
-      <span><strong>{supplier.name}</strong><small>{supplier.place || supplier.city || risk.place || rowPlace(risk)}</small></span>
-      <Badge score={risk.score} />
-      <b>{spend != null && currency ? money(spend,currency) : '—'}</b><Glyph name="arrow" />
-    </Link>)}
-    {!rows.length && <p className="ed-note">Suppliers appear here when an open risk matches them. <Link to="/connect">Check sources</Link></p>}
-    {risks.isFetchNextPageError && <ErrorState title="Could not load more risks" error={risks.error} retry={() => void risks.fetchNextPage()} />}
-    {risks.hasNextPage && !risks.isFetchNextPageError && <div className="ed-note">Showing matches from the first {items.length} risks. <button disabled={risks.isFetching} onClick={() => void risks.fetchNextPage()}>Load more risks</button></div>}
-    {risks.isFetchNextPageError && <p role="alert">Couldn’t load more risks. Try again.</p>}
-    <p className="ed-note">Sorted by highest open score. <Link to="/executive?panel=brief">Open Executive brief</Link></p>
-  </main>;
-}
-
 function History({ id }: { id: string }) {
   const { workspace } = useSession();
   const { data } = useRisk(workspace.id,id);
@@ -119,33 +76,41 @@ export function Register() {
   const waiting = risks.isPending || risks.isPlaceholderData;
   const rows = (waiting ? [] : risks.data?.pages.flatMap(p=>p.items) ?? []).filter(r =>
     [rowPlace(r),r.title,r.entity.name,reachWords(r),...r.story.entities.map(e=>e.name)].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
-  return <main>
-    <div className="ed-title"><div><h1>Risks</h1><p>{workspace.name} · {waiting ? 'Loading risks…' : risks.isLoadingError ? 'Risks unavailable' : plural(rows.length,'risk') + (risks.hasNextPage ? ' loaded' : '')}</p></div>
-      {entityId && <Link to="/register">All suppliers</Link>}
+  const shown = rows.slice(0, limit);
+  return <div className="hxp page rpage">
+    <div className="phead"><h1>Risks</h1>
+      <p role="status">{waiting ? 'Loading risks…' : risks.isLoadingError ? 'Risks unavailable.' : `${plural(rows.length, 'open risk')}${risks.hasNextPage ? ' loaded' : ''}, highest first.`}</p>
+      {entityId && <Link className="btn lk" to="/register">All suppliers</Link>}
     </div>
-    <div className="ed-filters">
-      <input className="inp" type="search" aria-label="Search risks" placeholder="Search risks or suppliers" value={term} onChange={e=>setTerm(e.target.value)} />
-      <select className="sel" aria-label="Category" value={category} onChange={e=>setCategory(e.target.value)}>
-        <option value="">All categories</option>{Object.entries(CATEGORIES).map(([id,c])=><option key={id} value={id}>{c.name}</option>)}
-      </select>
-      <select className="sel" aria-label="Sort risks" value={sort} onChange={e=>setSort(e.target.value === '-score' ? '-score' : '-last_seen_at')}>
+    <div className="filters">
+      <label className="hsrch"><span className="vh">Search risks</span>
+        <input type="search" placeholder="Search risks or suppliers" value={term} onChange={e=>setTerm(e.target.value)} /></label>
+      <label><span className="vh">Kind of risk</span><select className="pop" value={category} onChange={e=>setCategory(e.target.value)}>
+        <option value="">All kinds of risk</option>{Object.entries(CATEGORIES).map(([id,c])=><option key={id} value={id}>{c.name}</option>)}
+      </select></label>
+      <label><span className="vh">Sort risks</span><select className="pop" value={sort} onChange={e=>setSort(e.target.value === '-score' ? '-score' : '-last_seen_at')}>
         <option value="-score">Highest first</option><option value="-last_seen_at">Newest first</option>
-      </select>
+      </select></label>
     </div>
-    <div className="ed-row ed-label"><span>Risk</span><span>Score</span><span>Trend</span><span>Status</span></div>
-    {waiting && <SkeletonRows n={5} h={70} />}
     {risks.isError && <ErrorState error={risks.error} retry={()=>void (risks.isFetchNextPageError ? risks.fetchNextPage() : risks.refetch())} />}
-    {risks.isSuccess && !waiting && !rows.length && <p className="ed-note" role="status">
+    {waiting && <div className="grp pad hsk" aria-busy="true"><i /><i /><i /><i /></div>}
+    {risks.isSuccess && !waiting && !rows.length && <div className="grp pad"><p className="hcap" role="status">
       {risks.hasNextPage ? 'No matches in the risks loaded so far.' : term.trim() || category ? 'No matching risks.' : 'No open risks.'}
-      {(term.trim() || category) && <> <button onClick={() => { setTerm(''); setCategory(''); setLimit(10); }}>Clear filters</button></>}
-    </p>}
-    {rows.slice(0,limit).map(r=><Link className="ed-row" key={r.id} to={'/risks/'+r.id}>
-      <span><Icon name={CATEGORIES[r.category].icon} size={26}/><span><strong>{rowPlace(r)}</strong><small>{reachWords(r)} · {CATEGORIES[r.category].name}</small></span></span>
-      <b>{scoreText(r.score)}</b><span className={'ed-'+levelOf(r.score)}><History id={r.id}/></span><Badge score={r.score}/><Glyph name="arrow" />
-    </Link>)}
-    {!waiting && !risks.isFetchNextPageError && (rows.length>limit || risks.hasNextPage) && <button className="ed-more" disabled={risks.isFetching} onClick={()=>{
-      if (limit >= rows.length && risks.hasNextPage) void risks.fetchNextPage();
-      setLimit(limit+10);
-    }}>Load more risks</button>}
-  </main>;
+      {(term.trim() || category) && <> <button type="button" className="lnk" onClick={() => { setTerm(''); setCategory(''); setLimit(10); }}>Clear filters</button></>}
+    </p></div>}
+    {!waiting && rows.length > 0 && <ol className="grp list rlist">
+      <li className="rhead" aria-hidden="true"><span /><span>Risk</span><span>Last 20 scores</span><span>Score</span><span /></li>
+      {shown.map((r, k) => { const l = levelOf(r.score); return <li key={r.id}><Link className="row" to={'/risks/'+r.id}>
+        <span className="rk num">{k + 1}</span>
+        <SevGlyph level={l} />
+        <span className="rt"><b>{rowPlace(r)}</b><small>{reachWords(r)}, {CATEGORIES[r.category].name.toLowerCase()}</small></span>
+        <span className="spark"><History id={r.id}/></span>
+        <span className="rs"><b className="num">{scoreText(r.score)}</b><small>{SEV[l].word}</small></span><Chev />
+      </Link></li>; })}
+      {!risks.isFetchNextPageError && (rows.length>limit || risks.hasNextPage) && <li><button type="button" className="row hmore" disabled={risks.isFetching} onClick={()=>{
+        if (limit >= rows.length && risks.hasNextPage) void risks.fetchNextPage();
+        setLimit(limit+10);
+      }}><span className="rt"><b>Show more risks</b></span><Chev /></button></li>}
+    </ol>}
+  </div>;
 }
