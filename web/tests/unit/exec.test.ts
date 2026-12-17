@@ -5,7 +5,7 @@ import { risks, entities } from '../fixtures/data';
 import { spendOf } from '../../src/map/straits';
 import {
   chokeRows, chooseStep, firstStep, kindScores, money, postureLine, postureOf, reachWords, riskAction, riskStatement, shortAgo, spendAtRisk, storySpend,
-  suppliersExposed, whoWords, yearlySpend,
+  spendAtRiskBySupplier, suppliersExposed, whoWords, yearlySpend,
 } from '../../src/screens/exec/model';
 
 describe('executive model', () => {
@@ -163,5 +163,84 @@ describe('executive overview', () => {
     expect(end.lo95).toBeLessThanOrEqual(end.lo80);
     expect(end.hi95).toBeGreaterThanOrEqual(end.hi80);
     expect(end.hi80 - end.lo80).toBeGreaterThan(f[30].hi80 - f[30].lo80);
+  });
+});
+
+describe('first-run data', () => {
+  const ent = (id: string) => ({ id }) as never;
+  const story = (score: number, ids: string[]) => ({ score, entity: ent(ids[0]), story: { entities: ids.slice(1).map(ent) } }) as never;
+  const sup = (id: string, spend: number | null, currency: string | null = 'USD') => ({ id, spend, currency });
+
+  it('spend at risk by supplier: spend times the worst score touching it', () => {
+    const stories = [story(50, ['a']), story(80, ['a', 'b']), story(90, ['z'])];
+    const v = spendAtRiskBySupplier(stories, [sup('a', 1000), sup('b', 500), sup('c', 900)], 'USD');
+    expect(v).toBeCloseTo(1000 * 0.8 + 500 * 0.8);
+  });
+
+  it('skips suppliers without spend or in another currency, and is 0 with no risks', () => {
+    const stories = [story(60, ['a', 'b', 'c'])];
+    expect(spendAtRiskBySupplier(stories, [sup('a', null), sup('b', 100, 'EUR'), sup('c', 100, null)], 'USD')).toBe(0);
+    expect(spendAtRiskBySupplier([], [sup('a', 100)], 'USD')).toBe(0);
+  });
+
+  it('trims the past series to the workspace age and always ends with today', () => {
+    const full = demo.postureSeries(65);
+    expect(ov.trimPast(full, 0)).toEqual([65]);
+    const two = ov.trimPast(full, 1);
+    expect(two).toHaveLength(2);
+    expect(two[1]).toBe(65);
+    expect(ov.trimPast(full, 30)).toHaveLength(31);
+    expect(ov.trimPast(full, 5000)).toEqual(full);
+    expect(ov.trimPast(full, NaN)).toEqual([65]);
+  });
+
+  it('ageInDays floors, and is 0 for missing, invalid or future dates', () => {
+    const now = Date.parse('2026-12-17T12:00:00Z');
+    expect(ov.ageInDays('2026-12-17T11:59:00Z', now)).toBe(0);
+    expect(ov.ageInDays('2026-12-15T11:00:00Z', now)).toBe(2);
+    expect(ov.ageInDays(undefined, now)).toBe(0);
+    expect(ov.ageInDays('nope', now)).toBe(0);
+    expect(ov.ageInDays('2027-01-01T00:00:00Z', now)).toBe(0);
+  });
+
+  it('change30, crossedAgo and summary are safe on short series', () => {
+    expect(ov.change30([65])).toEqual({ d: 0, text: 'No history yet' });
+    expect(ov.change30([])).toEqual({ d: 0, text: 'No history yet' });
+    expect(ov.change30([60, 65]).text).toBe('Up 5 since yesterday, worse');
+    expect(ov.change30([60, 60, 65]).text).toBe('Up 5 in 2 days, worse');
+    expect(ov.change30(demo.postureSeries(65)).text).toMatch(/in 30 days/);
+    expect(ov.crossedAgo([85], 80)).toBeNull();
+    expect(ov.crossedAgo([], 80)).toBeNull();
+    expect(ov.crossedAgo([70, 85], 80)).toBe(0);
+    const top = risks[0];
+    const end = ov.forecast(65)[90];
+    for (const s of [[65], [60, 65]]) {
+      const t = ov.summary(65, s, end, top, new Date('2026-12-17'));
+      expect(t).not.toMatch(/NaN|undefined|crossed/);
+    }
+  });
+});
+
+describe('limit chart with a short past', () => {
+  const band = (mid: number) => ({ mid, lo80: mid - 3, hi80: mid + 3, lo95: mid - 5, hi95: mid + 5 });
+  const future = Array.from({ length: 91 }, (_, d) => band(40 + d / 10));
+
+  it('says what it shows when there is only today', async () => {
+    const { chartLabel } = await import('../../src/screens/exec/Chart');
+    const label = chartLabel([40], future, 40, new Date('2026-12-01T12:00:00Z'));
+    expect(label).toMatch(/^Risk score today and the forecast for the next 3 months\./);
+    expect(label).not.toMatch(/last 0|NaN|undefined/);
+    expect(chartLabel([38, 39, 40], future, 40, new Date('2026-12-01T12:00:00Z'))).toMatch(/^Risk score over the last 2 days and the next 3 months\./);
+  });
+
+  it('draws one point of past without NaN and starts the axis at today', async () => {
+    const { render } = await import('@testing-library/react');
+    const { createElement } = await import('react');
+    const { Chart } = await import('../../src/screens/exec/Chart');
+    const { container } = render(createElement(Chart, { past: [40], future, score: 40, now: new Date('2026-12-01T12:00:00Z') }));
+    expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
+    const ticks = [...container.querySelectorAll('.hxl')].map((e) => e.textContent);
+    expect(ticks[0]).toBe('Today');
+    expect(new Set(ticks).size).toBe(ticks.length);
   });
 });

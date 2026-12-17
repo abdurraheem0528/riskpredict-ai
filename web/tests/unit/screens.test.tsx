@@ -6,7 +6,7 @@ import { server } from '../setup';
 import { App, makeQueryClient } from '../../src/App';
 import { __resetAuth } from '../../src/api/auth';
 import { handlers } from '../fixtures/handlers';
-import { API, PENDING, WS, entities, fields, preview, risks, sourcePending, suggestion, summary } from '../fixtures/data';
+import { API, PENDING, WS, workspace, entities, fields, preview, risks, sourcePending, suggestion, summary } from '../fixtures/data';
 import type { SheetMeasure } from '../../src/lib/fit';
 
 // jsdom lays nothing out, so the risk page's sheet measures no height and shows every step and
@@ -117,7 +117,7 @@ describe('screens', () => {
     const pts = [...score.querySelectorAll('.why .pts')].map((b) => Number(b.textContent!.replace('+', '')));
     expect(pts.reduce((a, b) => a + b, 0)).toBe(Number(big));
     expect(within(score).getByRole('link', { name: /^Shipping through Bab el-Mandeb \+\d+$/ })).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
-    expect(within(score).getByRole('img', { name: /^Risk score over the last 3 months and the next 3 months\./ })).toBeInTheDocument();
+    expect(within(score).getByRole('img', { name: /^Risk score over the last month and the next 3 months\./ })).toBeInTheDocument();
     // the decision: accept, undo for 24 hours, then the next one
     const decision = screen.getByRole('region', { name: /decisions waiting$/ });
     expect(within(decision).getByRole('heading', { level: 3, name: /^Ask your carriers for transit times/ })).toBeInTheDocument();
@@ -130,7 +130,9 @@ describe('screens', () => {
     // the highest risks, and what is sample says so
     const top = screen.getByRole('region', { name: 'Highest risks' });
     expect(within(top).getAllByRole('link')[0]).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
-    expect(screen.getByText(/Sample until the API keeps them: past scores, the forecast/)).toBeInTheDocument();
+    expect(screen.getByText(/The forecast, decision owners and due dates are estimates for now\. Your decisions are saved in this browser\./)).toBeInTheDocument();
+    expect(screen.getByText(/Up \d+ in 30 days|No change in 30 days|Down \d+ in 30 days/)).toBeInTheDocument();
+    expect(screen.getByText(/Score accuracy 86%/)).toBeInTheDocument();
 
     // the brief: heatmap, forecast with its range, recommendations with history
     await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
@@ -157,6 +159,38 @@ describe('screens', () => {
     await userEvent.click(within(view).getByRole('button', { name: 'Risk manager' }));
     expect(window.location.pathname).toBe('/dashboard');
     expect(document.body.textContent).not.toMatch(/stories|noisy-OR/);
+    localStorage.removeItem(`rp.decisions.${WS}`);
+  });
+
+  it('Executive: a workspace created today has no invented history, money or compliance', async () => {
+    server.use(
+      http.get(`${API}/v1/me`, () => HttpResponse.json({ user: { id: 'u', email: 'a@b.test', display_name: 'A' }, memberships: [{ workspace: { ...workspace, created_at: new Date().toISOString() }, role: 'owner' }] })),
+      http.get(`${API}/v1/compliance/summary`, () => HttpResponse.json({ compliance_index: 100, band: 'green', regulations_count: 0, open_gaps: 0, critical_gaps: 0, overdue_tasks: 0, open_tasks: 0, documents_count: 0, recent_updates: [] })),
+      http.get(`${API}/v1/entities`, () => HttpResponse.json({ items: [], next_cursor: null })),
+    );
+    localStorage.removeItem(`rp.decisions.${WS}`);
+    boot('/executive');
+    const score = await screen.findByRole('region', { name: 'Risk score' });
+    expect(within(score).getByText('History starts today')).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/in 30 days|Score accuracy/);
+    expect(within(score).getByRole('img', { name: /^Risk score today and the forecast for the next 3 months\./ })).toBeInTheDocument();
+    expect(screen.getByText('Today and the next 3 months')).toBeInTheDocument();
+    expect(screen.getByText(/Today’s score, risks, suppliers, spend and compliance are live\./)).toBeInTheDocument();
+    const figs = screen.getByRole('region', { name: 'Key figures' });
+    expect(within(figs).getByText('Not estimated yet')).toBeInTheDocument();
+    expect(within(figs).getByText('Add annual spend to your suppliers')).toBeInTheDocument();
+    expect(figs.textContent).not.toMatch(/\$0|€0/);
+    expect(await within(figs).findByText('Not set up')).toBeInTheDocument();
+    expect(within(figs).getByText('Add the rules you follow')).toBeInTheDocument();
+    expect(within(figs).queryByText('On track')).toBeNull();
+    expect(screen.getByRole('region', { name: /decisions waiting$/ })).not.toHaveTextContent(/of [$€£]0/);
+    // the brief's forecast cannot offer a past that does not exist
+    await userEvent.click(screen.getByRole('link', { name: 'Executive brief' }));
+    await userEvent.click(await screen.findByRole('link', { name: 'Forecast' }));
+    const back = await screen.findByRole('radiogroup', { name: 'Past' });
+    expect(within(back).getByRole('radio', { name: /^1 month/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(back).getByRole('radio', { name: /^3 months/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/^Showing today only/)).toBeInTheDocument();
     localStorage.removeItem(`rp.decisions.${WS}`);
   });
 

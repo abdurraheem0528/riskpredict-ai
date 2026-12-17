@@ -12,8 +12,8 @@ import { useGazetteer } from '../../map/data';
 import { rowReason } from '../../ui/rows';
 import { riskSpendByEntity } from '../RiskFeed';
 import * as demo from './demo';
-import { chooseStep, money, riskStatement, spendAtRisk, spendOf, storySpend, suppliersExposed, yearlySpend } from './model';
-import { DAY, operationsAtRisk, pastSeries, readDecisions, reputationIndex, writeDecisions, type DecisionState } from './overview';
+import { chooseStep, money, riskStatement, spendAtRisk, spendAtRiskBySupplier, spendOf, storySpend, suppliersExposed, yearlySpend } from './model';
+import { DAY, operationsAtRisk, ageInDays, pastSeries, readDecisions, reputationIndex, trimPast, writeDecisions, type DecisionState } from './overview';
 
 export type Decision = { risk: Risk; step: string; why: string; cut: number; due: Date; owner: string | null; rank: number };
 
@@ -36,7 +36,9 @@ export function useExec() {
     const top = stories.map((s) => s.score).sort((a, b) => b - a).slice(0, 5);
     return top.length ? Math.round(top.reduce((a, b) => a + b, 0) / top.length) : 0;
   }, [stories]);
-  const past = useMemo(() => pastSeries(score), [score]);
+  const ageDays = ageInDays(workspace.created_at, now.getTime());
+  const past = useMemo(() => trimPast(pastSeries(score), ageDays), [score, ageDays]);
+  const hasHistory = ageDays >= 30;
 
   const suppliers = useMemo(() => (list.data?.items ?? []).filter((e) => e.kind === 'supplier')
     .map((e) => ({ id: e.id, spend: spendOf(e.exposure.annual_spend), currency: e.exposure.spend_currency ?? null })), [list.data]);
@@ -47,8 +49,11 @@ export function useExec() {
     for (const r of stories) if (r.where?.match_type === 'chokepoint') m.set(r.where.match_value, Math.max(m.get(r.where.match_value) ?? 0, r.score));
     return m;
   }, [stories]);
-  const atRisk = lanes ? spendAtRisk(lanes.passes, storyAt, spend.total) : 0;
   const supplierIds = useMemo(() => new Set(suppliers.map((s) => s.id)), [suppliers]);
+  const byRoutes = lanes ? spendAtRisk(lanes.passes, storyAt, spend.total) : 0;
+  const bySuppliers = spendAtRiskBySupplier(stories, suppliers, spend.currency);
+  const atRisk = byRoutes > 0 ? byRoutes : bySuppliers;
+  const atRiskBasis: 'routes' | 'suppliers' | 'none' = byRoutes > 0 ? 'routes' : bySuppliers > 0 ? 'suppliers' : 'none';
   const exposed = suppliersExposed(stories, supplierIds);
   const ops = operationsAtRisk(stories, suppliers.length, exposed);
   const rep = reputationIndex(stories, score);
@@ -87,7 +92,7 @@ export function useExec() {
   }, [ws]);
 
   return {
-    ws, workspace, now, summary, risks, stories, score, past, spend, atRisk, suppliers, exposed, ops, rep,
+    ws, workspace, now, summary, risks, stories, score, past, ageDays, hasHistory, spend, atRisk, atRiskBasis, suppliers, exposed, ops, rep,
     decisions, decided, decide, saveFailed, storyCount: summary.data?.story_count ?? stories.length,
   };
 }

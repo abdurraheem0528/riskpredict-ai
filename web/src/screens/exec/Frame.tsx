@@ -51,6 +51,7 @@ const SECTIONS: { key: Key; label: string; to: string; group?: string }[] = [
   { key: 'compliance', label: 'Compliance', to: '/compliance' },
   { key: 'admin', label: 'Admin', to: '/admin' },
 ];
+const LOCK_HINT = 'Unlocks after your first source';
 const TABS: Key[] = ['overview', 'brief', 'risks', 'scenarios'];
 const TAB_LABEL: Partial<Record<Key, string>> = { brief: 'Brief' };
 
@@ -145,6 +146,7 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
   }, [drawer, open]);
 
   const blockedKey = (key: Key) => !ready && (key === 'risks' || key === 'scenarios' || key === 'brief');
+  const lastBlocked = SECTIONS.filter(({ key }) => blockedKey(key)).map(({ key }) => key).pop();
   const badge = (key: Key) => key === 'risks' && stories != null ? <span className="bdg">{fmtInt(stories)}</span>
     : key === 'sources' && broken.length ? <span className="bdg warn">{broken.length === 1 ? '1 issue' : `${broken.length} issues`}</span> : null;
 
@@ -159,10 +161,11 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
           return <div key={key}>
             {group && <p className="hsg">{group}</p>}
             {blockedKey(key)
-              ? <span className="si off" title="Connect a source first"><Glyph name={key} /><span>{label}</span></span>
+              ? <span className="si off" title={LOCK_HINT} aria-disabled="true" aria-describedby="hx-lock-hint"><Glyph name={key} /><span>{label}</span><Glyph name="lock" size={14} /></span>
               : <Link className="si" to={to} title={label} aria-current={active === key ? 'page' : undefined} onClick={() => setDrawer(false)}>
                 <Glyph name={key} /><span>{label}</span>{badge(key)}
               </Link>}
+            {key === lastBlocked && <p id="hx-lock-hint" className="lockhint">{LOCK_HINT}</p>}
           </div>;
         })}
         {switcher && <button type="button" className="si swr" onClick={() => navigate('/dashboard')}><Glyph name="globe" /><span>Open Risk manager</span></button>}
@@ -203,7 +206,7 @@ export function ExecutiveFrame({ children, onJump }: { children: ReactNode; onJu
       {TABS.map((key) => {
         const s = SECTIONS.find((x) => x.key === key)!;
         return blockedKey(key)
-          ? <span key={key} className="off"><Glyph name={key} size={22} />{TAB_LABEL[key] ?? s.label}</span>
+          ? <span key={key} className="off" aria-disabled="true" aria-describedby="hx-lock-hint" title={LOCK_HINT}><Glyph name={key} size={22} />{TAB_LABEL[key] ?? s.label}</span>
           : <Link key={key} to={s.to} aria-current={active === key ? 'page' : undefined}><Glyph name={key} size={22} />{TAB_LABEL[key] ?? s.label}</Link>;
       })}
       <button ref={more} type="button" aria-controls="hx-sections" aria-expanded={drawer}

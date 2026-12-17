@@ -32,7 +32,7 @@ export function forecast(today: number, days = 90): Band[] {
 /** Days ago that the series last rose through `limit` and stayed above it, or null. Index 0 is the oldest day. */
 export function crossedAgo(series: readonly number[], limit: number): number | null {
   const last = series.length - 1;
-  if (series[last] < limit) return null;
+  if (last < 1 || !(series[last] >= limit)) return null;
   for (let i = last; i > 0; i--) if (series[i - 1] < limit) return last - i;
   return null;
 }
@@ -78,9 +78,12 @@ export function summary(score: number, series: readonly number[], end: Band, top
 /** "Up 2 in 30 days, worse" from the series (sample past, live today). Higher risk is worse. */
 export function change30(series: readonly number[]): { d: number; text: string } {
   const last = series.length - 1;
-  const d = Math.round(series[last] - series[Math.max(0, last - 30)]);
-  if (d === 0) return { d, text: 'No change in 30 days' };
-  return { d, text: `${d > 0 ? 'Up' : 'Down'} ${Math.abs(d)} in 30 days, ${d > 0 ? 'worse' : 'better'}` };
+  if (last < 1) return { d: 0, text: 'No history yet' };
+  const span = Math.min(30, last);
+  const d = Math.round(series[last] - series[last - span]);
+  const when = span >= 30 ? 'in 30 days' : span === 1 ? 'since yesterday' : `in ${span} days`;
+  if (d === 0) return { d, text: `No change ${when}` };
+  return { d, text: `${d > 0 ? 'Up' : 'Down'} ${Math.abs(d)} ${when}, ${d > 0 ? 'worse' : 'better'}` };
 }
 
 /** Counts of risks by level, for "1 Critical, 2 High, 15 lower". */
@@ -158,4 +161,17 @@ export function reputationIndex(stories: readonly Pick<Risk, 'category' | 'score
   const reps = stories.filter((r) => REP.has(r.category));
   const rep = reps.length ? meanTop(reps) : Math.round(score * 0.55);
   return Math.max(0, Math.min(100, Math.round(rep * 0.75 + score * 0.25)));
+}
+
+/** The past series cut to the days the workspace has existed: ends with today, length min(ageDays, full - 1) + 1. */
+export function trimPast(series: readonly number[], ageDays: number): number[] {
+  if (!series.length) return [];
+  const days = Math.max(0, Math.min(Math.floor(Number.isFinite(ageDays) ? ageDays : 0), series.length - 1));
+  return series.slice(series.length - 1 - days);
+}
+
+/** Whole days since an ISO date-time (0 if missing, invalid or in the future). */
+export function ageInDays(createdAt: string | null | undefined, now: number): number {
+  const t = createdAt ? Date.parse(createdAt) : NaN;
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now - t) / DAY)) : 0;
 }
