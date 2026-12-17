@@ -3,8 +3,8 @@
 // the limit chart and the key figures. Right: the decision waiting and the highest risks.
 //
 // Live from the API: today's score, every risk, place, supplier, spend, feed and the compliance
-// index. Sample, from ./demo and ./overview (the API has none yet): the past 90 days of the
-// score, the forecast, model accuracy, and decision owners and dates. Decisions are kept in
+// index. Sample, from ./demo and ./overview (the API has none yet): the past scores (only the
+// days the workspace has existed), the forecast, model accuracy, and decision owners and dates. Decisions are kept in
 // this browser until the API stores an executive's decisions. The footnote says so.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -18,19 +18,19 @@ import { ErrorState } from '../../ui/parts';
 import { money, reachWords } from './model';
 import { ACCURACY, HELD_UP, change30, drivers, forecast, levelCountText, levelCounts, shortDate, summary } from './overview';
 import { Chev, Define, Down, Late, Note, SEV, SevGlyph, Up } from './parts';
-import { Chart, ChartKey } from './Chart';
+import { Chart, ChartKey, spanWords } from './Chart';
 import { DecisionActions, agoWords } from './Decide';
 import { useExec, type Decision } from './useExec';
 import type { DecisionState } from './overview';
 
 const HORIZON = 90;
 
-function Metric({ label, to, value, unit, tag, delta, wide }: {
-  label: string; to: string; value: string; unit: string; tag?: { level: Level; word: string }; delta?: ReactNode; wide?: boolean;
+function Metric({ label, to, value, unit, tag, delta, wide, na }: {
+  label: string; to: string; value: string; unit: string; tag?: { level: Level; word: string }; delta?: ReactNode; wide?: boolean; na?: boolean;
 }) {
   return <Link className={wide ? 'met mheat' : 'met'} to={to}>
     <span className="ml">{label}<Chev /></span>
-    <span className="mvrow"><span className="mv num r">{value}</span><span className="mu">{unit}</span>
+    <span className="mvrow"><span className={na ? 'mv na' : 'mv num r'}>{value}</span>{unit && <span className="mu">{unit}</span>}
       {tag && <span className="mtag" style={{ color: tag.level === 'low' ? undefined : SEV[tag.level].color }}><SevGlyph level={tag.level} size={14} />{tag.word}</span>}</span>
     {delta}
   </Link>;
@@ -49,7 +49,7 @@ function DecisionCard({ d, x, next, waiting, onNext, onDecide }: {
       </Define>
       <p className="dt">{d.why}</p>
       <dl className="dm">
-        <div><dt>Cuts exposure, a year</dt><dd>{money(d.cut, x.spend.currency)} of {money(x.atRisk, x.spend.currency)}</dd></div>
+        <div><dt>Cuts exposure, a year</dt><dd>{d.cut > 0 && x.atRisk > 0 ? `${money(d.cut, x.spend.currency)} of ${money(x.atRisk, x.spend.currency)}` : 'Not estimated yet'}</dd></div>
         <div><dt>Decide by</dt><dd>{shortDate(d.due)}</dd></div>
         <div><dt>Owner</dt><dd>{d.owner ?? 'Not assigned'}</dd></div>
       </dl>
@@ -83,11 +83,17 @@ export function Overview() {
   const parts = drivers(stories, score);
   const level = levelOf(score);
   const ch = change30(past);
+  const historyText = x.ageDays === 0 ? 'History starts today' : x.ageDays === 1 ? '1 day of history' : `${x.ageDays} days of history`;
+  const pastDays = past.length - 1;
+  const rangeText = pastDays < 1 ? 'Today and the next 3 months' : `Past ${spanWords(pastDays)} and next 3 months`;
+  const noMoney = x.atRiskBasis === 'none' && stories.length > 0;
+  const pctOfSpend = x.spend.total ? Math.round((x.atRisk / x.spend.total) * 100) : 0;
   const down = (health.data?.sources ?? []).filter((s) => !isLive(s));
   const lastOk = down.map((s) => s.last_success_at).filter(Boolean).sort()[0];
   const counts = levelCounts(stories);
   const top5 = stories.slice(0, 5);
   const comp = compliance.data;
+  const noRules = !!comp && comp.regulations_count === 0;
   const sentence = summary(score, past, future[future.length - 1], stories[0], now, HORIZON);
   const waitingList = x.decisions.filter((d) => !x.decided[d.risk.id]);
   const current = x.decisions.find((d) => d.risk.id === shown) ?? waitingList[0];
@@ -112,14 +118,14 @@ export function Overview() {
       <div className="lcol">
         <section className="grp score" aria-labelledby="sh">
           <div className="sh"><h2 id="sh">Risk score</h2>
-            <div className="ctls hrng"><span>Past 3 months and next 3 months</span><Link className="more2" to="/executive?panel=brief&tab=forecast">Change range<Chev /></Link></div>
+            <div className="ctls hrng"><span>{rangeText}</span><Link className="more2" to="/executive?panel=brief&tab=forecast">Change range<Chev /></Link></div>
           </div>
           <div className="big">
             <span className="num r">{scoreText(score)}</span>
             <span className="bmeta">
               <span className="hlvl" style={{ color: level === 'low' ? undefined : SEV[level].color }}><SevGlyph level={level} size={18} />{SEV[level].word}</span>
-              <span className="chg">{ch.d > 0 ? <Up /> : ch.d < 0 ? <Down /> : null}{ch.text}</span>
-              <Define label={`Score accuracy ${ACCURACY}%`}>In past quarters, {ACCURACY}% of scores at this level were within 5 points of what happened. Sample figure until the model reports its record.</Define>
+              <span className="chg">{x.hasHistory ? <>{ch.d > 0 ? <Up /> : ch.d < 0 ? <Down /> : null}{ch.text}</> : historyText}</span>
+              {x.hasHistory && <Define label={`Score accuracy ${ACCURACY}%`}>In past quarters, {ACCURACY}% of scores at this level were within 5 points of what happened. Sample figure until the model reports its record.</Define>}
             </span>
           </div>
           <p className="sum">{sentence}</p>
@@ -133,17 +139,21 @@ export function Overview() {
 
         <h2 className="vh" id="h-fig">Key figures</h2>
         <section className="grp mets" aria-labelledby="h-fig">
-          <Metric label="Money at risk" to="/executive?panel=brief" value={money(x.atRisk, x.spend.currency)} unit="a year"
-            delta={<span className="md">{x.spend.total ? `${Math.round((x.atRisk / x.spend.total) * 100)}% of ${money(x.spend.total, x.spend.currency)} spend` : 'No spend loaded'}</span>} />
+          <Metric label="Money at risk" to="/executive?panel=brief" na={noMoney} value={noMoney ? 'Not estimated yet' : money(x.atRisk, x.spend.currency)} unit={noMoney ? '' : 'a year'}
+            delta={<span className="md">{noMoney ? (x.spend.live ? 'No risk touches a supplier with spend yet' : 'Add annual spend to your suppliers')
+              : !x.spend.live ? 'Estimated, add annual spend to your suppliers'
+                : `${pctOfSpend}% of ${money(x.spend.total, x.spend.currency)} spend${x.atRiskBasis === 'suppliers' ? ', estimated from supplier spend' : ''}`}</span>} />
           <Metric label="Operations at risk" to="/executive?panel=brief" value={`${x.ops}%`} unit="of operations"
             delta={<span className="md">{fmtInt(x.exposed)} of {fmtInt(x.suppliers.length)} suppliers exposed</span>} />
           <Metric label="Reputation risk" to="/executive?panel=brief" value={String(x.rep)} unit="of 100" tag={{ level: levelOf(x.rep), word: SEV[levelOf(x.rep)].word }} />
-          <Metric label="Compliance" to="/compliance" value={comp ? `${Math.round(comp.compliance_index)}%` : '–'} unit={comp ? `${fmtInt(comp.open_gaps)} open gaps` : compliance.isError ? 'Not available' : 'Loading'}
-            tag={comp ? { level: comp.band === 'green' ? 'low' : comp.band === 'amber' ? 'med' : 'crit', word: comp.band === 'green' ? 'On track' : comp.band === 'amber' ? 'Watch' : 'At risk' } : undefined} />
+          <Metric label="Compliance" to="/compliance" na={noRules} value={noRules ? 'Not set up' : comp ? `${Math.round(comp.compliance_index)}%` : '–'}
+            unit={noRules ? '' : comp ? `${fmtInt(comp.open_gaps)} open gaps` : compliance.isError ? 'Not available' : 'Loading'}
+            delta={noRules ? <span className="md">Add the rules you follow</span> : undefined}
+            tag={comp && !noRules ? { level: comp.band === 'green' ? 'low' : comp.band === 'amber' ? 'med' : 'crit', word: comp.band === 'green' ? 'On track' : comp.band === 'amber' ? 'Watch' : 'At risk' } : undefined} />
           <Metric wide label="Where risks sit" to="/executive?panel=brief" value={fmtInt(x.storyCount)} unit={x.storyCount === 1 ? 'risk' : 'risks'}
             delta={<span className="md">{levelCountText(counts)}</span>} />
         </section>
-        <p className="foot">Live: today’s score, risks, suppliers, spend, feeds and compliance. Sample until the API keeps them: past scores, the forecast, model accuracy, decision owners and dates. Your decisions are kept in this browser for now.</p>
+        <p className="foot">Today’s score, risks, suppliers, spend and compliance are live. The forecast, decision owners and due dates are estimates for now. Your decisions are saved in this browser.</p>
       </div>
 
       <div className="rcol">

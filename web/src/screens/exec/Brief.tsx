@@ -100,39 +100,58 @@ function Heatmap({ x }: { x: ReturnType<typeof useExec> }) {
 }
 
 const PAST: [number, string][] = [[30, '1 mo'], [90, '3 mo']];
+const NEED = (v: number) => `Needs ${v} days of history`;
 const AHEAD: [number, string][] = [[90, '3 mo'], [180, '6 mo'], [365, '12 mo']];
 
-function Seg({ label, options, value, onChange }: { label: string; options: [number, string][]; value: number; onChange: (v: number) => void }) {
+function Seg({ label, options, value, onChange, max, reason }: {
+  label: string; options: [number, string][]; value: number; onChange: (v: number) => void; max?: number; reason?: (v: number) => string;
+}) {
   const id = 'seg-' + label.toLowerCase();
   const words = (s: string) => s.replace('mo', s.startsWith('1 ') ? 'month' : 'months');
   return <div className="segw"><span className="segl" id={id}>{label}</span>
     <div className="seg" role="radiogroup" aria-labelledby={id} onKeyDown={(e) => {
       const i = options.findIndex(([v]) => v === value);
-      const j = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? i - 1 : null;
-      if (j == null) return;
+      const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
+      if (!step) return;
       e.preventDefault();
-      const k = (j + options.length) % options.length;
+      let k = i;
+      for (let t = 0; t < options.length; t++) {
+        k = (k + step + options.length) % options.length;
+        if (max === undefined || options[k][0] <= max) break;
+      }
+      if (max !== undefined && options[k][0] > max) return;
       onChange(options[k][0]);
       (e.currentTarget.children[k] as HTMLElement | undefined)?.focus();
     }}>
-      {options.map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={v === value} tabIndex={v === value ? 0 : -1}
-        aria-label={words(t)} onClick={() => onChange(v)}>{t}</button>)}
+      {options.map(([v, t]) => {
+        const off = max !== undefined && v > max;
+        const first = !options.some(([o]) => o === value) && v === options[0][0];
+        return <button key={v} type="button" role="radio" aria-checked={v === value} aria-disabled={off || undefined} title={off ? reason?.(v) : undefined}
+          tabIndex={v === value || (first && !off) ? 0 : -1} className={off ? 'off' : undefined}
+          aria-label={off ? `${words(t)}, ${reason?.(v) ?? 'not available'}` : words(t)} onClick={() => { if (!off) onChange(v); }}>{t}</button>;
+      })}
     </div></div>;
 }
 
 function Forecast({ x }: { x: ReturnType<typeof useExec> }) {
   const [back, setBack] = useState(90);
   const [ahead, setAhead] = useState(90);
-  const past = useMemo(() => x.past.slice(x.past.length - 1 - back), [x.past, back]);
+  // the past can only reach back as far as this workspace has scores
+  const have = Math.max(0, x.past.length - 1);
+  const shownBack = Math.min(back, have);
+  const exact = PAST.some(([v]) => v === shownBack);
+  const past = useMemo(() => x.past.slice(x.past.length - 1 - shownBack), [x.past, shownBack]);
+  const pastText = shownBack === 0 ? 'today only, as there are no past scores yet'
+    : exact ? `the past ${shownBack === 30 ? 'month' : '3 months'}` : `the past ${shownBack === 1 ? 'day' : `${shownBack} days`}, all the history there is`;
   const future = useMemo(() => forecast(x.score, ahead), [x.score, ahead]);
   const months = Array.from({ length: Math.round(ahead / 30) + 1 }, (_, m) => Math.min(future.length - 1, Math.round(m * 30.4)));
   const end = future[future.length - 1];
   return <div className="cols c-fc">
     <section className="grp score" aria-labelledby="h-fc">
       <div className="sh"><h2 id="h-fc">Risk score and forecast</h2>
-        <div className="ctls"><Seg label="Past" options={PAST} value={back} onChange={setBack} /><Seg label="Forecast" options={AHEAD} value={ahead} onChange={setAhead} /></div></div>
+        <div className="ctls"><Seg label="Past" options={PAST} value={exact ? shownBack : -1} onChange={setBack} max={have} reason={NEED} /><Seg label="Forecast" options={AHEAD} value={ahead} onChange={setAhead} /></div></div>
       <p className="sum">{summary(x.score, x.past, end, x.stories[0], x.now, ahead)}</p>
-      <p className="vh" role="status">Showing the past {back === 30 ? 'month' : '3 months'} and a {Math.round(ahead / 30)}-month forecast.</p>
+      <p className="vh" role="status">Showing {pastText} and a {Math.round(ahead / 30)}-month forecast.</p>
       <Chart past={past} future={future} score={x.score} now={x.now} />
       <ChartKey />
     </section>
@@ -147,7 +166,7 @@ function Forecast({ x }: { x: ReturnType<typeof useExec> }) {
             <td className="num">{d === 0 ? '–' : `${scoreText(b.lo95)} to ${scoreText(b.hi95)}`}</td></tr>;
         })}</tbody>
       </table></div>
-      <p className="foot">Past scores and the forecast are sample values until the API keeps a score history.</p>
+      <p className="foot">Past scores and the forecast are estimates for now.</p>
     </section>
   </div>;
 }
@@ -164,7 +183,7 @@ function Recommendations({ x }: { x: ReturnType<typeof useExec> }) {
           <div className="rb"><h3>{d.step}</h3>
             <p>{d.why} <Link className="ilink" to={'/risks/' + d.risk.id}>{rowPlace(d.risk)}</Link></p>
             <div className="ra"><dl className="dm">
-              <div><dt>Cuts exposure, a year</dt><dd>{money(d.cut, x.spend.currency)}</dd></div>
+              <div><dt>Cuts exposure, a year</dt><dd>{d.cut > 0 && x.atRisk > 0 ? money(d.cut, x.spend.currency) : 'Not estimated yet'}</dd></div>
               <div><dt>Decide by</dt><dd>{shortDate(d.due)}</dd></div>
               <div><dt>Owner</dt><dd>{d.owner ?? 'Not assigned'}</dd></div>
               <div><dt>Held up in similar cases</dt><dd>{HELD_UP.share}%</dd></div>

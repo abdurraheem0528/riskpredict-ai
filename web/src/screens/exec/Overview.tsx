@@ -44,6 +44,11 @@ export function SetUp({ pending }: { pending?: string }) {
             ? 'This workspace is read-only. To add data, open the workspace menu and choose New workspace.'
             : 'Ask a workspace editor to connect a supplier list.'}</p>
           : <><p>Start with a supplier list or an invoice.</p>
+            <ol className="ed-steps">
+              <li><b>Connect a source</b><span>Google Sheets, QuickBooks, Excel or a file upload.</span></li>
+              <li><b>Check how we read it</b><span>It takes about two minutes.</span></li>
+              <li><b>See your risks</b><span>They appear as soon as something matches.</span></li>
+            </ol>
             <Link className="ed-action" to={pending ? '/sources/'+pending+'/confirm' : '/connect'}>
               {pending ? 'Review columns' : 'Connect a source'}<Glyph name="arrow" />
             </Link></>}

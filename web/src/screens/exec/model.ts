@@ -89,6 +89,27 @@ export function suppliersExposed(stories: readonly Pick<Risk, 'entity' | 'story'
   return hit.size;
 }
 
+/**
+ * Estimate of yearly spend at risk from the suppliers themselves: each supplier an open risk touches
+ * (as in suppliersExposed) counts its yearly spend times the worst score among the risks touching it.
+ * Suppliers with no spend, or a currency other than `currency`, are skipped.
+ */
+export function spendAtRiskBySupplier(
+  stories: readonly Pick<Risk, 'entity' | 'story' | 'score'>[],
+  suppliers: readonly Supplier[],
+  currency: string,
+): number {
+  const worst = new Map<string, number>();
+  for (const s of stories) for (const e of [s.entity, ...s.story.entities]) worst.set(e.id, Math.max(worst.get(e.id) ?? 0, s.score));
+  let sum = 0;
+  for (const sup of suppliers) {
+    const w = worst.get(sup.id);
+    if (w == null || sup.spend == null || !(sup.spend > 0) || sup.currency !== currency) continue;
+    sum += (sup.spend * w) / 100;
+  }
+  return sum;
+}
+
 /** The first sentence of a risk's advice: the decision it asks for. */
 export function firstStep(advice: string | null | undefined): string | null {
   const t = advice?.trim();

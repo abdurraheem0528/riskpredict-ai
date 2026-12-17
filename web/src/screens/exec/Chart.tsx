@@ -7,26 +7,36 @@ import { SEV } from './parts';
 
 const W = 1000, H = 360, PL = 6, PR = 96, PT = 14, PB = 30;
 
+/** A span of days in words: "5 days", "month", "3 months", "year". */
+export function spanWords(n: number): string {
+  if (n >= 330) return 'year';
+  if (n >= 45) return `${Math.round(n / 30)} months`;
+  if (n >= 25) return 'month';
+  return n === 1 ? '1 day' : `${n} days`;
+}
+
 export function chartLabel(past: readonly number[], future: readonly Band[], score: number, now: Date): string {
   const end = future[future.length - 1];
   const limit = score >= CRITICAL ? CRITICAL : score >= HIGH ? HIGH : null;
   const ago = limit == null ? null : crossedAgo(past, limit);
-  const months = (n: number) => (n >= 330 ? 'year' : `${Math.round(n / 30)} months`);
-  return `Risk score over the last ${months(past.length - 1)} and the next ${months(future.length - 1)}. It went from ${scoreText(past[0])} to ${scoreText(score)}` +
+  const ahead = `the next ${spanWords(future.length - 1)}`;
+  const forecastText = `The forecast is ${scoreText(end.mid)} by ${longDate(new Date(now.getTime() + (future.length - 1) * DAY))}, likely between ${scoreText(end.lo80)} and ${scoreText(end.hi80)}, and between ${scoreText(end.lo95)} and ${scoreText(end.hi95)} at 95% confidence.`;
+  if (past.length < 2) return `Risk score today and the forecast for ${ahead}. Today it is ${scoreText(score)}. ${forecastText}`;
+  return `Risk score over the last ${spanWords(past.length - 1)} and ${ahead}. It went from ${scoreText(past[0])} to ${scoreText(score)}` +
     (limit != null && ago != null && ago > 0 ? ` and crossed the ${limit === CRITICAL ? 'Critical' : 'High'} limit of ${limit} on ${longDate(new Date(now.getTime() - ago * DAY))}` : '') +
-    `. The forecast is ${scoreText(end.mid)} by ${longDate(new Date(now.getTime() + (future.length - 1) * DAY))}, likely between ${scoreText(end.lo80)} and ${scoreText(end.hi80)}, and between ${scoreText(end.lo95)} and ${scoreText(end.hi95)} at 95% confidence.`;
+    `. ${forecastText}`;
 }
 
 export function Chart({ past, future, score, now }: { past: readonly number[]; future: readonly Band[]; score: number; now: Date }) {
-  const lo = Math.min(40, Math.floor(Math.min(...past, ...future.map((f) => f.lo95)) / 10) * 10);
-  const hi = Math.max(90, Math.min(100, Math.ceil(Math.max(...past, ...future.map((f) => f.hi95)) / 10) * 10));
-  const today = past.length - 1;
-  const n = today + future.length - 1;
+  const lo = Math.min(40, Math.floor(Math.min(score, ...past, ...future.map((f) => f.lo95)) / 10) * 10);
+  const hi = Math.max(90, Math.min(100, Math.ceil(Math.max(score, ...past, ...future.map((f) => f.hi95)) / 10) * 10));
+  const today = Math.max(0, past.length - 1);
+  const n = Math.max(1, today + future.length - 1);
   const X = (i: number) => PL + (i * (W - PL - PR)) / n;
   const Y = (v: number) => PT + ((hi - v) / (hi - lo)) * (H - PT - PB);
   const x0 = X(today);
   const xe = X(n);
-  const pathOf = (vals: readonly number[], from = 0) => 'M' + vals.map((v, i) => `${X(from + i).toFixed(1)} ${Y(v).toFixed(1)}`).join('L');
+  const pathOf = (vals: readonly number[], from = 0) => !vals.length ? '' : 'M' + vals.map((v, i) => `${X(from + i).toFixed(1)} ${Y(v).toFixed(1)}`).join('L');
   const band = (top: (b: Band) => number, bot: (b: Band) => number) =>
     'M' + future.map((b, j) => `${X(today + j).toFixed(1)} ${Y(top(b)).toFixed(1)}`).join('L') + 'L' +
     [...future].reverse().map((b, j) => `${X(n - j).toFixed(1)} ${Y(bot(b)).toFixed(1)}`).join('L') + 'Z';
@@ -41,7 +51,7 @@ export function Chart({ past, future, score, now }: { past: readonly number[]; f
   // six even steps, with today always on a tick
   const even = Array.from({ length: 7 }, (_, k) => Math.round((k * n) / 6));
   const near = even.reduce((a, b) => (Math.abs(b - today) < Math.abs(a - today) ? b : a));
-  const ticks = even.map((t) => (t === near ? today : t));
+  const ticks = [...new Set(even.map((t) => (t === near ? today : t)))];
   const dateAt = (t: number) => new Date(now.getTime() + (t - today) * DAY);
   return <div className="chart">
     <svg className="plot" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={chartLabel(past, future, score, now)}>
@@ -51,7 +61,7 @@ export function Chart({ past, future, score, now }: { past: readonly number[]; f
       <rect x={x0} y={PT} width={W - PR - x0} height={H - PT - PB} fill="rgba(235,235,245,.03)" />
       <path d={band((b) => b.hi95, (b) => b.lo95)} fill="rgba(235,235,245,.06)" stroke="rgba(235,235,245,.35)" strokeWidth="1" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
       <path d={band((b) => b.hi80, (b) => b.lo80)} fill="rgba(235,235,245,.10)" />
-      <path d={pathOf(past)} fill="none" stroke="#fff" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+      {past.length > 1 && <path d={pathOf(past)} fill="none" stroke="#fff" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />}
       <path d={pathOf(future.map((f) => f.mid), today)} fill="none" stroke="#fff" strokeWidth="2.25" strokeDasharray="2 5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
     </svg>
     <div aria-hidden="true">
