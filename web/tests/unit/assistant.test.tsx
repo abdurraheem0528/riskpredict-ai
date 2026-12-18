@@ -30,8 +30,8 @@ function boot(path = '/') {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(<App client={client} />);
 }
-/** The card opens small; the briefing (and the panel's header buttons) come with "Brief me". */
-const openBriefing = async () => userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+/** The panel opens on the briefing, as on the boards (RM-Home), with its header buttons. */
+const openBriefing = async () => { await screen.findByRole('log', { name: 'Conversation' }); };
 const composer = () => screen.getByRole('textbox', { name: 'Your question' });
 const log = () => screen.getByRole('log');
 const problem = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>
@@ -388,8 +388,8 @@ describe('focus: what a reply hands the globe', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'New chat' })[0]);
     expect(onApply).toHaveBeenLastCalledWith(null);
     expect(screen.queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
-    // an opened chat applies its last answer; Back to briefing clears it
-    await openBriefing();
+    // a new chat starts from the suggestions; an opened chat applies its last answer; Back to briefing clears it
+    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
     await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 61\?/ }));
     await waitFor(() => expect((onApply.mock.lastCall![0] as Applied | null)?.focus.chokepoints).toEqual(['bab_el_mandeb']));
