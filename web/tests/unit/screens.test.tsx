@@ -90,8 +90,8 @@ describe('screens', () => {
 
   it('Home: the briefing beside the globe, the top three stories, and a send button', async () => {
     boot('/dashboard');
-    // the card opens small; "Brief me on today's risks" opens the briefing
-    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+    // the panel opens on the briefing, as on the boards
+    await screen.findByRole('log', { name: 'Conversation' });
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
     expect(screen.getByText('1 is High, 17 Low.')).toBeInTheDocument();
     const top = screen.getByRole('list', { name: 'Risks' });
@@ -237,7 +237,7 @@ describe('screens', () => {
   it('Home: /overview opens the briefing', async () => {
     // (a typed or bookmarked /overview is replaced by /dashboard before the first render: tests/e2e)
     boot('/overview');
-    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+    await screen.findByRole('log', { name: 'Conversation' });
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
   });
 

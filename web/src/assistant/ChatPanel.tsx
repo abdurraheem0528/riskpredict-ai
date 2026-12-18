@@ -80,7 +80,8 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const [full, setFull] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const refocus = useRef(false);
-  const [brief, setBrief] = useState(false);
+  // The briefing is open at rest, as on the boards (RM-Home); a new chat starts from the suggestions.
+  const [brief, setBrief] = useState(true);
   const [closed, setClosed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
   const [faded, setFaded] = useState(false);
