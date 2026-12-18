@@ -292,19 +292,20 @@ test.describe('active workspace', () => {
     // the vector globe: the imagery is off for screenshots (tests/e2e/fixtures.ts); globe.spec.ts checks it
     await expect(page.locator('.mapbox[data-imagery="off"]')).toBeAttached();
     // a circle per strait a drawn route passes, sized and labelled by the spend through it
-    await expect(page.locator('.mstrait', { hasText: 'Bab el-Mandeb · $15.4M/yr' })).toBeAttached();
-    await expect(page.locator('.mstrait.red', { hasText: 'Bab el-Mandeb' })).toBeAttached();
+    // its chip names the highest open risk there, and the ring takes that risk's severity colour
+    await expect(page.locator('.mstrait', { hasText: 'Bab el-Mandeb · 61 High · $15.4M/yr' })).toBeAttached();
+    await expect(page.locator('.mstrait.lv-high', { hasText: 'Bab el-Mandeb' })).toBeAttached();
     // no sea lanes at rest; the home site's house pin
     await expect(page.locator('.mapbox[data-hover-routes], .mapbox[data-whatif-routes]')).toHaveCount(0);
     await expect(page.locator('.msite.home')).toHaveCount(1);
     if (!phone) {
-      // the card: at the right under the top bar (right 12, top 64), 424 wide, 16 round, only as
-      // tall as it needs before anything is asked (never past 12 from the bottom)
+      // the card: on the stage under the toolbar (56), 16 from its right and top, 400 wide (380 at
+      // 1500 and under), only as tall as it needs before anything is asked
       const box = await page.locator('aside.chat').evaluate((e) => {
         const r = e.getBoundingClientRect();
         return { right: innerWidth - r.right, top: r.top, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius, fits: innerHeight - r.bottom >= 12 };
       });
-      expect(box).toEqual({ right: 12, top: 64, width: 424, radius: '12px', fits: true });
+      expect(box).toEqual({ right: 16, top: 72, width: info.project.use.viewport!.width > 1500 ? 400 : 380, radius: '12px', fits: true });
     }
     await shot(page, '4-briefing', info.project.name);
 

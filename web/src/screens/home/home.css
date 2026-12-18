@@ -58,12 +58,13 @@
 @media (min-width:761px) {
   .hx.rm .chat { top:16px; right:16px; bottom:16px; width:400px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55);
     -webkit-backdrop-filter:none; backdrop-filter:none }
+  .hx.rm .chat.start { bottom:auto; width:400px; max-height:calc(100% - 32px) }
   .hx.rm .chat .chl { font-size:24px; line-height:30px }
   .hx.rm .map-point-details { top:64px; left:16px; background:#1C1D20; box-shadow:0 0 0 .5px rgba(84,84,88,.55); -webkit-backdrop-filter:none; backdrop-filter:none }
 }
 .hx.rm { --primary:#fff; --primary-hover:#fff; --on-primary:#111214; --accent:#fff; --accent-press:#fff }
 @media (max-width:1500px) {
-  .hx.rm .chat { width:380px }
+  .hx.rm .chat, .hx.rm .chat.start { width:380px }
   .hctl { right:412px }
 }
 @media (max-width:1180px) { .leg { display:none } }
@@ -75,3 +76,10 @@
   .hctl button.ic { width:44px; height:44px; border-radius:22px }
   .hctl .cvr { width:18px; height:.5px; margin:2px 0 }
 }
+
+/* Strait chips (board RM-Map): group fill, with the severity dot before the name. */
+.mstrait .schip { background:#1C1D20; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 0 0 .5px rgba(84,84,88,.55); color:#fff; gap:6px }
+.mstrait[class*=' lv-'] .schip::before { content:''; width:8px; height:8px; border-radius:50%; flex:none; background:#8E8E93 }
+.mstrait.lv-med .schip::before { background:#FFD600 }
+.mstrait.lv-high .schip::before { background:#FF9230 }
+.mstrait.lv-crit .schip::before { background:#FF4245 }

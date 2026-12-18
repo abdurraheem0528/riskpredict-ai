@@ -8,7 +8,7 @@ import { useEffect, useRef } from 'react';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import { useMap } from './MapRoot';
 import type { LonLat } from './geo';
-import type { Level } from '../lib/format';
+import { LEVELS, type Level } from '../lib/format';
 
 export type StraitCircle = {
   id: string;
@@ -24,6 +24,8 @@ export type StraitCircle = {
   via?: string | null;
   /** the highest open risk at the chokepoint, by severity band; null with none */
   level: Level | null;
+  /** that risk's score, shown on the chip with its level ("Hormuz · 47 Medium · $0.7M/yr") */
+  score?: number | null;
   closed: boolean;
 };
 
@@ -72,7 +74,8 @@ function build(c: StraitCircle, onHover: (id: string | null) => void, onPick: (i
   }
   const chip = document.createElement('span');
   chip.className = 'schip';
-  chip.textContent = c.closed ? `${c.name} · Closed` : `${c.name} · ${c.value}`;
+  const risk = c.level && c.score != null ? ` · ${Math.round(c.score)} ${LEVELS[c.level].name}` : '';
+  chip.textContent = c.closed ? `${c.name} · Closed` : `${c.name}${risk} · ${c.value}`;
   el.append(chip);
   const tip = document.createElement('span');
   tip.className = 'stip';
@@ -129,7 +132,7 @@ export function StraitCircles({ circles, lit, onHover, onPick }: { circles: read
       recs.current.delete(id);
     }
     for (const c of circles) {
-      const key = JSON.stringify([c.name, c.r, c.value, c.routes, c.via, c.level, c.closed]);
+      const key = JSON.stringify([c.name, c.r, c.value, c.routes, c.via, c.level, c.score, c.closed]);
       const old = recs.current.get(c.id);
       if (old && old.key === key) {
         old.m.setLngLat(c.at);

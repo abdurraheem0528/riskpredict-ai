@@ -151,6 +151,7 @@ export function Home() {
         routes: src.routes.map((r) => nameOf.get(r) ?? r),
         via: goesRound ? `Via ${capeName}` : s.id === CAPE && viaCape.length ? `Via here instead: ${viaCape.map((r) => nameOf.get(r) ?? r).join(', ')}` : null,
         level: storyAt.has(s.id) ? levelOf(storyAt.get(s.id)!) : null,
+        score: storyAt.get(s.id) ?? null,
         closed: isClosed,
       }];
     });
