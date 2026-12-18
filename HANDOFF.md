@@ -134,7 +134,7 @@ Done and pushed on `design/rm-shell`:
 Half-done: nothing uncommitted.
 
 Next, in order:
-1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+1. Home screenshots compared at 1440 × 900 and 390 × 844 against `RM-Home` and `RM-Home-phone`. Desktop: panel 380 × 812 with matching insets, corners 12px rather than 14px. Phone: sheet 3px above the board, with matching 83px tabs and 20px corners. The preference hint and longer briefing push risk rows below the initial phone viewport; this is separate from RM-Assistant-states.
 2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
 3. Next boards for helper 1 after this draft: `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
 

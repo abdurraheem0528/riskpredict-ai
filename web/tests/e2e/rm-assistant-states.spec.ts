@@ -9,6 +9,13 @@ test('RM states: new chat, waiting, recoverable failure and a single user-initia
   let finishFirst!: () => void;
   const first = new Promise<void>((done) => { finishFirst = done; });
   const endpoint = `${API}/v1/assistant/messages`;
+  // Street-map tile availability is unrelated to the chat flow. Keep every
+  // network response deterministic without changing the fixture error checks.
+  const maps = 'https://tiles.openfreemap.org';
+  network.use(
+    http.get(`${maps}/planet`, () => HttpResponse.json({ tilejson: '3.0.0', tiles: [`${maps}/fixture/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 14 })),
+    http.get(`${maps}/fixture/:z/:x/:y`, () => new HttpResponse(new Uint8Array(), { headers: { 'Content-Type': 'application/x-protobuf' } })),
+  );
   const requests: string[] = [];
   page.on('request', (req) => {
     if (req.method() === 'POST' && req.url() === endpoint) requests.push((req.postDataJSON() as { text: string }).text);
