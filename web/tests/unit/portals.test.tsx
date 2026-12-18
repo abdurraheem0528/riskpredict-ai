@@ -238,7 +238,7 @@ describe('portals', () => {
   it('RiskView keeps Tasks & Comments collapsed by default and supports creating tasks and comments', async () => {
     boot(`/risks/${risks[1].id}`);
     expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Tasks & Comments' });
+    const toggle = screen.getByRole('button', { name: /^Tasks & Comments/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'Mitigation tasks and comments' })).not.toBeInTheDocument();
 
@@ -246,12 +246,12 @@ describe('portals', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const collab = await screen.findByRole('region', { name: 'Mitigation tasks and comments' });
 
-    await userEvent.type(within(collab).getByLabelText('New mitigation task'), 'Audit dual-use export permits');
-    await userEvent.click(within(collab).getByRole('button', { name: 'Add' }));
+    await userEvent.type(within(collab).getByLabelText('New task'), 'Audit dual-use export permits');
+    await userEvent.click(within(collab).getByRole('button', { name: 'Add task' }));
     expect(await within(collab).findByText('Audit dual-use export permits')).toBeInTheDocument();
 
-    await userEvent.click(within(collab).getByRole('tab', { name: /Comments/ }));
-    await userEvent.type(within(collab).getByLabelText('Add a comment'), 'Escalated to regional customs counsel.');
+    await userEvent.click(within(collab).getByRole('button', { name: /^Comments/ }));
+    await userEvent.type(within(collab).getByLabelText('Comment'), 'Escalated to regional customs counsel.');
     await userEvent.click(within(collab).getByRole('button', { name: 'Post' }));
     expect(await within(collab).findByText('Escalated to regional customs counsel.')).toBeInTheDocument();
   });

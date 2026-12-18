@@ -110,3 +110,69 @@ describe('Risk manager: Risks filters, sort and select (RM-Risks-filters)', () =
     await waitFor(() => expect(within(p).queryByRole('checkbox')).not.toBeInTheDocument());
   });
 });
+
+describe('Risk manager: risk actions, tasks and comments (RM-Risk-actions, RM-Risk-tasks)', () => {
+  it('Dismiss asks first, and the reason goes to the comments', async () => {
+    let status: string | null = null;
+    let posted: string | null = null;
+    server.use(
+      http.patch(`${API}/v1/risks/:id`, async ({ params, request }) => {
+        status = ((await request.json()) as { status: string }).status;
+        return HttpResponse.json({ ...risks.find((r) => r.id === params.id), status });
+      }),
+      http.post(`${API}/v1/risks/:id/comments`, async ({ request }) => {
+        posted = ((await request.json()) as { body: string }).body;
+        return HttpResponse.json({ id: 'c-new', body: posted, author_name: 'Mira Okafor', created_at: new Date().toISOString() }, { status: 201 });
+      }),
+    );
+    boot(`/risks/${risks[1].id}`);
+    await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' });
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Dismiss' }));
+    const dlg = screen.getByRole('alertdialog', { name: 'Dismiss this risk?' });
+    expect(status).toBeNull();
+    await userEvent.type(within(dlg).getByLabelText(/Reason, optional/), 'Supplier confirmed the goods cleared.');
+    await userEvent.click(within(dlg).getByRole('button', { name: 'Dismiss risk' }));
+    await waitFor(() => expect(status).toBe('dismissed'));
+    await waitFor(() => expect(posted).toBe('Supplier confirmed the goods cleared.'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('Dismiss: Cancel and Esc close the dialog without changing anything', async () => {
+    boot(`/risks/${risks[1].id}`);
+    await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' });
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Dismiss' }));
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Dismiss' }));
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
+  it('tasks: a tick marks a task done and the two tabs switch', async () => {
+    const changes: string[] = [];
+    server.use(
+      http.patch(`${API}/v1/tasks/:id`, async ({ request }) => {
+        const b = (await request.json()) as { status: string };
+        changes.push(b.status);
+        return HttpResponse.json({ id: 't', title: 'x', status: b.status });
+      }),
+    );
+    boot(`/risks/${risks[1].id}`);
+    await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' });
+    await userEvent.click(screen.getByRole('button', { name: /^Tasks & Comments/ }));
+    const collab = await screen.findByRole('region', { name: 'Mitigation tasks and comments' });
+    const tabs = within(collab).getByRole('group', { name: 'Tasks or comments' });
+    expect(within(tabs).getByRole('button', { name: /^Tasks/ })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.type(within(collab).getByLabelText('New task'), 'Price air freight');
+    await userEvent.click(within(collab).getByRole('button', { name: 'Add task' }));
+    const box = await within(collab).findByRole('checkbox', { name: 'Mark done: Price air freight' });
+    await userEvent.click(box);
+    await waitFor(() => expect(changes.length).toBeGreaterThan(0));
+    await userEvent.click(within(tabs).getByRole('button', { name: /^Comments/ }));
+    expect(within(tabs).getByRole('button', { name: /^Comments/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(collab).getByLabelText('Comment')).toBeInTheDocument();
+  });
+});

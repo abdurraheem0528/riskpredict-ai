@@ -101,7 +101,10 @@ Known gaps: the board shows the AI briefing open at rest, the app shows a start 
 | RM-No-workspace | Built, not wired | `screens/NoWorkspace.tsx` | Needs one line in `App.tsx` (shell owner): replace the `noWorkspace={<Card …>}` in Root with `<NoWorkspace />` |
 | RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
 | RM-Keyboard | Not started | | Listed with the sign-in group; not in this helper's brief |
-| RM-Risk-actions, RM-Risk-tasks, RM-Watch, RM-Risks-phone, RM-Risk-detail-phone, RM-System-states | Not started | | Next in this order |
+| RM-Risk-actions | Done | `RiskView.tsx` (DismissDialog at file end), `screens/risk-tasks.css` | Status chip with ring, Dismiss asks first with optional reason posted as a comment, view-only line for viewers, task count on Tasks & Comments |
+| RM-Risk-tasks | Done | `screens/RiskTasks.tsx`, `screens/risk-tasks.css` | Tasks/Comments segmented tabs, tick to mark done, status select, add form (priority, due, owner), comments with avatars and pinned composer |
+| RM-Watch | Not started (next) | `src/assistant/Interests.tsx` exists in the old look | Restyle to the board in a new CSS file; toggles per kind, "N of 9 kinds selected", Cancel/Save |
+| RM-Risks-phone, RM-Risk-detail-phone, RM-System-states | Not started | | After RM-Watch |
 
 Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
 
