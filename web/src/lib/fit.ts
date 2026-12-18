@@ -58,7 +58,7 @@ export type SheetMeasure = {
   content: number;
   /** Every step and news item shown (`data-fit-key`), with its height. */
   items: { key: string; height: number }[];
-  /** The step and news lists' own heights (`data-fit="list"`), summed, and the gap within each list (by `data-fit-list`). */
+  /** Heights of the step and news list rows and gaps (`data-fit="list"`), excluding their fixed padding and borders. */
   lists: number;
   gaps: Record<string, number>;
   /** The toggle under the steps (`data-fit="toggle"`) with the gap above it, when it is shown. */
@@ -88,8 +88,12 @@ export function measureSheet(body: HTMLElement): SheetMeasure | null {
     let lists = 0;
     const gaps: Record<string, number> = {};
     for (const el of body.querySelectorAll<HTMLElement>('[data-fit="list"]')) {
-      lists += el.getBoundingClientRect().height;
-      gaps[el.dataset.fitList ?? ''] = px(getComputedStyle(el).rowGap);
+      const ls = getComputedStyle(el);
+      // The grouped RM lists still have this chrome when rows are hidden. Keep it in `fixed`;
+      // subtracting the entire list would make fitCounts choose rows that do not actually fit.
+      const chrome = px(ls.paddingTop) + px(ls.paddingBottom) + px(ls.borderTopWidth) + px(ls.borderBottomWidth);
+      lists += Math.max(0, el.getBoundingClientRect().height - chrome);
+      gaps[el.dataset.fitList ?? ''] = px(ls.rowGap);
     }
     const t = body.querySelector<HTMLElement>('[data-fit="toggle"]');
     let toggle: number | null = null;
