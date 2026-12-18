@@ -89,7 +89,8 @@ describe('portals', () => {
     const complianceTab = within(portalGroup).getByRole('button', { name: /Compliance/ });
     await userEvent.click(complianceTab);
     expect(complianceTab).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { name: 'Compliance Officer Workspace' })).toBeInTheDocument();
+    expect(screen.getByText('Example workspace · Compliance officer')).toBeInTheDocument();
+    expect(screen.getByText('Check which suppliers still owe you evidence before the next audit.')).toBeInTheDocument();
   });
 
   it('uses the signed-in membership even when a different preview is selected', async () => {
@@ -108,12 +109,12 @@ describe('portals', () => {
     await userEvent.type(await screen.findByLabelText('Email'), 'ops@example.test');
     await next();
     await userEvent.type(screen.getByLabelText('Company'), 'Acme');
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'compliance_officer');
+    await userEvent.click(screen.getByRole('radio', { name: /Compliance officer/ }));
     await next();
     expect(screen.getByRole('button', { name: 'Send verification code' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Company')).toHaveValue('Acme');
-    expect(screen.getByLabelText('Role')).toHaveValue('compliance_officer');
+    expect(screen.getByRole('radio', { name: /Compliance officer/ })).toBeChecked();
     await next();
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct horse battery');
