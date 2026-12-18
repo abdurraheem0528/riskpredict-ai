@@ -92,6 +92,19 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 
 Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
 
+### Risks (rest) and sign-in: branch `design/rm-risks-auth`, PR into `design/rm-shell`
+
+| Board | Status | Where | Notes |
+|---|---|---|---|
+| RM-Sign-in, RM-Sign-up, RM-Sign-up-2, RM-Forgot | Done | `screens/AuthPortal.tsx`, `screens/auth-rm.css`, `screens/AuthMap.tsx` | Dark two-column page with the example-workspace map; 4-step sign-up progress, role radios, password rules, Show/Hide. Logic unchanged. Old `auth-portal.css` removed. |
+| RM-Sign-in-phone, RM-Sign-up-phone | Done | `auth-rm.css` (`@media (max-width:900px)`) | Map column hides, form full width |
+| RM-No-workspace | Built, not wired | `screens/NoWorkspace.tsx` | Needs one line in `App.tsx` (shell owner): replace the `noWorkspace={<Card …>}` in Root with `<NoWorkspace />` |
+| RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
+| RM-Keyboard | Not started | | Listed with the sign-in group; not in this helper's brief |
+| RM-Risk-actions, RM-Risk-tasks, RM-Watch, RM-Risks-phone, RM-Risk-detail-phone, RM-System-states | Not started | | Next in this order |
+
+Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
+
 ## Checks
 
 From `web/`:
