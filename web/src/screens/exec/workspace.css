@@ -54,7 +54,7 @@
 .ed-view { overflow:auto; overscroll-behavior:contain; min-width:0; position:relative; padding:clamp(20px,3vh,36px) var(--margin) 44px; scrollbar-width:thin }
 .ed-view>main,.ed-view>.xpage,.ed-view>.sheet,.ed-view>.apage,.ed-view>.cpage { max-width:1340px; margin:0 auto }
 .ed-title,.ed-filters { display:flex; align-items:center; justify-content:space-between; gap:14px; margin:0 0 21px }
-.ed .ed-title h1,.ed .ed-view .sheet h1,.ed .ed-view .chead h1,.ed .apage .aside-title {
+.ed .ed-title h1,.ed .ed-view .sheet h1,.ed .ed-view .cpage .chead h1,.ed .apage .aside-title {
   font:700 28px/1.15 var(--font); letter-spacing:-.01em; margin:0; text-wrap:balance;
 }
 .ed-title p,.ed-title>span:not(.ed-badge),.ed-note { margin:4px 0 0; font-size:clamp(14px,1.07vw,17px); color:var(--tx2) }
@@ -169,7 +169,7 @@
 .ed .ed-view .anav-btn svg,.ed .ed-view .ctab svg { display:none }
 .ed .ed-view .csummary { order:0 }
 .ed .ed-view .ctabs { order:-1; margin:0 }
-.ed .ed-view .chead { order:-2; border:0; padding:0 }
+.ed .ed-view .cpage .chead { order:-2; border:0; padding:0 }
 .ed .ed-view .cring-arc { stroke:var(--glow) }
 .ed .ed-view :is(.apage .acard,.ccard,.cindex,.ckpi,.akpi,.rcollab) { background:var(--rail); border:1px solid var(--line); box-shadow:none; border-radius:14px }
 .ed .ed-view :is(.atable,.ctable) :is(td,th) { padding:11px 10px; font-size:14px }

@@ -23,7 +23,7 @@
 .mpill.show { opacity: 1; transform: none; pointer-events: auto; }
 .mapbox:not(.zp) .mpill.show:not(.force) { opacity: 0; transform: scale(0.96); pointer-events: none; }
 .mpill.show.crowd:not(.force) { opacity: 0; transform: scale(0.96); pointer-events: none; }
-.msite .slab.under { opacity: 0; }
+.msite .slab.under, .msite .slab.uchip { opacity: 0; }
 .mpill.on { box-shadow: 0 0 0 2px var(--accent), var(--sh-sm); }
 .mpill .pn {
   display: inline-flex; align-items: center; justify-content: center; min-width: 32px; height: 24px; padding: 0 6px; box-sizing: border-box;

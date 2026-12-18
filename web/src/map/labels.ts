@@ -150,7 +150,7 @@ export function safeArea(map: MlMap) {
   const origin = c.getBoundingClientRect();
   const covers: Box[] = [];
   const app = c.closest('.app') ?? document;
-  for (const el of app.querySelectorAll('.sheet, .side, .legend, .ctrl, .mctl, .card, .top > *')) {
+  for (const el of app.querySelectorAll('.sheet, .side, .legend, .ctrl, .mctl, .card, .top > *, .hside, .htb, .chat, .copen')) {
     const r = el.getBoundingClientRect();
     if (r.width && r.height) covers.push([r.left - origin.left - 6, r.top - origin.top - 6, r.right - origin.left + 6, r.bottom - origin.top + 6]);
   }
