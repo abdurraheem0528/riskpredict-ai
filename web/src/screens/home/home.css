@@ -1,0 +1,77 @@
+/* The map home in the Risk manager (board RM-Home): marks around the map, all on the stage
+   (.hx.rm .ed-view), which starts right of the sidebar and under the toolbar. Quiet Instrument
+   colours: group #1C1D20, panel #17181B, control #2A2B2F, separator rgba(84,84,88,.55). */
+.mnote {
+  position:absolute; left:16px; top:16px; z-index:3; margin:0; height:36px; display:inline-flex; align-items:center;
+  padding:0 14px; border-radius:18px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55);
+  font-size:13px; font-weight:500; color:#fff; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+
+.leg {
+  position:absolute; left:16px; bottom:16px; z-index:3; width:316px; box-sizing:border-box; padding:14px 16px 12px;
+  border-radius:14px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55); color:#fff;
+}
+.leg .lgh { margin:0 0 8px; font-size:13px; font-weight:600; line-height:18px }
+.leg .lgbar { display:flex; gap:2px; height:6px }
+.leg .lgbar i { border-radius:1px }
+.leg .lgbar .low { flex:40; background:#8E8E93 }
+.leg .lgbar .med { flex:20; background:#FFD600 }
+.leg .lgbar .high { flex:20; background:#FF9230 }
+.leg .lgbar .crit { flex:20; background:#FF4245 }
+.leg .lgtk { position:relative; display:block; height:16px; margin-top:4px; font-size:11px; color:rgba(235,235,245,.54) }
+.leg .lgtk span { position:absolute; transform:translateX(-50%) }
+.leg .lgtk span:nth-child(1) { left:0; transform:none }
+.leg .lgtk span:nth-child(2) { left:40% }
+.leg .lgtk span:nth-child(3) { left:60% }
+.leg .lgtk span:nth-child(4) { left:80% }
+.leg .lgtk span:nth-child(5) { right:0; transform:none }
+.leg .lgk { list-style:none; margin:10px 0 0; padding:10px 0 0; border-top:.5px solid rgba(84,84,88,.55);
+  display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; font-size:13px; line-height:18px; color:rgba(235,235,245,.7) }
+.leg .lgk li { display:flex; align-items:center; gap:8px }
+.leg .sw { flex:none; display:inline-block; width:12px; height:12px; border-radius:50% }
+.leg .sw.lane { height:2px; width:16px; border-radius:1px; background:rgba(235,235,245,.34) }
+.leg .sw.choke { box-sizing:border-box; border:1.5px dashed #fff; background:transparent }
+.leg .sw.sup { width:10px; height:10px; background:#fff; box-shadow:0 0 0 2px #0E0F11 }
+.leg .sw.risk { width:10px; height:10px; background:#FFD600; box-shadow:0 0 0 3px rgba(255,214,0,.25) }
+.leg .lgf { margin:10px 0 0; padding-top:10px; border-top:.5px solid rgba(84,84,88,.55); font-size:12px; line-height:16px; color:rgba(235,235,245,.54) }
+.leg .lgf a { color:#fff; font-weight:500; text-decoration:none }
+.leg .lgf a:hover { text-decoration:underline }
+
+.hctl { position:absolute; right:432px; bottom:16px; z-index:3; display:flex; gap:8px }
+.hctl .cap { display:flex; align-items:center; height:36px; padding:2px; box-sizing:border-box; border-radius:18px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55) }
+.hctl button { height:32px; min-width:32px; padding:0 12px; border:0; border-radius:16px; background:transparent; color:rgba(235,235,245,.7);
+  font-size:13px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; justify-content:center }
+.hctl button.ic { padding:0; width:32px; color:#fff }
+.hctl button:hover { background:#2A2B2F; color:#fff }
+.hctl .seg button[aria-pressed='true'] { background:#5B5C62; color:#fff }
+.hctl .cvr { width:.5px; height:18px; background:rgba(84,84,88,.55); margin:0 2px }
+.hctl button:focus-visible, .leg a:focus-visible { outline:2px solid #fff; outline-offset:2px }
+
+/* Strait rings by the severity of the open risk there (map/StraitCircles.tsx); red is kept for
+   a strait a what-if closes. */
+.mstrait.lv-low .disc { background:rgba(142,142,147,.22); box-shadow:inset 0 0 0 1.5px #8E8E93 }
+.mstrait.lv-med .disc { background:rgba(255,214,0,.16); box-shadow:inset 0 0 0 1.5px #FFD600 }
+.mstrait.lv-high .disc { background:rgba(255,146,48,.18); box-shadow:inset 0 0 0 1.5px #FF9230 }
+.mstrait.lv-crit .disc { background:rgba(255,66,69,.2); box-shadow:inset 0 0 0 1.5px #FF4245 }
+
+/* The RiskPredict AI panel on the stage: 400 wide (380 at 1500 and under), 16 from each edge. */
+@media (min-width:761px) {
+  .hx.rm .chat { top:16px; right:16px; bottom:16px; width:400px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55);
+    -webkit-backdrop-filter:none; backdrop-filter:none }
+  .hx.rm .chat .chl { font-size:24px; line-height:30px }
+  .hx.rm .map-point-details { top:64px; left:16px; background:#1C1D20; box-shadow:0 0 0 .5px rgba(84,84,88,.55); -webkit-backdrop-filter:none; backdrop-filter:none }
+}
+.hx.rm { --primary:#fff; --primary-hover:#fff; --on-primary:#111214; --accent:#fff; --accent-press:#fff }
+@media (max-width:1500px) {
+  .hx.rm .chat { width:380px }
+  .hctl { right:412px }
+}
+@media (max-width:1180px) { .leg { display:none } }
+@media (max-width:760px) {
+  .mnote, .leg { display:none }
+  .hctl { right:12px; bottom:auto; top:12px; flex-direction:column }
+  .hctl .seg { display:none }
+  .hctl .cap { flex-direction:column; height:auto; border-radius:22px }
+  .hctl button.ic { width:44px; height:44px; border-radius:22px }
+  .hctl .cvr { width:18px; height:.5px; margin:2px 0 }
+}

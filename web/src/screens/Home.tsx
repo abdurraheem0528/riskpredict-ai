@@ -9,7 +9,8 @@
 //     bright; a scenario card turns on the what-if state (closed straits, the reroute).
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Feature, LineString } from 'geojson';
-import { useDisruptions, useEntities, useMapEntities, useRisks } from '../api/queries';
+import { useDisruptions, useEntities, useMapEntities, useRiskSummary, useRisks } from '../api/queries';
+import { HomeControls, HomeLegend, MapNote, totalSpend } from './home/MapChrome';
 import { useSession } from '../app/Session';
 import { useMap } from '../map/MapRoot';
 import { fitTo, sheetPadding, useIdleRotation, useOpeningMove, type LonLat } from '../map/camera';
@@ -25,11 +26,11 @@ import { RouteDraw } from '../map/RouteDraw';
 import { RiskSpots, type RiskSpot } from '../map/RiskSpots';
 import { sizeStraits, spendOf, straitRadius, straitValueText, type StraitRoute } from '../map/straits';
 import { ChatPanel, type Applied } from '../assistant/ChatPanel';
-import { KINDS, plural, scoreText } from '../lib/format';
+import { KINDS, levelOf, plural, scoreText } from '../lib/format';
 import { Link, navigate } from '../lib/router';
 import { Icon } from '../ui/Icon';
 
-export const PANEL = 424;
+export const PANEL = 400;
 const pad = () => sheetPadding('right', PANEL);
 const WHITE = '#ffffff';
 const ORANGE = '#ff9f0a';
@@ -70,6 +71,7 @@ export function Home() {
   const chokepoints = useChokepoints();
   const placed = usePlaced(entities.data);
   const stories = useRisks(ws, { group: 'story', limit: 50, sort: '-score' });
+  const summary = useRiskSummary(ws);
   const focus = useFocus();
   const [applied, setApplied] = useState<Applied | null>(null);
   const [hoveredStrait, setHoveredStrait] = useState<string | null>(null);
@@ -114,9 +116,13 @@ export function Home() {
   }, [net, closed, lanes, inputs, extra]);
 
   // --- strait circles ---
+  // the highest open risk score at each chokepoint: its circle takes that risk's severity colour
   const storyAt = useMemo(() => {
-    const s = new Set<string>();
-    for (const r of stories.data?.pages.flatMap((p) => p.items) ?? []) if (r.where?.match_type === 'chokepoint') s.add(r.where.match_value);
+    const s = new Map<string, number>();
+    for (const r of stories.data?.pages.flatMap((p) => p.items) ?? []) {
+      if (r.where?.match_type !== 'chokepoint') continue;
+      s.set(r.where.match_value, Math.max(s.get(r.where.match_value) ?? 0, r.score));
+    }
     return s;
   }, [stories.data]);
   const circles = useMemo<StraitCircle[]>(() => {
@@ -144,7 +150,7 @@ export function Home() {
         value: straitValueText(sizing, src),
         routes: src.routes.map((r) => nameOf.get(r) ?? r),
         via: goesRound ? `Via ${capeName}` : s.id === CAPE && viaCape.length ? `Via here instead: ${viaCape.map((r) => nameOf.get(r) ?? r).join(', ')}` : null,
-        story: storyAt.has(s.id),
+        level: storyAt.has(s.id) ? levelOf(storyAt.get(s.id)!) : null,
         closed: isClosed,
       }];
     });
@@ -273,6 +279,9 @@ export function Home() {
           {chokepointRisk && <Link to={`/risks/${chokepointRisk.id}`} className="xbtn">View risk</Link>}
         </MapPointDetails>
       )}
+      <MapNote suppliers={suppliers.length} spend={totalSpend(suppliers)} open={summary.data?.story_count ?? null} />
+      <HomeLegend />
+      <HomeControls panel={PANEL} />
       <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />
     </>
   );

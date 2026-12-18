@@ -1,12 +1,14 @@
-// Strait circles (./straits.ts sizes them): a white disc at 0.20 with a 1 px ring at 0.55, red
-// when an open story sits at the chokepoint, and a red disc with a diagonal bar and "Closed"
-// in a what-if that shuts it. A chip-style label beside it ("Suez · $15.2M/yr"). Hover or tap
+// Strait circles (./straits.ts sizes them): a white disc at 0.20 with a 1 px ring at 0.55, its
+// ring in the severity colour of the highest open risk at the chokepoint (yellow Medium, orange
+// High, red Critical, grey Low), and a red disc with a diagonal bar and "Closed" only in a what-if
+// that shuts it. A chip-style label beside it ("Suez · $15.2M/yr"). Hover or tap
 // shows a tip with the routes through it and the yearly spend, and tells the screen, which
 // draws those routes. HTML markers, like the chokepoints they replace (map.css .mstrait).
 import { useEffect, useRef } from 'react';
 import type { Map as MlMap, Marker } from 'maplibre-gl';
 import { useMap } from './MapRoot';
 import type { LonLat } from './geo';
+import type { Level } from '../lib/format';
 
 export type StraitCircle = {
   id: string;
@@ -20,7 +22,8 @@ export type StraitCircle = {
   routes: readonly string[];
   /** where a route now goes instead (what-if), for the tip: "Via Cape of Good Hope" */
   via?: string | null;
-  story: boolean;
+  /** the highest open risk at the chokepoint, by severity band; null with none */
+  level: Level | null;
   closed: boolean;
 };
 
@@ -57,7 +60,7 @@ function build(c: StraitCircle, onHover: (id: string | null) => void, onPick: (i
   root.className = 'mk';
   root.setAttribute('aria-hidden', 'true');
   const el = document.createElement('span');
-  el.className = `mstrait${c.story ? ' red' : ''}${c.closed ? ' closed' : ''}`;
+  el.className = `mstrait${c.level && !c.closed ? ` lv-${c.level}` : ''}${c.closed ? ' closed' : ''}`;
   el.style.setProperty('--r', `${c.r}px`);
   const disc = document.createElement('i');
   disc.className = 'disc';
@@ -126,7 +129,7 @@ export function StraitCircles({ circles, lit, onHover, onPick }: { circles: read
       recs.current.delete(id);
     }
     for (const c of circles) {
-      const key = JSON.stringify([c.name, c.r, c.value, c.routes, c.via, c.story, c.closed]);
+      const key = JSON.stringify([c.name, c.r, c.value, c.routes, c.via, c.level, c.closed]);
       const old = recs.current.get(c.id);
       if (old && old.key === key) {
         old.m.setLngLat(c.at);
