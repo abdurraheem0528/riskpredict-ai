@@ -41,8 +41,10 @@
 .chint { margin: 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; font-size: 13px; line-height: 18px; }
 .chint .cib { margin-left: auto; }
 .clink { border: 0; padding: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
-.ctok { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.ctok span { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: var(--r-tag); background: var(--fill); font-size: 12px; line-height: 16px; color: color-mix(in srgb, var(--ink) 60%, transparent); }
+.ctok { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 12px; color: var(--tx2); }
+.ctokl { color: var(--tx2); }
+.ctokc { display: inline-flex; align-items: center; height: 28px; padding: 0 11px; border-radius: 14px; background: var(--ctl, #2A2B2F); font-size: 12px; font-weight: 500; color: var(--ink); text-decoration: none; }
+.ctokc:hover { background: var(--raised, #3A3B40); }
 .cuser { align-self: flex-end; max-width: 85%; }
 .cuser p {
   margin: 0; padding: 8px 14px; border-radius: 12px 12px 4px 12px; white-space: pre-wrap; overflow-wrap: anywhere;
@@ -78,6 +80,8 @@
 .ach { color: color-mix(in srgb, var(--ink) 40%, transparent); flex: none; }
 .aring { flex: none; }
 .aring text { font: 600 12px var(--font); fill: var(--ink); }
+.amorerow { min-height: 46px; }
+.amorerow .ap { font-weight: 500; }
 .amore { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; font-size: 14px; line-height: 20px; font-weight: 600; color: var(--accent); text-decoration: none; align-self: flex-start; }
 .akv { margin: 0; display: flex; flex-direction: column; }
 .akv > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 8px 0; box-shadow: inset 0 -0.5px 0 var(--sep); }

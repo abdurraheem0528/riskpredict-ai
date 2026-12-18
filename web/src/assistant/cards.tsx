@@ -48,14 +48,23 @@ export function StoryRow({ s }: { s: Story }) {
   );
 }
 
-function RisksView({ c, limit }: { c: RisksCard; limit?: number }) {
+function RisksView({ c, limit, more }: { c: RisksCard; limit?: number; more?: boolean }) {
   const items = limit ? c.items.slice(0, limit) : c.items;
+  const rest = Math.max(c.total, c.items.length) - items.length;
   return (
     <div className="acard">
       <div className="agroup" role="list" aria-label="Risks">
         {items.map((s) => (
           <div role="listitem" key={s.id}><StoryRow s={s} /></div>
         ))}
+        {more && rest > 0 && (
+          <div role="listitem">
+            <Link to="/register" className="arow amorerow">
+              <span className="at"><span className="ap">{fmtInt(rest)} more open {rest === 1 ? 'risk' : 'risks'}</span></span>
+              <Icon name="chev" size={16} stroke={2} className="ach" />
+            </Link>
+          </div>
+        )}
       </div>
       {c.left_out > 0 && (
         <Link
@@ -203,10 +212,10 @@ function WebView({ c }: { c: WebCard }) {
   );
 }
 
-export function CardView({ card, limit }: { card: Card; limit?: number }) {
+export function CardView({ card, limit, more }: { card: Card; limit?: number; more?: boolean }) {
   switch (card.kind) {
     case 'risks':
-      return <RisksView c={card} limit={limit} />;
+      return <RisksView c={card} limit={limit} more={more} />;
     case 'risk':
       return <RiskView c={card} />;
     case 'scenario':

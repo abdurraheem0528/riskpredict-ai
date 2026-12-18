@@ -49,6 +49,15 @@ describe('cards: drawn from the card data', () => {
     expect(screen.getByRole('link', { name: '3 more in categories you don’t follow' })).toHaveAttribute('href', '/risks?category=cyber');
   });
 
+  it('risks with more: the top three, then a row to the rest of the open risks', () => {
+    const c: Card = { kind: 'risks', items: risks.slice(0, 3).map(story), total: 18, left_out: 0, left_out_by_category: [] };
+    render(<CardView card={c} limit={3} more />);
+    const rows = within(screen.getByRole('list', { name: 'Risks' })).getAllByRole('link');
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toHaveAccessibleName('15 more open risks');
+    expect(rows[3]).toHaveAttribute('href', '/register');
+  });
+
   it('risk: likelihood and impact as words, the explanation, up to three steps and reports with source and age', () => {
     render(<CardView card={{ ...riskCard, risk: { ...riskCard.risk, advice: 'One.\nTwo.\nThree.\nFour.' } }} />);
     expect(screen.getByText('Likelihood').nextSibling).toHaveTextContent(/^(Unlikely|Possible|Likely|Very likely|Almost certain)$/);
