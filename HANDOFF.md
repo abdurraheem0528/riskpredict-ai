@@ -138,3 +138,13 @@ Next, in order:
 3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
 
 Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
+
+## Known e2e failures (CI "screenshots" job at 2eab138: 29 failed, 96 passed)
+
+Unit tests pass; these Playwright tests in `web/tests/e2e/` fail after the redesign and must be fixed (update the test to the new screen, or fix the screen; never skip):
+- `screens.spec.ts` "risk", "risk at a chokepoint", "risk at the limits", "risk near the limits: Hormuz / Cape of Good Hope" (risk detail restyle, 3b05deb)
+- `screens.spec.ts` "executive navigation keeps context and returns to the manager map"
+- `screens.spec.ts` "connect: an accounting tool, then what to read from it" (times out at 2 min)
+- `globe.spec.ts` "the imagery layer is added and its three textures load"
+- the same on tablet and phone. Full list: the job log of the CI "screenshots" check on PR 65.
+Check the latest head first: commits after 2eab138 changed the AI panel (briefing open at rest).
