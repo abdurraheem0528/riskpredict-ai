@@ -13,6 +13,8 @@ const screens: [string, string, boolean][] = [
   ['5-sources', '/connect', false],
   ['6-compliance', '/compliance', false],
   ['7-admin', '/admin', false],
+  ['8-risk-detail', '/risks/7d1f3c2a-0000-4000-8000-0000000f0002', true],
+  ['9-risk-chokepoint', '/risks/7d1f3c2a-0000-4000-8000-0000000f0001', true],
 ];
 
 for (const [name, path, map] of screens) {
