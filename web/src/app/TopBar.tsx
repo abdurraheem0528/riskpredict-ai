@@ -4,7 +4,7 @@
 // Share and Export brief. ≤1100 the view switch and Share go; ≤900 the sections fold into one menu
 // and the status goes; ≤760 Jump to moves into that menu. Risks and Scenarios stay greyed out until
 // a source is live.
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { openInterests } from '../assistant/interests';
 import { Icon } from '../ui/Icon';
@@ -21,7 +21,6 @@ import { ago, fmtInt, initials } from '../lib/format';
 import { canAdmin, useSession } from './Session';
 import { useNow } from '../live/LiveDot';
 import { motionOff } from '../lib/motion';
-import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../lib/theme';
 
 export type Section = 'overview' | 'register' | 'scenarios' | 'sources' | 'compliance' | 'admin';
 
@@ -523,7 +522,6 @@ export function AccountMenu({
               )}
             </span>
           </div>
-          <Appearance />
           <span className="mdiv" />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px 0 18px' }}>
             <span className="lbl">Alerts{unread ? ` · ${fmtInt(unread)} unread` : ''}</span>
@@ -742,47 +740,3 @@ export function MfaDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-const THEMES: { id: ThemeChoice; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
-];
-
-/** Light / Dark / System (src/lib/theme.ts): kept on this device, applied before first paint. */
-function Appearance() {
-  const choice = useThemeChoice();
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  // Three menu radio items in a group: arrows move the choice, as in any segmented control.
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const i = THEMES.findIndex((t) => t.id === choice);
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (i + step + THEMES.length) % THEMES.length;
-    setThemeChoice(THEMES[next].id);
-    refs.current[next]?.focus();
-  };
-  return (
-    <div className="appear">
-      <span className="lbl" id="appear-l">Appearance</span>
-      <div className="segw" role="group" aria-labelledby="appear-l" onKeyDown={onKey}>
-        {THEMES.map((t, i) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="menuitemradio"
-            aria-checked={choice === t.id}
-            tabIndex={choice === t.id ? 0 : -1}
-            className={`sg${choice === t.id ? ' on' : ''}`}
-            onClick={() => setThemeChoice(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}

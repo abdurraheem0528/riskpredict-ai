@@ -1,7 +1,7 @@
-// Light / Dark / System. The choice is kept in localStorage (`rp.theme`) and set as
-// `data-theme` on <html> ("system" removes it, so the prefers-color-scheme block in
-// styles.css applies). public/theme-init.js applies it before first paint; this module
-// keeps it in step afterwards and tells the map when the resolved theme changes.
+// The theme. The app follows DESIGN.md ("The Quiet Instrument"), which is dark only: whatever
+// was stored (`rp.theme`, from the Light / Dark / System choice the app used to offer), the
+// resolved theme is dark and <html> carries data-theme="dark". public/theme-init.js sets it
+// before first paint; this module keeps it set and tells the map about the theme.
 import { useSyncExternalStore } from 'react';
 
 export type ThemeChoice = 'light' | 'dark' | 'system';
@@ -11,7 +11,7 @@ export const THEME_KEY = 'rp.theme';
 const CHOICES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 /** <meta name="theme-color"> per resolved theme: the space behind the globe. */
-export const THEME_COLOR: Record<Theme, string> = { light: '#f4f6f8', dark: '#121212' };
+export const THEME_COLOR: Record<Theme, string> = { light: '#111214', dark: '#111214' };
 
 export function parseChoice(v: unknown): ThemeChoice {
   return CHOICES.includes(v as ThemeChoice) ? (v as ThemeChoice) : 'system';
@@ -30,8 +30,8 @@ function systemDark(): boolean {
 }
 
 /** The theme a choice resolves to; "system" follows prefers-color-scheme. */
-export function resolveTheme(choice: ThemeChoice, prefersDark = systemDark()): Theme {
-  return choice === 'system' ? (prefersDark ? 'dark' : 'light') : choice;
+export function resolveTheme(_choice: ThemeChoice, _prefersDark = systemDark()): Theme {
+  return 'dark';
 }
 
 let choice: ThemeChoice = typeof window === 'undefined' ? 'system' : readChoice();
@@ -42,8 +42,7 @@ const themeListeners = new Set<(t: Theme) => void>();
 function apply() {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
-  if (choice === 'system') root.removeAttribute('data-theme');
-  else root.setAttribute('data-theme', choice);
+  root.setAttribute('data-theme', 'dark');
   const next = resolveTheme(choice);
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', THEME_COLOR[next]);

@@ -172,6 +172,22 @@
   color-scheme: dark;
 }
 
+/* The Quiet Instrument (DESIGN.md): the signed-in app is dark only, so the night map and the
+   panels take its tokens: a near-black map, grey structure, colour only for severity. */
+:root[data-theme='dark'] {
+  --ink: #ffffff; --tx2: rgba(235, 235, 245, 0.7); --off: rgba(235, 235, 245, 0.54);
+  --space: #0e0f11; --sea: #0e0f11; --land: #1e1f22; --coast: #2e2f33; --border: #2e2f33; --grat: rgba(235, 235, 245, 0.04);
+  --green: #1e1f22; --water-text: rgba(235, 235, 245, 0.54); --place-text: rgba(235, 235, 245, 0.6); --road: #2e2f33; --road-case: #17181b;
+  --lane: rgba(235, 235, 245, 0.34); --live: #30d158; --live-text: #30d158; --warn: #ff9230; --signal: rgba(235, 235, 245, 0.54);
+  --dot-stroke: #0e0f11; --halo: #0e0f11;
+  --low-fill: #8e8e93; --med-fill: #ffd600; --high-fill: #ff9230; --crit-fill: #ff4245;
+  --low-text: #aeaeb2; --med-text: #ffd600; --high-text: #ff9230; --crit-text: #ff6b6e;
+  --solid: #1c1d20; --bar: #111214; --mat: #17181b; --glass: rgba(23, 24, 27, 0.96);
+  --rule: rgba(84, 84, 88, 0.55); --sep: rgba(84, 84, 88, 0.55); --fill: #2a2b2f; --fill-3: #3a3b40; --seg-on: #5b5c62;
+  --focus: rgba(235, 235, 245, 0.6); --tip: #3a3b40; --tip-tx: #ffffff; --tip-action: #ffffff;
+  --sfoot: rgba(23, 24, 27, 0.96); --sfoot-0: rgba(23, 24, 27, 0);
+}
+
 html, body, #root { height: 100%; }
 /* the font is set on body too: toasts render outside .app */
 body { margin: 0; background: var(--space); color: var(--ink); font-family: var(--font); font-optical-sizing: auto; font-size: 14px; line-height: 20px; -webkit-font-smoothing: antialiased; font-feature-settings: 'cv11', 'ss03', 'calt'; letter-spacing: -0.003em; transition: background-color var(--d3) var(--ease); }

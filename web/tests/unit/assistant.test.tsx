@@ -255,7 +255,7 @@ describe('the chat panel', () => {
     await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    await userEvent.click(within(document.querySelector<HTMLElement>('.cundo')!).getByRole('button', { name: 'Undo' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     // deleted for real this time
     await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
@@ -285,7 +285,8 @@ describe('the chat panel', () => {
 
 describe('What I watch', () => {
   const openSheet = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    // the chat panel's own More menu, not the phone tab bar's
+    await userEvent.click((await screen.findAllByRole('button', { name: 'More' })).find((b) => b.classList.contains('cib'))!);
     await userEvent.click(screen.getByRole('menuitem', { name: 'What I watch' }));
     return screen.getByRole('dialog', { name: 'What I watch' });
   };

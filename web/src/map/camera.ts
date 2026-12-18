@@ -30,8 +30,11 @@ export function sheetPadding(side: 'left' | 'right' | 'none' = 'left', width = 3
     return { top: 80, bottom: Math.min(bottom, h - 200), left: 24, right: 24 };
   }
   const sheet = side === 'none' ? 40 : 20 + width + 40;
+  // In the Risk manager the map runs under the window's sidebar: what shows starts at its edge.
+  const rail = typeof document !== 'undefined' ? document.querySelector('.hx.rm .hside')?.getBoundingClientRect().right ?? 0 : 0;
+  const inset = rail > 0 && rail < w / 2 ? Math.round(rail) : 0;
   // the side away from a right-hand sheet keeps room for the labels of places at its edge
-  const pad = { top: 100, bottom: 84, left: side === 'left' ? sheet : side === 'right' ? 120 : 40, right: side === 'right' ? sheet : 40 };
+  const pad = { top: 100, bottom: 84, left: inset + (side === 'left' ? sheet : side === 'right' ? 120 : 40), right: side === 'right' ? sheet : 40 };
   // Never more padding than the map has room for (fitBounds throws).
   const spare = w - pad.left - pad.right - 160;
   if (spare < 0) {

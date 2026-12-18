@@ -1,0 +1,35 @@
+/* The Risk manager in the shared shell (Frame.tsx, mode "manager"; boards RM-Home and RM-Map).
+   The window is the same sidebar and toolbar as the Executive view, but the page is the map's
+   stage: the map (MapRoot, under everything) shows through it, and only a screen's own panels
+   take the pointer, so dragging the empty stage still moves the map. */
+.hx.rm { background:transparent; pointer-events:none }
+.hx.rm .hside, .hx.rm .htb, .hx.rm .tabbar, .hx.rm .shade { pointer-events:auto }
+.hx.rm .hside, .hx.rm .htb { position:relative; z-index:6 }
+.hx.rm .htb { background:#111214 }
+.hx.rm .hmain { background:transparent }
+.hx.rm .ed-view { position:relative; padding:0; overflow:hidden; pointer-events:none; isolation:isolate }
+.hx.rm .ed-view > * { pointer-events:auto }
+.hx.rm .tt { font-size:15px; font-weight:600; line-height:1.2; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+/* The data-feeds capsule: green dot when every feed reported, orange when one is late. */
+.hx .feedc { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 12px; border-radius:16px; background:#2A2B2F; color:#fff;
+  font-size:13px; font-weight:500; white-space:nowrap; text-decoration:none }
+.hx .feedc:hover { background:#3A3B40 }
+.hx .fd { width:8px; height:8px; border-radius:50%; background:#FF9230; flex:none }
+.hx .fd.ok { background:#30D158 }
+
+@media (max-width:1366px) {
+  .hx.rm .srch { width:32px; padding:0; justify-content:center; gap:0 }
+  .hx.rm .srch span, .hx.rm .srch kbd { display:none }
+}
+@media (max-width:1180px) {
+  .hx .feedc .ft { display:none }
+  .hx .feedc { padding:0 12px }
+}
+@media (max-width:760px) {
+  /* The phone: the stage runs under the tab bar, the toolbar stays on top. */
+  .hx.rm .hmain { grid-template-rows:52px minmax(0,1fr) }
+  .hx.rm .ed-view { padding:0; overflow:hidden }
+  .hx.rm .htb .segc, .hx.rm .htb .exp, .hx.rm .htb .srch, .hx.rm .htb .hib[aria-label^="Copy"] { display:none }
+  .hx .feedc { background:none; padding:0 10px; height:44px }
+}

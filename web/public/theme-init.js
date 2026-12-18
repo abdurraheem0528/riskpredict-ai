@@ -1,18 +1,9 @@
-// Applies the stored theme before first paint, so a dark choice never flashes light.
-// A classic blocking script (the Content-Security-Policy allows no inline script); it
-// mirrors src/lib/theme.ts, which keeps the theme in step after the app starts.
-/* global document, window */
+// The signed-in app is dark only (DESIGN.md, "The Quiet Instrument"): set the dark theme before
+// first paint, so nothing flashes light. A classic blocking script (the Content-Security-Policy
+// allows no inline script); it mirrors src/lib/theme.ts.
+/* global document */
 (function () {
-  var choice = null;
-  try {
-    choice = localStorage.getItem('rp.theme');
-  } catch {
-    /* storage blocked: follow the system */
-  }
-  var root = document.documentElement;
-  if (choice === 'light' || choice === 'dark') root.setAttribute('data-theme', choice);
-  else root.removeAttribute('data-theme');
-  var dark = choice === 'dark' || (choice !== 'light' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', 'dark');
   var meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', dark ? '#121212' : '#f4f6f8');
+  if (meta) meta.setAttribute('content', '#111214');
 })();

@@ -6,7 +6,7 @@ import { portalHome } from './api/portal';
 import { MapRoot } from './map/MapRoot';
 import { SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
-import { TopBar, useWorkspaceState } from './app/TopBar';
+import { useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
 import { DASHBOARD_PATH, executivePath, match, navigate, useLocation } from './lib/router';
 import { AuthPortal } from './screens/AuthPortal';
@@ -153,7 +153,7 @@ function Shell() {
     <>
       {executive
         ? <ExecutiveFrame onJump={() => setJump(true)}><Screen /></ExecutiveFrame>
-        : <><TopBar onJump={() => setJump(true)} /><Screen /></>}
+        : <ExecutiveFrame mode="manager" onJump={() => setJump(true)}><Screen /></ExecutiveFrame>}
       {jump && <JumpTo onClose={() => setJump(false)} />}
       <InterestsSheet />
     </>
