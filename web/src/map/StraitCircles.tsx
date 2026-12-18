@@ -9,6 +9,7 @@ import type { Map as MlMap, Marker } from 'maplibre-gl';
 import { useMap } from './MapRoot';
 import type { LonLat } from './geo';
 import { LEVELS, type Level } from '../lib/format';
+import { safeArea, fits as inOpenMap } from './labels';
 
 export type StraitCircle = {
   id: string;
@@ -35,12 +36,24 @@ const GAP = 6;
 const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 /**
- * Chips that would land on each other or off the map: the bigger circle keeps its chip, a chip
- * that would run off the right edge (or onto a kept one) tries the left side, else it hides
- * until the map moves. Re-checked after moves; the tip on hover still names every circle.
+ * Chips that would land on each other, on a site's name, under a panel or off the map: the
+ * bigger circle keeps its chip, a chip that would run off the right (or onto a kept one) tries
+ * the left side, else it hides until the map moves. Re-checked after moves; the tip on hover still names every circle.
  */
 function placeChips(map: MlMap, recs: Map<string, Rec>) {
-  const width = map.getCanvas().clientWidth;
+  // The open map only: not under the sidebar, top bar, panels or legend (labels.ts safeArea),
+  // and clear of the site names already showing, so a chip never sits on a plant's label.
+  const area = safeArea(map);
+  const host = map.getContainer();
+  const at = host.getBoundingClientRect();
+  const slabs = [...host.querySelectorAll<HTMLElement>('.msite .slab')];
+  for (const el of slabs) el.classList.remove('uchip');
+  const names = slabs
+    .filter((el) => !el.classList.contains('hid') && el.offsetWidth > 0 && getComputedStyle(el).opacity !== '0')
+    .map((el) => {
+      const b = el.getBoundingClientRect();
+      return { el, box: [b.left - at.left - 4, b.top - at.top - 2, b.right - at.left + 4, b.bottom - at.top + 2] as Box };
+    });
   const kept: Box[] = [];
   for (const r of [...recs.values()].sort((a, b) => b.r - a.r)) {
     const root = r.el.parentElement as HTMLElement;
@@ -49,11 +62,16 @@ function placeChips(map: MlMap, recs: Map<string, Rec>) {
     const w = r.chip.offsetWidth;
     const right: Box = [p.x + r.r + GAP, p.y - 14, p.x + r.r + GAP + w, p.y + 14];
     const left: Box = [p.x - r.r - GAP - w, p.y - 14, p.x - r.r - GAP, p.y + 14];
-    const fits = (b: Box) => b[0] >= 8 && b[2] <= width - 8 && !kept.some((k) => overlaps(k, b));
-    const box = fits(right) ? right : fits(left) ? left : null;
+    const open = (b: Box) => inOpenMap(area, b) && !kept.some((k) => overlaps(k, b));
+    const clear = (b: Box) => open(b) && !names.some((n) => overlaps(n.box, b));
+    // A side clear of site names first; failing that, the chip keeps its place and the site
+    // names under it hide (the chip names the place that matters there) rather than overlap.
+    const box = clear(right) ? right : clear(left) ? left : open(right) ? right : open(left) ? left : null;
     r.chip.classList.toggle('left', box === left);
     r.chip.classList.toggle('hid', !box);
-    if (box) kept.push(box);
+    if (!box) continue;
+    kept.push(box);
+    for (const n of names) if (overlaps(n.box, box)) n.el.classList.add('uchip');
   }
 }
 
@@ -146,6 +164,9 @@ export function StraitCircles({ circles, lit, onHover, onPick }: { circles: read
       recs.current.set(c.id, { m, el, chip: el.querySelector('.schip') as HTMLSpanElement, key, at: c.at, r: c.r });
     }
     placeChips(map, recs.current);
+    // again once fonts and site names have settled, since both change the boxes
+    const t = window.setTimeout(() => placeChips(map, recs.current), 400);
+    return () => window.clearTimeout(t);
   }, [map, lib, circles]);
 
   useEffect(() => {

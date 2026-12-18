@@ -60,3 +60,7 @@
 
 /* The panel's app mark is a grey tile with a white glyph on the board, not a white tile. */
 .hx.rm .cglyph { background:#2A2B2F; color:#fff }
+
+/* A side panel's content keeps its inset (workspace.css trims .sbody to 3px for the Executive view). */
+.ed.hx.rm .ed-view>.sheet.right .sbody { padding:20px }
+@media (max-width:760px) { .ed.hx.rm .ed-view>.sheet.right .sbody { padding:8px 16px 20px } }

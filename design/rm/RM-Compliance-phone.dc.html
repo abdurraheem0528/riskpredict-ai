@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compliance phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&amp;display=swap">
+<style>
+/* ============ 1. TOKENS ============ */
+:root{color-scheme:dark;
+ --ground:#111214;--side:#17181B;--grp:#1C1D20;--ctl:#2A2B2F;--raised:#3A3B40;--sel:#5B5C62;--sep:rgba(84,84,88,.55);
+ --t1:#FFFFFF;--t2:rgba(235,235,245,.70);--t3:rgba(235,235,245,.54);
+ --crit:#FF4245;--high:#FF9230;--med:#FFD600;--low:#8E8E93;--ok:#30D158;--map:#0E0F11}
+/* ============ 2. BASE ============ */
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--t1);caret-color:#FFFFFF;font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button,input,textarea,select{font:inherit;color:inherit}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+:focus-visible{outline:3px solid rgba(235,235,245,.6);outline-offset:2px;border-radius:8px}
+::selection{background:rgba(235,235,245,.28);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:#3A3B40 transparent}
+p,small{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;padding:8px 14px;border-radius:9px;background:#FFFFFF;color:#000;font-weight:600}.skip:focus{top:12px}
+/* ============ 5. BUTTONS, CHIPS, FIELDS, SMALL PARTS ============ */
+.ib{width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--t2);display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:hover{background:rgba(235,235,245,.08);color:#FFFFFF}.ib:active{background:rgba(235,235,245,.14)}
+.appic{width:30px;height:30px;border-radius:8px;background:#FFFFFF;color:#1c1c1e;display:grid;place-items:center;flex:none}
+.av{width:30px;height:30px;border-radius:50%;background:var(--ctl);color:#FFFFFF;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.fd{width:8px;height:8px;border-radius:50%;background:var(--high);flex:none}.fd.ok{background:var(--ok)}
+.pnl-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.pnl-t b{font-size:15px;font-weight:600}.pnl-t small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+.lede{font-size:15px;color:var(--t2);padding:0 4px;margin-top:-6px}
+.btn{height:32px;padding:0 16px;border-radius:16px;border:0;background:var(--ctl);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--raised)}.btn:active{filter:brightness(1.2)}
+.btn.pri{background:#FFFFFF;color:#000}.btn.pri:hover{background:#e5e5ea}.btn.pri:active{background:#d1d1d6}
+.btn.lg{height:44px;border-radius:22px;font-size:15px}
+.btn[disabled]{opacity:.45;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:var(--ctl);color:var(--t1);font-size:12px;font-weight:500;white-space:nowrap;border:0}
+a.chip:hover,button.chip:hover{background:var(--raised)}.chip svg{color:var(--t2)}
+.field{display:flex;flex-direction:column;gap:6px}.field>label{font-size:13px;color:var(--t2)}
+.field input,.field select,.field textarea{height:36px;padding:0 12px;border:0;border-radius:9px;background:var(--ctl);color:#FFFFFF;font-size:14px;outline:0}
+.field textarea{height:auto;min-height:72px;padding:9px 12px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.field small{font-size:12px;color:var(--t2)}
+/* ============ 6. GROUPS, LISTS, SEVERITY, SCORE RING ============ */
+.grp{background:var(--grp);border-radius:14px}
+.lh{font-size:20px;font-weight:700;margin:0 0 10px 2px}
+.list{overflow:hidden;padding:4px}
+.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;position:relative;border-radius:10px;width:100%;border:0;background:none;text-align:left;cursor:pointer}
+.row:hover{background:rgba(235,235,245,.07)}.row:active{background:rgba(235,235,245,.10)}
+.row>svg:last-child{color:var(--t3);flex:none}
+.list>li+li .row::before{content:"";position:absolute;top:0;right:12px;left:62px;border-top:1px solid var(--sep)}
+.list>li+li .row.more::before{left:12px}
+.rt{flex:1;display:flex;flex-direction:column;min-width:0;gap:2px}
+.rt b{font-size:15px;line-height:1.3;font-weight:600}
+.rt b.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rt small{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:6px}
+.rs{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.rs b{font-size:17px;font-weight:700}.rs small{font-size:12px;color:var(--t2)}
+.more{min-height:46px}.more .rt b{font-weight:500}
+.sev{flex:none}
+.lk{color:#FFFFFF;font-weight:500;text-decoration:underline;text-decoration-color:var(--t3);text-underline-offset:3px}
+.ring{position:relative;width:38px;height:38px;flex:none;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.4}.ring .trk{stroke:rgba(235,235,245,.16)}.ring .arc{stroke:var(--low);stroke-linecap:round}
+.ring.med .arc{stroke:var(--med)}.ring.high .arc{stroke:var(--high)}.ring.crit .arc{stroke:var(--crit)}
+.ring b{font-size:13px;font-weight:700;line-height:1}
+/* ============ 7. OVERLAYS: scrim, menu, popover, dialog, sheet, toast ============ */
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.52)}
+.menu,.popover{position:absolute;z-index:30;background:var(--ctl);border-radius:12px;box-shadow:0 0 0 1px var(--sep),0 12px 32px rgba(0,0,0,.45)}
+.menu{min-width:224px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:7px;background:none;font-size:14px;text-align:left;cursor:pointer;color:#FFFFFF}
+.mi svg{color:var(--t2);flex:none}.mi:hover{background:rgba(235,235,245,.10)}.mi small{margin-left:auto;font-size:12px;color:var(--t2)}
+.menu hr{border:0;border-top:1px solid var(--sep);margin:6px 4px}
+.menu .mh{padding:6px 10px 4px;font-size:12px;color:var(--t2)}
+.popover{width:320px;padding:14px 16px}
+.dialog{position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 32px);padding:24px;background:var(--grp);border-radius:16px;box-shadow:0 0 0 1px var(--sep),0 20px 48px rgba(0,0,0,.5)}
+.dialog h2{font-size:20px;font-weight:700;margin-bottom:6px}.dialog p{font-size:14px;color:var(--t2)}
+.dact{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.sheet{position:absolute;z-index:30;left:0;right:0;bottom:0;padding:8px 16px 24px;background:var(--grp);border-radius:20px 20px 0 0;box-shadow:0 -1px 0 var(--sep)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sel);margin:0 auto 12px}
+.toast{position:absolute;z-index:40;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--raised);box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px}
+.toast .btn{background:rgba(235,235,245,.12)}
+/* ============ 10. PHONE (390 x 844) ============ */
+body{overflow:hidden}
+.ph{position:relative;width:390px;height:844px;overflow:hidden;background:var(--map)}
+.ph .mapfill{position:absolute;inset:0}
+.ptop{position:absolute;top:0;left:0;right:0;height:52px;z-index:5;display:flex;align-items:center;gap:4px;padding:0 4px 0 12px;background:rgba(17,18,20,.94);box-shadow:inset 0 -1px 0 var(--sep)}
+.pbrand{flex:1;min-width:0;display:flex;align-items:center;gap:10px}.pbrand .appic{width:28px;height:28px}.pbrand b{font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pib{width:44px;height:44px;border:0;border-radius:12px;background:none;display:grid;place-items:center;color:var(--t2);cursor:pointer;flex:none}
+.pib:hover{background:rgba(235,235,245,.08);color:#FFFFFF}
+.pfeed{display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 10px;border:0;border-radius:12px;background:none;font-size:13px;color:var(--t2);cursor:pointer}
+.pcap{position:absolute;left:12px;top:308px;z-index:4;display:flex;flex-direction:column;gap:2px;padding:3px;border-radius:14px;background:var(--side);box-shadow:0 0 0 1px var(--sep)}
+.pcap .ib{width:44px;height:44px;border-radius:11px}.pcap .sepv{height:1px;background:var(--sep);margin:0 8px}
+.psheet{position:absolute;left:0;right:0;top:464px;bottom:83px;z-index:5;display:flex;flex-direction:column;padding:8px 16px 0;background:var(--side);border-radius:20px 20px 0 0;box-shadow:0 0 0 1px var(--sep)}
+.psheet .grab{margin-bottom:4px}
+.psh-h{display:flex;align-items:center;gap:4px;min-height:48px;margin-right:-8px}
+.psh-b{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column;gap:8px}
+.psh-b h2{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+.psh-b .lede{padding:0;margin:0;font-size:15px}
+.pcmp{padding:8px 0 12px;box-shadow:0 -1px 0 var(--sep)}
+.pcmp .btn{width:100%;justify-content:flex-start;height:44px;border-radius:12px;font-weight:400;font-size:14px;color:var(--t2);padding:0 14px;background:var(--ctl)}
+.ptab{position:absolute;left:0;right:0;bottom:0;height:83px;z-index:6;display:flex;justify-content:space-around;padding:6px 4px 0;background:var(--side);box-shadow:inset 0 1px 0 var(--sep)}
+.ptab a{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;width:72px;min-height:44px;padding-top:4px;font-size:11px;color:var(--t2)}
+.ptab a[aria-current=page]{color:#FFFFFF;font-weight:600}
+.ph .rmm-c-hormuz .rmm-chip,.ph .rmm-c-suez .rmm-chip{display:none}
+
+.ph.pg{background:var(--ground)}
+.pbody{position:absolute;top:52px;bottom:83px;left:0;right:0;overflow:hidden;padding:16px;display:flex;flex-direction:column;gap:16px}
+.pbody>*{flex:none}
+.pbody h1{font-size:28px;font-weight:700;letter-spacing:-.015em;line-height:1.15}
+.pbody .lede{padding:0;margin:4px 0 0}
+.num{font-variant-numeric:tabular-nums}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;color:#fff}
+.bd{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:12px;background:var(--ctl);font-size:12px;font-weight:500;white-space:nowrap}
+.code{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:7px;background:var(--ctl);font-size:12px;font-weight:600}
+.pidx{display:flex;gap:16px;align-items:center;padding:16px}
+.bring{position:relative;width:76px;height:76px;flex:none;display:grid;place-items:center}
+.bring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.bring circle{fill:none;stroke-width:6}.bring .trk{stroke:rgba(235,235,245,.16)}.bring .arc{stroke:var(--med);stroke-linecap:round}
+.bring b{font-size:22px;font-weight:700}
+.idt{display:flex;flex-direction:column;gap:3px;min-width:0}.idt .kl{font-size:13px;color:var(--t2)}
+.idt .band{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600}
+.idt small{font-size:12px;color:var(--t2);line-height:1.35}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.kp{padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-height:76px}
+.kp .kl{font-size:12px;color:var(--t2)}.kp .kv{font-size:24px;font-weight:700;line-height:1.15}.kp .ks{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+.ptabs{display:flex;gap:6px;overflow:hidden;margin:0 -16px;padding:0 16px}
+.ptabs a{display:inline-flex;align-items:center;height:44px;padding:0 14px;border-radius:22px;background:var(--ctl);font-size:14px;font-weight:500;white-space:nowrap;flex:none}
+.ptabs a[aria-current=page]{background:var(--sel)}
+.pg-h{display:flex;align-items:center;justify-content:space-between}.pg-h h2{font-size:20px;font-weight:700}
+.pg-h span{font-size:13px;color:var(--t2)}
+.grow{align-items:flex-start;padding:12px}
+.grow .rt small{flex-wrap:wrap}
+.mmark{width:44px;height:44px;flex:none;display:grid;place-items:center;margin:-6px -8px -6px -4px}
+.who{display:flex;align-items:center;gap:12px;min-width:0}
+.who .av{width:40px;height:40px;font-size:14px}
+.sheet.ps{padding:8px 16px 28px}
+.sheet h2{font-size:20px;font-weight:700;line-height:1.25}
+.opt{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:0 4px;font-size:16px;border:0;background:none;text-align:left;color:#fff;cursor:pointer}
+.opt+.opt{box-shadow:inset 0 1px 0 var(--sep)}
+.opt .rad{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--sel);flex:none;display:grid;place-items:center}
+.opt[aria-checked=true] .rad{box-shadow:inset 0 0 0 2px #fff}
+.opt[aria-checked=true] .rad::after{content:"";width:12px;height:12px;border-radius:50%;background:#fff}
+.field input,.field textarea,.field select{font-size:16px}
+.field input,.field select{height:44px}
+.field textarea{min-height:64px}
+.btn.lg{width:100%}
+
+
+.cardh h2{font-size:16px;font-weight:600}
+.dtf{position:relative;display:block}
+.dtf input{padding-right:36px}
+.dtf svg{position:absolute;right:11px;top:50%;transform:translateY(-50%);color:var(--t2);pointer-events:none}
+.sevtag{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap;color:#fff}
+.sevtag b{font-weight:600}
+.selw.r .menu{left:auto;right:0}
+.rmenu{position:relative;display:inline-block}
+.rmenu .menu{top:36px;right:0;left:auto;min-width:196px;z-index:25}
+.ib[aria-expanded=true]{background:var(--raised);color:#fff}
+.mi.sel{background:rgba(235,235,245,.08)}
+.mi svg{color:var(--t2);flex:none}
+
+.hbar{position:relative;height:8px;border-radius:4px;background:rgba(235,235,245,.16)}.hbar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--med)}.hbar s{position:absolute;top:-5px;width:2px;height:18px;margin-left:-1px;background:#fff;border-radius:1px}.hlab{position:relative;height:18px;margin-top:10px;font-size:12px;color:var(--t2)}.hlab span{position:absolute;white-space:nowrap}
+.ptabs{gap:6px}.ptabs a{padding:0 13px}
+</style>
+</helmet>
+<div class="ph pg"><header class="ptop"><div class="pbrand"><span class="appic"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M6.5 6.5a5 5 0 000 7M13.5 6.5a5 5 0 010 7M4 4a8.5 8.5 0 000 12M16 4a8.5 8.5 0 010 12"/></svg></span><h1 style="font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Kestrel Components</h1></div><button type="button" class="pfeed" aria-label="Data feeds: 19 of 20 feeds reporting. Open data feeds"><span class="fd" aria-hidden="true"></span><span>19 of 20</span></button><button type="button" class="pib" aria-label="Account menu, Maya Okafor"><span class="av">MO</span></button></header><main class="pbody"><div><h1>Compliance</h1><p class="lede">Review obligations, assign tasks and record evidence.</p></div><section class="grp" aria-label="Compliance index" style="padding:16px"><div style="display:flex;align-items:center;gap:12px"><b class="num" style="font-size:40px;line-height:1;font-weight:700">82%</b><span class="band" style="display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600"><svg class="sev" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="#FFD60A"/><path d="M6.6 10h6.8" stroke="#1c1c1e" stroke-width="2" stroke-linecap="round"/></svg> Moderate gap</span></div><p style="font-size:15px;color:var(--t2);margin:6px 0 14px">3 points below your 85% target</p><div class="hbar" role="img" aria-label="Compliance index 82 percent, target 85 percent"><i style="width:82%"></i><s style="left:85%"></s></div><div class="hlab"><span style="left:0">0</span><span style="right:0;color:#fff">Target 85%</span></div></section><p style="font-size:15px;line-height:1.5;color:var(--t2)"><b style="color:#fff;font-weight:600">8</b> regulations · <b style="color:#fff;font-weight:600">6</b> open gaps (1 critical) · <b style="color:#fff;font-weight:600">9</b> open tasks (2 overdue) · <b style="color:#fff;font-weight:600">14</b> documents</p><nav class="ptabs" aria-label="Compliance sections"><a href="RM-Compliance-phone.dc.html" aria-current="page">Gaps</a><a href="RM-Compliance-phone.dc.html">Library</a><a href="RM-Compliance-phone.dc.html">Tasks</a><a href="RM-Compliance-phone.dc.html">Docs</a><a href="RM-Compliance-phone.dc.html">Audit</a></nav><div class="pg-h"><h2>Open gaps</h2><span>Ranked by severity</span></div><ul class="grp list" style="margin-top:-8px"><li><a class="row grow" href="RM-Compliance.dc.html" style="min-height:76px"><span class="rt"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="code">EU-CSDDD-2026</span><span class="st"><svg class="sev" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M7 2.5h6l4.5 4.5v6L13 17.5H7L2.5 13V7z" fill="#FF4245"/><path d="M10 6.2v4.6M10 13.4h.01" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>Critical</span></span><b style="font-size:15px">Due diligence: no tier 2 supplier audits</b><small>Non-compliant · 2 linked risks</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></a></li><li><a class="row grow" href="RM-Compliance.dc.html" style="min-height:76px"><span class="rt"><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="code">US-UFLPA</span><span class="st"><svg class="sev" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6l8 14H2z" fill="#FF9230" stroke="#FF9230" stroke-width="1.5" stroke-linejoin="round"/><path d="M10 7.6v3.8M10 14h.01" stroke="#1c1c1e" stroke-width="2" stroke-linecap="round"/></svg>High</span></span><b style="font-size:15px">Forced labor: tracing evidence missing for Shenzhen suppliers</b><small>At risk · 3 linked risks</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></a></li></ul></main><nav class="ptab" aria-label="Main"><a href="RM-Home-phone.dc.html"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l4.5-2 5 2 4.5-2v11l-4.5 2-5-2-4.5 2z"/><path d="M7.5 3.5v11M12.5 5.5v11"/></svg><span>Map</span></a><a href="RM-Risks-phone.dc.html"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5h9M7.5 10h9M7.5 15h9"/><circle cx="4" cy="5" r=".6" fill="currentColor"/><circle cx="4" cy="10" r=".6" fill="currentColor"/><circle cx="4" cy="15" r=".6" fill="currentColor"/></svg><span>Risks</span></a><a href="RM-Ask-phone.dc.html"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4.5h12a1 1 0 011 1v7a1 1 0 01-1 1H9l-3.5 3v-3H4a1 1 0 01-1-1v-7a1 1 0 011-1z"/></svg><span>Ask</span></a><a href="RM-Scenarios-phone.dc.html"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg><span>Scenarios</span></a><a href="RM-More-phone.dc.html" aria-current="page"><svg width="22" height="22" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/></svg><span>More</span></a></nav></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const T=(n)=>'{'+'{'+n+'}'+'}';
+return {};
+}
+}
+</script>
+</body>
+</html>
