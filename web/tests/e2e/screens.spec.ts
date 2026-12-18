@@ -286,7 +286,10 @@ test.describe('active workspace', () => {
     await page.goto('/dashboard');
     await openBriefing(page);
     await expect(page.getByText('1 is High, 17 Low.')).toBeVisible();
-    await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(3);
+    // the top three, then a row to the rest of the open risks (the board's "12 more open risks")
+    await expect(page.getByRole('list', { name: 'Risks' }).getByRole('link')).toHaveCount(4);
+    await expect(page.getByRole('link', { name: '15 more open risks' })).toHaveAttribute('href', '/register');
+    await expect(page.locator('.ctok')).toContainText('Based on');
     await expect(page.getByText(/^Live · updated \d+ min ago$/)).toBeVisible();
     await mapSettled(page);
     // the vector globe: the imagery is off for screenshots (tests/e2e/fixtures.ts); globe.spec.ts checks it

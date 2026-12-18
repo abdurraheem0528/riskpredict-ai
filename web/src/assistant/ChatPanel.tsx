@@ -8,6 +8,7 @@ import { useSession } from '../app/Session';
 import { useDismiss } from '../app/TopBar';
 import { ApiError, errorText } from '../api/errors';
 import { ago, plural } from '../lib/format';
+import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { ErrorState } from '../ui/parts';
 import { Grab } from '../ui/Grab';
@@ -436,10 +437,11 @@ function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean 
         </p>
       )}
       <ReplyText text={b.text} />
-      {risks && <CardView card={risks} limit={3} />}
+      {risks && <CardView card={risks} limit={3} more />}
       {tokens.length > 0 && (
-        <p className="ctok" aria-label="From">
-          {tokens.map((t) => <span key={t}>{t}</span>)}
+        <p className="ctok">
+          <span className="ctokl">Based on</span>
+          {tokens.map((t) => <Link key={t} to="/connect" className="ctokc">{t}</Link>)}
         </p>
       )}
     </section>

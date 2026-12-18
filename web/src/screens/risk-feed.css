@@ -38,3 +38,36 @@
   .risk-feed-head .grab { position: relative; top: auto; left: auto; height: 32px; margin: 0 auto; }
   .risk-feed-sheet .xfeed-i { padding: 8px; }
 }
+
+/* Risk manager board (RM-Risks): a floating panel on the map, 420 wide, 16 in from the edges. */
+.xf-sev { flex: none; width: 10px; height: 10px; border-radius: 50%; display: inline-block; margin-right: 6px; vertical-align: -1px; background: var(--low-fill); }
+.xf-sev.lv-low { background: none; box-shadow: inset 0 0 0 1.8px #8E8E93; }
+.xf-sev.lv-med { background: var(--med-fill); }
+.xf-sev.lv-high { background: var(--high-fill); }
+.xf-sev.lv-crit { background: var(--crit-fill); }
+.risk-feed-sub { margin: 2px 0 0; font-size: 13px; line-height: 18px; color: var(--tx2); }
+.risk-feed-q { display: flex; align-items: center; gap: 8px; height: 36px; margin-top: 12px; padding: 0 12px; border-radius: 10px; background: #2A2B2F; color: var(--tx2); }
+.risk-feed-q input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); }
+.risk-feed-q input::placeholder { color: var(--tx2); }
+.risk-feed-q:focus-within { box-shadow: 0 0 0 2px rgba(235, 235, 245, .6); }
+.risk-feed-f { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.risk-feed-sheet .dd { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px 0 12px; border: 0; border-radius: 9px; background: #2A2B2F; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink); cursor: pointer; white-space: nowrap; text-decoration: none; }
+.risk-feed-sheet .dd small { font-size: 13px; font-weight: 400; color: var(--tx2); }
+.risk-feed-sheet .dd svg { color: var(--tx2); }
+.risk-feed-sheet .dd:hover, .risk-feed-sheet .dd[aria-expanded='true'] { background: #3A3B40; }
+.risk-feed-left { margin-left: 6px; font-weight: 500; color: var(--tx2); }
+@media (min-width: 761px) {
+  .hx.rm .risk-feed-sheet { top: 16px; left: 16px; bottom: 16px; width: 420px; max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px; background: #17181B; box-shadow: 0 0 0 1px var(--sep); backdrop-filter: none; }
+  .hx.rm .risk-feed-head { position: static; padding: 16px 16px 12px; background: none; box-shadow: inset 0 -1px 0 var(--sep); }
+  .hx.rm .risk-feed-title { align-items: flex-start; min-height: 0; }
+  .hx.rm .risk-feed-title h1 { font-size: 20px; line-height: 24px; font-weight: 700; }
+  .hx.rm .risk-feed-body { flex: 1; min-height: 0; overflow: auto; padding: 6px; }
+  .hx.rm .xfeed-i { align-items: center; min-height: 64px; padding: 10px; position: relative; }
+  .hx.rm .xf-list > div + div .xfeed-i::before { content: ''; position: absolute; top: 0; right: 10px; left: 60px; border-top: 1px solid var(--sep); }
+  .hx.rm .xf-list > div:first-child .xfeed-i { background: none; }
+  .hx.rm .xfeed-i:hover { background: rgba(235, 235, 245, .08); }
+  .hx.rm .xf-h { font-weight: 600; }
+  .hx.rm .xf-s { font-size: 12.5px; }
+  .hx.rm .xf-w { align-self: flex-start; }
+  .hx.rm .risk-feed-more { width: auto; margin: 10px auto 6px; display: flex; height: 32px; padding: 0 16px; border-radius: 16px; background: #2A2B2F; }
+}

@@ -128,21 +128,21 @@
 .ed .ed-view :is(.xheat,.xforecast,.xchokes) { max-width:100% }
 
 /* Shared tool screens retain their real forms, state and access checks. */
-.ed-view>.veil,.ed-view>.legend,.ed-view>.mctl,.ed-view>.mlegend,.ed-view .grab,.ed-view .sfoot:before { display:none }
-.ed .ed-view>.sheet,.ed .ed-view>.sheet.split,.ed .ed-view>.side {
+.ed:not(.rm) .ed-view>.veil,.ed:not(.rm) .ed-view>.legend,.ed:not(.rm) .ed-view>.mctl,.ed:not(.rm) .ed-view>.mlegend,.ed:not(.rm) .ed-view .grab,.ed:not(.rm) .ed-view .sfoot:before { display:none }
+.ed:not(.rm) .ed-view>.sheet,.ed:not(.rm) .ed-view>.sheet.split,.ed:not(.rm) .ed-view>.side {
   position:relative; inset:auto; height:auto; max-height:none; width:100%; padding:0; border:0;
   box-shadow:none; border-radius:0; background:none; backdrop-filter:none; overflow:visible; transform:none;
 }
-.ed .ed-view>.side { max-width:1340px; margin:18px auto; padding:18px; border-radius:14px; background:var(--rail); border:1px solid var(--line) }
-.ed .ed-view .sheet .sbody,.ed .ed-view .sheet .sfoot { padding:0; background:none; overflow:visible; max-height:none; flex:auto; gap:16px }
-.ed .ed-view .sheet .sfoot { margin-top:18px; padding-top:12px; border-top:1px solid var(--line) }
-.ed .ed-view .sheet :is(.body15,.t14,.t13,.lbl, .rw span,.rsteps li) { font-size:15px; line-height:1.45 }
-.ed .ed-view .sheet .b.pri { flex:none; min-width:140px; max-width:340px }
-.ed .ed-view .sheet .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
-.ed .ed-view .sheet .ctile { box-shadow:none; background:var(--rail); border:1px solid var(--line); min-height:58px }
-.ed .ed-view .sheet .ctile.on { border-color:var(--glow) }
-.ed .ed-view .sheet .ctile b { font-size:15px }
-.ed .ed-view .sheet .ctile .s { font-size:14px }
+.ed:not(.rm) .ed-view>.side { max-width:1340px; margin:18px auto; padding:18px; border-radius:14px; background:var(--rail); border:1px solid var(--line) }
+.ed:not(.rm) .ed-view .sheet .sbody,.ed:not(.rm) .ed-view .sheet .sfoot { padding:0; background:none; overflow:visible; max-height:none; flex:auto; gap:16px }
+.ed:not(.rm) .ed-view .sheet .sfoot { margin-top:18px; padding-top:12px; border-top:1px solid var(--line) }
+.ed:not(.rm) .ed-view .sheet :is(.body15,.t14,.t13,.lbl, .rw span,.rsteps li) { font-size:15px; line-height:1.45 }
+.ed:not(.rm) .ed-view .sheet .b.pri { flex:none; min-width:140px; max-width:340px }
+.ed:not(.rm) .ed-view .sheet .tiles { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.ed:not(.rm) .ed-view .sheet .ctile { box-shadow:none; background:var(--rail); border:1px solid var(--line); min-height:58px }
+.ed:not(.rm) .ed-view .sheet .ctile.on { border-color:var(--glow) }
+.ed:not(.rm) .ed-view .sheet .ctile b { font-size:15px }
+.ed:not(.rm) .ed-view .sheet .ctile .s { font-size:14px }
 .ed .ed-file { display:grid; align-items:center; text-align:left; grid-template-columns:28px 1fr 100px 140px; padding:11px 0; gap:9px; color:inherit; font:inherit; border:0; border-bottom:1px solid var(--line); background:none; cursor:pointer }
 .ed .ed-file strong { overflow-wrap:anywhere }
 .ed .ed-file:hover { color:var(--glow) }
