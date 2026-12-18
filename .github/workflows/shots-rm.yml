@@ -1,0 +1,38 @@
+# Temporary (branch ci/shots-rm only): takes the Risk manager screenshots and commits them back
+# to this branch so they can be fetched with git. The branch is deleted after.
+name: shots-rm
+on:
+  push:
+    branches: [ci/shots-rm]
+    paths-ignore: ['shots/**']
+permissions:
+  contents: write
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_API_URL: http://api.test
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test -c playwright.shots.config.ts || true
+      - name: Commit the screenshots to this branch
+        run: |
+          mkdir -p ../shots && cp -r shots/* ../shots/ || true
+          cd ..
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add shots
+          git commit -m "Screenshots for the board side-by-side" || exit 0
+          git push
