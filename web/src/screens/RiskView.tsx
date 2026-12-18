@@ -17,7 +17,8 @@ import { useToast } from '../app/Toast';
 import { useDismiss } from '../app/TopBar';
 import { Globe } from './exec/Globe';
 import { riskSpendByEntity } from './RiskFeed';
-import { money, storySpend } from './exec/model';
+import { money, riskStatement, storySpend } from './exec/model';
+import './risk-detail.css';
 import { useEntities } from '../api/queries';
 import { navigate, useLocation } from '../lib/router';
 import { LEVELS, levelOf, fmtDate, fmtHm, fmtInt, feedName, scoreText } from '../lib/format';
@@ -117,7 +118,7 @@ export function RiskView({ id }: { id: string }) {
       <DotsLayer id="evidence" data={evidencePoints} color={P.signal} radius={3.5} />
       <RiskPlacesLayer data={hotspot} />
 
-      <aside className="sheet w440 split glass" aria-label={r ? `Risk: ${rowPlace(r)}` : 'Risk'}>
+      <aside className="sheet w440 split glass risk-detail" aria-label={r ? `Risk: ${rowPlace(r)}` : 'Risk'}>
         <Grab />
         {risk.isPending ? (
           <div className="sbody">
@@ -237,9 +238,10 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         back={{ to: '/register', label: 'Risks', onClick: () => (window.history.length > 1 ? window.history.back() : navigate('/register')) }}
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }} ref={ref}>
+            <span className="t13 rd-stt" role="status">{STATUS_TEXT[r.status]}</span>
             <button
               type="button"
-              className="more"
+              className="more rd-tc"
               style={{ margin: 0 }}
               aria-expanded={collabOpen}
               aria-controls={collabId}
@@ -247,7 +249,6 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
             >
               Tasks &amp; Comments
             </button>
-            <span className="t13">{STATUS_TEXT[r.status]}</span>
             {(r.factors.explain || (editor && r.status !== 'resolved')) && (
               <button type="button" className="ib" aria-label="More actions" aria-expanded={menu} aria-haspopup="true" onClick={() => setMenu((m) => !m)}>
                 <Icon name="more" size={20} />
@@ -285,18 +286,18 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         }
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -8 }}>
-        <h1 className="h2" data-vt-title={r.id}>{rowPlace(r)}</h1>
-        <span className="t14">{why.text}</span>
+      <div className="rd-top" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -8 }}>
+        <h1 className="h2" data-vt-title={r.id}>{riskStatement(r, countryName)}</h1>
+        <span className="t14 rd-why">{why.text}</span>
       </div>
 
       {executive && <RiskExposure risk={r} />}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-          {!executive && <span className="figxl">{scoreText(r.score)}</span>}
-          <span className={`tx-${lvl}`} style={{ fontSize: 17, lineHeight: '22px', fontWeight: 600 }}>{LEVELS[lvl].name}</span>
+      <div className="rd-score" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="rd-sc" style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+          {!executive && <span className="figxl" aria-label={`Score ${scoreText(r.score)} out of 100`}>{scoreText(r.score)}</span>}
+          <span className={`tx-${lvl} rd-lv`} style={{ fontSize: 17, lineHeight: '22px', fontWeight: 600 }}>{LEVELS[lvl].name}</span>
           {trend && (
-            <span className="trend" style={{ marginLeft: 'auto' }}>
+            <span className="trend rd-chip" style={{ marginLeft: 'auto' }}>
               <Icon name={trend.dir} size={14} stroke={2} aria-hidden="true" />
               {trend.text}
             </span>
@@ -314,8 +315,29 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         </div>
       )}
 
+      <div className="rd-sec rd-steps" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="shd">
+          <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>What to do</h2>
+          {r.advice && <span className="t12">{r.advice.source === 'groq' ? 'Written by AI from these reports' : 'From the playbook'}</span>}
+        </div>
+        {steps.length ? (
+          <ul className="rsteps" id={stepsId} ref={stepsRef} data-fit="list" data-fit-list="steps">
+            {shownSteps.map((s, i) => (
+              <li key={i} data-fit-key={`step:${i}`}>{s}</li>
+            ))}
+          </ul>
+        ) : (
+          <span className="t13">Advice is written after the next scoring run.</span>
+        )}
+        {held > 0 && (
+          <button type="button" className="more under" data-fit="toggle" aria-expanded={allSteps} aria-controls={stepsId} onClick={() => setAllSteps((a) => !a)}>
+            {allSteps ? 'Fewer' : `${held} more ${held === 1 ? 'step' : 'steps'}`}
+          </button>
+        )}
+      </div>
+
       {news.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="rd-sec rd-news" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="shd">
             <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>The news</h2>
             {news.length > fitNews.length && (
@@ -345,27 +367,6 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
           </div>
         </div>
       )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="shd">
-          <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>What to do</h2>
-          {r.advice && <span className="t12">{r.advice.source === 'groq' ? 'Written by AI from these reports' : 'From the playbook'}</span>}
-        </div>
-        {steps.length ? (
-          <ul className="rsteps" id={stepsId} ref={stepsRef} data-fit="list" data-fit-list="steps">
-            {shownSteps.map((s, i) => (
-              <li key={i} data-fit-key={`step:${i}`}>{s}</li>
-            ))}
-          </ul>
-        ) : (
-          <span className="t13">Advice is written after the next scoring run.</span>
-        )}
-        {held > 0 && (
-          <button type="button" className="more under" data-fit="toggle" aria-expanded={allSteps} aria-controls={stepsId} onClick={() => setAllSteps((a) => !a)}>
-            {allSteps ? 'Fewer' : `${held} more ${held === 1 ? 'step' : 'steps'}`}
-          </button>
-        )}
-      </div>
 
       {!why.named && others.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>

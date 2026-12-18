@@ -274,7 +274,7 @@ describe('screens', () => {
     );
     const r = risks[1]; // the live Atlas Eindhoven risk
     boot(`/risks/${r.id}`);
-    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
     for (const link of screen.getAllByRole('link', { name: /^Risks/ })) expect(link).toHaveAttribute('href', '/register');
     expect(screen.getByText('Open')).toBeInTheDocument();
     expect(screen.getByText('Atlas Eindhoven Assembly Plant, a critical site, and Atlas Rotterdam Distribution Centre are in the Netherlands.')).toBeInTheDocument();
@@ -327,7 +327,7 @@ describe('screens', () => {
 
   it('Risk: a chokepoint story counts what ships through it; a market move says what moved', async () => {
     boot(`/risks/${risks[0].id}`);
-    expect(await screen.findByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shipments through Bab el-Mandeb may be delayed or rerouted.' })).toBeInTheDocument();
     expect(screen.getByText('8 of your routes and 7 of your suppliers ship through Bab el-Mandeb.')).toBeInTheDocument();
     expect(screen.getByText('Up 9 since yesterday')).toBeInTheDocument();
     expect(screen.getByText(/^2 reports (in \d days|on \d+ \w+) mention Bab el-Mandeb$/)).toBeInTheDocument();
@@ -336,7 +336,7 @@ describe('screens', () => {
   it('Risk: a market move says what moved, and has no news', async () => {
     const fx = risks.find((x) => x.category === 'financial')!;
     boot(`/risks/${fx.id}`);
-    expect(await screen.findByRole('heading', { name: 'TWD swings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'A swing in the Taiwan dollar could raise what you pay suppliers.' })).toBeInTheDocument();
     expect(screen.getByText('An unusual move in EUR/TWD')).toBeInTheDocument();
     expect(screen.queryByText('The news')).not.toBeInTheDocument();
     expect(screen.getByText('From the playbook')).toBeInTheDocument();
@@ -346,7 +346,7 @@ describe('screens', () => {
     // three steps and two news items need 662 px; two steps and the toggle 630; one step 570
     sheet.available = 600;
     boot(`/risks/${risks[1].id}`);
-    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
     const steps = () => [...document.querySelectorAll('.rsteps li')].map((li) => li.textContent);
     expect(steps()).toHaveLength(1);
     expect(steps()[0]).toMatch(/^Ask the Eindhoven plant’s equipment suppliers/);
@@ -376,7 +376,7 @@ describe('screens', () => {
   it('Risk: with one step still too tall, a news item waits behind "All N"', async () => {
     sheet.available = 560; // one step and both news items need 570
     boot(`/risks/${risks[0].id}`); // Bab el-Mandeb: two reports, so no "All" button until one is held back
-    expect(await screen.findByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shipments through Bab el-Mandeb may be delayed or rerouted.' })).toBeInTheDocument();
     expect(document.querySelectorAll('.rsteps li')).toHaveLength(1);
     expect(screen.getByRole('button', { name: '2 more steps' })).toBeInTheDocument();
     expect(document.querySelectorAll('.rnews .ni')).toHaveLength(1);
@@ -392,7 +392,7 @@ describe('screens', () => {
     window.matchMedia = vi.fn(narrow) as unknown as typeof window.matchMedia;
     try {
       boot(`/risks/${risks[1].id}`);
-      expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
       expect(document.querySelectorAll('.rsteps li')).toHaveLength(3);
       expect(document.querySelectorAll('.rnews .ni')).toHaveLength(2);
       expect(screen.queryByRole('button', { name: /more steps?$/ })).not.toBeInTheDocument();

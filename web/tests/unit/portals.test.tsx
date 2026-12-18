@@ -236,7 +236,7 @@ describe('portals', () => {
 
   it('RiskView keeps Tasks & Comments collapsed by default and supports creating tasks and comments', async () => {
     boot(`/risks/${risks[1].id}`);
-    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
     const toggle = screen.getByRole('button', { name: 'Tasks & Comments' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'Mitigation tasks and comments' })).not.toBeInTheDocument();
