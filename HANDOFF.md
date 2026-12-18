@@ -122,3 +122,11 @@ Each helper works on its own branch off `design/rm-shell` and opens a PR into `d
 - New unit tests go in a new file `tests/unit/rm-<area>.test.tsx`; new e2e tests in `tests/e2e/rm-<area>.spec.ts`. In the shared `screens.test.tsx` and `screens.spec.ts`, only change expectations for your own screens.
 - New fixtures go in `tests/fixtures/<area>.ts`; only append to `data.ts`, never reorder or change existing entries.
 - Rebase on `design/rm-shell` before opening or updating a PR. Merging into `design/rm-shell` still needs the owner's yes.
+
+## Compliance and Admin (helper 4) — stopped early, Dec 19
+
+Branch `design/rm-compliance-admin` (draft PR into `design/rm-shell`). Not typechecked or tested yet; CI will be the first check.
+
+- Done (written, untested): `web/src/screens/compliance-model.ts` (types and helpers moved out of Compliance.tsx), `web/src/screens/rm/Sev.tsx`, `rm/parts.tsx`, `rm/rm-pages.css`, `rm/ComplianceRM.tsx`, `rm/rm-compliance.css`. Compliance.tsx now renders `ComplianceRM` in Risk manager mode and the unchanged classic page for `?view=executive`. Covers all 7 Compliance boards (overview, library + add dialog, link drawer, tasks + edit popover, documents, audit, phone).
+- Half-done: tests. `tests/unit/portals.test.tsx` and `tests/e2e/screens.spec.ts` still use the old Compliance names ("Compliance Tasks" tab, "New Task", "Task Title", "Create Task", raw `compliance.reg_created`). New names: tab "Tasks", "New task", "Task title", "Create task", audit shows "Regulation created".
+- Next: run `npm run typecheck && npm run lint && npm test` in web/, fix, update those test expectations. Then start Admin: board `design/rm/RM-Admin-overview.dc.html` (then users, rbac, alerts, security, audit, phone). Same pattern: wrap `Admin()` so executive keeps the classic page, build `rm/AdminRM.tsx` + `rm/rm-admin.css` reusing `rm/parts.tsx`.

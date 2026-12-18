@@ -1,0 +1,135 @@
+/* RM-Compliance boards (overview, library, tasks, documents, audit, link drawer, phone).
+   Shared parts are in rm-pages.css; these are the pieces only Compliance uses ("c-"). */
+
+.hx.rm .rmp .c-mut { color:var(--t2) }
+
+/* Hero: the compliance index against the 85% target */
+.hx.rm .rmp .c-hero { display:grid; grid-template-columns:minmax(260px,340px) minmax(0,1fr); gap:40px; align-items:center; padding:22px 28px }
+.hx.rm .rmp .c-hl { font-size:13px; color:var(--t2) }
+.hx.rm .rmp .c-hv { display:flex; align-items:center; gap:14px; margin:4px 0 2px; flex-wrap:wrap }
+.hx.rm .rmp .c-hv b { font-size:44px; line-height:1; font-weight:700; letter-spacing:-.02em }
+.hx.rm .rmp .c-hv b.c-na { font-size:28px }
+.hx.rm .rmp .c-band { display:flex; align-items:center; gap:6px; font-size:16px; font-weight:600 }
+.hx.rm .rmp .c-hero p { font-size:14px; color:var(--t2) }
+.hx.rm .rmp .c-hbar { position:relative; height:8px; border-radius:4px; background:rgba(235,235,245,.16) }
+.hx.rm .rmp .c-hbar i { position:absolute; left:0; top:0; bottom:0; border-radius:4px; background:var(--med);
+  transform-origin:left; animation:c-grow .5s var(--ease) both .08s }
+.hx.rm .rmp .c-hbar i.ok { background:var(--ok) }
+.hx.rm .rmp .c-hbar i.crit { background:var(--crit) }
+.hx.rm .rmp .c-hbar s { position:absolute; top:-5px; width:2px; height:18px; margin-left:-1px; background:#fff; border-radius:1px }
+.hx.rm .rmp .c-hlab { position:relative; height:18px; margin-top:10px; font-size:12px; color:var(--t2) }
+.hx.rm .rmp .c-hlab span { position:absolute; white-space:nowrap }
+@keyframes c-grow { from { transform:scaleX(0) } }
+
+/* Summary strip */
+.hx.rm .rmp .c-strip { display:flex; align-items:center; padding:12px 8px; flex-wrap:wrap }
+.hx.rm .rmp .c-strip>div { flex:1 1 150px; display:flex; flex-direction:column; gap:1px; padding:0 16px; min-width:0 }
+.hx.rm .rmp .c-strip>div+div { box-shadow:inset 1px 0 0 var(--sep) }
+.hx.rm .rmp .c-strip b { font-size:20px; font-weight:700; line-height:1.2 }
+.hx.rm .rmp .c-strip span { font-size:12px; color:var(--t2) }
+.hx.rm .rmp .c-strip .c-ks { display:flex; align-items:center; gap:6px }
+
+/* Tabs */
+.hx.rm .rmp .c-tabs { display:flex; gap:2px; box-shadow:inset 0 -1px 0 var(--sep); overflow-x:auto; scrollbar-width:none }
+.hx.rm .rmp .c-tab { position:relative; display:flex; align-items:center; gap:8px; height:44px; padding:0 14px; border:0; background:none;
+  font-size:14px; font-weight:500; color:var(--t2); white-space:nowrap; cursor:pointer; transition:color .15s var(--ease) }
+.hx.rm .rmp .c-tab:hover { color:#fff }
+.hx.rm .rmp .c-tab[aria-selected=true] { color:#fff; font-weight:600 }
+.hx.rm .rmp .c-tab::after { content:""; position:absolute; left:10px; right:10px; bottom:0; height:2px; border-radius:1px; background:#fff;
+  transform:scaleX(0); transition:transform .2s var(--ease) }
+.hx.rm .rmp .c-tab[aria-selected=true]::after { transform:scaleX(1) }
+.hx.rm .rmp .c-ts { display:none }
+.hx.rm .rmp .c-n { font-size:12px; color:#fff; font-weight:500; padding:1px 7px; border-radius:9px; background:var(--ctl) }
+.hx.rm .rmp .c-panel { animation:p-rise .2s var(--ease) both; min-width:0 }
+.hx.rm .rmp .c-sect { display:flex; flex-direction:column; gap:16px; min-width:0 }
+
+/* Overview: gaps and updates */
+.hx.rm .rmp .c-twocol { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr); gap:20px; align-items:start }
+.hx.rm .rmp .c-gap { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px 16px; padding:14px 16px; align-items:start;
+  transition:background-color .15s var(--ease) }
+.hx.rm .rmp .c-gap:hover { background:rgba(235,235,245,.03) }
+.hx.rm .rmp .c-gap+.c-gap { box-shadow:inset 0 1px 0 var(--sep) }
+.hx.rm .rmp .c-gt { display:flex; flex-direction:column; gap:6px; min-width:0 }
+.hx.rm .rmp .c-tags { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.hx.rm .rmp .c-gbtn { background:none; border:0; color:inherit; font:inherit; font-size:15px; font-weight:600; line-height:1.35; text-align:left;
+  padding:0; cursor:pointer }
+.hx.rm .rmp .c-gbtn::after { content:""; position:absolute; inset:0 }
+.hx.rm .rmp .c-gbtn svg { vertical-align:-2px; margin-left:8px; color:var(--t2); transition:transform .2s var(--ease) }
+.hx.rm .rmp .c-gbtn[aria-expanded=true] svg { transform:rotate(180deg) }
+.hx.rm .rmp .c-gm { font-size:13px; color:var(--t2) }
+.hx.rm .rmp .c-ga { display:flex; gap:6px; flex:none; position:relative; z-index:1 }
+.hx.rm .rmp .c-expl { position:relative; z-index:1; grid-column:1/-1; margin-top:6px; padding:14px 16px; border-radius:12px; background:var(--ctl);
+  display:grid; grid-template-columns:1fr 1fr; gap:12px 20px; animation:p-rise .2s var(--ease) both }
+.hx.rm .rmp .c-expl h4 { margin:0 0 3px; font-size:12px; font-weight:600; color:var(--t2) }
+.hx.rm .rmp .c-expl p { font-size:13px; line-height:1.45 }
+.hx.rm .rmp .c-expl .full { grid-column:1/-1 }
+.hx.rm .rmp .c-lr { display:flex; gap:6px; flex-wrap:wrap; margin-top:4px }
+.hx.rm .rmp .c-lrc { display:inline-flex; align-items:center; gap:8px; height:28px; padding:0 11px; border-radius:14px; background:var(--raised); font-size:12px }
+.hx.rm .rmp .c-sevtag, .rmp-layer .c-sevtag { display:inline-flex; align-items:center; gap:5px; font-size:13px; white-space:nowrap }
+.hx.rm .rmp .c-sevtag b, .rmp-layer .c-sevtag b { font-weight:600 }
+.hx.rm .rmp .c-ups li { display:flex; flex-direction:column; gap:5px; padding:12px 16px }
+.hx.rm .rmp .c-ups li+li { box-shadow:inset 0 1px 0 var(--sep) }
+.hx.rm .rmp .c-ups b { font-size:14px; font-weight:600; line-height:1.35 }
+.hx.rm .rmp .c-ups small { font-size:12px; color:var(--t2) }
+.hx.rm .rmp .c-l1 { display:flex; align-items:center; gap:8px }
+
+/* Library, tasks, documents, audit */
+.hx.rm .rmp .c-stsel { padding-left:8px }
+.hx.rm .rmp .c-due { display:inline-flex; align-items:center; gap:8px }
+.hx.rm .rmp .c-det { color:var(--t2); font-size:13px; max-width:360px }
+.hx.rm .rmp .c-docf { padding:18px 20px 20px; display:flex; flex-direction:column; gap:4px; animation:p-rise .2s var(--ease) both }
+.hx.rm .rmp .c-docf h3 { font-size:16px; font-weight:600 }
+.hx.rm .rmp .c-docf .p-acts { margin-top:16px }
+.hx.rm .rmp .c-file { display:flex; align-items:center; gap:12px; min-height:36px; font-size:14px }
+.hx.rm .rmp .c-file .p-btn { position:relative; cursor:pointer }
+
+/* Edit task popover (RM-Compliance-tasks state 2) */
+.hx.rm .rmp .c-pop2 { position:absolute; z-index:30; top:36px; right:0; width:380px; padding:16px; display:flex; flex-direction:column; gap:12px;
+  white-space:normal; text-align:left; background:var(--ctl); border-radius:14px; box-shadow:0 0 0 1px var(--sep),0 16px 40px rgba(0,0,0,.5);
+  transform-origin:top right; animation:p-pop .18s var(--ease) both }
+.hx.rm .rmp .c-pop2 h3 { font-size:16px; font-weight:600 }
+.hx.rm .rmp .c-pop2 .c-sub { font-size:13px; color:var(--t2); margin-top:-8px }
+.hx.rm .rmp .c-pop2 .c-frow { display:grid; grid-template-columns:1fr 1fr; gap:10px }
+.hx.rm .rmp .c-pop2 .p-field :is(input,select,textarea) { background-color:var(--raised) }
+.hx.rm .rmp .c-pop2 .p-field input[type=date] { padding-right:8px }
+.hx.rm .rmp .c-pop2 .p-chip { background:var(--raised) }
+.hx.rm .rmp .c-pop2 .p-chip[aria-pressed=true] { background:var(--sel) }
+.hx.rm .rmp .c-seg { display:flex; flex-wrap:wrap; gap:6px }
+
+/* Link drawer */
+.rmp-layer .c-dsrch { padding:0 20px 8px }
+.rmp-layer .c-dsrch .p-srch { display:flex; align-items:center; gap:6px; height:36px; padding:0 10px; border-radius:9px; background:var(--ctl); color:var(--t2) }
+.rmp-layer .c-dsrch input { flex:1; min-width:0; border:0; outline:0; background:none; font:inherit; font-size:14px; color:#fff }
+.rmp-layer .c-dsrch input::placeholder { color:var(--t2) }
+.rmp-layer .c-pick { display:flex; align-items:center; gap:12px; min-height:60px; padding:8px; border-radius:10px; cursor:pointer;
+  transition:background-color .15s var(--ease) }
+.rmp-layer .c-pick:hover { background:rgba(235,235,245,.07) }
+.rmp-layer .c-pick+.c-pick { box-shadow:inset 0 1px 0 var(--sep) }
+.rmp-layer .c-pt { flex:1; display:flex; flex-direction:column; min-width:0; line-height:1.35 }
+.rmp-layer .c-pt b { font-size:14px; font-weight:600 }
+.rmp-layer .c-pt small { font-size:12px; color:var(--t2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.rmp-layer .p-empty { padding:28px 8px; text-align:center; color:var(--t2) }
+
+@media (max-width:1100px) {
+  .hx.rm .rmp .c-twocol { grid-template-columns:1fr }
+  .hx.rm .rmp .c-hero { grid-template-columns:1fr; gap:20px }
+}
+
+/* Phone (RM-Compliance-phone): pill tabs with short names, stacked index, two-up strip */
+@media (max-width:760px) {
+  .hx.rm .rmp .c-hero { padding:18px 16px }
+  .hx.rm .rmp .c-hv b { font-size:40px }
+  .hx.rm .rmp .c-strip { display:grid; grid-template-columns:1fr 1fr; gap:12px 0; padding:12px 0 }
+  .hx.rm .rmp .c-strip>div:nth-child(odd) { box-shadow:none }
+  .hx.rm .rmp .c-tabs { box-shadow:none; gap:6px; margin:0 -16px; padding:0 16px }
+  .hx.rm .rmp .c-tab { height:32px; padding:0 14px; border-radius:16px; background:var(--ctl); color:#fff; font-size:13px }
+  .hx.rm .rmp .c-tab[aria-selected=true] { background:#fff; color:#000 }
+  .hx.rm .rmp .c-tab[aria-selected=true] .c-n { background:rgba(0,0,0,.1); color:#000 }
+  .hx.rm .rmp .c-tab::after { display:none }
+  .hx.rm .rmp .c-tl { display:none }
+  .hx.rm .rmp .c-ts { display:inline }
+  .hx.rm .rmp .c-gap { grid-template-columns:1fr }
+  .hx.rm .rmp .c-expl { grid-template-columns:1fr }
+  .hx.rm .rmp .c-pop2 { position:fixed; top:auto; left:0; right:0; bottom:0; width:auto; border-radius:20px 20px 0 0; z-index:90;
+    max-height:88%; overflow:auto; animation:p-sheet .24s var(--ease) both }
+}
