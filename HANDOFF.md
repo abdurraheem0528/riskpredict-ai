@@ -92,6 +92,8 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 
 Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
 
+Layout notes (c5ca543): map labels and strait chips avoid everything listed in `web/src/map/labels.ts` `safeArea` (sidebar `.hside`, top bar `.htb`, AI panel `.chat`, sheets, legend). A new floating panel over the map must use one of those classes or be added there (helper 1 owns that file). Strait chips hide site names they cover (`.slab.uchip`). Executive-view `.chead` rules are scoped to `.cpage`; manager side panels (`.sheet.right .sbody`) get 20px padding from manager.css.
+
 ## Checks
 
 From `web/`:
@@ -100,7 +102,7 @@ From `web/`:
 npm ci
 npx tsc -b --noEmit      # typecheck
 npx eslint src --quiet   # lint
-npx vitest run           # unit tests (tests/unit/**), 283 passing at 3b05deb
+npx vitest run           # unit tests (tests/unit/**), 283 passing at c5ca543
 npx playwright test      # e2e and screenshots (needs a browser; CI runs it)
 ```
 
