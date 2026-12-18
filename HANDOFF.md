@@ -106,6 +106,9 @@ Shared parts for this area are in `web/src/screens/rm-kit.css` (every class star
 
 Gaps: the choke point rows show the feed's status (Disrupted, On watch, Open), not a risk score; "Who feels it first" shows the risk kind or count, not the route text (the result has no route names); no "Ships go around the Cape" line (the result does not say how ships reroute).
 
+
+Stopped Dec 19 (usage limit). Next: check CI on PR #66 (e2e locators for QuickBooks tile and upload zones were updated), compare Sources/Upload screenshots with design/rm/RM-Sources.dc.html and RM-Upload.dc.html, then start **RM-Confirm** (Confirm.tsx: wide left panel plus a 400px "When you confirm" panel, new rm-confirm.css).
+
 ## Checks
 
 From `web/`:

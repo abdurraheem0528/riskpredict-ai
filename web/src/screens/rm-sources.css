@@ -1,0 +1,103 @@
+/* Risk manager Sources (boards RM-Sources, RM-Connection, RM-Upload, RM-Sources-phone).
+   An opaque page over the map: what is connected, then every tool as a tile, and the chosen
+   source's panel on the right. Scoped to the manager shell (.hx.rm); the Executive view keeps
+   its own Connect sheet. */
+
+.hx.rm .ed-view>.src-page { position:absolute; inset:0; overflow:auto; overscroll-behavior:contain; background:#111214;
+  color:#fff; padding:28px 32px 56px; z-index:2 }
+.hx.rm .src-wrap { max-width:1080px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr); gap:24px; align-items:start }
+.hx.rm .src-wrap.open { max-width:1180px; grid-template-columns:minmax(0,1fr) 440px }
+.hx.rm .src-main { display:flex; flex-direction:column; gap:28px; min-width:0 }
+.hx.rm .src-top { display:flex; align-items:flex-start; justify-content:space-between; gap:16px }
+.hx.rm .src-h1 { margin:0; font-size:28px; font-weight:700; letter-spacing:-.01em; line-height:1.15 }
+.hx.rm .src-sub { margin:6px 0 0; font-size:15px; line-height:1.45; color:rgba(235,235,245,.70); max-width:64ch }
+.hx.rm .src-h2 { margin:0; font-size:20px; font-weight:700; line-height:1.2 }
+.hx.rm .src-warn { align-items:center }
+.hx.rm .src-warn .k-btn { margin-left:auto }
+
+/* connected sources: one row each, 68px, logo tile, status on the right */
+.hx.rm .src-conn .k-row { min-height:68px }
+.hx.rm .src-conn .k-bt img, .hx.rm .src-tiles .k-bt img { display:block }
+
+/* the tool search sits on the heading's line */
+.hx.rm .src-ct { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; flex-wrap:wrap }
+.hx.rm .src-q { display:flex; align-items:center; gap:6px; width:min(360px,100%); height:36px; padding:0 10px; border-radius:9px;
+  background:#2A2B2F; color:rgba(235,235,245,.70) }
+.hx.rm .src-q:focus-within { box-shadow:0 0 0 2px rgba(235,235,245,.6) }
+.hx.rm .src-q input { flex:1; min-width:0; border:0; outline:0; background:none; font-size:13px; color:#fff }
+.hx.rm .src-q input::placeholder { color:rgba(235,235,245,.70) }
+
+/* the tiles: 230px minimum, 68px tall, grey group fill */
+.hx.rm .src-tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:10px }
+.hx.rm .src-tiles .ctile { display:flex; align-items:center; gap:12px; min-height:68px; padding:12px 14px; border:0; border-radius:14px;
+  background:#1C1D20; color:#fff; text-align:left; cursor:pointer; width:100%; font:inherit;
+  transition:background-color .15s ease, box-shadow .15s ease, transform .15s ease }
+.hx.rm .src-tiles .ctile:hover { background:#232428 }
+.hx.rm .src-tiles .ctile:active { transform:scale(.985) }
+.hx.rm .src-tiles .ctile.on { background:#2A2B2F; box-shadow:inset 0 0 0 1.5px #fff }
+.hx.rm .src-tiles .ctile[disabled] { opacity:.6; cursor:default; transform:none }
+.hx.rm .src-tiles .ctile[disabled]:hover { background:#1C1D20 }
+.hx.rm .src-tiles .x { display:flex; flex-direction:column; line-height:1.3; min-width:0 }
+.hx.rm .src-tiles .x b { font-size:15px; font-weight:600 }
+.hx.rm .src-tiles .x small { font-size:13px; color:rgba(235,235,245,.70) }
+
+/* the chosen source's panel */
+.hx.rm .src-side { position:sticky; top:0; display:flex; flex-direction:column; min-width:0; max-height:calc(100dvh - 140px);
+  background:#17181B; border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55); overflow:hidden; color:#fff;
+  animation:src-in .28s cubic-bezier(.2,.8,.2,1) }
+.hx.rm .src-side>.k-b { flex:1; min-height:0; overflow:auto }
+@keyframes src-in { from { opacity:0; transform:translateX(12px) } }
+
+/* Upload panel inside it: drop zones as the board's dashed tiles, uploads as a list */
+.hx.rm .src-side .up-b { gap:14px }
+.hx.rm .src-side .drops { display:flex; flex-direction:column; gap:10px }
+.hx.rm .src-side .drop { display:flex; align-items:center; gap:12px; padding:14px; border-radius:12px; background:#1C1D20; min-height:0;
+  box-shadow:inset 0 0 0 1.5px rgba(235,235,245,.28); border:0; cursor:pointer; transition:background-color .15s ease, box-shadow .15s ease }
+.hx.rm .src-side .drop:hover { background:#232428 }
+.hx.rm .src-side .drop:focus-within { box-shadow:inset 0 0 0 1.5px #fff }
+.hx.rm .src-side .drop.over { background:#2A2B2F; box-shadow:inset 0 0 0 2px #fff; transform:none }
+.hx.rm .src-side .drop .dic { width:40px; height:40px; border-radius:10px; background:#2A2B2F; box-shadow:none; color:#fff }
+.hx.rm .src-side .drop .dtx { flex:1 }
+.hx.rm .src-side .drop .dtx b { font-size:14px; font-weight:600; color:#fff }
+.hx.rm .src-side .drop .dtx span { font-size:12px; color:rgba(235,235,245,.70) }
+.hx.rm .src-side .drop .dgo:not(:empty) { display:inline-flex; align-items:center; height:32px; padding:0 16px; border-radius:16px;
+  background:#2A2B2F; font-size:13px; font-weight:600; color:#fff }
+.hx.rm .src-side .drop:hover .dgo:not(:empty) { background:#3A3B40 }
+.hx.rm .src-side .uplist { gap:0; padding:4px; border:0; border-radius:14px; background:#1C1D20 }
+.hx.rm .src-side .uplist .lbl { display:block; font-size:13px; font-weight:600; color:rgba(235,235,245,.70); padding:6px 8px 4px }
+.hx.rm .src-side .uprow { min-height:52px; padding:6px 8px 6px 12px; font-size:14px; position:relative }
+.hx.rm .src-side .uprow+.uprow::before { content:""; position:absolute; top:0; left:12px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.rm .src-side .uprow .nm { font-weight:600 }
+
+/* the dialogs these panels open are portalled to the page, so they go by the shell on it */
+body:has(.hx.rm) .dreview { background:#1C1D20; color:#fff; box-shadow:0 0 0 1px rgba(84,84,88,.55), 0 20px 48px rgba(0,0,0,.5) }
+body:has(.hx.rm) .dreview .dfiles { background:transparent }
+body:has(.hx.rm) .dreview .drow { box-shadow:inset 0 1px 0 rgba(84,84,88,.55); border-radius:0; padding:14px 0 0 }
+body:has(.hx.rm) .dreview .dfield { background:#2A2B2F; border-radius:9px }
+body:has(.hx.rm) .dreview .dtype { background:#2A2B2F; color:#fff; border-radius:11px; height:22px; padding:0 8px; font-size:12px }
+body:has(.hx.rm) .dreview .dtype.invoice { background:#fff; color:#000 }
+body:has(.hx.rm) .dreview .dsup { background:#2A2B2F; height:28px; border-radius:14px }
+
+@media (max-width:760px) {
+  /* RM-Sources-phone: the page fills the stage above the tab bar; the panel is a sheet. */
+  .hx.rm .ed-view>.src-page { padding:16px 16px 100px }
+  .hx.rm .src-wrap, .hx.rm .src-wrap.open { grid-template-columns:minmax(0,1fr) }
+  .hx.rm .src-main { gap:22px }
+  .hx.rm .src-top .k-chip { display:none }
+  .hx.rm .src-warn { flex-wrap:wrap }
+  .hx.rm .src-warn .k-btn { margin-left:0; width:100% }
+  .hx.rm .src-conn .k-row { min-height:64px }
+  .hx.rm .src-q { width:100% }
+  .hx.rm .src-tiles { grid-template-columns:1fr 1fr; gap:8px }
+  .hx.rm .src-tiles .ctile { min-height:60px; padding:10px; gap:10px }
+  .hx.rm .src-tiles .ctile .k-bt { width:32px; height:32px }
+  .hx.rm .src-tiles .x b { font-size:14px }
+  .hx.rm .src-tiles .x small { font-size:12px }
+  .hx.rm .src-side { position:fixed; left:0; right:0; bottom:83px; top:auto; max-height:70%; z-index:8;
+    border-radius:20px 20px 0 0; animation-name:src-up }
+  @keyframes src-up { from { opacity:0; transform:translateY(24px) } }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hx.rm .src-side { animation:none }
+  .hx.rm .src-tiles .ctile { transition:none }
+}

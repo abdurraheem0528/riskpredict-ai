@@ -227,8 +227,9 @@ test.describe('active workspace', () => {
     await page.goto('/connect');
     await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers, bills');
     await expect(page.getByRole('button', { name: /^Excel/ })).toContainText('OneDrive files');
-    await page.getByRole('button', { name: /QuickBooks/ }).click();
-    const panel = page.locator('.side, .fold').filter({ visible: true });
+    // the Risk manager lists QuickBooks under Connected sources too: open it from its tile
+    await page.locator('.ctile', { hasText: 'QuickBooks' }).click();
+    const panel = page.locator('.side, .fold, .src-side').filter({ visible: true });
     await panel.getByRole('button', { name: 'Choose what to read' }).click();
     await expect(panel.getByText('What to read')).toBeVisible();
     for (const name of ['Suppliers', 'Bills', 'Purchase orders']) await expect(panel.getByRole('button', { name })).toBeVisible();
@@ -240,7 +241,7 @@ test.describe('active workspace', () => {
     await page.goto('/connect');
     await page.getByRole('button', { name: /Upload files/ }).click();
     // the side panel on a wide window, the fold of the sheet on a narrow one
-    const zones = page.locator('.side .drops, .fold .drops').filter({ visible: true });
+    const zones = page.locator('.side .drops, .fold .drops, .src-side .drops').filter({ visible: true });
     await expect(zones.getByText('CSV or Excel (.xlsx), up to 4 MB')).toBeVisible();
     await mapSettled(page);
     await shot(page, '2b-upload', info.project.name);
