@@ -548,7 +548,7 @@ test.describe('active workspace', () => {
   test('risk', async ({ page }, info) => {
     const r = risks[1]; // the live Atlas Eindhoven risk: 2 news items and 3 steps shown
     await page.goto(`/risks/${r.id}`);
-    await expect(page.getByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeVisible();
     await expect(page.getByText('What to do')).toBeVisible();
     await expect(page.getByText('Up 3 since yesterday')).toBeVisible();
     await mapSettled(page);
@@ -580,7 +580,7 @@ test.describe('active workspace', () => {
   test('risk at a chokepoint', async ({ page }, info) => {
     test.skip(info.project.name.startsWith('phone') || info.project.name === 'tablet', 'the desktop map shows the pill');
     await page.goto(`/risks/${risks[0].id}`);
-    await expect(page.getByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Shipments through Bab el-Mandeb may be delayed or rerouted.' })).toBeVisible();
     await mapSettled(page);
     await expect(page.locator('.mpill.show', { hasText: 'Bab el-Mandeb' })).toHaveCount(1);
     await shot(page, '6-risk-chokepoint', info.project.name);
@@ -597,7 +597,7 @@ test.describe('active workspace', () => {
     test.skip(info.project.name !== 'desktop-dark', 'one window, in the dark theme');
     await page.setViewportSize({ width: 1360, height: 776 });
     await page.goto(`/risks/${risks[1].id}`);
-    await expect(page.getByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeVisible();
     await expect(page.getByText('What to do')).toBeVisible();
     await mapSettled(page);
     await shot(page, '6-risk-1360x776', info.project.name);
@@ -617,7 +617,7 @@ test.describe('active workspace', () => {
     const desktop = info.project.name.startsWith('desktop');
     const total = worstCase.advice!.text.split('\n').length;
     await page.goto(`/risks/${worstCase.id}`);
-    const title = page.getByRole('heading', { name: 'Labour unrest in the Democratic Republic of the Congo' });
+    const title = page.getByRole('heading', { name: 'Strikes in the Democratic Republic of the Congo could stop deliveries.' });
     await expect(title).toBeVisible();
     await expect(page.getByText('Up 11 since yesterday')).toBeVisible();
     await expect(page.getByText('Kolwezi Northern Copper and Cobalt Refining Complex, a critical site, and 2 other sites are in the Democratic Republic of the Congo.')).toBeVisible();

@@ -171,7 +171,7 @@
 .ed .ed-view .ctabs { order:-1; margin:0 }
 .ed .ed-view .chead { order:-2; border:0; padding:0 }
 .ed .ed-view .cring-arc { stroke:var(--glow) }
-.ed .ed-view :is(.acard,.ccard,.cindex,.ckpi,.akpi,.rcollab) { background:var(--rail); border:1px solid var(--line); box-shadow:none; border-radius:14px }
+.ed .ed-view :is(.apage .acard,.ccard,.cindex,.ckpi,.akpi,.rcollab) { background:var(--rail); border:1px solid var(--line); box-shadow:none; border-radius:14px }
 .ed .ed-view :is(.atable,.ctable) :is(td,th) { padding:11px 10px; font-size:14px }
 .ed .ed-view :is(.abtn,.cbtn,.b).pri { background:#fff; color:#000; box-shadow:none; font-weight:600; border-radius:999px }
 .ed :is(.xpage,.cpage,.apage,.sheet) button:disabled { opacity:.55 }

@@ -45,7 +45,18 @@
   /* The phone: the stage runs under the tab bar, the toolbar stays on top. */
   .hx.rm .hmain { grid-template-rows:52px minmax(0,1fr) }
   .hx.rm .ed-view { padding:0; overflow:hidden }
+  /* The phone's page is a block, so the stage needs its own box or its panels are clipped to nothing. */
+  .hx.rm .ed-view { position:absolute; top:52px; left:0; right:0; bottom:0 }
+  /* RM-Home-phone: the AI panel is a sheet from a third of the way down to the tab bar. */
+  .hx.rm .chat { top:36%; bottom:83px; left:0; right:0; width:auto; height:auto; max-height:none; padding-top:8px;
+    border-radius:20px 20px 0 0; background:#17181B; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .chat.full { top:8px }
+  .hx.rm .chat.min { top:auto; height:132px }
+  .hx.rm .chat.start { top:auto; height:auto; max-height:60% }
   .hx.rm .htb .segc, .hx.rm .htb .exp, .hx.rm .htb .srch, .hx.rm .htb .hib[aria-label^="Copy"] { display:none }
   .hx .feedc { background:none; padding:0 10px; height:44px }
   .hx.rm .ed-view>:is(.apage,.cpage) { padding:16px 16px 96px }
 }
+
+/* The panel's app mark is a grey tile with a white glyph on the board, not a white tile. */
+.hx.rm .cglyph { background:#2A2B2F; color:#fff }
