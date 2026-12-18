@@ -122,3 +122,19 @@ Each helper works on its own branch off `design/rm-shell` and opens a PR into `d
 - New unit tests go in a new file `tests/unit/rm-<area>.test.tsx`; new e2e tests in `tests/e2e/rm-<area>.spec.ts`. In the shared `screens.test.tsx` and `screens.spec.ts`, only change expectations for your own screens.
 - New fixtures go in `tests/fixtures/<area>.ts`; only append to `data.ts`, never reorder or change existing entries.
 - Rebase on `design/rm-shell` before opening or updating a PR. Merging into `design/rm-shell` still needs the owner's yes.
+
+## Where helper 1 stopped (Dec 18, 22:30 UTC)
+
+Done and pushed on `design/rm-shell`:
+- Panel padding and strait labels (c5ca543): `web/src/map/StraitCircles.tsx`, `web/src/map/labels.ts`, `web/src/map/map.css`, `web/src/screens/exec/workspace.css`, `web/src/screens/exec/manager.css`.
+- AI panel opens on the briefing at rest (5aee2c8, 3191feb): `web/src/assistant/ChatPanel.tsx`, tests in `web/tests/unit/assistant.test.tsx`, `web/tests/unit/screens.test.tsx`, `web/tests/e2e/fixtures.ts`.
+- Briefing styled as on RM-Home (a539ab5): rm block at the end of `web/src/screens/home/home.css`. Unit tests pass (283). Not yet checked in a screenshot.
+
+Half-done: nothing uncommitted.
+
+Next, in order:
+1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
+3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
+
+Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
