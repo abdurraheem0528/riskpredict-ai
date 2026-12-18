@@ -23,6 +23,7 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
 import { UploadPanel } from './Upload';
+import './rm-connect-overlays.css';
 import airtableLogo from '../assets/source-logos/airtable.svg';
 import excelLogo from '../assets/source-logos/excel.svg';
 import sheetsLogo from '../assets/source-logos/google-sheets.svg';
@@ -174,7 +175,7 @@ function WorkspaceSources() {
   return (
     <>
       <EntitiesLayer data={placed?.fc ?? null} labels="names" />
-      <aside className="sheet glass" aria-label="Connect a source">
+      <aside className="sheet glass rm-source-sheet" aria-label="Connect a source">
         <Grab />
         <SheetHead back={{ to: '/', label: 'Overview', onClick: () => navigate('/') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 1 of 3</span> : undefined} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 }}>
@@ -252,11 +253,11 @@ function WorkspaceSources() {
       </aside>
 
       {uploading ? (
-        <section className="side above glass" aria-label="Upload files">
+        <section className="side above glass rm-source-detail" aria-label="Upload files">
           <UploadPanel conn={selConn} sources={sources.data?.items ?? []} />
         </section>
       ) : selConn && (
-        <section className="side above glass" aria-label={`${selConn.display_name} connection`}>
+        <section className="side above glass rm-source-detail" aria-label={`${selConn.display_name} connection`}>
           <ConnectionPanel conn={selConn} sources={sources.data?.items ?? []} />
         </section>
       )}

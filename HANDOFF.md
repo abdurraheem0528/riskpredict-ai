@@ -148,3 +148,18 @@ Unit tests pass; these Playwright tests in `web/tests/e2e/` fail after the redes
 - `globe.spec.ts` "the imagery layer is added and its three textures load"
 - the same on tablet and phone. Full list: the job log of the CI "screenshots" check on PR 65.
 Check the latest head first: commits after 2eab138 changed the AI panel (briefing open at rest).
+
+## Browser stabilization follow-up (draft against design/rm-shell)
+
+Pause additional board work until the web screenshot job is green. The older run linked above
+had 17 risk-detail failures, five Executive-to-manager assertions, four connection-overlay
+hit targets, two ambiguous phone Assistant menus, and one missing globe imagery attribution.
+
+- Risk-detail fitting must preserve full advice behind the in-place disclosure, plus keyboard
+  access, full headlines, and a non-scrolling body at 1360 × 900. Phone sheets keep all steps.
+- Check the active manager shell after returning from Executive, not the absence of the shell
+  class both views now share. The phone's Assistant and navigation have separate More controls.
+- Sources details now clear the map legend and phone tab bar. Imagery credit follows the
+  actual imagery layer, not the zoom-filtered country-label source.
+- Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
+  unit check or an earlier #65 result. No board or production deployment is included here.
