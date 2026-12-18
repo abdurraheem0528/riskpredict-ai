@@ -23,6 +23,8 @@ import { useListMotion } from '../live/presence';
 import { FeedDots } from '../live/FeedDots';
 import { Grab } from '../ui/Grab';
 import { RiskFeedContent, RiskFeedRow, riskSpendByEntity } from './RiskFeed';
+import { riskStatement } from './exec/model';
+import { countryName } from '../map/geo';
 
 export function Main() {
   const { workspace } = useSession();
@@ -34,6 +36,7 @@ export function Main() {
   const category = categoryParam && Object.hasOwn(CATEGORIES, categoryParam) ? categoryParam as RiskCategory : null;
   const [showFilters, setShowFilters] = useState(false);
   const [sort, setSort] = useState<RiskSort>('-score');
+  const [q, setQ] = useState('');
   useGazetteer(); // country names in the place phrases
 
   const summary = useRiskSummary(ws);
@@ -46,7 +49,13 @@ export function Main() {
   const health = useFeedHealth();
   const { broken } = useWorkspaceState();
 
-  const items = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
+  const all = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
+  // The search narrows the rows already loaded: the risk in words, the place, what it reaches.
+  const items = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    if (!t) return all;
+    return all.filter((r) => [riskStatement(r, countryName), r.entity.name, ...r.story.entities.map((e) => e.name)].some((x) => x.toLowerCase().includes(t)));
+  }, [all, q]);
   // After a live update: rows slide to their new place, enter, leave, and the changed one flashes.
   // A row under the pointer loads its risk so the titles can transition together.
   const motion = useListMotion(risks.data ? items : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
@@ -139,21 +148,36 @@ export function Main() {
         <header className="risk-feed-head">
           <Grab />
           <div className="risk-feed-title">
-            <h1>Risks to your business</h1>
+            <div>
+              <h1>Risks to your business</h1>
+              <p className="risk-feed-sub" title={entityFilter ? (focusName ?? undefined) : undefined}>
+                {entityFilter ? (focusName ?? 'One entity') : summary.data ? `${fmtInt(open)} open ${open === 1 ? 'risk' : 'risks'} · ${sort === '-score' ? 'highest first' : 'newest first'}` : '\u00a0'}
+              </p>
+            </div>
             <div className="risk-feed-actions">
-              {entityFilter ? (
-                <Link to="/register" className="xbtn">Show all</Link>
-              ) : (
-                <button type="button" className="xbtn" aria-expanded={showFilters} aria-controls={showFilters ? 'risk-feed-filters' : undefined} aria-label="Filter and sort risks" title="Filter and sort risks" onClick={() => setShowFilters((open) => !open)}>
-                  {category ? CATEGORIES[category].name : summary.data ? `All ${fmtInt(open)} risks` : 'All risks'}
-                </button>
-              )}
+              {entityFilter && <Link to="/register" className="dd">Show all</Link>}
               <button type="button" className="ib" aria-label="Close risks" title="Close risks" onClick={() => navigate('/', { replace: true })}>
                 <Icon name="close" size={18} />
               </button>
             </div>
           </div>
-          {entityFilter && <p className="risk-feed-meta t13" title={focusName ?? undefined}>{focusName ?? 'One entity'}</p>}
+          <label className="risk-feed-q">
+            <Icon name="search" size={15} stroke={1.8} />
+            <span className="vh">Search risks</span>
+            <input type="search" placeholder="Search risks" value={q} onChange={(e) => setQ(e.target.value)} />
+          </label>
+          {!entityFilter && (
+            <div className="risk-feed-f">
+              <button type="button" className="dd" aria-expanded={showFilters} aria-controls={showFilters ? 'risk-feed-filters' : undefined} aria-label="Filter and sort risks" title="Filter and sort risks" onClick={() => setShowFilters((o) => !o)}>
+                {category ? CATEGORIES[category].name : summary.data ? `All ${fmtInt(open)} risks` : 'All risks'}
+                <Icon name="chevDown" size={14} stroke={1.8} />
+              </button>
+              <button type="button" className="dd" aria-label={`Sort: ${sort === '-score' ? 'highest first' : 'newest first'}. Change sort`} onClick={() => setSort((v) => (v === '-score' ? '-last_seen_at' : '-score'))}>
+                <small>Sort</small>{sort === '-score' ? 'Highest first' : 'Newest first'}
+                <Icon name="chevDown" size={14} stroke={1.8} />
+              </button>
+            </div>
+          )}
           {!entityFilter && showFilters && (
             <div className="risk-feed-filters" id="risk-feed-filters">
               <label>Category
@@ -179,7 +203,7 @@ export function Main() {
             <ErrorState error={risks.error} retry={() => void risks.refetch()} />
           ) : items.length === 0 ? (
             <p className="xnone risk-feed-empty">
-              {entityFilter ? 'No open risks for this entity.' : category ? 'No risks in this category.' : 'No open risks. New ones appear here as the feeds find them.'}
+              {q.trim() ? 'No risks match your search.' : entityFilter ? 'No open risks for this entity.' : category ? 'No risks in this category.' : 'No open risks. New ones appear here as the feeds find them.'}
             </p>
           ) : (
             <div aria-label="Risk list" className="xf-list rp-rows" ref={motion.ref}>
@@ -196,6 +220,7 @@ export function Main() {
               {risks.hasNextPage && (
                 <button type="button" className="b sec2 risk-feed-more" onClick={() => void risks.fetchNextPage()} disabled={risks.isFetchingNextPage}>
                   {risks.isFetchingNextPage && <span className="spin" />}Show more
+                  {!category && !q.trim() && open > all.length && <span className="tnum risk-feed-left">{fmtInt(open - all.length)} left</span>}
                 </button>
               )}
             </div>

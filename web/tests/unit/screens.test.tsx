@@ -96,7 +96,9 @@ describe('screens', () => {
     expect(screen.getByText('1 is High, 17 Low.')).toBeInTheDocument();
     const top = screen.getByRole('list', { name: 'Risks' });
     const rows = within(top).getAllByRole('link');
-    expect(rows).toHaveLength(3);
+    // the top three, then a row to the rest of the open risks
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toHaveAccessibleName('15 more open risks');
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
     expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
