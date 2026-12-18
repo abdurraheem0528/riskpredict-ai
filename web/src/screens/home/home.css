@@ -83,3 +83,36 @@
 .mstrait.lv-med .schip::before { background:#FFD600 }
 .mstrait.lv-high .schip::before { background:#FF9230 }
 .mstrait.lv-crit .schip::before { background:#FF4245 }
+
+/* RiskPredict AI panel, as on the RM-Home boards: a 56px header with the grey app mark, the
+   briefing (headline, lede, body), the risks in one grouped list, "Based on" chips, then the
+   suggestions as one row of chips above the box. Desktop and phone. */
+.hx.rm .chat .chead:not(.mini) { gap:10px; padding:10px 10px 10px 16px; min-height:56px; margin:0; border:0;
+  box-shadow:inset 0 -1px 0 rgba(84,84,88,.55); justify-content:flex-start }
+.hx.rm .chat .cglyph { width:30px; height:30px; border-radius:8px; margin-right:0 }
+.hx.rm .chat .cname { font-size:15px; line-height:19px; font-weight:600 }
+.hx.rm .chat .rp-live.line { font-size:12px; line-height:16px; color:rgba(235,235,245,.70); white-space:nowrap; min-width:0 }
+.hx.rm .chat .rp-live.line span { overflow:hidden; text-overflow:ellipsis }
+.hx.rm .chat .chead .cib { width:32px; height:32px; border-radius:8px; color:rgba(235,235,245,.70) }
+.hx.rm .chat .chead .cib:hover { background:rgba(235,235,245,.08); color:#fff }
+.hx.rm .chat .clog { padding:20px 16px 16px }
+.hx.rm .chat .cbrief { gap:14px }
+.hx.rm .chat .cbrief .chl { font-size:24px; line-height:1.15; letter-spacing:-.01em; padding:0 4px }
+.hx.rm .chat .cbrief .chl2 { margin-top:-6px; font-size:15px; line-height:20px; font-weight:400; color:rgba(235,235,245,.70); padding:0 4px }
+.hx.rm .chat .cbrief > .cbody { font-size:14px; line-height:1.5; color:rgba(235,235,245,.70); padding:0 4px }
+.hx.rm .chat .chint { flex-wrap:wrap; gap:4px 6px; padding:0 4px; font-size:13px; color:rgba(235,235,245,.70) }
+.hx.rm .chat .chint .clink { font-weight:500; color:#fff; text-align:left }
+/* admin.css gives every .acard a card frame; in the panel the group is the only frame */
+.hx.rm .chat .acard { padding:0; margin:0; border:0; background:none; box-shadow:none; gap:8px }
+.hx.rm .chat .agroup { background:#1C1D20; border-radius:14px; padding:4px }
+.hx.rm .chat .agroup > * + * { box-shadow:none; position:relative }
+.hx.rm .chat .agroup > * + *::before { content:''; position:absolute; top:0; right:12px; left:62px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.rm .chat .agroup > * + *:has(.amorerow)::before { left:12px }
+.hx.rm .chat .arow { min-height:58px; padding:8px 12px; gap:12px; border-radius:10px }
+.hx.rm .chat .arow:hover { background:rgba(235,235,245,.07) }
+.hx.rm .chat .ap { font-weight:500 }
+.hx.rm .chat .ctok { padding:0 4px }
+.hx.rm .chat .csugg:not(.rows) { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:10px 16px 2px; gap:8px }
+.hx.rm .chat .csugg:not(.rows) .csug { flex:none; height:28px; padding:0 11px; border-radius:14px; background:#2A2B2F; color:#fff;
+  font-size:12px; font-weight:500; white-space:nowrap }
+.hx.rm .chat .csugg:not(.rows) .csug:hover { background:#3A3B40 }
