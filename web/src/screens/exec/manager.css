@@ -18,6 +18,21 @@
 .hx .fd { width:8px; height:8px; border-radius:50%; background:#FF9230; flex:none }
 .hx .fd.ok { background:#30D158 }
 
+/* Map screens (Risks, a risk, Scenarios, Sources) keep their panels floating on the stage, as on
+   the boards: the dark sidebar surface, 16px from the stage's edges, rounded, with a hairline. */
+@media (min-width:761px) {
+  .hx.rm .ed-view>.sheet { position:absolute; top:16px; bottom:16px; left:16px; max-height:none; margin:0;
+    background:#17181B; backdrop-filter:none; border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .ed-view>.sheet.right { left:auto; right:16px; width:400px }
+  .hx.rm .ed-view>.side { position:absolute; right:16px; bottom:16px; margin:0; background:#17181B; backdrop-filter:none;
+    border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .ed-view>.side.above { bottom:16px }
+}
+
+/* Page screens (Compliance, Admin): an opaque page over the map, as on their boards. */
+.hx.rm .ed-view>:is(.apage,.cpage) { position:absolute; inset:0; display:block; overflow:auto; overscroll-behavior:contain;
+  height:auto; background:#111214; padding:24px 32px 40px }
+
 @media (max-width:1366px) {
   .hx.rm .srch { width:32px; padding:0; justify-content:center; gap:0 }
   .hx.rm .srch span, .hx.rm .srch kbd { display:none }
@@ -32,4 +47,5 @@
   .hx.rm .ed-view { padding:0; overflow:hidden }
   .hx.rm .htb .segc, .hx.rm .htb .exp, .hx.rm .htb .srch, .hx.rm .htb .hib[aria-label^="Copy"] { display:none }
   .hx .feedc { background:none; padding:0 10px; height:44px }
+  .hx.rm .ed-view>:is(.apage,.cpage) { padding:16px 16px 96px }
 }
