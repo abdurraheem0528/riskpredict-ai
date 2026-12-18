@@ -88,9 +88,10 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 | RM-Home-phone | Done | AI sheet from 36% down to the tab bar (77ce4e8) |
 | RM-Risks | Done | Floating panel with search, category and sort (0e51052) |
 | RM-Risk-detail | Done | 460px panel, statement as the title, score, grouped likelihood and impact, numbered steps before news, pill actions (3b05deb) |
+| RM-Assistant-states | Implemented in a separate draft; not merged | New/closed chat, pending and slow replies, retry countdown, per-turn retry, and risk, source and web answers. Uses real API fields. |
 | Everything else | Not started | Old-look screens exist for every area and still work; they need restyling to the boards |
 
-Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
+The briefing opens at rest; New chat opens the compact start card. Known gaps: light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
 
 Layout notes (c5ca543): map labels and strait chips avoid everything listed in `web/src/map/labels.ts` `safeArea` (sidebar `.hside`, top bar `.htb`, AI panel `.chat`, sheets, legend). A new floating panel over the map must use one of those classes or be added there (helper 1 owns that file). Strait chips hide site names they cover (`.slab.uchip`). Executive-view `.chead` rules are scoped to `.cpage`; manager side panels (`.sheet.right .sbody`) get 20px padding from manager.css.
 
@@ -133,9 +134,9 @@ Done and pushed on `design/rm-shell`:
 Half-done: nothing uncommitted.
 
 Next, in order:
-1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+1. Home screenshots compared at 1440 × 900 and 390 × 844 against `RM-Home` and `RM-Home-phone`. Desktop: panel 380 × 812 with matching insets, corners 12px rather than 14px. Phone: sheet 3px above the board, with matching 83px tabs and 20px corners. The preference hint and longer briefing push risk rows below the initial phone viewport; this is separate from RM-Assistant-states.
 2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
-3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
+3. Next boards for helper 1 after this draft: `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
 
 Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
 
