@@ -32,6 +32,10 @@ test('RM Confirm uses the real preview, with one responsive confirmation action'
   const panelBox = await panel.boundingBox();
   expect(formBox).not.toBeNull();
   expect(panelBox).not.toBeNull();
+  if (width <= 760) {
+    const stage = await page.locator('.rm-confirm-stage').boundingBox();
+    expect(stage!.y + stage!.height).toBeCloseTo(page.viewportSize()!.height, 0);
+  }
   if (width > 1050) {
     expect(panelBox!.x).toBeGreaterThan(formBox!.x + formBox!.width);
     expect(panelBox!.width).toBe(400);

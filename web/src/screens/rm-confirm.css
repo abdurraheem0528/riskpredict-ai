@@ -43,7 +43,7 @@
   .hx.rm .rm-confirm-grid { grid-template-columns:minmax(0,1fr) }
 }
 @media (max-width:760px) {
-  .hx.rm .ed-view > .rm-confirm-stage { bottom:83px; padding:12px 12px 20px }
+  .hx.rm .ed-view > .rm-confirm-stage { padding:12px 12px 103px }
   .hx.rm .rm-confirm-pane .sbody { padding:16px 12px }
   .hx.rm .rm-confirm-pane .mr { padding-inline:8px; grid-template-columns:minmax(0,1fr) minmax(116px,45%); gap:8px }
   .hx.rm .rm-confirm-pane .mr .sel { min-height:42px }
