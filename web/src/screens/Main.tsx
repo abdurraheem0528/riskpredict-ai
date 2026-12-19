@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { FeatureCollection, Point } from 'geojson';
 import { useDisruptions, useEntities, useMapEntities, useMapEvents, useRiskSummary, useRisks, useFeedHealth, type Risk, type RiskSort } from '../api/queries';
 import { useSession } from '../app/Session';
+import { RisksUnavailable } from '../app/RiskManagerStates';
 import { useDismiss, useWorkspaceState } from '../app/TopBar';
 import { Link, navigate, useLocation } from '../lib/router';
 import { CATEGORIES, CATEGORY_ORDER, LEVELS, fmtInt, levelOf, type Level, type RiskCategory } from '../lib/format';
@@ -17,7 +18,7 @@ import { Legend } from '../map/Legend';
 import { clearFocus, setHovered, setSelected, useFocus } from '../map/focus';
 import { useGazetteer, usePlaced } from '../map/data';
 import { Icon } from '../ui/Icon';
-import { ErrorState, FeedStatus } from '../ui/parts';
+import { FeedStatus } from '../ui/parts';
 import { useNow } from '../live/LiveDot';
 import { useListMotion } from '../live/presence';
 import { FeedDots } from '../live/FeedDots';
@@ -28,6 +29,7 @@ import {
 } from './RiskListTools';
 import { riskStatement } from './exec/model';
 import { countryName } from '../map/geo';
+import './rm-risks-phone.css';
 
 export function Main() {
   const { workspace } = useSession();
@@ -154,6 +156,10 @@ export function Main() {
   // A story is one category at one place, however many entities it reaches; the headline counts them.
   const open = summary.data?.story_count ?? summary.data?.open_count ?? 0;
 
+  const selectCategory = (c: RiskCategory | null) => {
+    setMenu(null);
+    navigate(c ? `/register?category=${c}` : '/register', { replace: true });
+  };
   const toggle = (m: 'cat' | 'sort' | 'filters') => setMenu((v) => (v === m ? null : m));
   const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
   const sevNames = LEVEL_ORDER.filter((l) => levels.has(l)).map((l) => LEVELS[l].name).join(', ');
@@ -182,8 +188,12 @@ export function Main() {
           <Grab />
           <div className="risk-feed-title">
             <div>
-              <h1>Risks to your business</h1>
-              <p className="risk-feed-sub" title={entityFilter ? (focusName ?? undefined) : undefined}>{sub}</p>
+              <h1 aria-label="Risks to your business">Risks<span className="rmp-wide"> to your business</span></h1>
+              <p className="risk-feed-sub" title={entityFilter ? (focusName ?? undefined) : undefined}>
+                <span className={!entityFilter && !selecting && !q.trim() && !levels.size && usualStatus && summary.data && !risks.isPending ? 'rmp-wide' : undefined}>{sub}</span>
+                {!entityFilter && !selecting && !q.trim() && !levels.size && usualStatus && summary.data && !risks.isPending &&
+                  <span className="rmp-narrow">{fmtInt(open)} open {open === 1 ? 'risk' : 'risks'} to your business</span>}
+              </p>
             </div>
             <div className="risk-feed-actions">
               {entityFilter && <Link to="/register" className="dd">Show all</Link>}
@@ -202,6 +212,12 @@ export function Main() {
             <span className="vh">Search risks</span>
             <input type="search" placeholder="Search risks" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
+          {!entityFilter && summary.data && <div className="rmp-chips" role="group" aria-label="Risk categories">
+            <button type="button" aria-pressed={category === null} onClick={() => selectCategory(null)}>All <small>{fmtInt(open)}</small></button>
+            {chips.map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => selectCategory(c)}>
+              {CATEGORIES[c].name} <small>{fmtInt(byCategory?.[c] ?? 0)}</small>
+            </button>)}
+          </div>}
           {!entityFilter && (
             <div className="risk-feed-f rf-f" ref={menuRef}>
               <button type="button" className="dd" aria-haspopup="menu" aria-expanded={menu === 'cat'} onClick={() => toggle('cat')}>
@@ -223,7 +239,7 @@ export function Main() {
                   value={category}
                   total={open}
                   counts={chips.map((c) => [c, byCategory?.[c] ?? 0])}
-                  onPick={(c) => { setMenu(null); navigate(c ? `/register?category=${c}` : '/register', { replace: true }); }}
+                  onPick={selectCategory}
                 />
               )}
               {menu === 'sort' && <SortMenu value={sort} onPick={(v) => { setMenu(null); setSort(v); }} />}
@@ -245,8 +261,8 @@ export function Main() {
         <div className="risk-feed-body">
           {risks.isPending ? (
             <ListSkeleton />
-          ) : risks.isError ? (
-            <ErrorState error={risks.error} retry={() => void risks.refetch()} />
+          ) : risks.isError && !risks.data ? (
+            <RisksUnavailable onRetry={() => void risks.refetch()} />
           ) : items.length === 0 ? (
             q.trim() || levels.size || !usualStatus ? (
               <NoMatches

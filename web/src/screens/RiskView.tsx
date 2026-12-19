@@ -246,12 +246,13 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
             <button
               type="button"
               className="more rd-tc"
+              aria-label="Tasks & Comments"
               style={{ margin: 0 }}
               aria-expanded={collabOpen}
               aria-controls={collabId}
               onClick={() => setCollabOpen((o) => !o)}
             >
-              Tasks &amp; Comments
+              <span className="rmp-wide">Tasks &amp; Comments</span><span className="rmp-narrow" aria-hidden="true">Tasks</span>
               {taskCount != null && taskCount > 0 && <span className="tnum">{plural(taskCount, 'task')}</span>}
             </button>
             {(r.factors.explain || (editor && r.status !== 'resolved')) && (

@@ -532,7 +532,7 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
           <div className="au-ex-h">
             <span className="au-appic" aria-hidden="true"><Icon name="overview" /></span>
             <div className="au-ex-t">
-              <h2 id="au-ex-t">Kestrel Components</h2>
+              <h2 id="au-ex-t">Sample supply network</h2>
               <small>Example workspace · {roleName(activeMeta.id)}</small>
             </div>
           </div>

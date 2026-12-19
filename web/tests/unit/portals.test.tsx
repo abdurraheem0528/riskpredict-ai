@@ -213,10 +213,12 @@ describe('portals', () => {
     expect((await screen.findAllByText('security.policy_updated')).length).toBeGreaterThan(0);
   });
 
-  it('/admin blocks non-admin viewer with 403 Access Restricted', async () => {
+  it('/admin shows the manager permission screen and does not expose admin controls', async () => {
     server.use(...handlers('active', { role: 'viewer' }));
     boot('/admin');
-    expect(await screen.findByRole('heading', { name: '403 Access Restricted' })).toBeInTheDocument();
+    const denied = await screen.findByRole('region', { name: '403 Access Restricted' });
+    expect(within(denied).getByRole('heading', { name: 'You don’t have access to Admin' })).toBeInTheDocument();
+    expect(within(denied).getByRole('link', { name: 'Back to the map' })).toHaveAttribute('href', '/dashboard');
     expect(screen.queryByRole('button', { name: 'Users & Roles' })).not.toBeInTheDocument();
   });
 

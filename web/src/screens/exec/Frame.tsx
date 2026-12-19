@@ -12,6 +12,8 @@ import { useFeedHealth, useRiskSummary } from '../../api/queries';
 import { feedSummary } from '../../lib/feeds';
 import { PORTAL_META } from '../../api/portal';
 import { exportBrief } from '../../app/exportBrief';
+import { RiskManagerNotice } from '../../app/RiskManagerStates';
+import { RiskManagerShortcuts } from '../../app/RiskManagerShortcuts';
 import { fmtInt, initials } from '../../lib/format';
 import { DASHBOARD_PATH, Link, navigate, useLocation } from '../../lib/router';
 import './workspace.css';
@@ -200,6 +202,8 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
 
   return <div className={'ed hx win' + (manager ? ' rm' : '') + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <a className="skip" href="#hx-main">Skip to content</a>
+    {manager && <RiskManagerShortcuts enabled={!drawer && !open} ready={ready} onSidebar={() => setCollapsed((value) => !value)} />}
+    {manager && <RiskManagerNotice showLate={active === 'map' || active === 'ask'} />}
     {drawer && <button className="shade" aria-label="Close sections" onClick={() => setDrawer(false)} />}
     <aside id="hx-sections" ref={rail} className="hside" aria-label="Sections">
       <div className="wsm"><WorkspaceMenu expanded open={open === 'ws'} onToggle={() => setOpen(open === 'ws' ? null : 'ws')} onClose={close} /></div>

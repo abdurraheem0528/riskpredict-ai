@@ -30,7 +30,7 @@ describe('Risk manager: signed-out pages (RM-Sign-in, RM-Sign-up, RM-Forgot, RM-
   it('sign in: the example workspace sits beside the form and names the previewed role', async () => {
     signedOut('/sign-in');
     const ex = await screen.findByRole('complementary', { name: 'Example workspace' });
-    expect(within(ex).getByRole('heading', { name: 'Kestrel Components' })).toBeInTheDocument();
+    expect(within(ex).getByRole('heading', { name: 'Sample supply network' })).toBeInTheDocument();
     expect(within(ex).getByText('Example workspace · Risk manager')).toBeInTheDocument();
   });
 

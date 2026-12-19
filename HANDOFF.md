@@ -92,22 +92,6 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 
 Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
 
-### Risks (rest) and sign-in: branch `design/rm-risks-auth`, PR into `design/rm-shell`
-
-| Board | Status | Where | Notes |
-|---|---|---|---|
-| RM-Sign-in, RM-Sign-up, RM-Sign-up-2, RM-Forgot | Done | `screens/AuthPortal.tsx`, `screens/auth-rm.css`, `screens/AuthMap.tsx` | Dark two-column page with the example-workspace map; 4-step sign-up progress, role radios, password rules, Show/Hide. Logic unchanged. Old `auth-portal.css` removed. |
-| RM-Sign-in-phone, RM-Sign-up-phone | Done | `auth-rm.css` (`@media (max-width:900px)`) | Map column hides, form full width |
-| RM-No-workspace | Built, not wired | `screens/NoWorkspace.tsx` | Needs one line in `App.tsx` (shell owner): replace the `noWorkspace={<Card …>}` in Root with `<NoWorkspace />` |
-| RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
-| RM-Keyboard | Not started | | Listed with the sign-in group; not in this helper's brief |
-| RM-Risk-actions | Done | `RiskView.tsx` (DismissDialog at file end), `screens/risk-tasks.css` | Status chip with ring, Dismiss asks first with optional reason posted as a comment, view-only line for viewers, task count on Tasks & Comments |
-| RM-Risk-tasks | Done | `screens/RiskTasks.tsx`, `screens/risk-tasks.css` | Tasks/Comments segmented tabs, tick to mark done, status select, add form (priority, due, owner), comments with avatars and pinned composer |
-| RM-Watch | Not started (next) | `src/assistant/Interests.tsx` exists in the old look | Restyle to the board in a new CSS file; toggles per kind, "N of 9 kinds selected", Cancel/Save |
-| RM-Risks-phone, RM-Risk-detail-phone, RM-System-states | Not started | | After RM-Watch |
-
-Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
-
 ## Checks
 
 From `web/`:
@@ -123,6 +107,23 @@ npx playwright test      # e2e and screenshots (needs a browser; CI runs it)
 CI (`.github/workflows/ci-web.yml`) runs on every PR touching `web/`: the "check" job (typecheck, lint, unit) and the "screenshots" job (Playwright e2e).
 
 The e2e tests in `tests/e2e/screens.spec.ts` check layout fit (no scrolling in the risk detail sheet at 1360 × 900, steps held behind "N more steps", the worst-case title on two 28px lines). If a restyle changes heights, check these.
+
+### Risks (rest) and sign-in: branch `design/rm-risks-auth`, PR into `design/rm-shell`
+
+| Board | Status | Where | Notes |
+|---|---|---|---|
+| RM-Sign-in, RM-Sign-up, RM-Sign-up-2, RM-Forgot | Done | `screens/AuthPortal.tsx`, `screens/auth-rm.css`, `screens/AuthMap.tsx` | Dark two-column page with the example-workspace map; 4-step sign-up progress, role radios, password rules, Show/Hide. Logic unchanged. Old `auth-portal.css` removed. |
+| RM-Sign-in-phone, RM-Sign-up-phone | Done | `auth-rm.css` (`@media (max-width:900px)`) | Map column hides, form full width |
+| RM-No-workspace | Wired | `screens/NoWorkspace.tsx`, `App.tsx` | Signed-in account with zero memberships reaches the approved screen. |
+| RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
+| RM-Keyboard | Built | `app/RiskManagerShortcuts.tsx` | Manager-only shortcut help, G then section keys, Ctrl/Command + backslash; ignores text entry and locked sections. |
+| RM-Risk-actions | Done | `RiskView.tsx` (DismissDialog at file end), `screens/risk-tasks.css` | Status chip with ring, Dismiss asks first with optional reason posted as a comment, view-only line for viewers, task count on Tasks & Comments |
+| RM-Risk-tasks | Done | `screens/RiskTasks.tsx`, `screens/risk-tasks.css` | Tasks/Comments segmented tabs, tick to mark done, status select, add form (priority, due, owner), comments with avatars and pinned composer |
+| RM-Watch | Built | `assistant/Interests.tsx`, `assistant/rm-watch.css` | Nine categories, live selected count, focus handling and responsive manager dialog. Existing workspace-level permissions and API save unchanged. |
+| RM-Risks-phone, RM-Risk-detail-phone | Built | `screens/Main.tsx`, `screens/RiskView.tsx`, `screens/rm-risks-phone.css` | Full-width phone views, category chips, scrollable details, fixed actions above the tab bar. No desktop fit changes. |
+| RM-System-states | Built | `app/RiskManagerStates.tsx`, `app/rm-workspace-states.css`, `App.tsx` | Missing page, offline/late feeds, failed risk list, session expiry and access denied. No invented timestamps, contacts or reasons. Expiry immediately clears credentials and hides workspace data. |
+
+Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
 
 ## Getting screenshots without a local browser
 
