@@ -1,0 +1,62 @@
+.rmp-chips, .rmp-narrow { display: none; }
+@media (max-width: 760px) {
+  .hx.rm .rmp-narrow { display: inline; }
+  .hx.rm .rmp-wide { display: none; }
+  .hx.rm .ed-view > :is(.risk-feed-sheet, .risk-detail) {
+    top: 0;
+    right: 0;
+    bottom: max(83px, calc(68px + env(safe-area-inset-bottom, 0px)));
+    left: 0;
+    width: auto;
+    max-height: none;
+    border-radius: 0;
+    background: #111214;
+    color: #f5f5f7;
+    padding: 0;
+    overflow: hidden;
+    backdrop-filter: none;
+  }
+  .hx.rm .ed-view:has(> :is(.risk-feed-sheet, .risk-detail)) > :is(.mctl, .legend, .mlegend) { display: none; }
+  .hx.rm :is(.risk-feed-sheet, .risk-detail) .grab { display: none; }
+  .hx.rm .risk-feed-head { flex: none; z-index: 2; padding: 14px 16px 0; background: transparent; }
+  .hx.rm .risk-feed-title { align-items: flex-start; gap: 6px; }
+  .hx.rm .risk-feed-title h1 { font-size: 28px; font-weight: 700; line-height: 1.15; }
+  .hx.rm .risk-feed-sub { font-size: 14px; color: rgba(235,235,245,.70); }
+  .hx.rm .risk-feed-actions .ib,
+  .hx.rm .risk-feed-head .dd { min-height: 44px; min-width: 44px; }
+  .hx.rm .risk-feed-actions .dd { padding-inline: 8px; }
+  .hx.rm .risk-feed-q { height: 44px; margin: 10px 0 0; padding: 0 14px; border-radius: 12px; }
+  .hx.rm .risk-feed-q input { font-size: 16px; color: #fff; }
+  .hx.rm .risk-feed-q, .hx.rm .risk-feed-q input::placeholder { color: rgba(235,235,245,.70); }
+  .hx.rm .rmp-chips { display: flex; gap: 8px; padding: 10px 2px 4px; margin-inline: -2px; overflow-x: auto; scrollbar-width: none; }
+  .hx.rm .rmp-chips button {
+    flex: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px;
+    border: none; border-radius: 22px; background: #2a2b2f; color: #fff; font: 500 14px Inter, system-ui, sans-serif;
+  }
+  .hx.rm .rmp-chips button[aria-pressed=true] { color: #111214; background: #fff; }
+  .hx.rm .rmp-chips button small { opacity: .72; }
+  .hx.rm .risk-feed-f { gap: 0 4px; margin-top: 0; justify-content: space-between; min-width: 0; }
+  .hx.rm .risk-feed-f .dd { padding-inline: 5px; background: transparent; color: #f5f5f7; }
+  .hx.rm .risk-feed-f .dd small { color: inherit; }
+  .hx.rm .risk-feed-f .dd[aria-expanded=true], .hx.rm .risk-feed-f .dd:focus-visible { background: #2a2b2f; }
+  .hx.rm .risk-feed-body { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 2px 16px 12px; }
+  .hx.rm .risk-feed-sheet .xf-list { background: #1c1d20; border-radius: 14px; padding: 2px; }
+  .hx.rm .risk-feed-sheet .xfeed-i { min-height: 72px; padding: 10px; border-radius: 10px; }
+  .hx.rm .risk-detail .sbody.rbody { gap: 18px; padding: 0 16px 24px; }
+  .hx.rm .risk-detail .rd-top { margin-top: 0 !important; }
+  .hx.rm .risk-detail .sheethead {
+    position: sticky; top: 0; z-index: 4; flex: none; min-height: 52px; padding: 0 8px; margin: 0 -16px;
+    background: #17181b; box-shadow: inset 0 -1px 0 rgba(84,84,88,.55);
+  }
+  .hx.rm .risk-detail .sheethead :is(.back, .ib, .rd-tc) { min-height: 44px; }
+  .hx.rm .risk-detail .sheethead .back { padding-inline: 4px 8px; background: none; color: #fff; }
+  .hx.rm .risk-detail .sheethead .ib { min-width: 44px; }
+  .hx.rm .risk-detail h1.h2 { font-size: 22px; line-height: 1.22; }
+  .hx.rm .risk-detail .rd-why { font-size: 14.5px; }
+  .hx.rm .risk-detail .rd-sc .figxl { font-size: 48px; }
+  .hx.rm .risk-detail .sfoot {
+    padding: 10px 16px; background: #17181b; box-shadow: inset 0 1px 0 rgba(84,84,88,.55); backdrop-filter: none;
+  }
+  .hx.rm .risk-detail .sfoot::before { display: none; }
+  .hx.rm .risk-detail .sfoot .b { height: 44px; border-radius: 22px; font-size: 15px; }
+}

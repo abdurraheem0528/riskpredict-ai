@@ -437,7 +437,7 @@ test.describe('active workspace', () => {
   test('risks', async ({ page }, info) => {
     await page.goto('/risks');
     await expect(page.getByRole('heading', { name: 'Risks to your business', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Filter and sort risks' })).toHaveText('All 18 risks');
+    await expect(page.getByRole('button', { name: 'Category: All 18 risks' })).toBeVisible();
     await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
     await shot(page, '5-risks', info.project.name);

@@ -1,0 +1,116 @@
+/* Tasks and comments on a risk (board RM-Risk-tasks), and the risk's status actions
+   (board RM-Risk-actions): status chip, Dismiss dialog, view-only line. */
+
+.rt-panel, .rd-dlg, .rd-viewonly { --rt-ctl: var(--fill); --rt-raised: var(--hover); --rt-grp: var(--solid); }
+.hx.rm .rt-panel, .hx.rm .rd-dlg, .hx.rm .rd-viewonly { --rt-ctl: #2A2B2F; --rt-raised: #3A3B40; --rt-grp: #1C1D20; }
+
+.rt-panel { display: flex; flex-direction: column; gap: 12px; padding-top: 12px; border-top: 1px solid var(--sep, var(--rule)); }
+
+/* Two tabs as a segmented control: the pill slides under the chosen one. */
+.rt-seg { position: relative; display: flex; padding: 3px; border-radius: 10px; background: var(--rt-ctl); }
+.rt-seg button {
+  position: relative; z-index: 1; flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px;
+  height: 32px; border: 0; border-radius: 8px; background: none; color: var(--tx2);
+  font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; white-space: nowrap;
+  transition: color 150ms ease-out, background-color 200ms ease-out, box-shadow 200ms ease-out;
+}
+.rt-seg button span { color: var(--tx2); font-weight: 400; }
+.rt-seg button[aria-pressed='true'] { color: var(--ink); font-weight: 600; background: var(--rt-raised); box-shadow: 0 1px 2px rgba(0, 0, 0, .3); }
+.rt-seg button:focus-visible { outline: 2px solid var(--focus, rgba(235, 235, 245, .6)); outline-offset: -2px; }
+
+.rt-pane { display: flex; flex-direction: column; gap: 12px; animation: rt-in 200ms ease-out; }
+@keyframes rt-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+.rt-list { list-style: none; margin: 0; padding: 4px 12px; border-radius: 12px; background: var(--rt-grp); box-shadow: 0 0 0 1px var(--sep, transparent); }
+.rt-none { margin: 0; font-size: 13px; line-height: 18px; color: var(--tx2); }
+
+/* A task: tick, title with who · priority · due, and its status. */
+.rt-tk { display: flex; align-items: flex-start; gap: 12px; padding: 10px 4px; position: relative; }
+.rt-tk + .rt-tk::before { content: ''; position: absolute; top: 0; left: 34px; right: 0; border-top: 1px solid var(--sep); }
+.rt-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rt-t b { font-size: 14px; line-height: 20px; font-weight: 500; transition: color 150ms ease-out; }
+.rt-t small { font-size: 12.5px; line-height: 17px; color: var(--tx2); }
+.rt-tk.done .rt-t b { color: var(--tx2); text-decoration: line-through; text-decoration-color: rgba(235, 235, 245, .4); }
+.rt-tk select, .rt-field select, .rt-field input {
+  height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: var(--rt-ctl); color: var(--ink);
+  font: inherit; font-size: 12.5px; outline: 0; color-scheme: dark;
+}
+.rt-tk select:focus-visible, .rt-field select:focus, .rt-field input:focus { box-shadow: 0 0 0 2px rgba(235, 235, 245, .6); }
+.rt-st { flex: none; font-size: 12.5px; color: var(--tx2); padding-top: 2px; }
+
+.rt-cb { position: relative; flex: none; width: 22px; height: 22px; margin-top: 1px; cursor: pointer; }
+.rt-cb input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.rt-cb i {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  border: 1.5px solid rgba(235, 235, 245, .54); transition: background-color 150ms ease-out, border-color 150ms ease-out, transform 120ms ease-out;
+}
+.rt-cb input:checked + i, .rt-cb.on i { background: #30D158; border-color: #30D158; }
+.rt-cb input:checked + i::after, .rt-cb.on i::after { content: ''; width: 9px; height: 5px; margin-top: -2px; border: solid #000; border-width: 0 0 2px 2px; transform: rotate(-45deg); }
+.rt-cb input:focus-visible + i { box-shadow: 0 0 0 2px rgba(235, 235, 245, .6); }
+.rt-cb:active i { transform: scale(.9); }
+.rt-cb.ro { cursor: default; }
+
+/* Add a task. */
+.rt-add { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: var(--rt-grp); box-shadow: 0 0 0 1px var(--sep, transparent); }
+.rt-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rt-field > span { font-size: 12px; color: var(--tx2); }
+.rt-field input, .rt-field select { height: 36px; padding: 0 12px; border-radius: 9px; font-size: 14px; width: 100%; min-width: 0; }
+.rt-r3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+.rt-act { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Comments: avatar, name and time, the words. Composer under the list. */
+.rt-cm { display: flex; gap: 12px; padding: 12px 4px; position: relative; }
+.rt-cm + .rt-cm::before { content: ''; position: absolute; top: 0; left: 48px; right: 0; border-top: 1px solid var(--sep); }
+.rt-av { flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--rt-raised); color: var(--ink); font-size: 11.5px; font-weight: 600; }
+.rt-hd { display: flex; align-items: baseline; gap: 8px; }
+.rt-hd b { font-size: 14px; font-weight: 600; }
+.rt-hd time { font-size: 12px; color: var(--tx2); }
+.rt-cm p { margin: 2px 0 0; font-size: 14px; line-height: 1.5; }
+.rt-cmp { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 6px 0 14px; border-radius: 12px; background: var(--rt-ctl); transition: box-shadow 150ms ease-out; }
+.rt-cmp:focus-within { box-shadow: 0 0 0 2px rgba(235, 235, 245, .6); }
+.rt-cmp input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; font: inherit; font-size: 14px; color: var(--ink); }
+.rt-cmp input::placeholder { color: var(--tx2); }
+
+/* Buttons (board .btn). */
+.rt-panel .btn, .rd-dlg .btn {
+  height: 32px; padding: 0 16px; border-radius: 16px; border: 0; background: var(--rt-ctl); color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  transition: background-color 150ms ease-out, opacity 150ms ease-out;
+}
+.rt-panel .btn:hover, .rd-dlg .btn:hover { background: var(--rt-raised); }
+.rt-panel .btn:disabled, .rd-dlg .btn:disabled { opacity: .45; cursor: default; }
+.rt-panel .btn.pri, .rd-dlg .btn.pri { background: #FFFFFF; color: #000; }
+.rt-panel .btn.pri:hover:not(:disabled), .rd-dlg .btn.pri:hover:not(:disabled) { background: #E5E5EA; }
+.rt-panel .btn.sm { height: 32px; padding: 0 14px; }
+
+/* Status chip in the header: a ring that fills as the risk moves on. */
+.rd-stt i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; border: 1.6px solid currentColor; vertical-align: -1px; opacity: .8; }
+.rd-stt[data-status='acknowledged'] i { border-color: #FFD600; }
+.rd-stt[data-status='mitigating'] i { border-color: #30D158; background: linear-gradient(90deg, #30D158 50%, transparent 50%); }
+.rd-stt[data-status='resolved'] i { border-color: #30D158; background: #30D158; }
+.rd-stt[data-status='dismissed'] i { border-color: #8E8E93; background: none; opacity: .6; }
+.rd-tc .tnum { margin-left: 6px; font-weight: 400; color: var(--tx2); }
+
+/* Dismiss: a dialog over the risk. The reason goes to the risk's comments. */
+.rd-scrim { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .52); animation: rd-fade 160ms ease-out; }
+.rd-dlg {
+  width: 400px; max-width: 100%; padding: 24px; border-radius: 16px; background: var(--rt-grp); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--sep), 0 20px 48px rgba(0, 0, 0, .5); animation: rd-pop 200ms cubic-bezier(.2, .8, .2, 1);
+}
+.rd-dlg h2 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; }
+.rd-dlg > p { margin: 6px 0 0; font-size: 14px; line-height: 20px; color: var(--tx2); }
+.rd-dlg .rt-field { margin-top: 16px; }
+.rd-dlg textarea { min-height: 76px; padding: 10px 12px; border: 0; border-radius: 9px; background: var(--rt-ctl); color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; resize: vertical; outline: 0; }
+.rd-dlg textarea:focus { box-shadow: 0 0 0 2px rgba(235, 235, 245, .6); }
+.rd-dlg .rt-field small { font-size: 12px; color: var(--tx2); }
+.rd-dact { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+@keyframes rd-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes rd-pop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+
+/* View only: a line beside Run what-if says who can change the status. */
+.rd-viewonly { flex: 1; margin: 0; align-self: center; font-size: 13px; line-height: 1.45; color: var(--tx2); }
+.rd-viewonly b { color: var(--ink); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rt-pane, .rd-scrim, .rd-dlg { animation: none; }
+}

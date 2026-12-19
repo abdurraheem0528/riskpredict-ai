@@ -89,7 +89,8 @@ describe('portals', () => {
     const complianceTab = within(portalGroup).getByRole('button', { name: /Compliance/ });
     await userEvent.click(complianceTab);
     expect(complianceTab).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('heading', { name: 'Compliance Officer Workspace' })).toBeInTheDocument();
+    expect(screen.getByText('Example workspace · Compliance officer')).toBeInTheDocument();
+    expect(screen.getByText('Check which suppliers still owe you evidence before the next audit.')).toBeInTheDocument();
   });
 
   it('uses the signed-in membership even when a different preview is selected', async () => {
@@ -108,12 +109,12 @@ describe('portals', () => {
     await userEvent.type(await screen.findByLabelText('Email'), 'ops@example.test');
     await next();
     await userEvent.type(screen.getByLabelText('Company'), 'Acme');
-    await userEvent.selectOptions(screen.getByLabelText('Role'), 'compliance_officer');
+    await userEvent.click(screen.getByRole('radio', { name: /Compliance officer/ }));
     await next();
     expect(screen.getByRole('button', { name: 'Send verification code' })).toBeDisabled();
     await userEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByLabelText('Company')).toHaveValue('Acme');
-    expect(screen.getByLabelText('Role')).toHaveValue('compliance_officer');
+    expect(screen.getByRole('radio', { name: /Compliance officer/ })).toBeChecked();
     await next();
     await userEvent.type(screen.getByLabelText('Password'), 'correct horse battery');
     await userEvent.type(screen.getByLabelText('Confirm password'), 'correct horse battery');
@@ -212,10 +213,12 @@ describe('portals', () => {
     expect((await screen.findAllByText('security.policy_updated')).length).toBeGreaterThan(0);
   });
 
-  it('/admin blocks non-admin viewer with 403 Access Restricted', async () => {
+  it('/admin shows the manager permission screen and does not expose admin controls', async () => {
     server.use(...handlers('active', { role: 'viewer' }));
     boot('/admin');
-    expect(await screen.findByRole('heading', { name: '403 Access Restricted' })).toBeInTheDocument();
+    const denied = await screen.findByRole('region', { name: '403 Access Restricted' });
+    expect(within(denied).getByRole('heading', { name: 'You don’t have access to Admin' })).toBeInTheDocument();
+    expect(within(denied).getByRole('link', { name: 'Back to the map' })).toHaveAttribute('href', '/dashboard');
     expect(screen.queryByRole('button', { name: 'Users & Roles' })).not.toBeInTheDocument();
   });
 
@@ -237,7 +240,7 @@ describe('portals', () => {
   it('RiskView keeps Tasks & Comments collapsed by default and supports creating tasks and comments', async () => {
     boot(`/risks/${risks[1].id}`);
     expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
-    const toggle = screen.getByRole('button', { name: 'Tasks & Comments' });
+    const toggle = screen.getByRole('button', { name: /^Tasks & Comments/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('region', { name: 'Mitigation tasks and comments' })).not.toBeInTheDocument();
 
@@ -245,12 +248,12 @@ describe('portals', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const collab = await screen.findByRole('region', { name: 'Mitigation tasks and comments' });
 
-    await userEvent.type(within(collab).getByLabelText('New mitigation task'), 'Audit dual-use export permits');
-    await userEvent.click(within(collab).getByRole('button', { name: 'Add' }));
+    await userEvent.type(within(collab).getByLabelText('New task'), 'Audit dual-use export permits');
+    await userEvent.click(within(collab).getByRole('button', { name: 'Add task' }));
     expect(await within(collab).findByText('Audit dual-use export permits')).toBeInTheDocument();
 
-    await userEvent.click(within(collab).getByRole('tab', { name: /Comments/ }));
-    await userEvent.type(within(collab).getByLabelText('Add a comment'), 'Escalated to regional customs counsel.');
+    await userEvent.click(within(collab).getByRole('button', { name: /^Comments/ }));
+    await userEvent.type(within(collab).getByLabelText('Comment'), 'Escalated to regional customs counsel.');
     await userEvent.click(within(collab).getByRole('button', { name: 'Post' }));
     expect(await within(collab).findByText('Escalated to regional customs counsel.')).toBeInTheDocument();
   });

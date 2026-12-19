@@ -110,6 +110,23 @@ CI (`.github/workflows/ci-web.yml`) runs on every PR touching `web/`: the "check
 
 The e2e tests in `tests/e2e/screens.spec.ts` check layout fit (no scrolling in the risk detail sheet at 1360 × 900, steps held behind "N more steps", the worst-case title on two 28px lines). If a restyle changes heights, check these.
 
+### Risks (rest) and sign-in: branch `design/rm-risks-auth`, PR into `design/rm-shell`
+
+| Board | Status | Where | Notes |
+|---|---|---|---|
+| RM-Sign-in, RM-Sign-up, RM-Sign-up-2, RM-Forgot | Done | `screens/AuthPortal.tsx`, `screens/auth-rm.css`, `screens/AuthMap.tsx` | Dark two-column page with the example-workspace map; 4-step sign-up progress, role radios, password rules, Show/Hide. Logic unchanged. Old `auth-portal.css` removed. |
+| RM-Sign-in-phone, RM-Sign-up-phone | Done | `auth-rm.css` (`@media (max-width:900px)`) | Map column hides, form full width |
+| RM-No-workspace | Wired | `screens/NoWorkspace.tsx`, `App.tsx` | Signed-in account with zero memberships reaches the approved screen. |
+| RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
+| RM-Keyboard | Built | `app/RiskManagerShortcuts.tsx` | Manager-only shortcut help, G then section keys, Ctrl/Command + backslash; ignores text entry and locked sections. |
+| RM-Risk-actions | Done | `RiskView.tsx` (DismissDialog at file end), `screens/risk-tasks.css` | Status chip with ring, Dismiss asks first with optional reason posted as a comment, view-only line for viewers, task count on Tasks & Comments |
+| RM-Risk-tasks | Done | `screens/RiskTasks.tsx`, `screens/risk-tasks.css` | Tasks/Comments segmented tabs, tick to mark done, status select, add form (priority, due, owner), comments with avatars and pinned composer |
+| RM-Watch | Built | `assistant/Interests.tsx`, `assistant/rm-watch.css` | Nine categories, live selected count, focus handling and responsive manager dialog. Existing workspace-level permissions and API save unchanged. |
+| RM-Risks-phone, RM-Risk-detail-phone | Built | `screens/Main.tsx`, `screens/RiskView.tsx`, `screens/rm-risks-phone.css` | Full-width phone views, category chips, scrollable details, fixed actions above the tab bar. No desktop fit changes. |
+| RM-System-states | Built | `app/RiskManagerStates.tsx`, `app/rm-workspace-states.css`, `App.tsx` | Missing page, offline/late feeds, failed risk list, session expiry and access denied. No invented timestamps, contacts or reasons. Expiry immediately clears credentials and hides workspace data. |
+
+Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
+
 ## Getting screenshots without a local browser
 
 A temporary branch `ci/shots-rm` (never merge) holds `web/tests/shots/rm.spec.ts`, `web/playwright.shots.config.ts` and `.github/workflows/shots-rm.yml`. Pushing to it runs Playwright on CI and commits PNGs back into `shots/` on that branch. To refresh: merge `design/rm-shell` into it, push, wait for the run, then `git fetch origin ci/shots-rm` and read `shots/desktop/*.png` and `shots/phone/*.png`. Delete the branch when done. If you have a local browser, `npx playwright test` is simpler.

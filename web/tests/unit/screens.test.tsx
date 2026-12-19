@@ -217,12 +217,13 @@ describe('screens', () => {
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
     expect(within(rows[1]).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Reaches 2 sites')).toBeInTheDocument();
-    const filters = within(panel).getByRole('button', { name: 'Filter and sort risks' });
-    expect(filters).toHaveTextContent('All 18 risks');
+    const filters = within(panel).getByRole('button', { name: 'Category: All 18 risks' });
     await userEvent.click(filters);
-    expect(within(panel).getByRole('option', { name: 'Shipping' })).toBeInTheDocument();
-    await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Sort' }), '-last_seen_at');
-    expect(within(panel).getByRole('combobox', { name: 'Sort' })).toHaveValue('-last_seen_at');
+    expect(within(panel).getByRole('menuitemradio', { name: /^Shipping/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Sort/ }));
+    await userEvent.click(within(panel).getByRole('menuitemradio', { name: 'Newest first' }));
+    expect(within(panel).getByRole('button', { name: /^Sort/ })).toHaveTextContent('Newest first');
     await userEvent.click(within(panel).getByRole('button', { name: 'Close risks' }));
     expect(window.location.pathname).toBe('/dashboard');
     expect(screen.queryByRole('complementary', { name: 'Risks' })).not.toBeInTheDocument();
