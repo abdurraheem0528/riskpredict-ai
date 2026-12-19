@@ -163,3 +163,7 @@ hit targets, two ambiguous phone Assistant menus, and one missing globe imagery 
   actual imagery layer, not the zoom-filtered country-label source.
 - Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
   unit check or an earlier #65 result. No board or production deployment is included here.
+
+## Manager menus, export and share
+
+The manager sidebar displays live unread-alert counts and preserves workspace/role behavior. Its toolbar supports local CSV and HTML slides and a browser print/save-to-PDF action. No external exports or unsupported native deck formats are promised. Clipboard success uses the existing toast, with selectable text when clipboard permission is unavailable. Executive actions are unchanged. This draft is based on the passing browser stabilization and does not alter or merge other drafts.
