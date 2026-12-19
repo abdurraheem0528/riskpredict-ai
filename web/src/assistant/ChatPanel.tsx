@@ -2,7 +2,7 @@
 // the composer; the history of chats in place of the log. The engine decides, the assistant
 // explains: every number here comes from the briefing's fields and the cards the server builds,
 // never from the reply's text. No streaming, no typing effect, no avatars.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../app/Session';
 import { useDismiss } from '../app/TopBar';
@@ -17,6 +17,7 @@ import { CardView } from './cards';
 import { MAX_TEXT, ask, deleteChat, getChat, useBriefing, useChats, type Briefing, type Focus, type Message, type ScenarioCard } from './api';
 import { openInterests } from './interests';
 import { ReplyText } from './text';
+import './rm-assistant-states.css';
 
 /** What a message asks the globe to show; a scenario card turns on the what-if map state. */
 export type Applied = { focus: Focus; scenario: ScenarioCard | null };
@@ -24,9 +25,16 @@ export type Applied = { focus: Focus; scenario: ScenarioCard | null };
 type Entry =
   | { k: 'user'; id: string; text: string }
   | { k: 'bot'; id: string; msg: Message }
-  | { k: 'note'; id: string; text: string };
+  | { k: 'note'; id: string; text: string; retryQuestion?: string };
 
 const NETWORK = 'Couldn’t reach RiskPredict. Check your connection and try again.';
+// A failed HTTP request alone doesn't prove the whole device is offline.
+const subscribeNetwork = (notify: () => void) => {
+  window.addEventListener('online', notify);
+  window.addEventListener('offline', notify);
+  return () => { window.removeEventListener('online', notify); window.removeEventListener('offline', notify); };
+};
+const networkOnline = () => navigator.onLine;
 const SLOW_MS = 10_000;
 const UNDO_MS = 5_000;
 let seq = 0;
@@ -68,6 +76,7 @@ export function suggestionIcon(s: string): 'info' | 'scenarios' | 'sources' | 's
 export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | null) => void; hasEntities: boolean }) {
   const { workspace, stream } = useSession();
   const ws = workspace.id;
+  const online = useSyncExternalStore(subscribeNetwork, networkOnline);
   const briefing = useBriefing(ws);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -91,9 +100,9 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   });
 
   // Live: when risks change, a fresh briefing, but only while nothing has been asked yet
-  // (a briefing above a conversation is never rewritten).
+  // (an active conversation never contains a stale briefing).
   const qc = useQueryClient();
-  const onBriefing = entries.length === 0 && view === 'chat';
+  const onBriefing = brief && entries.length === 0 && view === 'chat';
   const onBriefingRef = useRef(onBriefing);
   useEffect(() => {
     onBriefingRef.current = onBriefing;
@@ -132,13 +141,20 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [entries.length, pending]);
 
   const send = useCallback(
-    (raw: string) => {
+    (raw: string, retry = false) => {
       const text = raw.trim().slice(0, MAX_TEXT);
       if (!text || pending || until) return;
       refocus.current = true; // sending puts the cursor in the box (below), wherever the box lands
       const ctrl = new AbortController();
-      setEntries((es) => [...es, { k: 'user', id: nextId(), text }]);
-      setDraft('');
+      // Retrying a failed turn keeps its question in place and removes the old error.
+      // A separately edited draft belongs to the user, even while retry is in flight.
+      const user: Entry = { k: 'user', id: nextId(), text };
+      setEntries((es) => {
+        const last = es.at(-1);
+        return last?.k === 'note' && last.retryQuestion === text
+          ? es.slice(0, -1) : [...es, user];
+      });
+      setDraft((d) => retry && d.trim() !== text ? d : '');
       setFollow(null);
       setPending({ ctrl, at: Date.now() });
       ask(ws, text, chatId, ctrl.signal).then(
@@ -155,13 +171,17 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           if (ctrl.signal.aborted) return;
           setPending(null);
           let line = errorText(e);
+          let retryQuestion: string | undefined;
           if (e instanceof ApiError) {
             if (e.code === 'network') line = NETWORK;
             else if ((e.code === 'assistant_unavailable' || e.code === 'rate_limited') && e.detail) line = e.detail;
-            if (e.code === 'assistant_unavailable' || e.code === 'rate_limited' || e.code === 'network') setDraft(text);
+            if (e.code === 'assistant_unavailable' || e.code === 'rate_limited' || e.code === 'network') {
+              retryQuestion = text;
+              setDraft((d) => d || text);
+            }
             if (e.retryAfter && (e.code === 'rate_limited' || e.code === 'assistant_unavailable')) setUntil(Date.now() + e.retryAfter * 1000);
           }
-          setEntries((es) => [...es, { k: 'note', id: nextId(), text: line }]);
+          setEntries((es) => [...es, { k: 'note', id: nextId(), text: line, retryQuestion }]);
         },
       );
       input.current?.focus();
@@ -188,6 +208,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     setPending(null);
     setEntries([]);
     setChatId(null);
+    setDraft('');
     setFollow(null);
     setView('chat');
     setBrief(false);
@@ -203,6 +224,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     try {
       const chat = await getChat(ws, id);
       setChatId(chat.id);
+      setDraft('');
       setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
       setFollow(null);
       setView('chat');
@@ -266,13 +288,12 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKey}
             onFocus={() => setFull(true)}
-            onBlur={() => setFull(false)}
             aria-describedby={wait ? 'cwait' : undefined}
           />
         </label>
         {draft.length > 900 && <span className="ccount tnum" aria-live="polite">{draft.length}/{MAX_TEXT}</span>}
-        <button type="submit" className={`csend${canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
-          {wait ? <span className="tnum cw">{wait}</span> : <Icon name="up" size={18} stroke={2.25} />}
+        <button type="submit" className={`csend${wait ? ' countdown' : canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
+          {wait ? <span className="tnum cw">{wait} s</span> : <Icon name="up" size={18} stroke={2.25} />}
         </button>
       </form>
   );
@@ -288,7 +309,11 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }
 
   return (
-    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}`} aria-label="Assistant">
+    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}`} aria-label="Assistant"
+      onBlur={(e) => {
+        // On phones, collapsing on textarea blur moves a tapped action before its click fires.
+        if (!e.currentTarget.contains(e.relatedTarget)) setFull(false);
+      }}>
       <Grab />
       {start ? (
         <div className="chead mini">
@@ -300,6 +325,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           view={view}
           generatedAt={b?.generated_at ?? null}
           live={stream === 'live'}
+          online={online}
           onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
           onNew={reset}
         />
@@ -317,7 +343,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           aria-label="Conversation"
           onScroll={(e) => setFaded(e.currentTarget.scrollTop > 4)}
         >
-          {briefing.isPending ? (
+          {onBriefing && (briefing.isPending ? (
             <div className="cbrief" aria-busy="true">
               <span className="sk" style={{ height: 30, width: '70%' }} />
               <span className="sk" style={{ height: 66 }} />
@@ -327,7 +353,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
             <ErrorState error={briefing.error} retry={() => void briefing.refetch()} />
           ) : b ? (
             <BriefingView b={b} ws={ws} hint={hasEntities && workspace.interests === null} />
-          ) : null}
+          ) : null)}
           {entries.map((e) =>
             e.k === 'user' ? (
               <div key={e.id} className="cuser"><p>{e.text}</p></div>
@@ -337,12 +363,19 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
                 {(e.msg.cards ?? []).map((c, i) => <CardView key={i} card={c} />)}
               </div>
             ) : (
-              <div key={e.id} className="cbot note"><p className="cbody">{e.text}</p></div>
+              <div key={e.id} className="cerror-note" role="alert">
+                <Icon name="warning" size={18} />
+                <div><p className="cbody">{e.text}</p>
+                  {e.retryQuestion && e === entries.at(-1) && (
+                    <button type="button" className="cretry" disabled={disabled} onClick={() => e.retryQuestion && send(e.retryQuestion, true)}>Try again</button>
+                  )}
+                </div>
+              </div>
             ),
           )}
           {pending && (
-            <div className="cbot pending" aria-label="Checking your data">
-              <p className="cbody sec"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Checking your data…</p>
+            <div className="cbot pending" role="status" aria-label="Checking your data">
+              <p className="cbody sec">Checking your data<span className="dots" aria-hidden="true"><i /><i /><i /></span></p>
               {slow && <p className="csec">This can take up to a minute on the free plan.</p>}
             </div>
           )}
@@ -366,7 +399,7 @@ function useTicker(until: number | null) {
   return now;
 }
 
-function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 'history'; generatedAt: string | null; live: boolean; onHistory: () => void; onNew: () => void }) {
+function Header({ view, generatedAt, live, online, onHistory, onNew }: { view: 'chat' | 'history'; generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onNew: () => void }) {
   const now = useNow(generatedAt);
   const [menu, setMenu] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -376,10 +409,10 @@ function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 
       <span className="cglyph" aria-hidden="true"><Icon name="signals" size={18} stroke={1.75} /></span>
       <span className="ctitle">
         <span className="cname">{view === 'history' ? 'Chats' : 'RiskPredict AI'}</span>
-        {view === 'chat' && when && (
-          <span className={`rp-live line${live ? '' : ' off'}`} role="status" aria-live="off">
+        {view === 'chat' && (!online || when) && (
+          <span className={`rp-live line${online && live ? '' : ' off'}`} role="status" aria-live="off">
             <i aria-hidden="true" />
-            <span>{live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
+            <span>{!online ? 'Offline' : live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
           </span>
         )}
       </span>

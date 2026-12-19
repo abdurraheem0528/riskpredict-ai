@@ -133,9 +133,9 @@ Done and pushed on `design/rm-shell`:
 Half-done: nothing uncommitted.
 
 Next, in order:
-1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+1. Home screenshots compared at 1440 × 900 and 390 × 844 against `RM-Home` and `RM-Home-phone`. Desktop: panel 380 × 812 with matching insets, corners 12px rather than 14px. Phone: sheet 3px above the board, with matching 83px tabs and 20px corners. The preference hint and longer briefing push risk rows below the initial phone viewport; this is separate from RM-Assistant-states.
 2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
-3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
+3. Next boards for helper 1: `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
 
 Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
 
@@ -163,3 +163,5 @@ hit targets, two ambiguous phone Assistant menus, and one missing globe imagery 
   actual imagery layer, not the zoom-filtered country-label source.
 - Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
   unit check or an earlier #65 result. No board or production deployment is included here.
+
+The Assistant-states draft (#69) is applied on top of the verified browser fixes (#70) in this isolated verification branch. Keep both original drafts unchanged; do not merge this composition draft.
