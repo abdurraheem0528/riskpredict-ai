@@ -212,12 +212,11 @@ export function useScenario(ws: string, id: string | null) {
   });
 }
 
-export function useEntities(ws: string, q = '', enabled = true) {
+export function useEntities(ws: string, q = '', enabled = true, kind?: S['EntityKind']) {
   return useQuery({
-    queryKey: [ws, 'entities', q],
+    queryKey: kind ? [ws, 'entities', q, kind] : [ws, 'entities', q],
     enabled,
-    queryFn: () => unwrap(api.GET('/v1/entities', { params: { header: wsh(ws), query: { limit: 200, ...(q ? { q } : {}) } } })),
-    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => unwrap(api.GET('/v1/entities', { signal, params: { header: wsh(ws), query: { limit: 200, ...(q ? { q } : {}), ...(kind ? { kind } : {}) } } })),
     staleTime: MIN,
   });
 }

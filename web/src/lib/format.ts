@@ -79,6 +79,10 @@ const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeri
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
 const timeFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const hmFmt = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+const utcTimestampFmt = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric',
+  hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false, timeZone: 'UTC',
+});
 
 /** "Sun 23 Nov" */
 export const fmtDay = (iso: string | Date) => dayFmt.format(new Date(iso)).replace(',', '');
@@ -87,6 +91,11 @@ export const fmtDate = (iso: string | Date) => dateFmt.format(new Date(iso));
 /** "14:00:12" */
 export const fmtTime = (iso: string | Date) => timeFmt.format(new Date(iso));
 export const fmtHm = (iso: string | Date) => hmFmt.format(new Date(iso));
+
+export function fmtUtcTimestamp(iso: string | null | undefined): string {
+  const date = iso ? new Date(iso) : null;
+  return date && Number.isFinite(date.getTime()) ? utcTimestampFmt.format(date) : '—';
+}
 
 /** "2 min ago", "1 h ago", "3 days ago", then a date. */
 export function ago(iso: string | null | undefined, now = Date.now()): string {

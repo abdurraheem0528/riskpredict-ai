@@ -29,7 +29,7 @@ export function ManagerFeeds({ broken }: { broken: string[] }) {
     Number(isLive(a)) - Number(isLive(b)) || feedName(a.source).localeCompare(feedName(b.source)),
   );
   const tone = broken.length ? 'stopped' : health.isError || feeds.tone === 'warn' ? 'warn' : feeds.tone;
-  const short = broken.length ? 'Fix a source' : health.isPending ? 'Checking feeds' : health.isError ? 'Feeds unavailable'
+  const short = broken.length ? 'Fix a source' : health.isPending ? 'Checking feeds' : !health.data ? 'Feeds unavailable'
     : feeds.total ? `${feeds.live} of ${feeds.total} feeds` : 'No feeds yet';
   return (
     <div className="rm-feed-wrap" ref={box}>
@@ -41,8 +41,9 @@ export function ManagerFeeds({ broken }: { broken: string[] }) {
         onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); finish(); } }}>
         <header><h2 id="rm-feed-title">Data feeds</h2><button ref={closeButton} className="hib" type="button" aria-label="Close data feeds" onClick={finish}><Icon name="close" /></button></header>
         {broken.length > 0 && <p>{broken.join(', ')} {broken.length === 1 ? 'has' : 'have'} stopped syncing.</p>}
-        {health.isPending ? <p role="status">Checking feeds</p> : health.isError ? <ErrorState title="Could not check feeds" error={health.error} retry={() => void health.refetch()} /> : <>
+        {health.isPending ? <p role="status">Checking feeds</p> : !health.data ? <ErrorState title="Could not check feeds" error={health.error} retry={() => void health.refetch()} /> : <>
           <p>{feeds.text}</p>
+          {health.isRefetchError && <p>Showing the last available check. The latest refresh failed.</p>}
           {!!rows.length && <ul aria-label="Feed updates">{rows.map((r) => <li key={r.source}>
             <span className={`rm-feed-dot${isLive(r) ? ' good' : ' warn'}`} aria-hidden="true" />
             <span><strong>{feedName(r.source)}</strong><small>{statusText[r.status]} · {fmtDate(r.last_run_at)} {fmtTime(r.last_run_at)}</small>

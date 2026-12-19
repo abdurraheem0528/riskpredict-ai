@@ -23,7 +23,7 @@ import { Compliance } from './screens/Compliance';
 import { Admin } from './screens/Admin';
 import { InterestsSheet } from './assistant/Interests';
 import { RiskView } from './screens/RiskView';
-import { Scenario } from './screens/Scenario';
+import { Scenario, ScenarioLoading } from './screens/Scenario';
 import { Connect } from './screens/Connect';
 import { Confirm } from './screens/Confirm';
 import { ErrorState } from './ui/parts';
@@ -70,8 +70,9 @@ function Root() {
   const status = useAuthStatus();
   const expired = useSyncExternalStore(subscribeAuth, getSessionExpired, getSessionExpired);
   const client = useQueryClient();
-  const { path } = useLocation();
+  const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
+  const loading = path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
 
   useEffect(() => {
     if (expired) client.clear();
@@ -87,7 +88,7 @@ function Root() {
       </MapRoot>
     );
   if (expired) return <SessionExpired onContinue={() => { clearSession(); navigate('/sign-in', { replace: true }); }} />;
-  if (status === 'unknown') return authPath ? null : <MapRoot />;
+  if (status === 'unknown') return authPath ? null : <MapRoot>{loading}</MapRoot>;
   if (status === 'signed-out') {
     const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
     return <AuthPortal mode={mode} />;
@@ -95,7 +96,7 @@ function Root() {
   return (
     <MapRoot>
       <SessionProvider
-        loading={null}
+        loading={loading}
         error={(retry, err) => (
           <Card title="Your workspace did not load">
             <ErrorState error={err} retry={retry} title="" />
@@ -178,7 +179,9 @@ function Screen() {
     ? <AdminDenied role={role} executive={portalRole === 'executive'} /> : <Admin key={workspace.id} />;
 
   if (path === DASHBOARD_PATH || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
-    if (sources.isPending || connections.isPending) return null;
+    if (sources.isPending || connections.isPending) {
+      return path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
+    }
     if (sources.isError || connections.isError)
       return (
         <Card title="Your sources did not load">

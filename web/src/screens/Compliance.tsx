@@ -19,7 +19,7 @@ import { errorText } from '../api/errors';
 import { canManageCompliance, isReadOnlyRole, useSession } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useLocation } from '../lib/router';
-import { ago, fmtInt } from '../lib/format';
+import { ago, fmtInt, fmtUtcTimestamp } from '../lib/format';
 import { Icon } from '../ui/Icon';
 import { ErrorState, ScorePill, SkeletonRows } from '../ui/parts';
 import {
@@ -1677,7 +1677,7 @@ function ComplianceClassic() {
                 <table className="ctable">
                   <thead>
                     <tr>
-                      <th>Timestamp</th>
+                      <th>Timestamp (UTC)</th>
                       <th>Actor</th>
                       <th>Action</th>
                       <th>Target</th>
@@ -1693,7 +1693,7 @@ function ComplianceClassic() {
                           : 'neutral';
                       return (
                         <tr key={entry.id}>
-                          <td className="tnum">{ago(entry.createdAt)}</td>
+                          <td className="tnum">{fmtUtcTimestamp(entry.createdAt)}</td>
                           <td>
                             <div>
                               <strong>{entry.actorName}</strong>

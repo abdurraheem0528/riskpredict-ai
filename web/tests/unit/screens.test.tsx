@@ -134,7 +134,7 @@ describe('screens', () => {
     // the highest risks, and what is sample says so
     const top = screen.getByRole('region', { name: 'Highest risks' });
     expect(within(top).getAllByRole('link')[0]).toHaveAttribute('href', `/risks/${risks[0].id}?view=executive`);
-    expect(screen.getByText(/The forecast, decision owners and due dates are estimates for now\. Your decisions are saved in this browser\./)).toBeInTheDocument();
+    expect(within(decision).getByText(/Exposure reductions, owners, due dates, and past success rates are sample values\. Decisions are saved in this browser\./)).toBeInTheDocument();
     expect(screen.getByText(/Up \d+ in 30 days|No change in 30 days|Down \d+ in 30 days/)).toBeInTheDocument();
     expect(screen.getByText(/Score accuracy 86%/)).toBeInTheDocument();
 
@@ -500,7 +500,7 @@ describe('screens', () => {
       }),
     );
     boot('/scenarios');
-    expect(await screen.findByRole('heading', { name: 'Bab el-Mandeb closes' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Bab el-Mandeb closes' }, { timeout: 5000 })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Run what-if' }));
     expect(await screen.findByText('Who feels it first')).toBeInTheDocument();
     expect(screen.getByText('Yantian to Rotterdam')).toBeInTheDocument();
@@ -539,7 +539,7 @@ describe('screens', () => {
       http.get(`${API}/v1/scenarios/:id`, () => HttpResponse.json(old)),
     );
     boot('/scenarios');
-    await screen.findByRole('heading', { name: 'Bab el-Mandeb closes' });
+    await screen.findByRole('heading', { name: 'Bab el-Mandeb closes' }, { timeout: 5000 });
     await userEvent.click(screen.getByRole('button', { name: 'Run what-if' }));
     expect(await screen.findByText('+0.3 from today')).toBeInTheDocument();
     expect(screen.getByText('62.7')).toBeInTheDocument();

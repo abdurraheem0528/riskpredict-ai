@@ -30,10 +30,11 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const dismiss = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  const term = q.trim();
   useEffect(() => {
-    const t = setTimeout(() => setDebounced(q.trim()), 180);
+    const t = setTimeout(() => setDebounced(term), 180);
     return () => clearTimeout(t);
-  }, [q]);
+  }, [term]);
   useEffect(() => {
     const prior = document.activeElement;
     input.current?.focus();
@@ -41,25 +42,29 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
   }, []);
 
   const risks = useRisks(workspace.id, { limit: 50 });
-  const entities = useEntities(workspace.id, debounced, ready && debounced.length > 1);
+  const canSearchEntities = ready && term.length > 1 && term.length <= 100;
+  const entitySearchReady = canSearchEntities && term === debounced;
+  const entities = useEntities(workspace.id, entitySearchReady ? debounced : '', entitySearchReady);
+  const entityResults = entitySearchReady ? entities.data?.items : undefined;
+  const searchingEntities = canSearchEntities && (!entitySearchReady || entities.isPending);
+  const entitySearchFailed = entitySearchReady && entities.isLoadingError;
 
-  const needle = q.trim().toLowerCase();
+  const needle = term.toLowerCase();
   const rows = useMemo<Row[]>(() => {
     const out: Row[] = [];
     const rs = (risks.data?.pages.flatMap((p) => p.items) ?? [])
       .filter((r) => !needle || r.title.toLowerCase().includes(needle) || r.entity.name.toLowerCase().includes(needle))
       .slice(0, needle ? 6 : 4);
     for (const r of rs) out.push({ key: `r:${r.id}`, group: 'Risks', label: r.title, hint: r.entity.name, icon: 'warning', pill: r.score, go: () => navigate(`/risks/${r.id}`) });
-    if (debounced === q.trim() && debounced.length > 1)
-      for (const e of (entities.data?.items ?? []).slice(0, 5))
-        out.push({
-          key: `e:${e.id}`,
-          group: manager ? 'Suppliers and other entities' : 'Your entities',
-          icon: 'overview',
-          label: e.name,
-          hint: `${KINDS[e.kind].one}${e.open_risk_count ? ` · ${e.open_risk_count} open ${e.open_risk_count === 1 ? 'risk' : 'risks'}` : ''}`,
-          go: () => navigate(`/register?entity=${e.id}`),
-        });
+    for (const e of (entityResults ?? []).slice(0, 5))
+      out.push({
+        key: `e:${e.id}`,
+        group: manager ? 'Suppliers and other entities' : 'Your entities',
+        icon: 'overview',
+        label: e.name,
+        hint: `${KINDS[e.kind].one}${e.open_risk_count ? ` · ${e.open_risk_count} open ${e.open_risk_count === 1 ? 'risk' : 'risks'}` : ''}`,
+        go: () => navigate(`/register?entity=${e.id}`),
+      });
     const places = manager && ready && needle.length > 1 ? chokepoints.filter((cp) => cp.name.toLowerCase().includes(needle)).slice(0, 4) : [];
     for (const cp of places) out.push({ key: `p:${cp.id}`, group: 'Places', label: cp.name, hint: 'Chokepoint · show on the map', icon: 'fit', go: () => navigate(`${DASHBOARD_PATH}?gate=${encodeURIComponent(cp.id)}`) });
     const actions: Row[] = [
@@ -75,11 +80,11 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
     out.push(...actions.filter((a) => !needle || a.label.toLowerCase().includes(needle)));
     for (const cp of places.slice(0, 2)) out.push({ key: `whatif:${cp.id}`, group: 'Pages', label: `Run a what-if for ${cp.name}`, hint: 'Scenarios', icon: 'scenarios', go: () => navigate(`/scenarios?gate=${encodeURIComponent(cp.id)}`) });
     if (manager && ready && needle.length > 1) out.push({
-      key: 'ask', group: 'Ask RiskPredict AI', label: `Ask RiskPredict AI “${q.trim()}”`, hint: 'Send this question to the assistant', icon: 'signals',
-      go: () => navigate(`${DASHBOARD_PATH}?ask=${encodeURIComponent(q.trim().slice(0, 1000))}`),
+      key: 'ask', group: 'Ask RiskPredict AI', label: `Ask RiskPredict AI “${term}”`, hint: 'Send this question to the assistant', icon: 'signals',
+      go: () => navigate(`${DASHBOARD_PATH}?ask=${encodeURIComponent(term.slice(0, 1000))}`),
     });
     return out;
-  }, [q, needle, debounced, risks.data, entities.data, ready, chokepoints, manager]);
+  }, [term, needle, risks.data, entityResults, ready, chokepoints, manager]);
 
   useEffect(() => setSel(0), [q]);
   const selected = Math.min(sel, Math.max(0, rows.length - 1));
@@ -132,8 +137,10 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
           />
           <button ref={dismiss} type="button" className="jump-dismiss" aria-label="Close Jump to" onClick={onClose}><span className="kbd" aria-hidden="true">esc</span><Icon name="close" size={16} /></button>
         </div>
-        <div ref={list} className="pl" id="jump-list" role="listbox" aria-label="Results">
-          {rows.length === 0 && <div className="t13" style={{ padding: '14px 18px' }}>Nothing matches “{q}”.</div>}
+        <div ref={list} className="pl" id="jump-list" role="listbox" aria-label="Results" aria-busy={searchingEntities}>
+          {rows.length === 0 && <div className="t13" style={{ padding: '14px 18px' }}>
+            {searchingEntities ? 'Searching…' : entitySearchFailed ? 'Entity search is unavailable.' : `Nothing matches “${term}”.`}
+          </div>}
           {rows.map((r, i) => {
             const head = r.group !== lastGroup ? <div className="mh" key={`h:${r.group}`}>{r.group}</div> : null;
             lastGroup = r.group;

@@ -81,24 +81,26 @@ function Box({ on }: { on: boolean }) {
 
 type FiltersProps = {
   levels: ReadonlySet<Level>;
-  levelCounts: Record<Level, number>;
+  levelCounts: Partial<Record<Level, number>>;
   statuses: readonly ListStatus[];
-  statusCounts: Partial<Record<string, number>>;
+  statusCounts: Partial<Record<ListStatus, number>>;
+  partial: boolean;
   onLevel: (l: Level) => void;
   onStatus: (s: ListStatus) => void;
   onClear: () => void;
 };
 
 /** Severity and status in one menu. The list changes as each box is ticked. */
-export function FiltersMenu({ levels, levelCounts, statuses, statusCounts, onLevel, onStatus, onClear }: FiltersProps) {
+export function FiltersMenu({ levels, levelCounts, statuses, statusCounts, partial, onLevel, onStatus, onClear }: FiltersProps) {
   return (
     <Menu label="Filters" role="dialog" className="rf-filters">
       <p className="fh">Severity</p>
       {LEVEL_ORDER.map((l) => (
         <button key={l} type="button" className="mi fm" role="menuitemcheckbox" aria-checked={levels.has(l)} onClick={() => onLevel(l)}>
-          <Box on={levels.has(l)} /><i className={`xf-sev lv-${l}`} aria-hidden="true" />{LEVELS[l].name}<small className="tnum">{fmtInt(levelCounts[l])}</small>
+          <Box on={levels.has(l)} /><i className={`xf-sev lv-${l}`} aria-hidden="true" />{LEVELS[l].name}{levelCounts[l] != null && <small className="tnum">{fmtInt(levelCounts[l]!)}</small>}
         </button>
       ))}
+      {partial && <p className="mh">Counts cover the risks loaded so far.</p>}
       <hr />
       <p className="fh">Status</p>
       {STATUS_ORDER.map((s) => (

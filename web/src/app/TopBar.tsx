@@ -154,7 +154,7 @@ function FeedPill({ broken }: { broken: string[] }) {
     if (seen.current && ran > seen.current && !motionOff()) setTick((t) => t + 1);
     seen.current = ran;
   }, [ran]);
-  if (!health.isSuccess && !broken.length) return null;
+  if (!health.data && !broken.length) return null;
   const f = feedSummary(health.data);
   const warn = broken.length > 0 || f.tone === 'warn';
   const text = broken.length

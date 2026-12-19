@@ -1,5 +1,6 @@
 import { test as base, expect, type Page } from '@playwright/test';
 import { defineNetworkFixture, type NetworkFixture } from '@msw/playwright';
+import { http, HttpResponse } from 'msw';
 import { handlers, type FixtureState } from '../fixtures/handlers';
 import { WS } from '../fixtures/data';
 
@@ -16,7 +17,21 @@ export const test = base.extend<Fx>({
   imagery: [false, { option: true }],
   network: [
     async ({ context, state }, use) => {
-      const network = defineNetworkFixture({ context, handlers: handlers(state), onUnhandledRequest: 'bypass' });
+      const tiles = 'https://tiles.openfreemap.org';
+      const network = defineNetworkFixture({
+        context,
+        handlers: [
+          ...handlers(state),
+          // Keep UI tests independent of the live street-tile service. Local map data still draws.
+          http.get(`${tiles}/planet`, () => HttpResponse.json({
+            tilejson: '3.0.0', tiles: [`${tiles}/e2e-base/{z}/{x}/{y}.pbf`], minzoom: 3, maxzoom: 14,
+          })),
+          http.get(`${tiles}/e2e-base/:z/:x/:y`, () => new HttpResponse(new Uint8Array(), {
+            headers: { 'Content-Type': 'application/x-protobuf' },
+          })),
+        ],
+        onUnhandledRequest: 'bypass',
+      });
       await network.enable();
       await use(network);
       await network.disable();

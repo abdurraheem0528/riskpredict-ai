@@ -113,6 +113,7 @@
 .hxp .hxl.x0{transform:translate(0,8px)}
 .hxp .an{position:absolute;transform:translate(-100%,-100%);padding:0 12px 10px 0;font-size:13px;color:rgba(235,235,245,.70);white-space:nowrap}
 .hxp .an b{color:#FFFFFF;font-size:15px;font-weight:700;margin-right:3px}
+.hxp .a1{left:0;width:max-content;transform:translateY(-100%);padding-right:0;text-align:right}
 .hxp .a2{transform:translate(-100%,0);padding:12px 14px 0 0}
 .hxp .cx{position:absolute;width:0;border-left:1.5px dashed #FF9230;opacity:.8}
 .hxp .cxl{position:absolute;transform:translate(8px,2px);font-size:12px;font-weight:600;color:#FF9230;white-space:nowrap}
@@ -276,6 +277,7 @@
 .hxp .ph h2{font-size:20px;font-weight:700}
 .hxp .grp .ph h2{font-size:20px;font-weight:700}
 .hxp .hcap{font-size:13px;color:rgba(235,235,245,.70);margin-top:3px;line-height:1.45}
+.hxp .decision-note{margin-top:8px}
 .hxp .ctl{display:flex;gap:10px;align-items:center}
 .hxp .prose p{font-size:14px;max-width:72ch;color:rgba(235,235,245,.70);line-height:1.5}
 .hxp .prose p+p{margin-top:10px}

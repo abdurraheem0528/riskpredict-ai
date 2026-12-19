@@ -11,7 +11,7 @@ import { ErrorState } from '../../ui/parts';
 import { exportBrief } from '../../app/exportBrief';
 import { isReadOnlyRole, useSession } from '../../app/Session';
 import { money, reachWords } from './model';
-import { DAY, HELD_UP, forecast, shortDate, summary } from './overview';
+import { DAY, DECISION_SAMPLE_NOTE, HELD_UP, forecast, shortDate, summary } from './overview';
 import { Chev, SEV, SevGlyph } from './parts';
 import { Chart, ChartKey } from './Chart';
 import { DecisionActions, agoWords } from './Decide';
@@ -177,7 +177,8 @@ function Recommendations({ x }: { x: ReturnType<typeof useExec> }) {
     .filter((h) => h.rec).sort((a, b) => b.d.at - a.d.at);
   return <div className="cols c-recs">
     <section aria-labelledby="h-recs"><div className="ph"><div><h2 id="h-recs">What the AI suggests</h2>
-      <p className="hcap">One step for each of your {x.decisions.length} highest risks, highest first. You can undo a decision for 24 hours.</p></div></div>
+      <p className="hcap">One step for each of your {x.decisions.length} highest risks, highest first. You can undo a decision for 24 hours.</p>
+      {x.decisions.length > 0 && <p className="hcap decision-note">{DECISION_SAMPLE_NOTE}</p>}</div></div>
       <ol className="grp list recs">
         {x.decisions.map((d) => <li key={d.risk.id} className="rec"><span className="rn num">{d.rank}</span>
           <div className="rb"><h3>{d.step}</h3>
@@ -188,7 +189,7 @@ function Recommendations({ x }: { x: ReturnType<typeof useExec> }) {
               <div><dt>Owner</dt><dd>{d.owner ?? 'Not assigned'}</dd></div>
               <div><dt>Held up in similar cases</dt><dd>{HELD_UP.share}%</dd></div>
             </dl></div>
-            <DecisionActions id={d.risk.id} wide={false} state={x.decided[d.risk.id]} due={shortDate(d.due)} onDecide={(v) => x.decide(d.risk.id, v)} />
+            <DecisionActions id={d.risk.id} wide={false} state={x.decided[d.risk.id]} onDecide={(v) => x.decide(d.risk.id, v)} />
           </div></li>)}
         {!x.decisions.length && <li className="pad"><p className="hcap">No suggestions: there are no open risks.</p></li>}
       </ol></section>
@@ -198,7 +199,6 @@ function Recommendations({ x }: { x: ReturnType<typeof useExec> }) {
           <small>{h.d.status === 'accepted' ? 'Accepted' : 'Declined'} by you {agoWords(new Date(h.d.at).toISOString())}{h.d.reason ? `. Reason: ${h.d.reason}` : ''}</small></span></li>)}
         {!history.length && <li className="pad"><p className="hcap">Decisions you make appear here.</p></li>}
       </ul>
-      <p className="foot">Owners, dates and the share each step cuts are sample values. Your decisions are kept in this browser for now.</p>
     </section>
   </div>;
 }

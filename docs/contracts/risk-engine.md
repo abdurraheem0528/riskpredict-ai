@@ -1146,8 +1146,8 @@ the inputs applied. It writes nothing; the API stores the result in `biz.scenari
   `z = ln(1 + pct/100) / spread`, where `spread` is the robust spread
   (1.4826 × MAD) of the pair's daily log returns over the last 90 days, the way stored
   anomalies are scored. `|z| < 3.5` adds nothing. No recent history → `ScenarioError`.
-* `SanctionsShock` → a hypothetical `sanction.designation` with the entity's own name
-  and countries, screened like any OFAC row.
+* `SanctionsShock` → a hypothetical `sanction.designation` with a supplier's or customer's
+  name and countries, screened like any OFAC row. Other entity kinds return `ScenarioError`.
 * `entity_overrides` change or drop entities before scoring; dropping a supplier also
   changes the other suppliers' spend shares.
 * `changes` lists fingerprints whose score differs (by at least 0.1), largest absolute
