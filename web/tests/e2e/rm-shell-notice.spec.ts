@@ -34,4 +34,8 @@ test('a late feed stays in view without intercepting a real Assistant Send tap',
   await expect(panel.getByRole('article', { name: 'What-if result' })).toBeVisible();
   expect(messages).toEqual([question]);
   await expect(notice).toBeVisible();
+  await notice.getByRole('button', { name: 'Dismiss feed notice' }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(panel.getByRole('article', { name: 'What-if result' })).toBeVisible();
+  expect(messages).toEqual([question]);
 });

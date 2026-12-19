@@ -329,13 +329,20 @@ test.describe('active workspace', () => {
     await expect(page.locator('.mapbox[data-hover-routes], .mapbox[data-whatif-routes]')).toHaveCount(0);
     await expect(page.locator('.msite.home')).toHaveCount(1);
     if (!phone) {
-      // the card: on the stage under the toolbar (56), 16 from its right and top, 400 wide (380 at
-      // 1500 and under), only as tall as it needs before anything is asked
-      const box = await page.locator('aside.chat').evaluate((e) => {
+      // The card keeps its 16px stage insets. A late-feed notice has its own in-flow row;
+      // dismissing it restores the original position under the 56px toolbar.
+      const card = page.locator('aside.chat');
+      const notice = page.getByRole('status').filter({ hasText: 'NewsData isn’t reporting.' });
+      await expect(notice).toBeVisible();
+      const floor = await notice.evaluate((node) => node.getBoundingClientRect().bottom);
+      const box = await card.evaluate((e) => {
         const r = e.getBoundingClientRect();
         return { right: innerWidth - r.right, top: r.top, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius, fits: innerHeight - r.bottom >= 12 };
       });
-      expect(box).toEqual({ right: 16, top: 72, width: info.project.use.viewport!.width > 1500 ? 400 : 380, radius: '12px', fits: true });
+      expect(box).toEqual({ right: 16, top: floor + 16, width: info.project.use.viewport!.width > 1500 ? 400 : 380, radius: '12px', fits: true });
+      await notice.getByRole('button', { name: 'Dismiss feed notice' }).click();
+      await expect(notice).toHaveCount(0);
+      await expect.poll(() => card.evaluate((node) => node.getBoundingClientRect().top)).toBe(72);
     }
     await shot(page, '4-briefing', info.project.name);
 

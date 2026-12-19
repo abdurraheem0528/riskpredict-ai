@@ -44,7 +44,8 @@
 }
 .hx.rm .rm-state-notice p { margin: 0; }
 .hx.rm .rm-state-notice :is(svg, a, button) { flex: none; }
-.hx.rm .rm-state-notice svg { color: #ffae63; }
+.hx.rm .rm-state-notice > svg { color: #ffae63; }
+.hx.rm .rm-dismiss-late { padding-inline: 12px; margin-left: auto; }
 .hx.rm .rm-state-page {
   background: #111214; color: #fff; position: absolute; inset: 0;
   display: grid; align-items: center; justify-items: center; padding: 24px; overflow: auto;

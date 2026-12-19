@@ -13,6 +13,7 @@ export function RiskManagerNotice({ showLate }: { showLate: boolean }) {
   const client = useQueryClient();
   const health = useFeedHealth();
   const [online, setOnline] = useState(() => navigator.onLine);
+  const [dismissedFeed, setDismissedFeed] = useState<string | null>(null);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('offline', update);
@@ -23,7 +24,9 @@ export function RiskManagerNotice({ showLate }: { showLate: boolean }) {
     };
   }, []);
   const feeds = feedSummary(health.data);
-  const stale = showLate && !health.isError && feeds.down.length;
+  const feedStatus = feeds.down.map((feed) => `${feed.source}:${feed.status}:${feed.last_success_at ?? ''}`).sort().join('|');
+  const stale = showLate && !health.isError && feedStatus && dismissedFeed !== feedStatus;
+  useEffect(() => { if (!feedStatus) setDismissedFeed(null); }, [feedStatus]);
   if (!online) return (
     <div className="rm-state-notice rm-offline" role="status">
       <Icon name="warning" />
@@ -37,6 +40,8 @@ export function RiskManagerNotice({ showLate }: { showLate: boolean }) {
       <p><strong>{feeds.down.length === 1 ? `${feedName(feeds.down[0].source)} isn’t reporting.` : `${feeds.down.length} feeds aren’t reporting.`}</strong>{' '}
         Related data may be out of date. {feeds.live} of {feeds.total} feeds reported at the last check.</p>
       <Link className="rm-state-button" to={FEEDS}>View feeds</Link>
+      <button type="button" className="rm-state-button rm-dismiss-late" aria-label="Dismiss feed notice"
+        onClick={() => setDismissedFeed(feedStatus)}><Icon name="close" /></button>
     </div>
   ) : null;
 }
