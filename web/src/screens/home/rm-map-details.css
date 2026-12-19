@@ -1,0 +1,21 @@
+/* RM-Map-details: show one selected map item at a time on the existing map. */
+.hx.rm .map-point-details {
+  top:16px; left:16px; width:min(320px,calc(100% - 32px)); z-index:4; gap:9px;
+  padding:12px 16px 16px; max-height:min(48vh,calc(100% - 32px));
+  border-radius:14px; background:#1c1d20; color:#fff; box-shadow:0 0 0 1px rgba(84,84,88,.55);
+}
+.hx.rm .map-point-details h2 { font-size:16px; line-height:1.35; overflow-wrap:anywhere }
+.hx.rm .map-point-details .ib { border-radius:8px }
+.hx.rm .map-point-details p, .hx.rm .map-point-details li { color:rgba(235,235,245,.72); line-height:1.45 }
+.hx.rm .map-point-risk { display:flex; align-items:center; gap:7px }
+.hx.rm .map-point-risk svg { flex:none }
+.hx.rm .map-point-details .map-point-action { min-height:32px; padding-inline:14px; border-radius:18px; align-self:flex-start }
+.hx.rm .map-point-routes { width:100%; padding:10px 12px; border-radius:10px; background:#2a2b2f }
+.hx.rm .map-point-routes h3 { margin:0 0 6px; font-size:12px; font-weight:600 }
+.hx.rm .map-point-routes ul { padding:0; list-style:none }
+.hx.rm .map-point-routes li + li { margin-top:4px }
+.hx.rm .map-point-details :is(button,a):focus-visible { outline:2px solid #fff; outline-offset:-2px }
+@media (max-width:760px) {
+  .hx.rm .map-point-details { top:12px; left:12px; width:min(320px,calc(100% - 80px)); max-height:min(34dvh,calc(100% - 130px)) }
+  .hx.rm .map-point-details .map-point-action, .hx.rm .map-point-details .ib { min-height:44px }
+}

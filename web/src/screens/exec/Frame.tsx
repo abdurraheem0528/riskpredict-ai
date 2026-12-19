@@ -12,6 +12,7 @@ import { useFeedHealth, useRiskSummary } from '../../api/queries';
 import { feedSummary } from '../../lib/feeds';
 import { PORTAL_META } from '../../api/portal';
 import { exportBrief } from '../../app/exportBrief';
+import { ManagerCopyLink, ManagerExport } from '../../app/ManagerBriefActions';
 import { fmtInt, initials } from '../../lib/format';
 import { DASHBOARD_PATH, Link, navigate, useLocation } from '../../lib/router';
 import './workspace.css';
@@ -242,12 +243,11 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
         </div>
         <div className="tg3">
           {manager && <FeedChip broken={broken} />}
-          <button type="button" className="srch" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
+          <button type="button" className="srch" aria-label="Ask or search" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
             <Glyph name="search" size={15} /><span>Ask or search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <button type="button" className="hib srch-ic" aria-label="Ask or search" onClick={onJump}><Glyph name="search" /></button>
-          <ShareAction />
-          <ExportAction label={manager ? 'Export brief' : 'Export…'} />
+          {manager ? <><ManagerCopyLink /><ManagerExport /></> : <><ShareAction /><ExportAction label="Export…" /></>}
         </div>
       </header>
       <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + active + workspace.id}>{children}</div>

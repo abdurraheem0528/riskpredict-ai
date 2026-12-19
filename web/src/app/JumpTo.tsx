@@ -1,47 +1,67 @@
 // Jump to · ⌘K (System-Nav): risks, entities and actions in one search. Dims the map,
 // never replaces it. ↑↓ to move, ↵ to open, esc to close.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { Icon } from '../ui/Icon';
-import { navigate } from '../lib/router';
+import { Icon, type IconName } from '../ui/Icon';
+import { DASHBOARD_PATH, executivePath, navigate, useLocation } from '../lib/router';
 import { useEntities, useRisks } from '../api/queries';
-import { KINDS, levelOf, scoreText } from '../lib/format';
+import { KINDS, LEVELS, levelOf, scoreText } from '../lib/format';
 import { useSession } from './Session';
 import { useWorkspaceState } from './TopBar';
+import { useChokepoints } from '../map/Chokepoints';
+import './rm-jump.css';
 
-type Row = { key: string; group: string; label: string; hint?: string; pill?: number; go: () => void };
+type Row = { key: string; group: string; label: string; hint?: string; icon?: IconName; pill?: number; go: () => void };
+
+function highlight(label: string, needle: string) {
+  const at = needle ? label.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return label;
+  return <>{label.slice(0, at)}<mark>{label.slice(at, at + needle.length)}</mark>{label.slice(at + needle.length)}</>;
+}
 
 export function JumpTo({ onClose }: { onClose: () => void }) {
   const { workspace } = useSession();
+  const { path, query } = useLocation();
+  const manager = !executivePath(path, query);
+  const chokepoints = useChokepoints();
   const { ready } = useWorkspaceState();
   const [q, setQ] = useState('');
   const [debounced, setDebounced] = useState('');
   const [sel, setSel] = useState(0);
   const input = useRef<HTMLInputElement>(null);
+  const dismiss = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 180);
     return () => clearTimeout(t);
   }, [q]);
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    const prior = document.activeElement;
+    input.current?.focus();
+    return () => { if (prior instanceof HTMLElement && prior.isConnected) prior.focus(); };
+  }, []);
 
   const risks = useRisks(workspace.id, { limit: 50 });
   const entities = useEntities(workspace.id, debounced, ready && debounced.length > 1);
 
+  const needle = q.trim().toLowerCase();
   const rows = useMemo<Row[]>(() => {
-    const needle = q.trim().toLowerCase();
     const out: Row[] = [];
     const rs = (risks.data?.pages.flatMap((p) => p.items) ?? [])
       .filter((r) => !needle || r.title.toLowerCase().includes(needle) || r.entity.name.toLowerCase().includes(needle))
       .slice(0, needle ? 6 : 4);
-    for (const r of rs) out.push({ key: `r:${r.id}`, group: 'Risks', label: r.title, hint: r.entity.name, pill: r.score, go: () => navigate(`/risks/${r.id}`) });
-    if (debounced.length > 1)
+    for (const r of rs) out.push({ key: `r:${r.id}`, group: 'Risks', label: r.title, hint: r.entity.name, icon: 'warning', pill: r.score, go: () => navigate(`/risks/${r.id}`) });
+    if (debounced === q.trim() && debounced.length > 1)
       for (const e of (entities.data?.items ?? []).slice(0, 5))
         out.push({
           key: `e:${e.id}`,
-          group: 'Your entities',
+          group: manager ? 'Suppliers and other entities' : 'Your entities',
+          icon: 'overview',
           label: e.name,
           hint: `${KINDS[e.kind].one}${e.open_risk_count ? ` · ${e.open_risk_count} open ${e.open_risk_count === 1 ? 'risk' : 'risks'}` : ''}`,
           go: () => navigate(`/register?entity=${e.id}`),
         });
+    const places = manager && ready && needle.length > 1 ? chokepoints.filter((cp) => cp.name.toLowerCase().includes(needle)).slice(0, 4) : [];
+    for (const cp of places) out.push({ key: `p:${cp.id}`, group: 'Places', label: cp.name, hint: 'Chokepoint · show on the map', icon: 'fit', go: () => navigate(`${DASHBOARD_PATH}?gate=${encodeURIComponent(cp.id)}`) });
     const actions: Row[] = [
       { key: 'a:connect', group: 'Actions', label: 'Connect a source', go: () => navigate('/connect') },
       ...(ready
@@ -53,21 +73,34 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
         : []),
     ];
     out.push(...actions.filter((a) => !needle || a.label.toLowerCase().includes(needle)));
+    for (const cp of places.slice(0, 2)) out.push({ key: `whatif:${cp.id}`, group: 'Pages', label: `Run a what-if for ${cp.name}`, hint: 'Scenarios', icon: 'scenarios', go: () => navigate(`/scenarios?gate=${encodeURIComponent(cp.id)}`) });
+    if (manager && ready && needle.length > 1) out.push({
+      key: 'ask', group: 'Ask RiskPredict AI', label: `Ask RiskPredict AI “${q.trim()}”`, hint: 'Send this question to the assistant', icon: 'signals',
+      go: () => navigate(`${DASHBOARD_PATH}?ask=${encodeURIComponent(q.trim().slice(0, 1000))}`),
+    });
     return out;
-  }, [q, debounced, risks.data, entities.data, ready]);
+  }, [q, needle, debounced, risks.data, entities.data, ready, chokepoints, manager]);
 
   useEffect(() => setSel(0), [q]);
+  const selected = Math.min(sel, Math.max(0, rows.length - 1));
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [selected]);
 
   const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown') {
+    if (e.key === 'Tab') {
       e.preventDefault();
-      setSel((s) => Math.min(rows.length - 1, s + 1));
-    } else if (e.key === 'ArrowUp') {
+      if (document.activeElement === input.current) dismiss.current?.focus();
+      else input.current?.focus();
+    } else if (e.key === 'ArrowDown' && e.target === input.current) {
+      e.preventDefault();
+      setSel((s) => Math.min(Math.max(0, rows.length - 1), s + 1));
+    } else if (e.key === 'ArrowUp' && e.target === input.current) {
       e.preventDefault();
       setSel((s) => Math.max(0, s - 1));
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && e.target === input.current) {
       e.preventDefault();
-      const r = rows[sel];
+      const r = rows[selected];
       if (r) {
         onClose();
         r.go();
@@ -82,7 +115,7 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
   return (
     <>
       <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <div className="palette" role="dialog" aria-modal="true" aria-label="Jump to" onKeyDown={onKey}>
+      <div className={`palette${manager ? " rm-jump" : ""}`} role="dialog" aria-modal="true" aria-label="Jump to" onKeyDown={onKey}>
         <div className="ph">
           <Icon name="search" size={20} stroke={1.25} />
           <input
@@ -94,11 +127,12 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
             role="combobox"
             aria-expanded="true"
             aria-controls="jump-list"
-            aria-activedescendant={rows[sel] ? `jump-${sel}` : undefined}
+            maxLength={1000}
+            aria-activedescendant={rows[selected] ? `jump-${selected}` : undefined}
           />
-          <span className="kbd">esc</span>
+          <button ref={dismiss} type="button" className="jump-dismiss" aria-label="Close Jump to" onClick={onClose}><span className="kbd" aria-hidden="true">esc</span><Icon name="close" size={16} /></button>
         </div>
-        <div className="pl" id="jump-list" role="listbox" aria-label="Results">
+        <div ref={list} className="pl" id="jump-list" role="listbox" aria-label="Results">
           {rows.length === 0 && <div className="t13" style={{ padding: '14px 18px' }}>Nothing matches “{q}”.</div>}
           {rows.map((r, i) => {
             const head = r.group !== lastGroup ? <div className="mh" key={`h:${r.group}`}>{r.group}</div> : null;
@@ -110,7 +144,8 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
                 id={`jump-${i}`}
                 type="button"
                 role="option"
-                aria-selected={i === sel}
+                aria-selected={i === selected}
+                tabIndex={-1}
                 className="mi"
                 onMouseMove={() => setSel(i)}
                 onClick={() => {
@@ -118,18 +153,20 @@ export function JumpTo({ onClose }: { onClose: () => void }) {
                   r.go();
                 }}
               >
+                {manager && <Icon name={r.icon ?? 'register'} size={18} />}
                 <span className="mt">
-                  <span title={r.label}>{r.label}</span>
-                  {r.hint && <small title={r.hint}>{r.hint}</small>}
+                  <span title={r.label}>{manager ? highlight(r.label, needle) : r.label}</span>
+                  {r.hint && <small title={r.hint}>{manager ? highlight(r.hint, needle) : r.hint}</small>}
                 </span>
                 <span style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flex: 'none' }}>
-                  {r.pill != null && <span className={`pill sm l-${levelOf(r.pill)}`}>{scoreText(r.pill)}</span>}
-                  {i === sel && <span className="kbd">↵</span>}
+                  {r.pill != null && <span className={`pill sm l-${levelOf(r.pill)}`}>{scoreText(r.pill)}{manager && ` ${LEVELS[levelOf(r.pill)].name}`}</span>}
+                  {i === selected && <span className="kbd">↵</span>}
                 </span>
               </button>,
             ];
           })}
         </div>
+        {manager && <div className="jump-keys" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>}
       </div>
     </>
   );

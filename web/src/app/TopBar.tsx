@@ -12,6 +12,7 @@ import { Link, navigate, useLocation } from '../lib/router';
 import { useAlerts, useConnections, useFeedHealth, useRiskSummary, useSources } from '../api/queries';
 import { feedSummary } from '../lib/feeds';
 import { exportBrief } from './exportBrief';
+import './rm-menus.css';
 import { api, unwrap } from '../api/client';
 import { signOut } from '../api/auth';
 import { disableMfa, PORTAL_META, setupMfa, verifyMfa, type MfaSetupResponse } from '../api/portal';
@@ -401,7 +402,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
         <Icon name="expand" size={12} stroke={1.75} className="chv" />
       </button>
       {open && (
-        <div className="menu l" role="menu" aria-label="Workspaces">
+        <div className="menu l rm-workspace-menu" role="menu" aria-label="Workspaces">
           <span className="mh">Workspaces</span>
           {memberships.map((m) => (
             <button
@@ -480,10 +481,10 @@ export function AccountMenu({
     <div style={{ position: 'relative' }} ref={ref}>
       <button type="button" className="cap glass acct" aria-label={unread ? `Account, ${unread} unread alerts` : 'Account'} aria-expanded={open} aria-haspopup="true" onClick={onToggle} style={{ position: 'relative' }}>
         {label}
-        {unread > 0 && <span className="rdot" style={{ position: 'absolute', top: 0, right: 0, boxShadow: '0 0 0 2px var(--bar)' }} aria-hidden="true" />}
+        {unread > 0 && <span className="rdot rm-alert-count" style={{ position: 'absolute', top: 0, right: 0, boxShadow: '0 0 0 2px var(--bar)' }} aria-hidden="true"><span>{unread > 99 ? '99+' : unread}</span></span>}
       </button>
       {open && (
-        <div className="menu r" role="menu" aria-label="Account">
+        <div className="menu r rm-account-menu" role="menu" aria-label="Account">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 18px 8px' }}>
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.display_name ?? user.email}</span>
             {user.display_name && <span className="t12" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</span>}
@@ -542,7 +543,7 @@ export function AccountMenu({
                   key={a.id}
                   type="button"
                   role="menuitem"
-                  className="mi"
+                  className={`mi rm-alert-row${done ? ' resolved' : !a.read_at ? ' unread' : ''}`}
                   style={{ alignItems: 'flex-start', padding: '8px 12px', flexDirection: 'column', gap: 2, justifyContent: 'center', flex: 'none' }}
                   onClick={() => {
                     onClose();
@@ -552,7 +553,7 @@ export function AccountMenu({
                 >
                   <span style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
                     {!a.read_at && !done && <span className={a.severity === 'critical' ? 'rdot' : `gdot${a.severity === 'info' ? ' dot-info' : a.severity === 'warning' ? ' dot-warn' : ''}`} aria-hidden="true" />}
-                    <span className={done ? 'muted' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{a.title}</span>
+                    <span className={done ? 'muted rm-alert-title' : 'rm-alert-title'} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{a.title}</span>
                   </span>
                   <small>{done ? `${a.risk_status === 'resolved' ? 'Resolved' : 'Dismissed'} · ` : ''}{ago(a.created_at)}</small>
                 </button>

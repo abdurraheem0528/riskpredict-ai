@@ -51,3 +51,24 @@
 .hx.rm .risk-detail .sfoot .b { height:40px; border-radius:20px; font-size:14px }
 .hx.rm .risk-detail .sfoot .b.pri { background:#fff; color:#000 }
 .hx.rm .risk-detail .sfoot .b.sec2 { background:#2A2B2F; color:#fff }
+
+/* Compact windows keep the 460px grouped panel but reserve room for one step and
+   one report before falling back to scrolling. The full-size board and phone sheet
+   keep their own spacing and all additional items remain reachable with their toggles. */
+@media (min-width: 761px) and (max-width: 1400px), (min-width: 761px) and (max-height: 850px) {
+  .hx.rm .risk-detail .sbody.rbody { gap:10px; padding-bottom:10px }
+  .hx.rm .risk-detail .rd-top { gap:6px !important }
+  .hx.rm .risk-detail .rd-why { font-size:14px; line-height:1.4 }
+  .hx.rm .risk-detail .rd-score { gap:6px !important }
+  .hx.rm .risk-detail .rd-sc .figxl { font-size:48px }
+  .hx.rm .risk-detail .rd-sc { row-gap:4px !important }
+  .hx.rm .risk-detail .rd-chip { height:22px }
+  .hx.rm .risk-detail .rd-score .scale { gap:4px }
+  .hx.rm .risk-detail .rcpt { padding:2px 12px }
+  .hx.rm .risk-detail .rcpt .rl { grid-template-columns:72px minmax(0,1fr); padding:5px 0 }
+  .hx.rm .risk-detail .rcpt .rl > :nth-child(3) { line-height:16px }
+  .hx.rm .risk-detail .rd-steps, .hx.rm .risk-detail .rd-news { gap:6px !important }
+  .hx.rm .risk-detail .rsteps { padding:4px }
+  .hx.rm .risk-detail .rsteps li { padding:7px 8px }
+  .hx.rm .risk-detail .rnews .ni { padding:8px 10px }
+}
