@@ -19,7 +19,7 @@ import { useRisks, type Risk } from '../../api/queries';
 import { errorText } from '../../api/errors';
 import { canManageCompliance, isReadOnlyRole, useSession } from '../../app/Session';
 import { useToast } from '../../app/Toast';
-import { ago, fmtInt } from '../../lib/format';
+import { ago, fmtInt, fmtUtcTimestamp } from '../../lib/format';
 import { Icon } from '../../ui/Icon';
 import { ErrorState, SkeletonRows } from '../../ui/parts';
 import {
@@ -1648,7 +1648,7 @@ function Audit({
           <table className="p-tbl">
             <thead>
               <tr>
-                <th>Timestamp</th>
+                <th>Timestamp (UTC)</th>
                 <th>Actor</th>
                 <th>Action</th>
                 <th>Target</th>
@@ -1658,10 +1658,7 @@ function Audit({
             <tbody>
               {rows.map((a) => (
                 <tr key={a.id}>
-                  <td className="num">
-                    {fmtShortDate(a.createdAt)}
-                    <small>{a.createdAt ? new Date(a.createdAt).toISOString().slice(11, 16) : ''}</small>
-                  </td>
+                  <td className="num">{fmtUtcTimestamp(a.createdAt)}</td>
                   <td>
                     <b>{a.actorName}</b>
                     {a.actorEmail && a.actorEmail !== a.actorName ? <small>{a.actorEmail}</small> : null}

@@ -30,7 +30,7 @@ from typing import Any, Mapping, Sequence
 from uuid import UUID
 
 from engine.config import DEFAULT_CONFIG, EngineConfig
-from engine.core import ENGINE_VERSION, assess
+from engine.core import ENGINE_VERSION, assess, has_key
 from engine.models import Anomaly, Assessment, Entity, FeedEvent, FeedSnapshot, rfc3339
 from engine import scoring as S
 from engine.scoring import CATEGORIES
@@ -295,6 +295,8 @@ def shock_feeds(inputs: ScenarioInputs, entities: Sequence[Entity], feeds: FeedS
             e = by_id.get(s.entity_id)
             if e is None:
                 raise ScenarioError(f"shock {i}: entity not found in this workspace")
+            if not has_key(e, "name"):
+                raise ScenarioError(f"shock {i}: choose a supplier or customer for a sanctions scenario")
             events.append(FeedEvent(
                 source="scenario", raw_id=raw_id, type="sanction.designation", title=f"Scenario: {e.name} designated",
                 published_at=now, first_seen_at=now, countries=e.countries,

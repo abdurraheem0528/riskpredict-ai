@@ -4,8 +4,8 @@
 //
 // Live from the API: today's score, every risk, place, supplier, spend, feed and the compliance
 // index. Sample, from ./demo and ./overview (the API has none yet): the past scores (only the
-// days the workspace has existed), the forecast, model accuracy, and decision owners and dates. Decisions are kept in
-// this browser until the API stores an executive's decisions. The footnote says so.
+// days the workspace has existed), the forecast, model accuracy, and decision details.
+// Decisions are kept in this browser until the API stores an executive's decisions.
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useFeedHealth } from '../../api/queries';
@@ -16,7 +16,7 @@ import { Link } from '../../lib/router';
 import { rowPlace } from '../../ui/rows';
 import { ErrorState } from '../../ui/parts';
 import { money, reachWords } from './model';
-import { ACCURACY, HELD_UP, change30, drivers, forecast, levelCountText, levelCounts, shortDate, summary } from './overview';
+import { ACCURACY, DECISION_SAMPLE_NOTE, HELD_UP, change30, drivers, forecast, levelCountText, levelCounts, shortDate, summary } from './overview';
 import { Chev, Define, Down, Late, Note, SEV, SevGlyph, Up } from './parts';
 import { Chart, ChartKey, spanWords } from './Chart';
 import { DecisionActions, agoWords } from './Decide';
@@ -48,12 +48,13 @@ function DecisionCard({ d, x, next, waiting, onNext, onDecide }: {
         Of {HELD_UP.of} past recommendations like this one, {HELD_UP.worked} cut the loss they targeted. Sample figure until the model reports its record.
       </Define>
       <p className="dt">{d.why}</p>
+      <p className="hcap decision-note">{DECISION_SAMPLE_NOTE}</p>
       <dl className="dm">
         <div><dt>Cuts exposure, a year</dt><dd>{d.cut > 0 && x.atRisk > 0 ? `${money(d.cut, x.spend.currency)} of ${money(x.atRisk, x.spend.currency)}` : 'Not estimated yet'}</dd></div>
         <div><dt>Decide by</dt><dd>{shortDate(d.due)}</dd></div>
         <div><dt>Owner</dt><dd>{d.owner ?? 'Not assigned'}</dd></div>
       </dl>
-      <DecisionActions id={d.risk.id} state={state} due={shortDate(d.due)} onDecide={onDecide} />
+      <DecisionActions id={d.risk.id} state={state} onDecide={onDecide} />
     </li>
     {state && next && <li><button type="button" className="row hmore" onClick={onNext}>
       <span className="rt"><b>Next: {next.step}</b><small>{waiting === 1 ? '1 decision waiting' : `${waiting} decisions waiting`}</small></span><Chev />
@@ -153,7 +154,7 @@ export function Overview() {
           <Metric wide label="Where risks sit" to="/executive?panel=brief" value={fmtInt(x.storyCount)} unit={x.storyCount === 1 ? 'risk' : 'risks'}
             delta={<span className="md">{levelCountText(counts)}</span>} />
         </section>
-        <p className="foot">Today’s score, risks, suppliers, spend and compliance are live. The forecast, decision owners and due dates are estimates for now. Your decisions are saved in this browser.</p>
+        <p className="foot">Today’s score, risks, suppliers, spend and compliance are live. The forecast is illustrative.</p>
       </div>
 
       <div className="rcol">

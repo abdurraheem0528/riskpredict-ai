@@ -2918,7 +2918,7 @@ components:
         pct_change: {type: number, minimum: -90, maximum: 500}
     SanctionsShock:
       type: object
-      description: Treat an entity as newly designated
+      description: Treat a supplier or customer as newly designated
       required: [type, entity_id]
       properties:
         type: {type: string, enum: [sanction]}

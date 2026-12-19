@@ -2087,7 +2087,7 @@ export interface components {
             base_currency?: components["schemas"]["Currency"];
             pct_change: number;
         };
-        /** @description Treat an entity as newly designated */
+        /** @description Treat a supplier or customer as newly designated */
         SanctionsShock: {
             /**
              * @description discriminator enum property added by openapi-typescript

@@ -4,7 +4,7 @@ import { feedName } from './format';
 type SourceHealth = components['schemas']['SourceHealth'];
 type Health = { sources: SourceHealth[] };
 
-/** Live: the last run worked (ok, or ran and found nothing new). Anything else is down. */
+/** A feed reported when its last run completed, found nothing new, or supplied a partial update. */
 export const isLive = (s: SourceHealth) => s.status === 'ok' || s.status === 'empty' || s.status === 'partial';
 
 const STATUS_TEXT: Record<SourceHealth['status'], string> = {

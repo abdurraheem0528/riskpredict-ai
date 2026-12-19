@@ -62,23 +62,28 @@ export function Main() {
   const health = useFeedHealth();
   const { broken } = useWorkspaceState();
 
-  const all = useMemo(() => risks.data?.pages.flatMap((p) => p.items) ?? [], [risks.data]);
+  const waiting = risks.isPending || risks.isPlaceholderData;
+  const all = useMemo(() => (waiting ? [] : risks.data?.pages.flatMap((p) => p.items) ?? []), [risks.data, waiting]);
   // The search narrows the rows already loaded: the risk in words, the place, what it reaches.
-  const items = useMemo(() => {
+  const searched = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const bySeverity = levels.size ? all.filter((r) => levels.has(levelOf(r.score))) : all;
-    if (!t) return bySeverity;
-    return bySeverity.filter((r) => [riskStatement(r, countryName), r.entity.name, ...r.story.entities.map((e) => e.name)].some((x) => x.toLowerCase().includes(t)));
-  }, [all, q, levels]);
+    if (!t) return all;
+    return all.filter((r) => [riskStatement(r, countryName), r.entity.name, ...r.story.entities.map((e) => e.name)].some((x) => x.toLowerCase().includes(t)));
+  }, [all, q]);
+  const items = useMemo(() => (levels.size ? searched.filter((r) => levels.has(levelOf(r.score))) : searched), [searched, levels]);
   const levelCounts = useMemo(() => {
     const c: Record<Level, number> = { crit: 0, high: 0, med: 0, low: 0 };
-    for (const r of all) c[levelOf(r.score)] += 1;
+    for (const r of searched) c[levelOf(r.score)] += 1;
     return c;
-  }, [all]);
+  }, [searched]);
+  const statusCounts = useMemo(() => {
+    if (waiting) return {};
+    return Object.fromEntries(statuses.map((status) => [status, items.filter((r) => r.status === status).length]));
+  }, [items, statuses, waiting]);
   const nFilters = filterCount(levels, statuses);
   // After a live update: rows slide to their new place, enter, leave, and the changed one flashes.
   // A row under the pointer loads its risk so the titles can transition together.
-  const motion = useListMotion(risks.data ? items : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
+  const motion = useListMotion(risks.data && !waiting ? items : undefined, (r) => r.id, (r) => [r.id, r.story.key]);
 
   const placedEntities = usePlaced(entities.data);
   // Feed signals that matched nothing of yours: quiet grey dots that fade with age.
@@ -163,17 +168,22 @@ export function Main() {
   const toggle = (m: 'cat' | 'sort' | 'filters') => setMenu((v) => (v === m ? null : m));
   const stopSelecting = () => { setSelecting(false); setPicked(new Set()); };
   const sevNames = LEVEL_ORDER.filter((l) => levels.has(l)).map((l) => LEVELS[l].name).join(', ');
+  const openTotal = `${fmtInt(open)} open ${open === 1 ? 'risk' : 'risks'}`;
+  const shownTotal = usualStatus
+    ? `${fmtInt(items.length)} of ${fmtInt(open)} risks shown`
+    : `${fmtInt(items.length)} ${items.length === 1 ? 'risk' : 'risks'} shown`;
+  const showOpenTotal = !entityFilter && !selecting && !q.trim() && !levels.size && usualStatus && !!summary.data && !waiting;
   const sub = entityFilter
     ? (focusName ?? 'One entity')
-    : risks.isPending
+    : waiting
       ? 'Loading risks'
       : !summary.data
         ? '\u00a0'
         : selecting
-          ? `${fmtInt(open)} open ${open === 1 ? 'risk' : 'risks'} · ${fmtInt(picked.size)} selected`
-          : q.trim() || levels.size
-            ? `${fmtInt(items.length)} of ${fmtInt(open)} risks shown${sevNames ? ` · ${sevNames}` : ''}`
-            : `${fmtInt(open)} open ${open === 1 ? 'risk' : 'risks'} · ${sort === '-score' ? 'highest first' : 'newest first'}`;
+          ? `${usualStatus ? openTotal : shownTotal} · ${fmtInt(picked.size)} selected`
+          : q.trim() || levels.size || !usualStatus
+            ? `${shownTotal}${sevNames ? ` · ${sevNames}` : ''}`
+            : `${openTotal} · ${sort === '-score' ? 'highest first' : 'newest first'}`;
 
   return (
     <>
@@ -190,9 +200,9 @@ export function Main() {
             <div>
               <h1 aria-label="Risks to your business">Risks<span className="rmp-wide"> to your business</span></h1>
               <p className="risk-feed-sub" title={entityFilter ? (focusName ?? undefined) : undefined}>
-                <span className={!entityFilter && !selecting && !q.trim() && !levels.size && usualStatus && summary.data && !risks.isPending ? 'rmp-wide' : undefined}>{sub}</span>
-                {!entityFilter && !selecting && !q.trim() && !levels.size && usualStatus && summary.data && !risks.isPending &&
-                  <span className="rmp-narrow">{fmtInt(open)} open {open === 1 ? 'risk' : 'risks'} to your business</span>}
+                <span className={showOpenTotal ? 'rmp-wide' : undefined}>{sub}</span>
+                {showOpenTotal &&
+                  <span className="rmp-narrow">{openTotal} to your business</span>}
               </p>
             </div>
             <div className="risk-feed-actions">
@@ -246,9 +256,10 @@ export function Main() {
               {menu === 'filters' && (
                 <FiltersMenu
                   levels={levels}
-                  levelCounts={levelCounts}
+                  levelCounts={waiting ? {} : levelCounts}
                   statuses={statuses}
-                  statusCounts={summary.data?.by_status ?? {}}
+                  statusCounts={statusCounts}
+                  partial={risks.hasNextPage}
                   onLevel={(l) => setLevels((prev) => toggled(prev, l))}
                   onStatus={(st) => setStatuses((prev) => (prev.includes(st) ? (prev.length > 1 ? prev.filter((x) => x !== st) : prev) : [...prev, st]))}
                   onClear={() => { setLevels(new Set()); setStatuses(DEFAULT_STATUSES); }}
@@ -259,7 +270,7 @@ export function Main() {
         </header>
 
         <div className="risk-feed-body">
-          {risks.isPending ? (
+          {waiting ? (
             <ListSkeleton />
           ) : risks.isError && !risks.data ? (
             <RisksUnavailable onRetry={() => void risks.refetch()} />
@@ -300,7 +311,7 @@ export function Main() {
               {risks.hasNextPage && (
                 <button type="button" className="b sec2 risk-feed-more" onClick={() => void risks.fetchNextPage()} disabled={risks.isFetchingNextPage}>
                   {risks.isFetchingNextPage && <span className="spin" />}Show more
-                  {!category && !q.trim() && open > all.length && <span className="tnum risk-feed-left">{fmtInt(open - all.length)} left</span>}
+                  {!category && !q.trim() && usualStatus && open > all.length && <span className="tnum risk-feed-left">{fmtInt(open - all.length)} left</span>}
                 </button>
               )}
             </div>

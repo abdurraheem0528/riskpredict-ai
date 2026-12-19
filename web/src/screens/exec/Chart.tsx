@@ -46,6 +46,7 @@ export function Chart({ past, future, score, now }: { past: readonly number[]; f
   const ci = ago != null && ago > 0 ? today - ago : null;
   const limitColor = limit === CRITICAL ? SEV.crit.color : SEV.high.color;
   const pct = (x: number, y: number) => ({ left: `${(x / W) * 100}%`, top: `${(y / H) * 100}%` });
+  const todayPoint = pct(x0, Y(score));
   const grid: number[] = [];
   for (let g = lo; g <= hi; g += 10) if (g !== HIGH && g !== CRITICAL) grid.push(g);
   // six even steps, with today always on a tick
@@ -74,9 +75,9 @@ export function Chart({ past, future, score, now }: { past: readonly number[]; f
         <span className="cx" style={{ ...pct(X(ci), PT), height: `${((Y(limit) - PT) / H) * 100}%`, borderColor: limitColor }} />
         <span className="cxl" style={{ ...pct(X(ci), PT), color: limitColor }}>Crossed {limit === CRITICAL ? 'Critical' : 'High'}, {shortDate(dateAt(ci))}</span>
       </>}
-      <span className="pt now" style={pct(x0, Y(score))} />
+      <span className="pt now" style={todayPoint} />
       <span className="pt fut" style={pct(xe, Y(end.mid))} />
-      <span className="an a1" style={pct(x0, Y(score))}><b>{scoreText(score)}</b> today</span>
+      <span className="an a1" style={{ top: todayPoint.top, minWidth: `calc(${todayPoint.left} - 12px)` }}><b>{scoreText(score)}</b> today</span>
       <span className="an a2" style={pct(xe, Y(end.mid))}><b>{scoreText(end.mid)}</b> forecast</span>
       <span className="an a3" style={pct(x0 + 8, PT)}>Forecast</span>
     </div>

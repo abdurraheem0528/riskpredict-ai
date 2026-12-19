@@ -1,6 +1,6 @@
 // System Admin Panel: overview & system health, workspace user & role management,
 // RBAC matrix, alert thresholds & notification templates, security/MFA policies, and immutable audit trail.
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   PORTAL_META,
@@ -19,14 +19,17 @@ import {
   updateUserRole,
   updateUserStatus,
   verifyMfa,
+  type AdminAuditLog,
   type NotificationTemplate,
   type PortalRole,
   type WorkspaceRole,
 } from '../api/portal';
 import { errorText } from '../api/errors';
+import { useFeedHealth } from '../api/queries';
 import { canAdmin, useSession } from '../app/Session';
 import { useToast } from '../app/Toast';
-import { fmtDate, fmtHm, fmtInt } from '../lib/format';
+import { feedSummary } from '../lib/feeds';
+import { fmtDate, fmtHm, fmtInt, fmtUtcTimestamp } from '../lib/format';
 import { Link, navigate } from '../lib/router';
 import { Icon, type IconName } from '../ui/Icon';
 import { ErrorState, SkeletonRows } from '../ui/parts';
@@ -243,15 +246,17 @@ function OverviewSection({ ws }: { ws: string }) {
     queryKey: [ws, 'admin', 'overview'],
     queryFn: () => fetchAdminOverview(ws),
   });
+  const feedHealth = useFeedHealth();
 
   if (q.isPending) return <SkeletonRows n={5} h={52} />;
   if (q.isError) return <ErrorState error={q.error} title="System overview did not load" retry={() => void q.refetch()} />;
 
   const d = q.data;
-  const feedsOk = d.feeds_ok ?? 0;
-  const feedsTotal = d.feeds_total ?? 0;
+  const feeds = feedSummary(feedHealth.data);
   const audit24h = d.audit_events_24h ?? 0;
-  const feedsHealthy = feedsTotal > 0 && feedsOk >= feedsTotal;
+  const feedCount = feedHealth.data ? `${feeds.live} of ${feeds.total}` : '—';
+  const feedStatus = feedHealth.isPending ? 'Checking feeds' : !feedHealth.data ? 'Feeds unavailable' :
+    !feeds.total ? 'No feeds have run yet' : 'Feeds reporting at last check';
 
   return (
     <>
@@ -279,9 +284,9 @@ function OverviewSection({ ws }: { ws: string }) {
         <div className="akpi">
           <span className="akpi-label">Feeds health</span>
           <span className="akpi-val">
-            {feedsOk} / {feedsTotal}
+            {feedCount}
           </span>
-          <span className="akpi-sub">{feedsHealthy ? 'All configured feeds live' : 'One or more feeds throttled or degraded'}</span>
+          <span className="akpi-sub">{feedStatus}</span>
         </div>
         <div className="akpi">
           <span className="akpi-label">Open risks</span>
@@ -320,13 +325,15 @@ function OverviewSection({ ws }: { ws: string }) {
         <section className="acard" aria-label="Ingestion pipeline status">
           <div className="acard-head">
             <h3>Data Ingestion &amp; Feeds</h3>
-            <span className={feedsHealthy ? 'abadge ok' : 'abadge warn'}>
-              {feedsHealthy ? 'Operational' : 'Degraded'}
-            </span>
+            {feeds.total > 0 && (
+              <span className={feeds.tone === 'live' ? 'abadge ok' : 'abadge warn'}>
+                {feeds.tone === 'live' ? 'Operational' : 'Degraded'}
+              </span>
+            )}
           </div>
           <div className="kv">
-            <span>Live feeds</span>
-            <span>{feedsOk} of {feedsTotal}</span>
+            <span>{feedStatus}</span>
+            <span>{feedCount}</span>
           </div>
           <div className="kv">
             <span>Active sources</span>
@@ -728,16 +735,23 @@ const CHANNELS: { id: Channel; label: string }[] = [
   { id: 'in_app', label: 'In-App' },
 ];
 
+const DEFAULT_TEMPLATE_NAMES: Record<Channel, string> = {
+  email: 'High Risk Email Alert',
+  sms: 'Critical SMS Alert',
+  in_app: 'In-App Escalation',
+};
+
 function AlertsSection({ ws, userName, manager = false }: { ws: string; userName: string; manager?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const templatesKey = [ws, 'admin', 'templates'];
 
   const threshQ = useQuery({
     queryKey: [ws, 'admin', 'thresholds'],
     queryFn: () => fetchThresholds(ws),
   });
   const tplQ = useQuery({
-    queryKey: [ws, 'admin', 'templates'],
+    queryKey: templatesKey,
     queryFn: () => fetchTemplates(ws),
   });
 
@@ -755,49 +769,24 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
     }
   }, [threshQ.data, threshSynced]);
 
-  const [channel, setChannel] = useState<Channel>('email');
-  const [tplId, setTplId] = useState<string | undefined>(undefined);
-  const [tplName, setTplName] = useState('High Risk Escalation');
-  const [tplSubject, setTplSubject] = useState('[RiskPredict] {{risk_name}} reached score {{score}}');
-  const [tplBody, setTplBody] = useState('Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires review.');
-  const [tplActive, setTplActive] = useState(true);
-  const tplInitialized = useRef(false);
-
-  const templates = useMemo(() => tplQ.data?.items ?? [], [tplQ.data]);
-
-  const selectChannel = (ch: Channel) => {
-    tplInitialized.current = true;
-    setChannel(ch);
-    const match = templates.find((t) => t.channel === ch);
-    if (match) {
-      setTplId(match.id);
-      setTplName(match.name);
-      setTplSubject(match.subject ?? '');
-      setTplBody(match.body);
-      setTplActive(match.active ?? true);
-    } else {
-      setTplId(undefined);
-      setTplName(ch === 'email' ? 'High Risk Email Alert' : ch === 'sms' ? 'Critical SMS Alert' : 'In-App Escalation');
-      setTplSubject('[RiskPredict] {{risk_name}} reached score {{score}}');
-      setTplBody('Hello {{user_name}}, {{risk_name}} reached score {{score}}/100.');
-      setTplActive(true);
-    }
+  const [selectedChannel, setSelectedChannel] = useState<Channel>();
+  const [drafts, setDrafts] = useState<Partial<Record<Channel, NotificationTemplate>>>({});
+  const templates = tplQ.data?.items ?? [];
+  const channel = selectedChannel ?? templates.find((t) => t.channel === 'email')?.channel ?? templates[0]?.channel ?? 'email';
+  const draft = drafts[channel];
+  const template = draft ?? templates.find((t) => t.channel === channel) ?? {
+    channel,
+    name: DEFAULT_TEMPLATE_NAMES[channel],
+    subject: '[RiskPredict] {{risk_name}} reached score {{score}}',
+    body: 'Hello {{user_name}}, {{risk_name}} reached score {{score}}/100.',
+    active: true,
   };
-
-  useEffect(() => {
-    if (templates.length > 0 && !tplId && (!manager || !tplInitialized.current)) {
-      const first = templates.find((t) => t.channel === channel) ?? templates[0];
-      if (first) {
-        tplInitialized.current = true;
-        setChannel(first.channel);
-        setTplId(first.id);
-        setTplName(first.name);
-        setTplSubject(first.subject ?? '');
-        setTplBody(first.body);
-        setTplActive(first.active ?? true);
-      }
-    }
-  }, [templates, channel, tplId, manager]);
+  const { name: tplName, body: tplBody, subject, active: tplActive = true } = template;
+  const tplSubject = subject ?? '';
+  const editTemplate = (changes: Partial<Pick<NotificationTemplate, 'name' | 'subject' | 'body' | 'active'>>) => {
+    setSelectedChannel(channel);
+    setDrafts((current) => ({ ...current, [channel]: { ...(current[channel] ?? template), ...changes } }));
+  };
 
   const saveThreshMut = useMutation({
     mutationFn: () =>
@@ -815,17 +804,30 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
   });
 
   const saveTplMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (submitted: NotificationTemplate) =>
       saveTemplate(ws, {
-        ...(tplId ? { id: tplId } : {}),
-        name: tplName.trim(),
-        channel,
-        subject: tplSubject.trim(),
-        body: tplBody,
-        ...(manager ? {} : { active: tplActive }),
+        id: submitted.id,
+        channel: submitted.channel,
+        name: submitted.name.trim(),
+        subject: submitted.subject?.trim(),
+        body: submitted.body,
+        ...(manager ? {} : { active: submitted.active ?? true }),
       }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'templates'] });
+    onSuccess: (saved, submitted) => {
+      qc.setQueryData<{ items: NotificationTemplate[] }>(templatesKey, (cached) => {
+        const items = cached?.items ?? [];
+        return { items: items.some((t) => t.id === saved.id) ? items.map((t) => t.id === saved.id ? saved : t) : [...items, saved] };
+      });
+      setDrafts((current) => {
+        const unsaved = current[submitted.channel];
+        if (!unsaved) return current;
+        // Keep edits made while the save was in flight, including for a newly created template.
+        if (unsaved !== submitted) return { ...current, [submitted.channel]: { ...unsaved, id: saved.id } };
+        const remaining = { ...current };
+        delete remaining[submitted.channel];
+        return remaining;
+      });
+      void qc.invalidateQueries({ queryKey: templatesKey });
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
       toast({ text: 'Notification template saved.' });
     },
@@ -935,7 +937,7 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
                 role="tab"
                 aria-selected={channel === ch.id}
                 className={`abtn${channel === ch.id ? ' pri' : ''}`}
-                onClick={() => selectChannel(ch.id)}
+                onClick={() => setSelectedChannel(ch.id)}
               >
                 {ch.label}
               </button>
@@ -947,24 +949,24 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div className="field">
               <label htmlFor="tpl-name">Template name</label>
-              <input id="tpl-name" className="inp" value={tplName} onChange={(e) => setTplName(e.target.value)} />
+              <input id="tpl-name" className="inp" value={tplName} onChange={(e) => editTemplate({ name: e.target.value })} />
             </div>
             <div className="field">
               <label htmlFor="tpl-subject">Subject / Headline</label>
-              <input id="tpl-subject" className="inp" value={tplSubject} onChange={(e) => setTplSubject(e.target.value)} />
+              <input id="tpl-subject" className="inp" value={tplSubject} onChange={(e) => editTemplate({ subject: e.target.value })} />
             </div>
             <div className="field">
               <label htmlFor="tpl-body">
                 Message body <span className="t12">(tokens: {'{{risk_name}}'}, {'{{score}}'}, {'{{user_name}}'})</span>
               </label>
-              <textarea id="tpl-body" className="atextarea" value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
+              <textarea id="tpl-body" className="atextarea" value={tplBody} onChange={(e) => editTemplate({ body: e.target.value })} />
             </div>
             {manager && <div className="p-chips" role="group" aria-label="Insert a template token">
               {[['Risk title', '{{risk_name}}'], ['Score', '{{score}}'], ['Recipient', '{{user_name}}']].map(([label, token]) =>
-                <button key={token} type="button" className="p-chip" onClick={() => setTplBody((body) => body + (body && !body.endsWith(' ') ? ' ' : '') + token)}>{label}</button>)}
+                <button key={token} type="button" className="p-chip" onClick={() => editTemplate({ body: tplBody + (tplBody && !tplBody.endsWith(' ') ? ' ' : '') + token })}>{label}</button>)}
             </div>}
             {!manager && <label className="acheck">
-              <input type="checkbox" checked={tplActive} onChange={(e) => setTplActive(e.target.checked)} />
+              <input type="checkbox" checked={tplActive} onChange={(e) => editTemplate({ active: e.target.checked })} />
               <span>Template active</span>
             </label>}
             <div className="aactions">
@@ -972,10 +974,11 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
                 type="button"
                 className="abtn pri"
                 disabled={saveTplMut.isPending || !tplName.trim() || !tplBody.trim()}
-                onClick={() => saveTplMut.mutate()}
+                onClick={() => saveTplMut.mutate(template)}
               >
                 {saveTplMut.isPending ? 'Saving...' : 'Save template'}
               </button>
+              {draft && <span className="t12" role="status">Unsaved changes</span>}
             </div>
           </div>
 
@@ -1264,6 +1267,10 @@ function SecuritySection({ ws, initialMfaEnabled, manager = false }: { ws: strin
   );
 }
 
+function auditActor(entry: Pick<AdminAuditLog, 'actor_email' | 'actor_name'>): string {
+  return entry.actor_email || entry.actor_name || 'System';
+}
+
 function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }) {
   const [actionFilter, setActionFilter] = useState('');
   const [search, setSearch] = useState('');
@@ -1284,7 +1291,9 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
     return logs.filter((entry) => {
       if (actionFilter && entry.action !== actionFilter) return false;
       if (!term) return true;
-      const hay = `${entry.actor_name ?? ''} ${entry.actor_email ?? ''} ${entry.action} ${entry.target_type ?? ''} ${entry.target_id ?? ''} ${JSON.stringify(entry.details ?? {})}`.toLowerCase();
+      const hay = [
+        auditActor(entry), entry.actor_name, entry.action, entry.target_type, entry.target_id, JSON.stringify(entry.details ?? {}),
+      ].join(' ').toLowerCase();
       return hay.includes(term);
     });
   }, [logs, actionFilter, search]);
@@ -1293,7 +1302,7 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
     const header = ['Timestamp', 'Actor', 'Action', 'Target Type', 'Target ID', 'Details'];
     const rows = filtered.map((e) => [
       csvCell(e.created_at),
-      csvCell(e.actor_email ?? e.actor_name ?? ''),
+      csvCell(auditActor(e)),
       csvCell(e.action),
       csvCell(e.target_type ?? ''),
       csvCell(e.target_id ?? ''),
@@ -1332,7 +1341,7 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
           <input
             aria-label={manager ? 'Search audit events' : 'Filter audit logs'}
             className="inp"
-            placeholder={manager ? 'Search audit events' : 'Search actor, target, or details...'}
+            placeholder={manager ? 'Search audit events' : 'Search actor, action, target, or details...'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -1362,7 +1371,7 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
           <table className="atable">
             <thead>
               <tr>
-                <th>Timestamp</th>
+                <th>Timestamp (UTC)</th>
                 <th>Actor</th>
                 <th>Action</th>
                 <th>Target</th>
@@ -1379,8 +1388,8 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
               ) : (
                 filtered.map((entry) => (
                   <tr key={entry.id}>
-                    <td className="t12 tnum" style={{ whiteSpace: 'nowrap' }}>{formatTs(entry.created_at)}</td>
-                    <td>{entry.actor_email || entry.actor_name || 'System'}</td>
+                    <td className="t12 tnum" style={{ whiteSpace: 'nowrap' }}>{fmtUtcTimestamp(entry.created_at)}</td>
+                    <td>{auditActor(entry)}</td>
                     <td>
                       <span className="abadge neutral">{entry.action}</span>
                     </td>

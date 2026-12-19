@@ -124,6 +124,12 @@ def test_sanctions_shock_screens_the_entity_itself():
         results([sup], {"shocks": [{"type": "sanction", "entity_id": "00000000-0000-0000-0000-000000000009"}]})
 
 
+def test_sanctions_shock_rejects_shipping_routes():
+    route = ent("r", "route", name="Andes Copper to Rotterdam")
+    with pytest.raises(ScenarioError, match="choose a supplier or customer"):
+        results([route], {"shocks": [{"type": "sanction", "entity_id": str(route.id)}]})
+
+
 # --- overrides ----------------------------------------------------------------------------------
 
 

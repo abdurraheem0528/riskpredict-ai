@@ -108,6 +108,7 @@ export const pastSeries = (score: number) => demo.postureSeries(score);
 /** Sample model confidence until the API reports it. */
 export const ACCURACY = 86;
 export const HELD_UP = { share: 84, of: 25, worked: 21 };
+export const DECISION_SAMPLE_NOTE = 'Exposure reductions, owners, due dates, and past success rates are sample values. Decisions are saved in this browser.';
 
 // --- decisions -------------------------------------------------------------------------------
 // The API does not store executive decisions yet (an executive's writes are refused), so the

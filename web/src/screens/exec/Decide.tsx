@@ -13,8 +13,8 @@ export function agoWords(iso: string): string {
 
 const stamp = (ms: number) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 
-export function DecisionActions({ id, state, due, onDecide, wide = true }: {
-  id: string; state: DecisionState | undefined; due: string; onDecide: (v: DecisionState | null) => void; wide?: boolean;
+export function DecisionActions({ id, state, onDecide, wide = true }: {
+  id: string; state: DecisionState | undefined; onDecide: (v: DecisionState | null) => void; wide?: boolean;
 }) {
   const [declining, setDeclining] = useState(false);
   const [reason, setReason] = useState('');
@@ -52,7 +52,7 @@ export function DecisionActions({ id, state, due, onDecide, wide = true }: {
       </div>
     </form>;
   return <>
-    <p className="stl"><Clock /><span>Under review. Decide by {due}.</span></p>
+    <p className="stl"><Clock /><span>Under review.</span></p>
     <div className={wide ? 'da' : 'ra2'}>
       <button ref={acceptRef} type="button" className={wide ? 'btn pri' : 'btn'} onClick={() => act({ status: 'accepted', at: Date.now() })}>Accept</button>
       <button type="button" className="btn" onClick={() => setDeclining(true)}>Decline…</button>

@@ -142,7 +142,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
   const SECTIONS = manager ? MANAGER_SECTIONS : EXEC_SECTIONS;
   const { role, user, workspace, portalRole } = useSession();
   const qc = useQueryClient();
-  const { ready, broken } = useWorkspaceState();
+  const { ready, broken, sources } = useWorkspaceState();
   const summary = useRiskSummary(workspace.id);
   const showAdmin = canAdmin(role, portalRole);
   const active = activeKey(mode, path, query);
@@ -184,7 +184,8 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
     return () => window.removeEventListener('keydown', dismiss);
   }, [drawer, open]);
 
-  const blockedKey = (key: Key) => !ready && (key === 'risks' || key === 'scenarios' || key === 'brief');
+  const needsSource = sources.isSuccess && !ready;
+  const blockedKey = (key: Key) => needsSource && (key === 'risks' || key === 'scenarios' || key === 'brief');
   const visibleSections = manager && drawer ? SECTIONS.filter((section) => MORE_KEYS.includes(section.key)) : SECTIONS;
   const lastBlocked = visibleSections.filter(({ key }) => blockedKey(key)).map(({ key }) => key).pop();
   const badge = (key: Key) => key === 'risks' && stories != null ? <span className="bdg" title={`${fmtInt(stories)} ${stories === 1 ? 'risk' : 'risks'}`}>{fmtInt(stories)}</span>
