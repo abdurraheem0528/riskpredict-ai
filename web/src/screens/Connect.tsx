@@ -23,6 +23,8 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
 import { UploadPanel } from './Upload';
+import './rm-kit.css';
+import './rm-sources.css';
 import airtableLogo from '../assets/source-logos/airtable.svg';
 import excelLogo from '../assets/source-logos/excel.svg';
 import sheetsLogo from '../assets/source-logos/google-sheets.svg';
@@ -171,6 +173,142 @@ function WorkspaceSources() {
     start.mutate(p);
   };
 
+  // The Risk manager (boards RM-Sources, RM-Connection, RM-Upload, RM-Sources-phone): a page
+  // over the map with what is connected, then every tool, and the chosen one's panel beside it.
+  if (!executive) {
+    const live = (connections.data?.items ?? []).filter((c) => c.status !== 'revoked');
+    const allSources = sources.data?.items ?? [];
+    const broken = live.filter((c) => c.status === 'needs_reauth' || c.status === 'error');
+    const open = selected ? (uploading ? 'upload' : selConn ? 'conn' : null) : null;
+    const nameOf = (c: Connection) => (c.provider === UPLOAD ? 'Uploaded files' : c.display_name);
+    const rowText = (c: Connection) => {
+      const mine = allSources.filter((s) => s.connection_id === c.id);
+      const last = mine.map((s) => s.last_synced_at).filter(Boolean).sort().pop() ?? null;
+      const what = c.provider === UPLOAD ? 'Upload' : (providers.data?.items.find((p) => p.id === c.provider)?.name ?? c.display_name);
+      const count = plural(mine.length || c.source_count, c.provider === UPLOAD ? 'file' : c.provider === 'google_sheets' ? 'sheet' : 'table');
+      if (c.status === 'needs_reauth' || c.status === 'error') return `${what} · ${count} · ${c.status_reason ?? 'stopped syncing'}`;
+      return [what, count, last ? `synced ${ago(last)}` : null].filter(Boolean).join(' · ');
+    };
+    return (
+      <>
+        <div className="src-page">
+          <div className={`src-wrap${open ? ' open' : ''}`}>
+            <div className="src-main">
+              <header className="src-top">
+                <div>
+                  <h1 className="src-h1">Sources</h1>
+                  <p className="src-sub">Pick wherever you already keep suppliers, shipments or invoices. Access is view only, and changes sync on their own.</p>
+                </div>
+                {firstRun && <span className="k-chip">Step 1 of 3</span>}
+              </header>
+
+              {returnStatus === 'error' && (
+                <div className="k-note warn" role="alert">
+                  <Icon name="warning" />
+                  <span><b>The connection did not finish{returnCode ? ` (${returnCode.replace(/_/g, ' ')})` : ''}.</b> Try again.</span>
+                </div>
+              )}
+
+              <section className="k-sec" aria-labelledby="src-cs">
+                <h2 id="src-cs" className="src-h2">Connected sources</h2>
+                {broken.map((c) => (
+                  <div key={c.id} className="k-note warn src-warn" role="status">
+                    <Icon name="warning" />
+                    <span><b>{nameOf(c)} needs reconnecting.</b> {c.status_reason ? `${c.status_reason.replace(/\.$/, '')}, so` : 'It stopped syncing, so'} risks from it are not updating.</span>
+                    <button type="button" className="k-btn pri" onClick={() => setSelected(c.id)}>Reconnect</button>
+                  </div>
+                ))}
+                {connections.isPending || sources.isPending ? (
+                  <SkeletonRows n={2} h={56} />
+                ) : connections.isError ? (
+                  <ErrorState error={connections.error} retry={() => void connections.refetch()} />
+                ) : live.length === 0 ? (
+                  <div className="k-note"><Icon name="info" /><span>Nothing connected yet. Pick a tool below, or upload a supplier list.</span></div>
+                ) : (
+                  <ul className="k-grp k-list ic src-conn" aria-label="Connected sources">
+                    {live.map((c) => {
+                      const on = selected === c.id || (c.provider === UPLOAD && selected === UPLOAD);
+                      const bad = c.status === 'needs_reauth' || c.status === 'error';
+                      const failing = allSources.some((s) => s.connection_id === c.id && s.status === 'error');
+                      const logo = LOGOS[c.provider];
+                      return (
+                        <li key={c.id} className={on ? 'on' : undefined}>
+                          <button type="button" className={`k-row${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setSelected(on ? null : c.id)}>
+                            <span className="k-bt" aria-hidden="true">{logo ? <img src={logo} alt="" width={24} height={24} /> : <Icon name={c.provider === UPLOAD ? 'upload' : 'sources'} size={18} />}</span>
+                            <span className="k-rt"><b>{nameOf(c)}</b><small>{rowText(c)}</small></span>
+                            {c.provider === UPLOAD ? (
+                              <span className="k-stt">{plural(c.source_count, 'file')}</span>
+                            ) : bad || failing ? (
+                              <span className="k-stt warn"><Icon name="warning" size={14} />{bad ? 'Needs reconnecting' : 'Sync failed'}</span>
+                            ) : c.status === 'pending' ? (
+                              <span className="k-stt">Waiting for sign-in</span>
+                            ) : (
+                              <span className="k-stt"><i className="k-dot ok" />Connected · live</span>
+                            )}
+                            <Icon name="chev" />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </section>
+
+              <section className="k-sec" aria-labelledby="src-ct">
+                <div className="src-ct">
+                  <h2 id="src-ct" className="src-h2">Connect a source</h2>
+                  <label className="src-q">
+                    <Icon name="search" />
+                    <span className="vh">Search tools</span>
+                    <input type="search" placeholder="Search tools" value={q} onChange={(e) => setQ(e.target.value)} />
+                  </label>
+                </div>
+                {providers.isPending ? (
+                  <SkeletonRows n={2} h={60} />
+                ) : providers.isError ? (
+                  <ErrorState error={providers.error} retry={() => void providers.refetch()} />
+                ) : items.length === 0 ? (
+                  <span className="k-small" style={{ fontSize: 13 }}>{q ? `No tool matches “${q}”.` : 'No tools are set up on this server yet. An administrator adds Google or Composio credentials to the API.'}</span>
+                ) : (
+                  <div className="src-tiles">
+                    {items.map((p) => {
+                      const c = byProvider.get(p.id);
+                      const logo = LOGOS[p.id];
+                      const on = p.kind === 'upload' ? open === 'upload' : !!c && open === 'conn' && selConn?.id === c.id;
+                      const opening = start.isPending && start.variables?.id === p.id;
+                      const sub = opening ? 'Opening sign-in…' : !p.available ? 'Needs setup' : c?.status === 'pending' ? 'Waiting for sign-in' : p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : SUBTITLES[appOf(p.id)] ?? 'Tables';
+                      return (
+                        <button key={p.id} type="button" className={`ctile k-tile${on ? ' on' : ''}`} aria-pressed={on} disabled={!p.available || opening} onClick={() => onTile(p)}>
+                          <span className="k-bt" aria-hidden="true">
+                            {logo ? <img src={logo} alt="" width={24} height={24} /> : <Icon name={p.kind === 'upload' ? 'upload' : 'sources'} size={18} />}
+                          </span>
+                          <span className="x"><b>{p.name}</b><small>{sub}</small></span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+                <p className="k-small" style={{ fontSize: 13, margin: 0 }}>
+                  {admin ? 'More tools appear here as your admin sets them up.' : 'Only admins connect tools. Editors pick sheets and confirm how they are read.'}
+                </p>
+              </section>
+            </div>
+
+            {open === 'upload' ? (
+              <section className="src-side" aria-label="Upload files">
+                <UploadPanel conn={selConn} sources={allSources} board onClose={() => setSelected(null)} />
+              </section>
+            ) : open === 'conn' && selConn ? (
+              <section className="src-side" aria-label={`${selConn.display_name} connection`}>
+                <ConnectionPanel conn={selConn} sources={allSources} board onClose={() => setSelected(null)} />
+              </section>
+            ) : null}
+          </div>
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <EntitiesLayer data={placed?.fc ?? null} labels="names" />
@@ -270,7 +408,7 @@ function WorkspaceSources() {
   );
 }
 
-function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection; sources: S['Source'][]; compact?: boolean }) {
+function ConnectionPanel({ conn, sources, compact = false, board = false, onClose }: { conn: Connection; sources: S['Source'][]; compact?: boolean; board?: boolean; onClose?: () => void }) {
   const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const toast = useToast();
@@ -340,6 +478,96 @@ function ConnectionPanel({ conn, sources, compact = false }: { conn: Connection;
   const lastChange = mine.map((s) => s.last_change_at).filter(Boolean).sort().pop() ?? null;
   const lastSync = mine.map((s) => s.last_synced_at).filter(Boolean).sort().pop() ?? null;
   const failing = mine.find((s) => s.status === 'error');
+
+  if (board) {
+    const admin = canAdmin(role, portalRole);
+    const tone = live ? (failing ? 'warn' : 'ok') : conn.status === 'pending' ? '' : 'warn';
+    const stateText = live ? (failing ? 'Sync failed' : 'Live') : conn.status === 'pending' ? 'Waiting for sign-in' : 'Needs reconnecting';
+    const logo = LOGOS[conn.provider];
+    return (
+      <>
+        <div className="k-h">
+          <span className="k-bt" style={{ width: 32, height: 32 }} aria-hidden="true">{logo ? <img src={logo} alt="" width={20} height={20} /> : <Icon name="sources" size={16} />}</span>
+          <div className="k-t"><b>{conn.display_name}</b><small><i className={`k-dot ${tone === 'ok' ? 'ok' : tone === 'warn' ? 'high' : ''}`} />{stateText}</small></div>
+          {onClose && <button type="button" className="k-ib" aria-label="Close panel" onClick={onClose}><Icon name="close" size={18} /></button>}
+        </div>
+        <div className="k-b" style={{ gap: 16 }}>
+          <p className="k-small" style={{ margin: 0, fontSize: 13 }}>
+            {[conn.account_label, plural(conn.source_count, google ? 'sheet' : 'table'), google && conn.watch ? 'syncs on every edit' : 'syncs on a schedule', 'view only'].filter(Boolean).join(' · ')}
+          </p>
+          {!live && conn.status !== 'pending' && (
+            <div className="k-note warn" role="alert">
+              <Icon name="warning" />
+              <span><b>{conn.status_reason ? `${conn.status_reason.replace(/\.$/, '')}.` : 'The sign-in expired.'}</b> Reconnect to keep reading it. Until then its risks are not updating.</span>
+            </div>
+          )}
+          {failing && live && (
+            <div className="k-note warn" role="alert"><Icon name="warning" /><span><b>{failing.name} did not sync.</b> Retry it below. What was read before stays on the map.</span></div>
+          )}
+          {mine.length > 0 && (
+            <div className="k-sec" style={{ gap: 6 }}>
+              <span className="k-sech">Placing rows on the map</span>
+              <div>
+                <div className="k-kv"><span>Rows placed</span><b>{totalRows ? `${fmtInt(placedN)} of ${fmtInt(totalRows)}` : fmtInt(placedN)}</b></div>
+                <span className="k-pbar" role="progressbar" aria-valuenow={placedN} aria-valuemin={0} aria-valuemax={totalRows || placedN || 1} aria-label="Rows placed" style={{ margin: '2px 4px 8px' }}>
+                  <i style={{ width: `${totalRows ? Math.min(100, (placedN / totalRows) * 100) : placedN ? 100 : 0}%` }} />
+                </span>
+                {mine.map((s) => (
+                  <div key={s.id} className="k-kv">
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.name}</span>
+                    {s.status === 'error' ? (
+                      <button type="button" className="k-btn" style={{ height: 28 }} onClick={() => sync.mutate(s.id)}>Retry</button>
+                    ) : (
+                      <b>{needsConfirm(s) ? 'to review' : s.status === 'paused' ? 'paused' : plural(s.entity_count, 'entity', 'entities')}</b>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {mine.length > 0 && (
+            <div className="k-sec" style={{ gap: 6 }}>
+              <span className="k-sech">Changes picked up</span>
+              <div>
+                <div className="k-kv"><span>Last edit in the {google ? 'sheet' : 'tool'}</span><b>{lastChange ? ago(lastChange) : 'Not available'}</b></div>
+                <div className="k-kv"><span>Last read</span><b>{lastSync ? `${fmtDate(lastSync)}, ${fmtTime(lastSync)}` : 'Not yet'}</b></div>
+              </div>
+            </div>
+          )}
+          {browsing && !google && <Browse conn={conn} onPick={(base, table) => { setBrowsing(false); addSource.mutate({ external_id: base, external_table_id: table }); }} onCancel={() => setBrowsing(false)} />}
+          <div className="k-btns">
+            {!live && conn.status !== 'pending' && admin && (
+              <button type="button" className="k-btn pri" disabled={reconnect.isPending} onClick={() => reconnect.mutate()}>{reconnect.isPending && <span className="spin" />}Reconnect</button>
+            )}
+            {pending && <button type="button" className="k-btn pri" onClick={() => navigate(`/sources/${pending.id}/confirm`)}>Review what we found</button>}
+            {live && !pending && editor && read.length > 0 && (
+              <button type="button" className="k-btn pri" disabled={sync.isPending} onClick={() => read.forEach((s) => sync.mutate(s.id))}><Icon name="refresh" />Resync</button>
+            )}
+            {editor && live && (google || !browsing) && (
+              <button type="button" className="k-btn" disabled={busy} onClick={() => (google ? pick.mutate() : setBrowsing(true))}>
+                {busy && <span className="spin" />}
+                {google ? (mine.length ? 'Add a sheet' : 'Pick a sheet') : appOf(conn.provider) === 'excel' ? 'Choose a worksheet' : appOf(conn.provider) === 'airtable' ? 'Choose a table' : 'Choose what to read'}
+              </button>
+            )}
+          </div>
+          {admin && <button type="button" className="k-btn" style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmDisconnect(true)}>Disconnect…</button>}
+        </div>
+        {confirmDisconnect && (
+          <>
+            <div className="k-scrim" onClick={() => setConfirmDisconnect(false)} aria-hidden="true" />
+            <div role="alertdialog" aria-modal="true" aria-labelledby="dc-t" className="k-dialog">
+              <h2 id="dc-t">Disconnect {conn.display_name}?</h2>
+              <p>Its {plural(mine.length, 'source')}, the entities read from them and their risks are deleted. Alerts from it stop until you connect it again.</p>
+              <div className="k-btns">
+                <button type="button" className="k-btn" autoFocus onClick={() => setConfirmDisconnect(false)}>Cancel</button>
+                <button type="button" className="k-btn pri" disabled={disconnect.isPending} onClick={() => disconnect.mutate()}>{disconnect.isPending && <span className="spin" />}Disconnect source</button>
+              </div>
+            </div>
+          </>
+        )}
+      </>
+    );
+  }
 
   const primary = pending ? (
     <button type="button" className="b pri" onClick={() => navigate(`/sources/${pending.id}/confirm`)}>Review what we found</button>

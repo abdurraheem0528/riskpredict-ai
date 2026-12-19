@@ -25,7 +25,7 @@ const needsConfirm = (s: S['Source']) => s.status === 'new' || s.status === 'map
 const isSheet = (f: File) => /\.(csv|xlsx)$/i.test(f.name);
 
 /** The "Upload files" panel: two drop zones and the files already uploaded. */
-export function UploadPanel({ conn, sources }: { conn: Connection | null; sources: S['Source'][]; compact?: boolean }) {
+export function UploadPanel({ conn, sources, board = false, onClose }: { conn: Connection | null; sources: S['Source'][]; compact?: boolean; board?: boolean; onClose?: () => void }) {
   const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
   const qc = useQueryClient();
@@ -98,12 +98,31 @@ export function UploadPanel({ conn, sources }: { conn: Connection | null; source
 
   return (
     <>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>Upload files</span>
-        {mine.length > 0 && <span className="t12">{plural(mine.length, 'upload')}</span>}
-      </div>
-      <span className="t12" style={{ marginTop: -8 }}>Files stay in this workspace. Upload a new version when they change.</span>
+      {board ? (
+        <div className="k-h">
+          <span className="k-bt" aria-hidden="true"><Icon name="upload" size={18} /></span>
+          <span className="k-t">
+            <b>Upload files</b>
+            <small>{mine.length > 0 ? `${plural(mine.length, 'upload')} · stays in this workspace` : 'Files stay in this workspace'}</small>
+          </span>
+          {onClose && (
+            <button type="button" className="k-ib" aria-label="Close panel" onClick={onClose}>
+              <Icon name="close" size={16} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <span style={{ fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>Upload files</span>
+            {mine.length > 0 && <span className="t12">{plural(mine.length, 'upload')}</span>}
+          </div>
+          <span className="t12" style={{ marginTop: -8 }}>Files stay in this workspace. Upload a new version when they change.</span>
+        </>
+      )}
 
+      <div className={board ? 'k-b up-b' : undefined} style={board ? undefined : { display: 'contents' }}>
+      {board && <p className="k-lede">Drop a supplier list to place your suppliers, or invoices and orders to read who you buy from. Upload a new version when they change.</p>}
       {editor ? (
         <div className="drops">
           <Drop
@@ -165,6 +184,7 @@ export function UploadPanel({ conn, sources }: { conn: Connection | null; source
           )}
         </div>
       )}
+      </div>
 
       {confirmAll &&
         createPortal(
