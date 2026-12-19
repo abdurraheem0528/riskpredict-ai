@@ -7,7 +7,7 @@
 //   - a red pulse where an open story sits; the home site's white house pin;
 //   - an answer's `focus`: the globe fits and rings those places and keeps those entities
 //     bright; a scenario card turns on the what-if state (closed straits, the reroute).
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Feature, LineString } from 'geojson';
 import { useDisruptions, useEntities, useMapEntities, useRiskSummary, useRisks } from '../api/queries';
 import { HomeControls, HomeLegend, MapNote, totalSpend } from './home/MapChrome';
@@ -27,8 +27,9 @@ import { RiskSpots, type RiskSpot } from '../map/RiskSpots';
 import { sizeStraits, spendOf, straitRadius, straitValueText, type StraitRoute } from '../map/straits';
 import { ChatPanel, type Applied } from '../assistant/ChatPanel';
 import { KINDS, levelOf, plural, scoreText } from '../lib/format';
-import { Link, navigate } from '../lib/router';
+import { Link, navigate, useLocation } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import './home/rm-map-details.css';
 
 export const PANEL = 400;
 const pad = () => sheetPadding('right', PANEL);
@@ -45,10 +46,11 @@ export function closedBy(applied: Applied | null): Set<string> {
 }
 
 function MapPointDetails({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const titleId = useId();
   return (
-    <section className="map-point-details glass" aria-labelledby="map-point-title">
+    <section className="map-point-details glass" aria-labelledby={titleId} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } }}>
       <header>
-        <h2 id="map-point-title">{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" className="ib" title="Close map details" aria-label="Close map details" onClick={onClose}>
           <Icon name="close" size={18} />
         </button>
@@ -61,6 +63,8 @@ function MapPointDetails({ title, onClose, children }: { title: string; onClose:
 export function Home() {
   const { workspace } = useSession();
   const ws = workspace.id;
+  const gate = useLocation().query.get('gate');
+  const aimed = useRef<string | null>(null);
   useGazetteer();
   const { map } = useMap();
   const entities = useMapEntities(ws);
@@ -82,7 +86,17 @@ export function Home() {
 
   // The camera: the opening move frames every entity (not only the densest group).
   const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
-  useOpeningMove(map, points, 'home', pad, true);
+  const requestedGate = chokepoints.find((item) => item.id === gate);
+  useOpeningMove(map, requestedGate ? null : points, 'home', pad, true);
+  useEffect(() => {
+    if (!gate) { aimed.current = null; return; }
+    if (!map || !requestedGate || aimed.current === gate) return;
+    aimed.current = gate;
+    setSelected(null);
+    setPickedChokepoint(gate);
+    const [lon, lat] = requestedGate.at;
+    fitTo(map, [[lon - .5, lat - .5], [lon + .5, lat + .5]], pad(), 4.5);
+  }, [gate, map, requestedGate]);
   useIdleRotation(map, !applied && !lit && !focus.hovered && !focus.selected);
 
   // --- routes, suppliers and their ports ---
@@ -250,16 +264,24 @@ export function Home() {
     r.where?.match_type === 'chokepoint' && r.where.match_value === pickedChokepoint,
   ) : null;
 
+  const forgetGate = () => {
+    if (!gate) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('gate');
+    navigate(url.pathname + url.search + url.hash, { replace: true });
+  };
   const pickChokepoint = (id: string) => {
+    if (id !== gate) forgetGate();
     setSelected(null);
     setPickedChokepoint(id);
   };
+  const closeChokepoint = () => { forgetGate(); setPickedChokepoint(null); };
 
   return (
     <>
       <RouteDraw id="whatif-routes" lines={whatIfLines} color={ORANGE} />
       <RouteDraw id="hover-routes" lines={hoverLines} color={color} />
-      <EntityMap data={placed?.fc ?? null} dimmed={dimmed} pills={false} home onPick={() => setPickedChokepoint(null)} />
+      <EntityMap data={placed?.fc ?? null} dimmed={dimmed} pills={false} home onPick={closeChokepoint} />
       <Chokepoints only={others} onPick={pickChokepoint} />
       <StraitCircles circles={circles} lit={lit} onHover={setHoveredStrait} onPick={pickChokepoint} />
       <RiskSpots spots={spots} onPick={(id) => navigate(`/risks/${id}`)} />
@@ -268,16 +290,16 @@ export function Home() {
       {entity && (
         <MapPointDetails title={entity.name} onClose={() => setSelected(null)}>
           <p>{KINDS[entity.kind]?.one ?? entity.kind}{(routePorts || (entityPlace && entityPlace !== entity.name)) && ` · ${routePorts || entityPlace}`}</p>
-          <p>{entity.open_risk_count ? `${plural(entity.open_risk_count, 'open risk')}${entity.max_score == null ? '' : ` · Highest score ${scoreText(entity.max_score)}`}` : 'No open risks'}</p>
-          {!!entity.open_risk_count && <Link to={`/register?entity=${encodeURIComponent(entity._id)}`} className="xbtn">View risks</Link>}
+          <p className="map-point-risk"><Icon name="warning" size={16} aria-hidden="true" />{entity.open_risk_count ? `${plural(entity.open_risk_count, 'open risk')}${entity.max_score == null ? '' : ` · Highest score ${scoreText(entity.max_score)}`}` : 'No open risks'}</p>
+          {!!entity.open_risk_count && <Link to={`/register?entity=${encodeURIComponent(entity._id)}`} className="b pri map-point-action">View risks</Link>}
         </MapPointDetails>
       )}
       {chokepointName && (
-        <MapPointDetails title={chokepointName} onClose={() => setPickedChokepoint(null)}>
-          <p>{circle?.closed ? 'Closed in this scenario' : chokepoint?.status === 'disrupted' ? 'Disrupted' : chokepoint?.status === 'watch' ? 'Under watch' : 'Shipping chokepoint'}{circle && ` · ${circle.value}`}</p>
+        <MapPointDetails title={chokepointName} onClose={closeChokepoint}>
+          <p>{circle?.closed ? 'Closed in this scenario' : chokepointRisk ? `Open risk · ${scoreText(chokepointRisk.score)}` : chokepoint?.status === 'disrupted' ? 'Disrupted' : chokepoint?.status === 'watch' ? 'Under watch' : 'Shipping chokepoint'}{circle && ` · ${circle.value}`}</p>
           {circle?.via && <p>{circle.via}</p>}
-          {!!circle?.routes.length && <ul>{circle.routes.slice(0, 5).map((route, i) => <li key={i}>{route}</li>)}</ul>}
-          {chokepointRisk && <Link to={`/risks/${chokepointRisk.id}`} className="xbtn">View risk</Link>}
+          {!!circle?.routes.length && <div className="map-point-routes"><h3>Routes through it</h3><ul>{circle.routes.slice(0, 5).map((route, i) => <li key={i}>{route}</li>)}</ul></div>}
+          {chokepointRisk && <Link to={`/risks/${chokepointRisk.id}`} className="b pri map-point-action">View risk</Link>}
         </MapPointDetails>
       )}
       <MapNote suppliers={suppliers.length} spend={totalSpend(suppliers)} open={summary.data?.story_count ?? null} />

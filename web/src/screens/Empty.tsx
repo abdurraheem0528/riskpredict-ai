@@ -10,6 +10,7 @@ import { FeedStatus } from '../ui/parts';
 import { usePlaced } from '../map/data';
 import { useMap } from '../map/MapRoot';
 import { useWorldView } from '../map/camera';
+import './home/rm-empty.css';
 
 export function Empty({ pending, hasConnection }: { pending: Source | null; hasConnection: boolean }) {
   const { workspace, role, portalRole } = useSession();
@@ -37,7 +38,7 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
   return (
     <>
       <FeedDots data={placed?.fc ?? null} />
-      <section className="card glass" aria-label="Set up your workspace">
+      <section className="card glass rm-empty-setup" aria-label="Set up your workspace">
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span className="lbl">{workspace.name} · new workspace</span>
           <h1 className="h1">Nothing on this map is yours yet</h1>
@@ -46,8 +47,8 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
             {signalNote}{editor && ' Connect a supplier list, shipments or invoices to see which reports affect you.'}
           </span>
         </div>
-        {editor && <div>
-          <div className="st">
+        {editor && <ol className="rm-empty-steps">
+          <li className="st" aria-current={step === 1 ? 'step' : undefined}>
             <span className={`stn${step === 1 ? ' on' : ''}`}>1</span>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span className={step === 1 ? undefined : 'muted'} style={{ fontSize: 15, lineHeight: '20px', fontWeight: step === 1 ? 600 : 500, letterSpacing: '-0.006em' }}>
@@ -55,24 +56,24 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
               </span>
               <span className="t13">{tools.length ? tools.join(' or ') : providers.isPending ? ' ' : 'No tools are set up on this server yet'}</span>
             </div>
-          </div>
-          <div className="st">
+          </li>
+          <li className="st" aria-current={step === 2 ? 'step' : undefined}>
             <span className={`stn${step === 2 ? ' on' : ''}`}>2</span>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span className={step === 2 ? undefined : 'muted'} style={{ fontSize: 15, lineHeight: '20px', fontWeight: step === 2 ? 600 : 500 }}>Check how we read it</span>
               <span className="t13">{pending ? pending.name : 'About two minutes'}</span>
             </div>
-          </div>
-          <div className="st">
+          </li>
+          <li className="st">
             <span className="stn">3</span>
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               <span className="muted" style={{ fontSize: 15, lineHeight: '20px', fontWeight: 500 }}>See your map</span>
               <span className="t13">Risks appear the moment something matches</span>
             </div>
-          </div>
-        </div>}
+          </li>
+        </ol>}
         {editor ? (
-          <button type="button" className="b pri" onClick={() => navigate(pending ? `/sources/${pending.id}/confirm` : '/connect')}>
+          <button type="button" className="b pri rm-empty-action" onClick={() => navigate(pending ? `/sources/${pending.id}/confirm` : '/connect')}>
             {pending ? 'Check how we read it' : 'Connect a source'}
           </button>
         ) : (
@@ -82,9 +83,9 @@ export function Empty({ pending, hasConnection }: { pending: Source | null; hasC
               : 'You can view this workspace. Ask an editor or admin to connect a supplier list.'}
           </div>
         )}
-        {editor && <span className="t12" style={{ textAlign: 'center', marginTop: -8 }}>You’ll review the columns before any rows appear on your map.</span>}
+        {editor && <span className="t12 rm-empty-footnote">You’ll review the columns before any rows appear on your map.</span>}
       </section>
-      <div className="legend left glass">
+      <div className="legend left glass rm-empty-signals" aria-label="Global signals">
         <span className="k"><span className="sw signal" />Global signals</span>
         <span className="vr" />
         <FeedStatus health={health.data} pending={health.isPending} failed={health.isError} />

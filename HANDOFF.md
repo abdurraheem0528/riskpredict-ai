@@ -148,3 +148,30 @@ Unit tests pass; these Playwright tests in `web/tests/e2e/` fail after the redes
 - `globe.spec.ts` "the imagery layer is added and its three textures load"
 - the same on tablet and phone. Full list: the job log of the CI "screenshots" check on PR 65.
 Check the latest head first: commits after 2eab138 changed the AI panel (briefing open at rest).
+
+## Browser stabilization follow-up (draft against design/rm-shell)
+
+Pause additional board work until the web screenshot job is green. The older run linked above
+had 17 risk-detail failures, five Executive-to-manager assertions, four connection-overlay
+hit targets, two ambiguous phone Assistant menus, and one missing globe imagery attribution.
+
+- Risk-detail fitting must preserve full advice behind the in-place disclosure, plus keyboard
+  access, full headlines, and a non-scrolling body at 1360 × 900. Phone sheets keep all steps.
+- Check the active manager shell after returning from Executive, not the absence of the shell
+  class both views now share. The phone's Assistant and navigation have separate More controls.
+- Sources details now clear the map legend and phone tab bar. Imagery credit follows the
+  actual imagery layer, not the zoom-filtered country-label source.
+- Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
+  unit check or an earlier #65 result. No board or production deployment is included here.
+
+## Manager menus, export and share
+
+The manager sidebar displays live unread-alert counts and preserves workspace/role behavior. Its toolbar supports local CSV and HTML slides and a browser print/save-to-PDF action. No external exports or unsupported native deck formats are promised. Clipboard success uses the existing toast, with selectable text when clipboard permission is unavailable. Executive actions are unchanged. This draft is based on the passing browser stabilization and does not alter or merge other drafts.
+
+## Map details, empty workspace, and Jump to
+
+The manager map shows one detail at a time. Jump results use known workspace risks/entities and live feed chokepoints; the Places and Pages actions open that actual detail or a properly seeded what-if without running it. The Ask result deliberately sends only on activation. The toolbar control has an explicit name on compact layouts. New-workspace steps preserve source permissions, actual provider availability, and the existing mapping review. Desktop and phone fixture flows exercised real navigation; no new route data or sample values are shipped.
+
+## Feeds and phone More
+
+The Manager toolbar now opens a real data-feeds popup without leaving the map and keeps workspace-source navigation available. The mobile More affordance is a bottom sheet with existing role controls, account/workspace menus, Executive switch, and Sign out. Risk Manager remains dark-only per the theme resolver; no fake Light or System behavior was added. During later draft composition retain Assistant `path + navActive + workspace.id` identity from #72 and place the #68 late-feed notice above the map. Six focused desktop/phone browser tests passed.

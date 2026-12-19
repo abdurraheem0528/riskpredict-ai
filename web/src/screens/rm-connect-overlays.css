@@ -1,0 +1,18 @@
+/* Only the Sources overlays in the risk-manager map. The legend and bottom
+   navigation remain usable; they never cover a connection or upload control. */
+@media (min-width: 1101px) {
+  .hx.rm .ed-view > .side.above.rm-source-detail {
+    /* The legend sits 20px from the bottom, is 44px high, then a 12px gap. */
+    bottom: 76px;
+    max-height: calc(100% - 92px);
+    overflow-y: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .hx.rm .ed-view > .sheet.rm-source-sheet {
+    /* The connection details fold into this scrolling sheet on phones. */
+    bottom: max(83px, calc(68px + env(safe-area-inset-bottom, 0px)));
+    max-height: min(60vh, calc(100% - max(95px, 80px + env(safe-area-inset-bottom, 0px))));
+  }
+}
