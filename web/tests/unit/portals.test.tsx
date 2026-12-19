@@ -51,10 +51,10 @@ describe('portals', () => {
 
   it('creates a compliance task with the server status vocabulary', async () => {
     boot('/compliance');
-    await userEvent.click(await screen.findByRole('tab', { name: /Compliance Tasks/ }));
-    await userEvent.click(await screen.findByRole('button', { name: 'New Task' }));
-    await userEvent.type(screen.getByLabelText('Task Title'), 'Check test waybill');
-    await userEvent.click(screen.getByRole('button', { name: 'Create Task' }));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tasks', exact: true }));
+    await userEvent.click(await screen.findByRole('button', { name: 'New task' }));
+    await userEvent.type(screen.getByLabelText('Task title'), 'Check test waybill');
+    await userEvent.click(screen.getByRole('button', { name: 'Create task' }));
     expect(await screen.findByText('Check test waybill')).toBeInTheDocument();
   });
 
@@ -71,7 +71,7 @@ describe('portals', () => {
   it('distinguishes a failed task request from an empty checklist', async () => {
     server.use(http.get('*/v1/compliance/tasks', () => new HttpResponse(null, { status: 503 })));
     boot('/compliance');
-    await userEvent.click(await screen.findByRole('tab', { name: /Compliance Tasks/ }));
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tasks', exact: true }));
     expect(await screen.findByText('Could not load compliance tasks')).toBeInTheDocument();
   });
 
@@ -170,7 +170,7 @@ describe('portals', () => {
       screen.queryAllByRole('tab', { name: /audit/i })[0] ??
       screen.queryAllByRole('button', { name: /audit/i })[0];
     if (auditTab) await userEvent.click(auditTab);
-    expect((await screen.findAllByText(/compliance\.reg_created/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('Regulation created')).length).toBeGreaterThan(0);
   });
 
   it('/admin renders Overview, Users & Roles, RBAC Matrix, Security & MFA, and Audit Trail for admin', async () => {

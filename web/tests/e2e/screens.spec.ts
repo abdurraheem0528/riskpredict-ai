@@ -201,10 +201,10 @@ test.describe('new workspace', () => {
 test.describe('active workspace', () => {
   test('compliance task from creation to the list', async ({ page }) => {
     await page.goto('/compliance');
-    await page.getByRole('tab', { name: /Compliance Tasks/ }).click();
-    await page.getByRole('button', { name: 'New Task' }).click();
-    await page.getByLabel('Task Title').fill('Check test waybill');
-    await page.getByRole('button', { name: 'Create Task' }).click();
+    await page.getByRole('tab', { name: 'Tasks', exact: true }).click();
+    await page.getByRole('button', { name: 'New task' }).click();
+    await page.getByLabel('Task title').fill('Check test waybill');
+    await page.getByRole('button', { name: 'Create task' }).click();
     await expect(page.getByText('Check test waybill')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
