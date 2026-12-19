@@ -159,7 +159,7 @@ describe('the chat panel', () => {
     release();
     expect(await screen.findByText(/two recent reports describe attacks/)).toBeInTheDocument();
     expect(screen.queryByText('Checking your data')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Suggestions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Follow-up questions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
   });
 
   it('Shift+Enter makes a new line; a counter shows after 900 characters', async () => {

@@ -165,3 +165,12 @@ hit targets, two ambiguous phone Assistant menus, and one missing globe imagery 
   unit check or an earlier #65 result. No board or production deployment is included here.
 
 The Assistant-states draft (#69) is applied on top of the verified browser fixes (#70) in this isolated verification branch. Keep both original drafts unchanged; do not merge this composition draft.
+
+## Assistant conversation and history
+
+The next two boards are implemented in the Assistant conversation draft. The scenario result and its
+link use the real engine/API response. Its index is a criticality-weighted mean of entity exposures,
+not the sample board's top-five claim. Follow-up chips come from live replies; the history API does not
+return old suggestions. Private history marks the active chat, keeps actions below the list rather than
+over other rows, returns focus on Escape, and retains the existing Undo behavior. Opening the phone Ask
+tab focuses the composer; its navigation marker is not sent as a question.

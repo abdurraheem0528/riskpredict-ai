@@ -8,7 +8,7 @@ import { useSession } from '../app/Session';
 import { useDismiss } from '../app/TopBar';
 import { ApiError, errorText } from '../api/errors';
 import { ago, plural } from '../lib/format';
-import { Link } from '../lib/router';
+import { Link, navigate, useLocation } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { ErrorState } from '../ui/parts';
 import { Grab } from '../ui/Grab';
@@ -18,6 +18,7 @@ import { MAX_TEXT, ask, deleteChat, getChat, useBriefing, useChats, type Briefin
 import { openInterests } from './interests';
 import { ReplyText } from './text';
 import './rm-assistant-states.css';
+import './rm-assistant-conversation.css';
 
 /** What a message asks the globe to show; a scenario card turns on the what-if map state. */
 export type Applied = { focus: Focus; scenario: ScenarioCard | null };
@@ -93,6 +94,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const [brief, setBrief] = useState(true);
   const [closed, setClosed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
+  const chatLoad = useRef<AbortController | null>(null);
   const [faded, setFaded] = useState(false);
   const applyRef = useRef(onApply);
   useEffect(() => {
@@ -189,21 +191,28 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     [ws, chatId, pending, until],
   );
 
-  // A question asked elsewhere (the Executive screen sends /?ask=…): ask it once, then drop it
-  // from the address so a reload does not ask again.
-  const asked = useRef(false);
+  // The Ask tab's marker opens the composer without sending a message. A question
+  // explicitly passed by another screen is sent once and removed from the address.
+  const incoming = useLocation().query.get('ask');
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (asked.current) return;
+    if (!incoming) { asked.current = null; return; }
+    if (asked.current === incoming) return;
+    asked.current = incoming;
+    if (incoming === '1') {
+      setClosed(false);
+      setView('chat');
+      requestAnimationFrame(() => input.current?.focus());
+      return;
+    }
     const url = new URL(window.location.href);
-    const q = url.searchParams.get('ask');
-    if (!q) return;
-    asked.current = true;
     url.searchParams.delete('ask');
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    send(q);
-  }, [send]);
+    navigate(url.pathname + url.search + url.hash, { replace: true });
+    send(incoming);
+  }, [incoming, send]);
 
   const reset = useCallback(() => {
+    chatLoad.current?.abort();
     pending?.ctrl.abort();
     setPending(null);
     setEntries([]);
@@ -216,22 +225,31 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [pending]);
 
   // New chat or switching workspace: a clean slate.
-  useEffect(() => () => applyRef.current(null), []);
+  useEffect(() => () => {
+    chatLoad.current?.abort();
+    applyRef.current(null);
+  }, []);
 
   const open = async (id: string) => {
+    chatLoad.current?.abort();
+    const ctrl = new AbortController();
+    chatLoad.current = ctrl;
     pending?.ctrl.abort();
     setPending(null);
     try {
-      const chat = await getChat(ws, id);
+      const chat = await getChat(ws, id, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setChatId(chat.id);
       setDraft('');
       setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
-      setFollow(null);
+      const replies = chat.messages.filter((m) => m.role === 'assistant');
+      setFollow(null); // the history endpoint does not return follow-up suggestions
       setView('chat');
-      const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && messageApplied(m));
+      const last = [...replies].reverse().find((m) => messageApplied(m));
       applyRef.current(last ? messageApplied(last) : null);
       requestAnimationFrame(() => input.current?.focus());
     } catch (e) {
+      if (ctrl.signal.aborted) return;
       setView('chat');
       setEntries([{ k: 'note', id: nextId(), text: e instanceof ApiError && e.code === 'not_found' ? 'That chat is no longer there.' : errorText(e) }]);
     }
@@ -264,7 +282,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [start]);
   const sugg = (
     view === 'chat' && (suggestions.length > 0 || start) && !pending && (
-        <div className={`csugg${start ? ' rows' : ''}`} role="group" aria-label="Suggestions">
+        <div className={`csugg${start ? ' rows' : ''}`} role="group" aria-label={entries.length ? 'Follow-up questions' : 'Suggestions'}>
           {start && (
             <button type="button" className="csug" onClick={() => setBrief(true)}><Icon name="signals" size={18} stroke={1.75} />Brief me on today’s risks</button>
           )}
@@ -320,20 +338,20 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           <h2 className="cbig">RiskPredict AI</h2>
           <button type="button" className="cib" aria-label="Close RiskPredict AI" onClick={() => setClosed(true)}><Icon name="close" size={18} stroke={1.75} /></button>
         </div>
-      ) : (
+      ) : view === 'history' ? null : (
         <Header
-          view={view}
           generatedAt={b?.generated_at ?? null}
           live={stream === 'live'}
           online={online}
-          onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
+          onHistory={() => setView('history')}
           onNew={reset}
         />
       )}
       {start && composer}
       {start && sugg}
       {start ? null : view === 'history' ? (
-        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }} onDeleted={(id) => id === chatId && reset()} />
+        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }}
+          onAsk={() => { reset(); requestAnimationFrame(() => input.current?.focus()); }} onDeleted={(id) => id === chatId && reset()} />
       ) : (
         <div
           className={`clog${faded ? ' fade' : ''}`}
@@ -379,10 +397,11 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
               {slow && <p className="csec">This can take up to a minute on the free plan.</p>}
             </div>
           )}
+          {entries.length > 0 && sugg}
         </div>
       )}
-      {!start && sugg}
-      {!start && composer}
+      {!start && entries.length === 0 && sugg}
+      {!start && view === 'chat' && composer}
       {wait > 0 && <p id="cwait" className="vh">You can send again in {wait} seconds.</p>}
     </aside>
   );
@@ -399,7 +418,7 @@ function useTicker(until: number | null) {
   return now;
 }
 
-function Header({ view, generatedAt, live, online, onHistory, onNew }: { view: 'chat' | 'history'; generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onNew: () => void }) {
+function Header({ generatedAt, live, online, onHistory, onNew }: { generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onNew: () => void }) {
   const now = useNow(generatedAt);
   const [menu, setMenu] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -408,16 +427,16 @@ function Header({ view, generatedAt, live, online, onHistory, onNew }: { view: '
     <div className="chead">
       <span className="cglyph" aria-hidden="true"><Icon name="signals" size={18} stroke={1.75} /></span>
       <span className="ctitle">
-        <span className="cname">{view === 'history' ? 'Chats' : 'RiskPredict AI'}</span>
-        {view === 'chat' && (!online || when) && (
+        <span className="cname">RiskPredict AI</span>
+        {(!online || when) && (
           <span className={`rp-live line${online && live ? '' : ' off'}`} role="status" aria-live="off">
             <i aria-hidden="true" />
             <span>{!online ? 'Offline' : live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
           </span>
         )}
       </span>
-      <button type="button" className="cib" aria-label={view === 'history' ? 'Close chat history' : 'Chat history'} aria-pressed={view === 'history'} onClick={onHistory}>
-        <Icon name={view === 'history' ? 'back' : 'clock'} size={18} stroke={1.75} />
+      <button type="button" className="cib" aria-label="Chat history" onClick={onHistory}>
+        <Icon name="clock" size={18} stroke={1.75} />
       </button>
       <button type="button" className="cib" aria-label="New chat" onClick={onNew}><Icon name="compose" size={18} stroke={1.75} /></button>
       <div ref={ref} style={{ position: 'relative' }}>
@@ -482,13 +501,20 @@ function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean 
   );
 }
 
-function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onDeleted: (id: string) => void }) {
+function History({ ws, current, onOpen, onBack, onAsk, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onAsk: () => void; onDeleted: (id: string) => void }) {
   const chats = useChats(ws, true);
   const qc = useQueryClient();
   const [gone, setGone] = useState<string[]>([]);
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [menu, setMenu] = useState<string | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const history = useDismiss(menu !== null, closeMenu);
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { historyHeading.current?.focus(); }, []);
+  useEffect(() => { if (menu) action.current?.focus(); }, [menu]);
   const items = useMemo(() => (chats.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => !gone.includes(c.id)), [chats.data, gone]);
 
   const commit = useCallback(
@@ -531,13 +557,16 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
     setUndo(null);
   };
 
+  const selected = items.find((c) => c.id === menu);
   let body: ReactNode;
   if (chats.isPending) body = <div className="cbrief"><span className="sk" style={{ height: 52 }} /><span className="sk" style={{ height: 52 }} /></div>;
   else if (chats.isError) body = <ErrorState error={chats.error} retry={() => void chats.refetch()} />;
   else if (!items.length)
     body = (
       <div className="cempty">
-        <p className="h3">No chats yet</p>
+        <h3>No chats yet</h3>
+        <p>You have no chats yet. Ask RiskPredict AI a question and it will show up here.</p>
+        <button type="button" className="b pri" onClick={onAsk}>Ask a question</button>
         <p className="csec">Only you can see your chats.</p>
       </div>
     );
@@ -547,16 +576,27 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
         <div className="agroup" role="list" aria-label="Your chats">
           {items.map((c) => (
             <div role="listitem" key={c.id} className="hrow">
-              <button type="button" className="arow" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
+              <button type="button" className="arow" aria-label={c.title} aria-describedby={`history-time-${c.id}`} aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
                 <span className="at">
                   <span className="ap">{c.title}</span>
-                  <span className="ar">{ago(c.updated_at)}</span>
+                  <span id={`history-time-${c.id}`} className="ar">{ago(c.updated_at)}</span>
                 </span>
               </button>
-              <ChatMenu open={menu === c.id} title={c.title} onToggle={() => setMenu((m) => (m === c.id ? null : c.id))} onClose={() => setMenu(null)} onDelete={() => remove(c.id, c.title)} />
+              {c.id === current && <span className="history-current" aria-hidden="true">Current</span>}
+              <button type="button" className="cib" aria-label={`Options for ${c.title}`} aria-haspopup="menu"
+                aria-expanded={menu === c.id} aria-controls={menu === c.id ? 'history-chat-actions' : undefined}
+                onClick={(event) => { trigger.current = event.currentTarget; setMenu((m) => m === c.id ? null : c.id); }}>
+                <Icon name="more" size={18} stroke={1.75} />
+              </button>
             </div>
           ))}
         </div>
+        {selected && (
+          <div className="history-actions" role="menu" id="history-chat-actions" aria-label={`Chat actions for ${selected.title}`}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeMenu(); trigger.current?.focus(); } }}>
+            <button ref={action} type="button" className="mi" role="menuitem" onClick={() => { remove(selected.id, selected.title); historyHeading.current?.focus(); }}>Delete</button>
+          </div>
+        )}
         {chats.hasNextPage && (
           <button type="button" className="b sec2" style={{ width: '100%' }} onClick={() => void chats.fetchNextPage()} disabled={chats.isFetchingNextPage}>
             {chats.isFetchingNextPage && <span className="spin" />}Show more
@@ -567,31 +607,21 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
     );
 
   return (
-    <div className="clog hist">
-      <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
-      {body}
-      {undo && (
-        <div className="cundo" role="status">
-          <span>Chat deleted</span>
-          <button type="button" className="b plain" onClick={() => restore(undo.id)}>Undo</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ChatMenu({ open, title, onToggle, onClose, onDelete }: { open: boolean; title: string; onToggle: () => void; onClose: () => void; onDelete: () => void }) {
-  const ref = useDismiss(open, onClose);
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" className="cib" aria-label={`Options for ${title}`} aria-haspopup="true" aria-expanded={open} onClick={onToggle}>
-        <Icon name="more" size={18} stroke={1.75} />
-      </button>
-      {open && (
-        <div className="menu r" role="menu" aria-label="Chat" style={{ top: 42, width: 160 }}>
-          <button type="button" role="menuitem" className="mi" onClick={onDelete}>Delete</button>
-        </div>
-      )}
-    </div>
+    <>
+      <div className="chead history-head">
+        <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
+        <button type="button" className="cib" aria-label="New chat" onClick={onAsk}><Icon name="compose" size={18} stroke={1.75} /></button>
+      </div>
+      <div className="clog hist" ref={history}>
+        <h2 ref={historyHeading} tabIndex={-1}>Your chats</h2>
+        {body}
+        {undo && (
+          <div className="cundo" role="status">
+            <span>Chat deleted</span>
+            <button type="button" className="b plain" onClick={() => restore(undo.id)}>Undo</button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

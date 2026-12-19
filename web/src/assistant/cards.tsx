@@ -167,12 +167,20 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
     );
   }
   return (
-    <div className="acard">
+    <article className="acard asc-result" aria-label="What-if result">
+      <h3>{`If ${c.name}`}</h3>
       <div className="arings">
-        <span className="aringc"><ScoreRing score={c.index.before} size={52} label={`Now: ${scoreText(c.index.before)}`} /><span>Now</span></span>
-        <Icon name="chev" size={16} stroke={2} className="ach" />
-        <span className="aringc"><ScoreRing score={c.index.after} size={52} label={`If ${c.name}: ${scoreText(c.index.after)}`} /><span>If {c.name}</span></span>
+        <span className="aringc">
+          <ScoreRing score={c.index.before} size={44} label={`Now: ${scoreText(c.index.before)}`} />
+          <span><strong>Risk index now</strong><small>{c.index.before == null ? 'Not scored' : KEY_NAME[levelOf(c.index.before)]}</small></span>
+        </span>
+        <Icon name="chev" size={16} stroke={2} className="ach" aria-hidden="true" />
+        <span className="aringc">
+          <ScoreRing score={c.index.after} size={44} label={`If ${c.name}: ${scoreText(c.index.after)}`} />
+          <span><strong>If this happens</strong><small>{c.index.after == null ? 'Not scored' : KEY_NAME[levelOf(c.index.after)]}</small></span>
+        </span>
       </div>
+      <p className="asc-note">The risk index averages exposure across your entities, weighted by how critical each one is.</p>
       <dl className="akv">
         <div><dt>Stories</dt><dd className="tnum">{arrow(c.stories.before, c.stories.after)}</dd></div>
         <div><dt>Gets worse</dt><dd>{worseText(c.entities_worse_by_kind, c.entities_worse)}</dd></div>
@@ -181,14 +189,17 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
         <ul className="achg" aria-label="Biggest changes">
           {c.top_changes.slice(0, 3).map((t, i) => (
             <li key={`${t.entity_id}:${i}`}>
-              <span className="at"><span className="ap">{t.entity_name}</span><span className="ar">{t.title}</span></span>
+              <span className="at">
+                <span className="ap">{t.entity_name}</span>
+                <span className="ar">{t.before == null || t.after == null ? t.title : `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`}</span>
+              </span>
               <span className="tnum av">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
             </li>
           ))}
         </ul>
       )}
       <Link to={`/scenarios?id=${c.scenario_id}`} className="b pri abtn">Open what-if</Link>
-    </div>
+    </article>
   );
 }
 
