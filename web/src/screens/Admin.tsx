@@ -1,6 +1,6 @@
 // System Admin Panel: overview & system health, workspace user & role management,
 // RBAC matrix, alert thresholds & notification templates, security/MFA policies, and immutable audit trail.
-import { useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   PORTAL_META,
@@ -31,6 +31,9 @@ import { Link, navigate } from '../lib/router';
 import { Icon, type IconName } from '../ui/Icon';
 import { ErrorState, SkeletonRows } from '../ui/parts';
 import './admin.css';
+import './rm/rm-pages.css';
+import { AdminOverviewRM } from './rm/AdminOverviewRM';
+import { Layer, RowMenu, initials } from './rm/parts';
 
 type AdminTab = 'overview' | 'users' | 'rbac' | 'alerts' | 'security' | 'audit';
 type Channel = NotificationTemplate['channel'];
@@ -44,6 +47,15 @@ const SECTIONS: { id: AdminTab; label: string; icon: IconName }[] = [
   { id: 'alerts', label: 'Thresholds & Templates', icon: 'alerts' },
   { id: 'security', label: 'Security & MFA', icon: 'cyber' },
   { id: 'audit', label: 'Audit Trail', icon: 'clock' },
+];
+
+const MANAGER_SECTIONS: { id: AdminTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'users', label: 'Users' },
+  { id: 'rbac', label: 'Roles and permissions' },
+  { id: 'alerts', label: 'Alerts' },
+  { id: 'security', label: 'Security' },
+  { id: 'audit', label: 'Audit' },
 ];
 
 type AccessLevel = 'Full Access' | 'Read / Write' | 'Read-Only' | 'No Access';
@@ -169,6 +181,24 @@ export function Admin() {
             </button>
           </div>
         </section>
+      </div>
+    );
+  }
+
+  if (!executive) {
+    return (
+      <div className="apage rmp rm-admin" role="main" aria-label="Admin">
+        <div className="p-page">
+          <nav className="rm-admin-tabs" aria-label="Admin sections">
+            {MANAGER_SECTIONS.map(({ id, label }) => <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => setTab(id)}>{label}</button>)}
+          </nav>
+          {tab === 'overview' && <AdminOverviewRM ws={workspace.id} onAudit={() => setTab('audit')} />}
+          {tab === 'users' && <UsersSection ws={workspace.id} currentUserId={user.id} manager />}
+          {tab === 'rbac' && <RbacSectionRM ws={workspace.id} />}
+          {tab === 'alerts' && <AlertsSection ws={workspace.id} userName={user.display_name || user.email} manager />}
+          {tab === 'security' && <SecuritySection ws={workspace.id} initialMfaEnabled={mfaEnabled} manager />}
+          {tab === 'audit' && <AuditSection ws={workspace.id} manager />}
+        </div>
       </div>
     );
   }
@@ -314,7 +344,7 @@ function OverviewSection({ ws }: { ws: string }) {
   );
 }
 
-function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string }) {
+function UsersSection({ ws, currentUserId, manager = false }: { ws: string; currentUserId: string; manager?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({
@@ -322,6 +352,7 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
     queryFn: () => fetchAdminUsers(ws),
   });
 
+  const [statusId, setStatusId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [nextTier, setNextTier] = useState<WorkspaceRole>('editor');
   const [nextPortalRole, setNextPortalRole] = useState<PortalRole>('analyst');
@@ -352,6 +383,7 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
+      setStatusId(null);
       toast({ text: vars.status === 'suspended' ? 'User suspended.' : 'User reinstated.' });
     },
     onError: (err) => toast({ text: errorText(err) }),
@@ -382,6 +414,66 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
     setReasonErr(null);
     roleMut.mutate({ userId: editingUser.id, role: nextTier, portal_role: nextPortalRole, reason: trimmed });
   };
+
+  if (manager) {
+    const changing = users.find((u) => u.id === statusId);
+    const active = users.filter((u) => u.status === 'active' && !u.disabled).length;
+    return <>
+      <header className="p-phead"><div>
+        <h1>Users and roles</h1>
+        <p>Assign workspace tiers and portal roles with an audit reason. You cannot change your own role.</p>
+      </div><span className="p-ctr">{users.length} accounts · {active} active</span></header>
+      <section className="p-grp" aria-label="Workspace users">
+        {!users.length ? <p className="p-empty">No workspace users.</p> :
+        <div className="p-tblw rm-admin-users"><table className="p-tbl" aria-label="Users and roles">
+          <thead><tr><th scope="col">Name</th><th scope="col">Workspace tier</th><th scope="col">Portal role</th><th scope="col">Two-factor</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+          <tbody>{users.map((u) => {
+            const self = u.id === currentUserId;
+            const name = u.display_name || u.email;
+            const suspended = u.status === 'suspended' || u.disabled;
+            return <tr key={u.id}>
+              <td><span className="p-who"><span className="p-av" aria-hidden="true">{initials(name)}</span><span className="rt"><b>{name}{self ? ' (You)' : ''}</b><small>{u.email}</small><small className="rm-admin-role-phone">{portalRoleLabel(u.portal_role)} · Two-factor {u.mfa_enabled ? 'on' : 'off'}{suspended ? ' · Suspended' : ''}</small></span></span></td>
+              <td><span className="p-bd out">{u.role}</span></td>
+              <td>{portalRoleLabel(u.portal_role)}</td>
+              <td><span className={u.mfa_enabled ? 'p-st' : 'p-st mut'}>{u.mfa_enabled ? 'On' : 'Off'}</span></td>
+              <td><span className={suspended ? 'p-st mut' : 'p-st'}>{suspended ? 'Suspended' : 'Active'}</span><small>{formatTs(u.last_sign_in_at ?? u.last_login_at)}</small></td>
+              <td><RowMenu label={'Actions for ' + name} items={[
+                { label: 'Change role', disabled: self, run: () => openEditor(u) },
+                { label: suspended ? 'Reinstate' : 'Suspend', disabled: self || statusMut.isPending, run: () => setStatusId(u.id) },
+              ]} /></td>
+            </tr>;
+          })}</tbody>
+        </table></div>}
+      </section>
+      {editingUser && <Layer label={'Change role for ' + (editingUser.display_name || editingUser.email)} onClose={() => setEditingId(null)}>
+        <form className="rm-admin-editor" onSubmit={submitRole}>
+          <h2>Change role for {editingUser.display_name || editingUser.email}</h2>
+          <p>{editingUser.role} tier. Currently {portalRoleLabel(editingUser.portal_role)}.</p>
+          <div className="p-fgrid">
+            <label className="p-field"><span>Workspace tier</span><select value={nextTier} onChange={(e) => setNextTier(e.target.value as WorkspaceRole)}>
+              <option value="owner">Owner</option><option value="admin">Admin</option><option value="editor">Editor</option><option value="viewer">Viewer</option>
+            </select></label>
+            <fieldset className="rm-admin-role-field full"><legend>Portal role</legend>
+              {ALL_PORTAL_ROLES.map((pr) => <label key={pr} className="p-chk"><input type="radio" name="rm-portal-role" value={pr} checked={pr === nextPortalRole} onChange={() => setNextPortalRole(pr)} />{portalRoleLabel(pr)}</label>)}
+            </fieldset>
+            <label className="p-field full"><span>Audit reason (10 characters minimum)</span><textarea value={reason} onChange={(e) => setReason(e.target.value)} required minLength={10} />
+              {reasonErr && <small className="err">{reasonErr}</small>}</label>
+          </div>
+          <div className="p-dact"><button type="button" className="p-btn" onClick={() => setEditingId(null)}>Cancel</button>
+            <button type="submit" className="p-btn pri" disabled={roleMut.isPending || reason.trim().length < 10}>{roleMut.isPending ? 'Saving…' : 'Save role change'}</button>
+          </div>
+        </form>
+      </Layer>}
+      {changing && <Layer kind="alertdialog" label={(changing.disabled || changing.status === 'suspended' ? 'Reinstate ' : 'Suspend ') + (changing.display_name || changing.email)} onClose={() => setStatusId(null)}>
+        <h2>{changing.disabled || changing.status === 'suspended' ? 'Reinstate' : 'Suspend'} {changing.display_name || changing.email}?</h2>
+        <p>This changes whether this account can sign in and is recorded in the audit trail.</p>
+        <div className="p-dact"><button type="button" className="p-btn" onClick={() => setStatusId(null)}>Cancel</button>
+          <button type="button" className="p-btn pri" disabled={statusMut.isPending} onClick={() => statusMut.mutate({userId: changing.id, status: changing.disabled || changing.status === 'suspended' ? 'active' : 'suspended'})}>
+            {statusMut.isPending ? 'Saving…' : changing.disabled || changing.status === 'suspended' ? 'Reinstate account' : 'Suspend account'}
+          </button></div>
+      </Layer>}
+    </>;
+  }
 
   return (
     <>
@@ -543,6 +635,36 @@ function UsersSection({ ws, currentUserId }: { ws: string; currentUserId: string
   );
 }
 
+const RBAC_LABELS: Record<string, string> = { dashboard: 'Risk dashboard', risks: 'Risk register and tasks', scenarios: 'Scenarios', compliance: 'Compliance', collaboration: 'Collaboration', admin: 'Admin and audit' };
+
+function RbacSectionRM({ ws }: { ws: string }) {
+  const overview = useQuery({ queryKey: [ws, 'admin', 'overview'], queryFn: () => fetchAdminOverview(ws) });
+  const users = useQuery({ queryKey: [ws, 'admin', 'users'], queryFn: () => fetchAdminUsers(ws) });
+  if (overview.isPending) return <SkeletonRows n={5} h={46} />;
+  if (overview.isError) return <ErrorState error={overview.error} title="Roles and permissions did not load" retry={() => void overview.refetch()} />;
+  const roles = ALL_PORTAL_ROLES.flatMap((role) => overview.data.rbac_matrix?.find((row) => row.portal_role === role) ?? []);
+  const modules = Array.from(new Set(roles.flatMap((r) => Object.keys(r.modules))));
+  const owner = users.data?.items.find((u) => u.role === 'owner');
+  return <>
+    <header className="p-phead"><div><h1>Roles and permissions</h1><p>What each portal role can do in each module. Roles are fixed and cannot be edited here.</p></div></header>
+    <div className="p-note">Legend · Full access · Read and write · View only · No access</div>
+    {!modules.length ? <p className="p-empty p-grp">The permission matrix is unavailable.</p> :
+      <div className="p-grp p-tblw rm-admin-table"><table className="p-tbl" aria-label="Role permissions matrix">
+        <thead><tr><th scope="col">Module</th>{roles.map((r) => { const n = users.data?.items.filter((u) => u.portal_role === r.portal_role).length; return <th scope="col" key={r.portal_role}>{r.label}{n != null && <small>{n} {n === 1 ? 'person' : 'people'}</small>}</th>; })}</tr></thead>
+        <tbody>{modules.map((module) => <tr key={module}>
+          <th scope="row">{RBAC_LABELS[module] ?? module}</th>
+          {roles.map((r) => {
+            const p = r.modules[module];
+            const name = !p ? 'Unavailable' : !p.view ? 'No access' : p.create && p.edit && p.delete ? 'Full access' : p.create || p.edit || p.delete ? 'Read and write' : 'View only';
+            return <td key={r.portal_role}><span className="p-bd out">{name}</span></td>;
+          })}
+        </tr>)}</tbody>
+      </table></div>}
+    <div className="p-note"><span><b>Workspace owners have admin access unless their portal role is Executive.</b>{owner && ' ' + (owner.display_name || owner.email) + ' owns this workspace.'}</span></div>
+    <div className="p-note"><span><b>Executive is view only everywhere.</b> This is enforced by the server for write requests.</span></div>
+  </>;
+}
+
 function RbacSection() {
   return (
     <>
@@ -606,7 +728,7 @@ const CHANNELS: { id: Channel; label: string }[] = [
   { id: 'in_app', label: 'In-App' },
 ];
 
-function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
+function AlertsSection({ ws, userName, manager = false }: { ws: string; userName: string; manager?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -639,10 +761,12 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
   const [tplSubject, setTplSubject] = useState('[RiskPredict] {{risk_name}} reached score {{score}}');
   const [tplBody, setTplBody] = useState('Hello {{user_name}}, {{risk_name}} is now scored {{score}}/100 and requires review.');
   const [tplActive, setTplActive] = useState(true);
+  const tplInitialized = useRef(false);
 
   const templates = useMemo(() => tplQ.data?.items ?? [], [tplQ.data]);
 
   const selectChannel = (ch: Channel) => {
+    tplInitialized.current = true;
     setChannel(ch);
     const match = templates.find((t) => t.channel === ch);
     if (match) {
@@ -661,9 +785,10 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
   };
 
   useEffect(() => {
-    if (templates.length > 0 && !tplId) {
+    if (templates.length > 0 && !tplId && (!manager || !tplInitialized.current)) {
       const first = templates.find((t) => t.channel === channel) ?? templates[0];
       if (first) {
+        tplInitialized.current = true;
         setChannel(first.channel);
         setTplId(first.id);
         setTplName(first.name);
@@ -672,7 +797,7 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
         setTplActive(first.active ?? true);
       }
     }
-  }, [templates, channel, tplId]);
+  }, [templates, channel, tplId, manager]);
 
   const saveThreshMut = useMutation({
     mutationFn: () =>
@@ -717,14 +842,14 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
     <>
       <div className="aheader">
         <div className="aheader-text">
-          <h2>Alert Thresholds &amp; Notification Templates</h2>
-          <span className="t13">Tune workspace risk scoring bands and customize multi-channel notification copy.</span>
+          {manager ? <h1>Alert thresholds and templates</h1> : <h2>Alert Thresholds &amp; Notification Templates</h2>}
+          <span className="t13">{manager ? 'Choose which scores raise an alert and what the message says.' : 'Tune workspace risk scoring bands and customize multi-channel notification copy.'}</span>
         </div>
       </div>
 
       <section className="acard" aria-label="Alert thresholds">
         <div className="acard-head">
-          <h3>Risk Score Thresholds</h3>
+          <h3>{manager ? 'Risk score thresholds' : 'Risk Score Thresholds'}</h3>
           <span className="t12">0–100 scoring scale</span>
         </div>
 
@@ -780,7 +905,12 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
           />
         </div>
 
-        {invalidOrder && <span className="err">Critical threshold must be greater than High threshold.</span>}
+        {manager && !invalidOrder && <div className="rm-admin-zones">
+          <div className="rm-admin-zones-band" aria-hidden="true" style={{ gridTemplateColumns: highThreshold + 'fr ' + (criticalThreshold - highThreshold) + 'fr ' + (100 - criticalThreshold) + 'fr' }}><i/><i/><i/></div>
+          <p className="t12">High begins at {highThreshold} · Critical begins at {criticalThreshold}</p>
+          {threshQ.data.updated_at && <p className="t12">Last changed {formatTs(threshQ.data.updated_at)}</p>}
+        </div>}
+        {invalidOrder && <span className="err" role="alert">Critical threshold must be greater than High threshold.</span>}
 
         <div className="aactions">
           <button
@@ -796,7 +926,7 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
 
       <section className="acard" aria-label="Notification templates">
         <div className="acard-head">
-          <h3>Notification Templates</h3>
+          <h3>{manager ? 'Notification templates' : 'Notification Templates'}</h3>
           <div className="atpl-list" role="tablist" aria-label="Notification channels">
             {CHANNELS.map((ch) => (
               <button
@@ -829,6 +959,10 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
               </label>
               <textarea id="tpl-body" className="atextarea" value={tplBody} onChange={(e) => setTplBody(e.target.value)} />
             </div>
+            {manager && <div className="p-chips" role="group" aria-label="Insert a template token">
+              {[['Risk title', '{{risk_name}}'], ['Score', '{{score}}'], ['Recipient', '{{user_name}}']].map(([label, token]) =>
+                <button key={token} type="button" className="p-chip" onClick={() => setTplBody((body) => body + (body && !body.endsWith(' ') ? ' ' : '') + token)}>{label}</button>)}
+            </div>}
             <label className="acheck">
               <input type="checkbox" checked={tplActive} onChange={(e) => setTplActive(e.target.checked)} />
               <span>Template active</span>
@@ -846,7 +980,7 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <span className="lbl">Live Token Preview</span>
+            <span className="lbl">{manager ? 'Live preview · sample values' : 'Live Token Preview'}</span>
             <div className="apreview" aria-label="Template preview">
               {tplSubject && (
                 <div>
@@ -863,7 +997,7 @@ function AlertsSection({ ws, userName }: { ws: string; userName: string }) {
   );
 }
 
-function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnabled: boolean }) {
+function SecuritySection({ ws, initialMfaEnabled, manager = false }: { ws: string; initialMfaEnabled: boolean; manager?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
 
@@ -875,6 +1009,8 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
     queryKey: ['portal-profile'],
     queryFn: () => fetchPortalProfile(ws),
   });
+
+  const usersQ = useQuery({ queryKey: [ws, 'admin', 'users'], queryFn: () => fetchAdminUsers(ws), enabled: manager });
 
   const [mfaRoles, setMfaRoles] = useState<PortalRole[]>(['system_admin', 'compliance_officer']);
   const [sessionTimeout, setSessionTimeout] = useState(30);
@@ -908,6 +1044,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'security-policy'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'overview'] });
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'audit'] });
       toast({ text: 'Security & retention policy updated.' });
     },
@@ -929,6 +1066,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
       setMfaSetup(null);
       setMfaCode('');
       void qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
       toast({ text: '2FA Authenticator enabled for your account.' });
     },
     onError: (err) => toast({ text: errorText(err) }),
@@ -939,6 +1077,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
     onSuccess: () => {
       setDisableSecret('');
       void qc.invalidateQueries({ queryKey: ['portal-profile'] });
+      void qc.invalidateQueries({ queryKey: [ws, 'admin', 'users'] });
       toast({ text: '2FA Authenticator disabled.' });
     },
     onError: (err) => toast({ text: errorText(err) }),
@@ -946,6 +1085,8 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
 
   if (policyQ.isPending) return <SkeletonRows n={5} h={48} />;
   if (policyQ.isError) return <ErrorState error={policyQ.error} title="Security policy did not load" retry={() => void policyQ.refetch()} />;
+
+  const requiredMembers = usersQ.data?.items.filter((u) => !u.disabled && policyQ.data.mfa_enforced_roles.includes(u.portal_role));
 
   const toggleMfaRole = (pr: PortalRole) => {
     setMfaRoles((prev) => (prev.includes(pr) ? prev.filter((x) => x !== pr) : [...prev, pr]));
@@ -955,15 +1096,15 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
     <>
       <div className="aheader">
         <div className="aheader-text">
-          <h2>Security &amp; MFA Policies</h2>
+          {manager ? <h1>Security</h1> : <h2>Security &amp; MFA Policies</h2>}
           <span className="t13">Enforce multi-factor authentication, session timeouts, password strength, and data retention.</span>
         </div>
       </div>
 
       <section className="acard" aria-label="Workspace security policy">
-        <h3>Workspace Security Policy</h3>
+        <h3>{manager ? 'Workspace security policy' : 'Workspace Security Policy'}</h3>
         <div className="field">
-          <span className="lbl">MFA-enforced portal roles</span>
+          <span className="lbl">{manager ? 'Roles that must use two-factor sign-in' : 'MFA-enforced portal roles'}</span>
           <div className="amfa-roles">
             {ALL_PORTAL_ROLES.map((pr) => (
               <label key={pr} className="acheck">
@@ -1027,7 +1168,7 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
 
       <section className="acard" aria-label="Two-factor authentication enrollment">
         <div className="acard-head">
-          <h3>Your 2FA / TOTP Authenticator</h3>
+          <h3>{manager ? 'Two-factor sign-in' : 'Your 2FA / TOTP Authenticator'}</h3>
           <span className={isMfaOn ? 'abadge ok' : 'abadge neutral'}>
             {isMfaOn ? '2FA Enabled' : '2FA Not Enrolled'}
           </span>
@@ -1107,12 +1248,23 @@ function SecuritySection({ ws, initialMfaEnabled }: { ws: string; initialMfaEnab
             </div>
           </div>
         )}
+        {manager && (
+          <div className="rm-admin-mfa">
+            {usersQ.isPending ? <SkeletonRows n={3} h={40} /> : usersQ.isError ?
+              <ErrorState error={usersQ.error} title="Workspace two-factor status did not load" retry={() => void usersQ.refetch()} /> :
+              <><p className="t13">{requiredMembers?.filter((u) => u.mfa_enabled).length ?? 0} of {requiredMembers?.length ?? 0} people in roles that require it have set up two-factor sign-in.</p>
+              <ul>{usersQ.data?.items.map((u) => <li key={u.id}>
+                <span className="p-who"><span className="p-av" aria-hidden="true">{initials(u.display_name || u.email)}</span><span className="rt"><b>{u.display_name || u.email}</b><small>{portalRoleLabel(u.portal_role)}{u.disabled ? ' · Suspended' : ''}</small></span></span>
+                <span className={u.mfa_enabled ? 'p-st' : 'p-st mut'}>{u.mfa_enabled ? 'On' : 'Off'}</span>
+              </li>)}</ul></>}
+          </div>
+        )}
       </section>
     </>
   );
 }
 
-function AuditSection({ ws }: { ws: string }) {
+function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }) {
   const [actionFilter, setActionFilter] = useState('');
   const [search, setSearch] = useState('');
 
@@ -1164,7 +1316,7 @@ function AuditSection({ ws }: { ws: string }) {
     <>
       <div className="aheader">
         <div className="aheader-text">
-          <h2>Immutable Audit Trail</h2>
+          {manager ? <h1>Audit trail</h1> : <h2>Immutable Audit Trail</h2>}
           <span className="t13">Append-only governance log of role changes, policy updates, and compliance events.</span>
         </div>
         <div className="aheader-actions">
@@ -1178,9 +1330,9 @@ function AuditSection({ ws }: { ws: string }) {
       <section className="acard" aria-label="Audit logs">
         <div className="afilters">
           <input
-            aria-label="Filter audit logs"
+            aria-label={manager ? 'Search audit events' : 'Filter audit logs'}
             className="inp"
-            placeholder="Search actor, target, or details..."
+            placeholder={manager ? 'Search audit events' : 'Search actor, target, or details...'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

@@ -46,7 +46,7 @@ describe('portals', () => {
     server.use(http.get('*/v1/auth/profile', () => new HttpResponse(null, { status: 503 }), { once: true }));
     boot('/admin');
     await userEvent.click(await screen.findByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Users & Roles')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('navigation', { name: 'Admin sections' })).findByRole('button', { name: 'Users' })).toBeInTheDocument();
   });
 
   it('creates a compliance task with the server status vocabulary', async () => {
@@ -173,43 +173,51 @@ describe('portals', () => {
     expect((await screen.findAllByText('Regulation created')).length).toBeGreaterThan(0);
   });
 
-  it('/admin renders Overview, Users & Roles, RBAC Matrix, Security & MFA, and Audit Trail for admin', async () => {
+  it('/admin Risk manager view keeps real data and existing admin workflows', async () => {
     boot('/admin');
-    expect(await screen.findByRole('heading', { name: /Overview & System Health/ })).toBeInTheDocument();
-    expect(await screen.findByText('9 / 10')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Overview and system health' })).toBeInTheDocument();
+    expect(screen.getAllByText('9 of 10').length).toBeGreaterThan(0);
+    expect(screen.getByRole('link', { name: 'Manage data sources' })).toHaveAttribute('href', '/connect');
 
-    // Users & Role Assignment (with mandatory >=10-char audit reason & self-protection)
-    await userEvent.click(screen.getByRole('button', { name: 'Users & Roles' }));
+    const nav = within(screen.getByRole('navigation', { name: 'Admin sections' }));
+    await userEvent.click(nav.getByRole('button', { name: 'Users' }));
     expect(await screen.findByText('nina.patel@kestrel.test')).toBeInTheDocument();
     const selfRow = screen.getByText('mira.okafor@kestrel.test').closest('tr')!;
-    expect(within(selfRow).getByRole('button', { name: 'Change role' })).toBeDisabled();
+    await userEvent.click(within(selfRow).getByRole('button', { name: /^Actions for / }));
+    expect(within(selfRow).getByRole('menuitem', { name: 'Change role' })).toBeDisabled();
 
     const ninaRow = screen.getByText('nina.patel@kestrel.test').closest('tr')!;
-    await userEvent.click(within(ninaRow).getByRole('button', { name: 'Change role' }));
-    const saveRoleBtn = screen.getByRole('button', { name: 'Save role change' });
+    await userEvent.click(within(ninaRow).getByRole('button', { name: /^Actions for / }));
+    await userEvent.click(within(ninaRow).getByRole('menuitem', { name: 'Change role' }));
+    const editor = within(screen.getByRole('dialog', { name: /Change role for/ }));
+    const saveRoleBtn = editor.getByRole('button', { name: 'Save role change' });
     expect(saveRoleBtn).toBeDisabled();
-    await userEvent.type(screen.getByLabelText(/Audit reason/i), 'Promoted to oversee workspace compliance audits');
+    await userEvent.type(editor.getByLabelText(/Audit reason/i), 'Promoted to oversee workspace compliance audits');
     expect(saveRoleBtn).toBeEnabled();
     await userEvent.click(saveRoleBtn);
     expect(await screen.findByText('User role updated and recorded in audit trail.')).toBeInTheDocument();
 
-    // RBAC Matrix
-    await userEvent.click(screen.getByRole('button', { name: 'RBAC Matrix' }));
-    expect(await screen.findByRole('heading', { name: 'RBAC Permissions Matrix' })).toBeInTheDocument();
-    expect(screen.getByText('Read-Only (Server-Enforced)')).toBeInTheDocument();
+    await userEvent.click(nav.getByRole('button', { name: 'Roles and permissions' }));
+    expect(await screen.findByRole('heading', { name: 'Roles and permissions' })).toBeInTheDocument();
+    expect(screen.getByText(/Executive is view only everywhere/)).toBeInTheDocument();
 
-    // Security & MFA Policies + TOTP enrollment
-    await userEvent.click(screen.getByRole('button', { name: 'Security & MFA' }));
-    expect(await screen.findByRole('heading', { name: /Security & MFA Policies/ })).toBeInTheDocument();
+    await userEvent.click(nav.getByRole('button', { name: 'Security' }));
+    expect(await screen.findByRole('heading', { name: 'Security' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Set up 2FA Authenticator' }));
     expect(await screen.findByText('JBSWY3DPEHPK3PXP')).toBeInTheDocument();
     expect(screen.getByText(/otpauth:\/\/totp\//)).toBeInTheDocument();
 
-    // Immutable Audit Trail
-    await userEvent.click(screen.getByRole('button', { name: 'Audit Trail' }));
-    expect(await screen.findByRole('heading', { name: 'Immutable Audit Trail' })).toBeInTheDocument();
+    await userEvent.click(nav.getByRole('button', { name: 'Audit' }));
+    expect(await screen.findByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
     expect((await screen.findAllByText('security.policy_updated')).length).toBeGreaterThan(0);
+  });
+
+  it('keeps classic Admin in Executive view for users who can administer', async () => {
+    boot('/admin?view=executive');
+    expect(await screen.findByRole('heading', { name: 'Users & Role Assignment' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Admin navigation' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Admin sections' })).not.toBeInTheDocument();
   });
 
   it('/admin blocks non-admin viewer with 403 Access Restricted', async () => {

@@ -123,10 +123,12 @@ Each helper works on its own branch off `design/rm-shell` and opens a PR into `d
 - New fixtures go in `tests/fixtures/<area>.ts`; only append to `data.ts`, never reorder or change existing entries.
 - Rebase on `design/rm-shell` before opening or updating a PR. Merging into `design/rm-shell` still needs the owner's yes.
 
-## Compliance and Admin (helper 4) — stopped early, Dec 19
+## Compliance and Admin (helper 4)
 
-Branch `design/rm-compliance-admin` (draft PR into `design/rm-shell`). Not typechecked or tested yet; CI will be the first check.
+Draft PR #67: `design/rm-compliance-admin` into `design/rm-shell`. No merge or deploy.
 
-- Done (written, untested): `web/src/screens/compliance-model.ts` (types and helpers moved out of Compliance.tsx), `web/src/screens/rm/Sev.tsx`, `rm/parts.tsx`, `rm/rm-pages.css`, `rm/ComplianceRM.tsx`, `rm/rm-compliance.css`. Compliance.tsx now renders `ComplianceRM` in Risk manager mode and the unchanged classic page for `?view=executive`. Covers all 7 Compliance boards (overview, library + add dialog, link drawer, tasks + edit popover, documents, audit, phone).
-- Half-done: tests. `tests/unit/portals.test.tsx` and `tests/e2e/screens.spec.ts` still use the old Compliance names ("Compliance Tasks" tab, "New Task", "Task Title", "Create Task", raw `compliance.reg_created`). New names: tab "Tasks", "New task", "Task title", "Create task", audit shows "Regulation created".
-- Next: run `npm run typecheck && npm run lint && npm test` in web/, fix, update those test expectations. Then start Admin: board `design/rm/RM-Admin-overview.dc.html` (then users, rbac, alerts, security, audit, phone). Same pattern: wrap `Admin()` so executive keeps the classic page, build `rm/AdminRM.tsx` + `rm/rm-admin.css` reusing `rm/parts.tsx`.
+- Compliance covers the existing seven approved designs: Overview, Regulatory library, Link a risk, Tasks, Documents, Audit, and phone. Executive uses its classic page. The draft test selector corrections track the approved labels without removing workflow checks.
+- Admin Overview board is `design/rm/RM-Admin.dc.html` (there is no RM-Admin-overview.dc.html). The manager page uses a 44px tab bar, the overview metric strip, security/ingestion cards and a recent audit list. Values use workspace API data; missing signals are marked unavailable rather than presenting the board examples as real telemetry.
+- Manager Users/phone use the table/compact rows, per-user actions, existing audited role updates, and a mobile bottom sheet. The role matrix uses the server matrix rather than the board's example permissions. Alerts reuse saved thresholds and templates; Security shows real enrollment state; Audit keeps search, action filtering and CSV export. Executive retains the classic Admin.
+- Intentional data limits: no fabricated 90-day threshold history, unsupported MFA reminder action, or mock permission rows. Template preview uses clearly labeled example values, not workspace risk metrics.
+- Test scope: `web/tests/unit/portals.test.tsx` covers both views and permission boundaries. `web/tests/e2e/rm-admin.spec.ts` exercises overview → audit → roles and responsive fit against fixtures. The broader parent-shell browser release gate is tracked separately.
