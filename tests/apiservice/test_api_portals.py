@@ -139,6 +139,7 @@ def test_totp_mfa_setup_verify_signin_and_disable(client):
     assert verify.status_code == 200, verify.text
     vbody = verify.json()
     assert vbody.get("mfa_enabled", vbody.get("enabled")) is True
+    assert "recovery_codes" not in vbody  # older browser clients do not silently issue unusable codes
 
     # Sign-in without mfa_code must be rejected once MFA is enabled
     no_mfa = client.post("/v1/auth/sign-in", json={"email": me["email"], "password": me["password"]})
@@ -163,6 +164,38 @@ def test_totp_mfa_setup_verify_signin_and_disable(client):
     # Sign-in without mfa_code works again
     after = client.post("/v1/auth/sign-in", json={"email": me["email"], "password": me["password"]})
     assert after.status_code == 200, after.text
+
+
+
+def test_saved_mfa_recovery_code_requires_password_and_can_be_used_once(client):
+    me = sign_up(client, "recovery-fixture@example.test")
+    primary = {"email": me["email"], "password": me["password"]}
+    headers = hdr(me)
+    start = client.post("/v1/auth/mfa/setup", headers=headers)
+    assert start.status_code == 200
+    assert start.headers["Cache-Control"] == "no-store"
+    valid = _totp_code(start.json()["secret"])
+    setup = client.post("/v1/auth/mfa/verify", headers=headers, json={"code": valid, "issue_recovery_codes": True})
+    assert setup.status_code == 200
+    assert setup.headers["Cache-Control"] == "no-store"
+    codes = setup.json()["recovery_codes"]
+    assert len(codes) == len(set(codes)) == 8
+    assert client.post("/v1/auth/mfa/setup", headers=headers).status_code == 409
+    assert client.post("/v1/auth/mfa/verify", headers=headers, json={"code": valid}).status_code == 409
+    assert client.post("/v1/auth/mfa/disable", headers=headers, json={}).status_code == 401
+
+    wrong = client.post("/v1/auth/sign-in", json={**primary, "password": "incorrect fixture password", "mfa_code": codes[0]})
+    assert wrong.status_code == 401
+    good = client.post("/v1/auth/sign-in", json={**primary, "mfa_code": codes[0]})
+    assert good.status_code == 200
+    replay = client.post("/v1/auth/sign-in", json={**primary, "mfa_code": codes[0]})
+    assert replay.status_code == 401
+    assert replay.json()["code"] == "invalid_mfa_code"
+    next_code = client.post("/v1/auth/sign-in", json={**primary, "mfa_code": codes[1]})
+    assert next_code.status_code == 200
+    no_code = client.post("/v1/auth/sign-in", json=primary)
+    assert no_code.status_code == 401
+    assert no_code.json()["code"] == "mfa_required"
 
 
 def test_compliance_regulations_tasks_documents_and_summary(client):

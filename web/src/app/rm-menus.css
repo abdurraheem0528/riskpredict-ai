@@ -1,0 +1,18 @@
+/* RM-Menus: read/unread state is supplied by the existing workspace API. */
+.rm-alert-count > span { display:none }
+.hx.rm .acct .rm-alert-count {
+  display:grid; place-items:center; width:auto; min-width:15px; height:15px; padding:0 3px;
+  border-radius:9px; background:#fff; color:#18191b; font-size:9px; line-height:1; font-weight:700;
+}
+.hx.rm .acct .rm-alert-count > span { display:block }
+.hx.rm :is(.rm-workspace-menu,.rm-account-menu) { width:280px; max-width:calc(100vw - 32px); padding:6px; border:1px solid #3a3b40; border-radius:12px }
+.hx.rm :is(.rm-workspace-menu,.rm-account-menu) .mi { min-height:38px; border-radius:8px; padding-inline:10px }
+.hx.rm .rm-workspace-menu .mi > span, .hx.rm .rm-workspace-menu .mi > small { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hx.rm .rm-workspace-menu .mi[aria-checked="true"] { font-weight:600; background:#3a3b40; color:#fff }
+.hx.rm .rm-workspace-menu .mi > small, .hx.rm .rm-account-menu .mi > small { color:rgba(235,235,245,.68) }
+.hx.rm .rm-account-menu .rm-alert-row.unread .rm-alert-title { font-weight:700 }
+.hx.rm .rm-account-menu .rm-alert-row.resolved { opacity:.72 }
+.hx.rm :is(.rm-workspace-menu,.rm-account-menu) :is(button,a,input):focus-visible { outline:2px solid #fff; outline-offset:-2px }
+@media (max-width:760px) {
+  .hx.rm :is(.rm-workspace-menu,.rm-account-menu) .mi { min-height:44px }
+}

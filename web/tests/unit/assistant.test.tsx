@@ -125,7 +125,7 @@ describe('cards: drawn from the card data', () => {
     );
     boot();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
-    const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
+    const card = await within(log()).findByRole('article', { name: 'Risk answer' });
     expect(within(card).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/99|90|12 routes/);
   });
@@ -138,7 +138,7 @@ describe('the chat panel', () => {
     expect(sourceTokens(briefing().sources)).toEqual(['3 news reports', 'Suppliers sheet']);
   });
 
-  it('shows the question at once, then "Checking your data…", then the answer and its suggestions', async () => {
+  it('shows the question at once, then "Checking your data", then the answer and its suggestions', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     server.use(
@@ -153,13 +153,13 @@ describe('the chat panel', () => {
     boot();
     await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }));
     expect(within(log()).getByText('Why is Bab el-Mandeb at 61?')).toBeInTheDocument();
-    expect(screen.getByText('Checking your data…')).toBeInTheDocument();
+    expect(screen.getByText('Checking your data')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(composer()).toHaveFocus();
     release();
     expect(await screen.findByText(/two recent reports describe attacks/)).toBeInTheDocument();
-    expect(screen.queryByText('Checking your data…')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Suggestions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking your data')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Follow-up questions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
   });
 
   it('Shift+Enter makes a new line; a counter shows after 900 characters', async () => {
@@ -313,7 +313,9 @@ describe('What I watch', () => {
     const every = within(d).getByRole('switch', { name: 'Everything' });
     expect(every).toBeChecked();
     const nine = within(d).getAllByRole('switch').slice(1);
-    expect(nine.map((s) => s.closest('label')!.textContent)).toEqual(['Natural hazards', 'Shipping and logistics', 'Geopolitics', 'Sanctions', 'Trade policy', 'Cyber', 'Financial', 'Labour', 'Other']);
+    ['Natural hazards', 'Shipping and logistics', 'Geopolitics', 'Sanctions', 'Trade policy', 'Cyber', 'Financial', 'Labour', 'Other'].forEach((name, i) => expect(nine[i]).toHaveAccessibleName(name));
+    expect(within(d).getByText('Ports, straits, carriers and delays')).toBeInTheDocument();
+    expect(within(d).getByText('9 of 9 kinds selected')).toBeInTheDocument();
     for (const s of nine) expect(s).toBeDisabled();
     expect(within(d).getByRole('button', { name: 'Save' })).toBeDisabled();
     await userEvent.click(every);
@@ -321,12 +323,29 @@ describe('What I watch', () => {
     for (const s of nine.slice(0, 8)) await userEvent.click(s);
     expect(nine[8]).toBeChecked();
     expect(nine[8]).toBeDisabled();
+    expect(within(d).getByText('1 of 9 kinds selected')).toBeInTheDocument();
     await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(saved).toEqual({ interests: ['other'] });
     // the briefing is fetched again and the hint is gone (interests are set)
     await waitFor(() => expect(screen.queryByText('Showing every kind of risk.')).not.toBeInTheDocument());
     server.events.removeAllListeners();
+  });
+
+  it('Escape closes an unsaved change without updating the workspace', async () => {
+    server.use(...handlers('active'));
+    boot();
+    await openBriefing();
+    const d = await openSheet();
+    const every = within(d).getByRole('switch', { name: 'Everything' });
+    await userEvent.click(every);
+    await userEvent.click(within(d).getByRole('switch', { name: 'Cyber' }));
+    expect(within(d).getByText('8 of 9 kinds selected')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'What I watch' })).not.toBeInTheDocument();
+    const reopened = await openSheet();
+    expect(within(reopened).getByRole('switch', { name: 'Everything' })).toBeChecked();
+    expect(within(reopened).getByText('9 of 9 kinds selected')).toBeInTheDocument();
   });
 
   it('the first-run hint is dismissed per workspace', async () => {

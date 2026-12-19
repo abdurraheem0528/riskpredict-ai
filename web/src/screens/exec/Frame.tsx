@@ -7,11 +7,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { AccountMenu, MfaDialog, WorkspaceMenu, useWorkspaceState } from '../../app/TopBar';
+import { RiskManagerNotice } from '../../app/RiskManagerStates';
+import { RiskManagerShortcuts } from '../../app/RiskManagerShortcuts';
 import { canAdmin, useSession } from '../../app/Session';
-import { useFeedHealth, useRiskSummary } from '../../api/queries';
-import { feedSummary } from '../../lib/feeds';
+import { useRiskSummary } from '../../api/queries';
+import { ManagerFeeds } from '../../app/ManagerFeeds';
+import { signOut } from '../../api/auth';
 import { PORTAL_META } from '../../api/portal';
 import { exportBrief } from '../../app/exportBrief';
+import { ManagerCopyLink, ManagerExport } from '../../app/ManagerBriefActions';
 import { fmtInt, initials } from '../../lib/format';
 import { DASHBOARD_PATH, Link, navigate, useLocation } from '../../lib/router';
 import './workspace.css';
@@ -84,20 +88,6 @@ function activeKey(mode: FrameMode, path: string, query: URLSearchParams): Key |
   return path.slice(1);
 }
 
-/** The data feeds in one capsule (Risk manager toolbar): how many reported, or the source that stopped. */
-function FeedChip({ broken }: { broken: string[] }) {
-  const health = useFeedHealth();
-  if (!health.isSuccess && !broken.length) return null;
-  const f = feedSummary(health.data);
-  const warn = broken.length > 0 || f.tone === 'warn';
-  const short = broken.length ? 'Fix a source' : !f.total ? 'No feeds yet' : `${f.live} of ${f.total} feeds`;
-  const long = broken.length ? `${broken[0]} stopped syncing. Open sources` : !f.total ? 'No feeds have run yet. Open data feeds'
-    : `Data feeds: ${f.live} of ${f.total} feeds reporting. Open data feeds`;
-  return <Link className="feedc" to={broken.length ? '/connect' : '/connect?panel=feeds'} aria-label={long} title={f.downText.join('\n') || undefined}>
-    <span className={'fd' + (warn ? '' : ' ok')} aria-hidden="true" /><span className="ft">{short}</span>
-  </Link>;
-}
-
 /** Export is the toolbar's main action unless the page has its own (a decision waiting). */
 function ExportAction({ label }: { label: string }) {
   const { workspace } = useSession();
@@ -151,6 +141,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
   const manager = mode === 'manager';
   const SECTIONS = manager ? MANAGER_SECTIONS : EXEC_SECTIONS;
   const { role, user, workspace, portalRole } = useSession();
+  const qc = useQueryClient();
   const { ready, broken } = useWorkspaceState();
   const summary = useRiskSummary(workspace.id);
   const showAdmin = canAdmin(role, portalRole);
@@ -194,17 +185,29 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
   }, [drawer, open]);
 
   const blockedKey = (key: Key) => !ready && (key === 'risks' || key === 'scenarios' || key === 'brief');
-  const lastBlocked = SECTIONS.filter(({ key }) => blockedKey(key)).map(({ key }) => key).pop();
+  const visibleSections = manager && drawer ? SECTIONS.filter((section) => MORE_KEYS.includes(section.key)) : SECTIONS;
+  const lastBlocked = visibleSections.filter(({ key }) => blockedKey(key)).map(({ key }) => key).pop();
   const badge = (key: Key) => key === 'risks' && stories != null ? <span className="bdg" title={`${fmtInt(stories)} ${stories === 1 ? 'risk' : 'risks'}`}>{fmtInt(stories)}</span>
     : key === 'sources' && broken.length ? <span className="bdg warn">{broken.length === 1 ? '1 issue' : `${broken.length} issues`}</span> : null;
 
   return <div className={'ed hx win' + (manager ? ' rm' : '') + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <a className="skip" href="#hx-main">Skip to content</a>
+    {manager && <RiskManagerShortcuts enabled={!drawer && !open} ready={ready} onSidebar={() => setCollapsed((value) => !value)} />}
     {drawer && <button className="shade" aria-label="Close sections" onClick={() => setDrawer(false)} />}
-    <aside id="hx-sections" ref={rail} className="hside" aria-label="Sections">
+    <aside id="hx-sections" ref={rail} className={`hside${manager && drawer ? ' rm-more-sheet' : ''}`}
+      aria-label={manager && drawer ? 'More' : 'Sections'} role={manager && drawer ? 'dialog' : undefined} aria-modal={manager && drawer || undefined}
+      onKeyDown={(e) => {
+        if (e.key !== 'Tab' || !manager || !drawer) return;
+        const controls = [...e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), a[href], input:not([disabled])')].filter((el) => el.getClientRects().length);
+        const first = controls.at(0);
+        const last = controls.at(-1);
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }
+        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first?.focus(); }
+      }}>
+      {manager && drawer && <header className="rm-more-head"><h2>More</h2><button type="button" className="hib" aria-label="Close More" onClick={() => { setDrawer(false); more.current?.focus(); }}><span aria-hidden="true">×</span></button></header>}
       <div className="wsm"><WorkspaceMenu expanded open={open === 'ws'} onToggle={() => setOpen(open === 'ws' ? null : 'ws')} onClose={close} /></div>
       <nav aria-label="Main">
-        {SECTIONS.map(({ key, label, to, group }) => {
+        {visibleSections.map(({ key, label, to, group }) => {
           if (key === 'admin' && !showAdmin) return null;
           return <div key={key}>
             {group && <p className="hsg">{group}</p>}
@@ -217,13 +220,17 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
           </div>;
         })}
         {switcher && !manager && <button type="button" className="si swr" onClick={() => navigate(DASHBOARD_PATH)}><Glyph name="globe" /><span>Open Risk manager</span></button>}
-        {switcher && manager && ready && <button type="button" className="si swr" onClick={() => navigate('/executive')}><Glyph name="overview" /><span>Open Executive view</span></button>}
+        {switcher && manager && ready && <button type="button" className="si swr" onClick={() => navigate('/executive')}><Glyph name="overview" /><span>{drawer ? 'Switch to Executive view' : 'Open Executive view'}</span></button>}
       </nav>
       <footer className="uacct">
         <AccountMenu open={open === 'acct'} onToggle={() => setOpen(open === 'acct' ? null : 'acct')} onClose={close}
           onOpenMfa={() => setOpen('mfa')} showAdmin={showAdmin} label={initials(user.display_name, user.email)} />
         <span className="hat"><b>{user.display_name || user.email}</b><small>{access}</small></span>
       </footer>
+      {manager && drawer && <>
+        <div className="rm-more-appearance"><span>Appearance</span><b>Dark</b></div>
+        <button type="button" className="rm-more-signout b plain" onClick={() => void signOut().then(() => { qc.clear(); navigate('/sign-in'); })}>Sign out</button>
+      </>}
     </aside>
     <div className="hmain" inert={drawer}>
       <header className="htb">
@@ -241,16 +248,16 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
           </div>}
         </div>
         <div className="tg3">
-          {manager && <FeedChip broken={broken} />}
-          <button type="button" className="srch" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
+          {manager && <ManagerFeeds broken={broken} />}
+          <button type="button" className="srch" aria-label="Ask or search" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
             <Glyph name="search" size={15} /><span>Ask or search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <button type="button" className="hib srch-ic" aria-label="Ask or search" onClick={onJump}><Glyph name="search" /></button>
-          <ShareAction />
-          <ExportAction label={manager ? 'Export brief' : 'Export…'} />
+          {manager ? <><ManagerCopyLink /><ManagerExport /></> : <><ShareAction /><ExportAction label="Export…" /></>}
         </div>
       </header>
-      <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + active + workspace.id}>{children}</div>
+      {manager && <RiskManagerNotice showLate={active === 'map' || active === 'ask'} />}
+      <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + navActive + workspace.id}>{children}</div>
     </div>
     <nav className="tabbar" aria-label="Sections">
       {TABS[mode].map((key) => {

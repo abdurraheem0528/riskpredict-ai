@@ -95,6 +95,6 @@ test('a new risk ripples on the map, then the row moves', async ({ page, network
   const t = await seen();
   expect(t.row).toBeGreaterThan(t.ripple);
   await expect.poll(async () => (await top.boundingBox())!.y, { timeout: 10_000 }).toBeGreaterThan(before + 20);
-  await expect(page.getByRole('button', { name: 'Filter and sort risks' })).toHaveText('All 19 risks', { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Category: All 19 risks' })).toBeVisible({ timeout: 10_000 });
   expect(sent).toBe(true);
 });

@@ -1,0 +1,159 @@
+/* Shared parts for the Risk manager's Scenarios and Sources screens (boards RM-Scenarios,
+   RM-Scenario-result, RM-Scenario-states, RM-Sources, RM-Connection, RM-Upload, RM-Confirm and
+   their phone boards). Every class starts with "k-" so nothing here touches the global .row,
+   .btn, .note, .tile or .field rules, and everything is scoped to the manager shell (.hx.rm).
+   Colours are the board tokens: ground #111214, side #17181B, group #1C1D20, control #2A2B2F,
+   raised #3A3B40, secondary text rgba(235,235,245,.70), hairline rgba(84,84,88,.55). */
+
+.hx.rm .k-pnl { display:flex; flex-direction:column; overflow:hidden; padding:0; gap:0; color:#fff }
+.hx.rm .k-pnl.sheet.right { width:400px }
+
+/* panel header: app mark, title and state, one icon button */
+.hx.rm .k-h { display:flex; align-items:center; gap:10px; min-height:56px; padding:10px 10px 10px 16px; flex:none;
+  box-shadow:inset 0 -1px 0 rgba(84,84,88,.55) }
+.hx.rm .k-app { width:30px; height:30px; border-radius:8px; background:#2A2B2F; color:#fff; display:grid; place-items:center; flex:none }
+.hx.rm .k-t { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.25 }
+.hx.rm .k-t b { font-size:15px; font-weight:600 }
+.hx.rm .k-t small { display:flex; align-items:center; gap:6px; font-size:12px; color:rgba(235,235,245,.70); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.hx.rm .k-ib { width:32px; height:32px; border:0; border-radius:8px; background:none; color:rgba(235,235,245,.70); display:grid; place-items:center;
+  cursor:pointer; flex:none; transition:background-color .15s ease-out, color .15s ease-out }
+.hx.rm .k-ib:hover, .hx.rm .k-ib[aria-pressed=true] { background:rgba(235,235,245,.08); color:#fff }
+.hx.rm .k-ib:active { background:rgba(235,235,245,.14) }
+
+/* panel body and footer */
+.hx.rm .k-b { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding:20px 16px 16px;
+  display:flex; flex-direction:column; gap:14px }
+.hx.rm .k-b h2, .hx.rm .k-b h1.k-h2 { font-size:24px; line-height:1.15; font-weight:700; letter-spacing:-.01em; padding:0 4px; margin:0 }
+.hx.rm .k-lede { font-size:15px; line-height:1.45; color:rgba(235,235,245,.70); padding:0 4px; margin:-6px 0 0 }
+.hx.rm .k-foot { flex:none; padding:12px 16px 16px; display:flex; flex-direction:column; gap:10px; background:#17181B;
+  box-shadow:inset 0 1px 0 rgba(84,84,88,.55) }
+.hx.rm .k-foot small, .hx.rm .k-small { font-size:12px; line-height:1.4; color:rgba(235,235,245,.70) }
+.hx.rm .k-h3 { font-size:17px; line-height:1.25; font-weight:600; padding:0 4px; margin:0 }
+.hx.rm .k-sech { font-size:13px; font-weight:600; color:rgba(235,235,245,.70); padding:0 4px }
+.hx.rm .k-sec { display:flex; flex-direction:column; gap:10px }
+
+/* pill buttons */
+.hx.rm .k-btn { height:32px; padding:0 16px; border-radius:16px; border:0; background:#2A2B2F; color:#fff; font-size:13px; font-weight:600; cursor:pointer;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; text-decoration:none;
+  transition:background-color .15s ease-out, opacity .15s ease-out }
+.hx.rm .k-btn:hover { background:#3A3B40 }
+.hx.rm .k-btn:active { filter:brightness(1.2) }
+.hx.rm .k-btn.pri { background:#fff; color:#000 }
+.hx.rm .k-btn.pri:hover { background:#e5e5ea }
+.hx.rm .k-btn.pri:active { background:#d1d1d6; filter:none }
+.hx.rm .k-btn.lg { height:44px; border-radius:22px; font-size:15px; width:100% }
+.hx.rm .k-btn.txt { background:none; color:rgba(235,235,245,.70) }
+.hx.rm .k-btn.txt:hover { color:#fff; background:rgba(235,235,245,.08) }
+.hx.rm .k-btn.dng { background:#FF4245; color:#000 }
+.hx.rm .k-btn.dng:hover { background:#ff6b62 }
+.hx.rm .k-btn:disabled { opacity:.45; cursor:default }
+.hx.rm .k-btn:disabled:hover { background:#2A2B2F }
+.hx.rm .k-btn.pri:disabled:hover { background:#fff }
+.hx.rm .k-btn:focus-visible, .hx.rm .k-ib:focus-visible, .hx.rm .k-row:focus-visible, .hx.rm .k-tile:focus-visible, .hx.rm .k-dz:focus-visible {
+  outline:3px solid rgba(235,235,245,.6); outline-offset:2px }
+.hx.rm .k-btns { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+.hx.rm .k-btns.one { flex-wrap:nowrap }
+.hx.rm .k-btns.one .k-btn.txt { margin-left:auto }
+
+/* grouped list */
+.hx.rm .k-grp { background:#1C1D20; border-radius:14px }
+.hx.rm .k-list { overflow:hidden; padding:4px; margin:0; list-style:none; display:flex; flex-direction:column }
+.hx.rm .k-row { display:flex; align-items:center; gap:12px; min-height:58px; padding:8px 12px; position:relative; border-radius:10px; width:100%;
+  border:0; background:none; color:#fff; text-align:left; font:inherit; cursor:pointer; box-sizing:border-box; transition:background-color .15s ease-out }
+.hx.rm .k-row:hover { background:rgba(235,235,245,.07) }
+.hx.rm .k-row:active { background:rgba(235,235,245,.10) }
+.hx.rm .k-row.static { cursor:default }
+.hx.rm .k-row.static:hover { background:none }
+.hx.rm .k-row.more { min-height:44px }
+.hx.rm .k-row.on { background:rgba(235,235,245,.10) }
+.hx.rm .k-row>svg:last-child { color:rgba(235,235,245,.54); flex:none }
+.hx.rm .k-list>li+li>.k-row::before { content:""; position:absolute; top:0; right:12px; left:12px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.rm .k-list.ic>li+li>.k-row::before { left:62px }
+.hx.rm .k-list>li+li>.k-row.on::before, .hx.rm .k-list>li.on+li>.k-row::before { display:none }
+.hx.rm .k-rt { flex:1; display:flex; flex-direction:column; min-width:0; gap:2px }
+.hx.rm .k-rt b { font-size:15px; line-height:1.3; font-weight:600; overflow:hidden; text-overflow:ellipsis }
+.hx.rm .k-rt b.clamp { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical }
+.hx.rm .k-rt small { font-size:13px; line-height:1.35; color:rgba(235,235,245,.70); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hx.rm .k-rs { display:flex; flex-direction:column; align-items:flex-end; line-height:1.2; flex:none }
+.hx.rm .k-rs small { font-size:12px; color:rgba(235,235,245,.70); display:flex; align-items:center; gap:6px; white-space:nowrap }
+.hx.rm .k-rdo { width:20px; height:20px; border-radius:50%; box-shadow:inset 0 0 0 1.8px rgba(235,235,245,.54); flex:none; display:grid; place-items:center }
+.hx.rm .k-row.on .k-rdo { box-shadow:inset 0 0 0 1.8px #fff }
+.hx.rm .k-row.on .k-rdo::after { content:""; width:10px; height:10px; border-radius:50%; background:#fff }
+
+/* two-by-two choice cards */
+.hx.rm .k-opts { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.hx.rm .k-opt { display:flex; flex-direction:column; gap:2px; padding:10px 12px; border-radius:12px; border:0; background:#1C1D20; color:#fff; text-align:left;
+  cursor:pointer; min-height:56px; justify-content:center; font:inherit; transition:background-color .15s ease-out, box-shadow .15s ease-out }
+.hx.rm .k-opt:hover { background:#232428 }
+.hx.rm .k-opt b { font-size:14px; font-weight:600; line-height:1.3 }
+.hx.rm .k-opt span { font-size:12px; color:rgba(235,235,245,.70); line-height:1.3 }
+.hx.rm .k-opt.on { background:#3A3B40; box-shadow:inset 0 0 0 1.5px #fff }
+.hx.rm .k-opt:disabled { opacity:.55; cursor:default }
+.hx.rm .k-opt:focus-visible { outline:3px solid rgba(235,235,245,.6); outline-offset:2px }
+
+/* fields and the slider */
+.hx.rm .k-field { display:flex; flex-direction:column; gap:6px }
+.hx.rm .k-field>label, .hx.rm .k-field>.k-lbl { font-size:13px; color:rgba(235,235,245,.70); padding:0 2px }
+.hx.rm .k-field select, .hx.rm .k-field input:not([type=range]), .hx.rm .k-input { height:36px; padding:0 12px; border:0; border-radius:9px; background:#2A2B2F;
+  color:#fff; font-size:14px; outline:0; width:100%; box-sizing:border-box }
+.hx.rm .k-field select:focus, .hx.rm .k-field input:not([type=range]):focus, .hx.rm .k-input:focus { box-shadow:0 0 0 2px rgba(235,235,245,.6) }
+.hx.rm .k-field small { font-size:12px; color:rgba(235,235,245,.70); padding:0 2px; line-height:1.4 }
+.hx.rm .k-sl { display:flex; align-items:center; gap:12px }
+.hx.rm .k-sl input[type=range] { flex:1; accent-color:#fff; height:28px; margin:0 }
+.hx.rm .k-sl b { min-width:48px; text-align:right; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums }
+
+/* notes, progress, skeletons */
+.hx.rm .k-note { display:flex; gap:10px; align-items:flex-start; padding:12px 14px; border-radius:12px; background:#1C1D20; font-size:14px;
+  color:rgba(235,235,245,.70); line-height:1.45 }
+.hx.rm .k-note>svg { flex:none; margin-top:2px }
+.hx.rm .k-note b { color:#fff; font-weight:600 }
+.hx.rm .k-note.warn { box-shadow:inset 0 0 0 1px rgba(255,146,48,.6) }
+.hx.rm .k-note.warn>svg { color:#FF9230 }
+.hx.rm .k-note.bad { box-shadow:inset 0 0 0 1px rgba(255,66,69,.6) }
+.hx.rm .k-note.bad>svg { color:#FF4245 }
+.hx.rm .k-pbar { height:6px; border-radius:3px; background:rgba(235,235,245,.16); overflow:hidden; display:block; position:relative }
+.hx.rm .k-pbar i { display:block; height:100%; background:#fff; border-radius:3px; transition:width .25s ease-out }
+.hx.rm .k-pbar.run i { width:40%; animation:k-run 1.4s ease-in-out infinite }
+@keyframes k-run { from { transform:translateX(-100%) } to { transform:translateX(250%) } }
+.hx.rm .k-skel { height:12px; border-radius:6px; background:rgba(235,235,245,.12); animation:k-pulse 1.2s ease-in-out infinite alternate }
+@keyframes k-pulse { from { opacity:.55 } to { opacity:1 } }
+.hx.rm .k-kv { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:14px; padding:9px 4px; color:rgba(235,235,245,.70) }
+.hx.rm .k-kv b { color:#fff; font-weight:500; font-variant-numeric:tabular-nums; text-align:right }
+.hx.rm .k-kv+.k-kv { box-shadow:inset 0 1px 0 rgba(84,84,88,.55) }
+.hx.rm .k-chip { display:inline-flex; align-items:center; height:28px; padding:0 12px; border-radius:14px; background:#2A2B2F; color:#fff; font-size:13px;
+  font-weight:500; border:0; white-space:nowrap }
+.hx.rm button.k-chip { cursor:pointer }
+.hx.rm button.k-chip:hover { background:#3A3B40 }
+.hx.rm .k-chip.on { background:#fff; color:#000 }
+.hx.rm .k-chips { display:flex; flex-wrap:wrap; gap:6px }
+.hx.rm .k-dot { width:8px; height:8px; border-radius:50%; background:#8E8E93; flex:none; display:inline-block }
+.hx.rm .k-dot.crit { background:#FF4245 } .hx.rm .k-dot.high { background:#FF9230 } .hx.rm .k-dot.med { background:#FFD600 }
+.hx.rm .k-dot.low { background:#8E8E93 } .hx.rm .k-dot.ok { background:#30D158 }
+.hx.rm .k-stt { display:inline-flex; align-items:center; gap:6px; font-size:13px; color:rgba(235,235,245,.70); white-space:nowrap; flex:none }
+.hx.rm .k-stt.warn { color:#FF9230; font-weight:600 }
+.hx.rm .k-bt { width:40px; height:40px; border-radius:10px; background:#2A2B2F; display:grid; place-items:center; color:#fff; flex:none; overflow:hidden }
+.hx.rm .k-bt img { width:24px; height:24px; object-fit:contain }
+.hx.rm .k-num { font-variant-numeric:tabular-nums }
+
+/* a small dialog over the page */
+.hx.rm .k-scrim { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:40; animation:k-in .15s ease-out }
+.hx.rm .k-dialog { position:fixed; z-index:41; left:50%; top:50%; transform:translate(-50%,-50%); width:min(440px,calc(100vw - 32px)); box-sizing:border-box;
+  background:#1C1D20; border-radius:16px; box-shadow:0 0 0 1px rgba(84,84,88,.55),0 20px 48px rgba(0,0,0,.5); padding:20px; display:flex;
+  flex-direction:column; gap:10px; color:#fff; animation:k-pop .2s ease-out }
+.hx.rm .k-dialog h2 { font-size:17px; line-height:1.3; font-weight:600; margin:0 }
+.hx.rm .k-dialog p { font-size:14px; line-height:1.45; color:rgba(235,235,245,.70); margin:0 }
+.hx.rm .k-dialog .k-btns { justify-content:flex-end; margin-top:8px }
+@keyframes k-in { from { opacity:0 } to { opacity:1 } }
+@keyframes k-pop { from { opacity:0; transform:translate(-50%,-48%) scale(.98) } to { opacity:1; transform:translate(-50%,-50%) } }
+
+/* the chip at the map's top left that says what the map shows */
+.hx.rm .ed-view>.k-mnote { position:absolute; top:16px; left:16px; z-index:4; display:flex; align-items:center; gap:8px; height:36px; padding:0 14px;
+  border-radius:18px; background:#17181B; box-shadow:0 0 0 1px rgba(84,84,88,.55); font-size:13px; color:rgba(235,235,245,.70); margin:0;
+  max-width:calc(100% - 464px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none; animation:k-in .2s ease-out }
+.hx.rm .k-mnote b { color:#fff; font-weight:600 }
+@media (max-width:760px) { .hx.rm .ed-view>.k-mnote { display:none } }
+
+@media (prefers-reduced-motion:reduce) {
+  .hx.rm .k-pbar.run i, .hx.rm .k-skel, .hx.rm .k-scrim, .hx.rm .k-dialog, .hx.rm .ed-view>.k-mnote { animation:none }
+  .hx.rm .k-btn, .hx.rm .k-row, .hx.rm .k-opt, .hx.rm .k-ib { transition:none }
+}

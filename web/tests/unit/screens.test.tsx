@@ -80,11 +80,13 @@ describe('screens', () => {
   it('opens the feed status list without starting source setup', async () => {
     server.use(...handlers('new'));
     boot('/dashboard');
-    await userEvent.click(await screen.findByRole('link', { name: /Open data feeds$/ }));
-    const panel = await screen.findByRole('complementary', { name: 'Data feeds' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Data feeds:/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Data feeds' });
+    expect(window.location.pathname).toBe('/dashboard');
     expect(await within(panel).findByText('NewsData')).toBeInTheDocument();
     expect(within(panel).getByText(/Rate limited/)).toBeInTheDocument();
-    await userEvent.click(within(panel).getByRole('button', { name: 'Workspace sources' }));
+    await userEvent.click(within(panel).getByRole('link', { name: 'Workspace sources' }));
+    expect(window.location.pathname).toBe('/connect');
     expect(await screen.findByRole('heading', { name: 'Connect a source' })).toBeInTheDocument();
   });
 
@@ -217,12 +219,13 @@ describe('screens', () => {
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
     expect(within(rows[1]).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Reaches 2 sites')).toBeInTheDocument();
-    const filters = within(panel).getByRole('button', { name: 'Filter and sort risks' });
-    expect(filters).toHaveTextContent('All 18 risks');
+    const filters = within(panel).getByRole('button', { name: 'Category: All 18 risks' });
     await userEvent.click(filters);
-    expect(within(panel).getByRole('option', { name: 'Shipping' })).toBeInTheDocument();
-    await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Sort' }), '-last_seen_at');
-    expect(within(panel).getByRole('combobox', { name: 'Sort' })).toHaveValue('-last_seen_at');
+    expect(within(panel).getByRole('menuitemradio', { name: /^Shipping/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Sort/ }));
+    await userEvent.click(within(panel).getByRole('menuitemradio', { name: 'Newest first' }));
+    expect(within(panel).getByRole('button', { name: /^Sort/ })).toHaveTextContent('Newest first');
     await userEvent.click(within(panel).getByRole('button', { name: 'Close risks' }));
     expect(window.location.pathname).toBe('/dashboard');
     expect(screen.queryByRole('complementary', { name: 'Risks' })).not.toBeInTheDocument();

@@ -1,11 +1,24 @@
 import { fileURLToPath } from 'node:url';
 import { http, HttpResponse } from 'msw';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { test, expect, mapSettled, noSheetScroll, sheetBodyHeight, shot, openBriefing } from './fixtures';
-import { API, PENDING, WORST_HEADLINES, capeCase, connection, entities, hormuzCase, qbConnection, risks, worstCase } from '../fixtures/data';
+import { API, PENDING, WORST_HEADLINES, capeCase, connection, entities, hormuzCase, qbConnection, riskDetail, risks, worstCase } from '../fixtures/data';
 
-/** Lines of text in a box of the given line height. */
-const lines = (box: { height: number } | null, lh: number) => Math.round((box?.height ?? 0) / lh);
+/** Count actual rendered text lines, not padding or the old theme's line height; ensure no part is clipped. */
+async function visibleTextLines(element: Locator) {
+  const m = await element.evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    const lines = Array.from(r.getClientRects()).filter((line) => line.width && line.height);
+    const bounds = el.getBoundingClientRect();
+    return {
+      lines: new Set(lines.map((line) => Math.round(line.top))).size,
+      fits: lines.every((line) => line.left >= bounds.left - 1 && line.right <= bounds.right + 1 && line.bottom <= bounds.bottom + 1),
+    };
+  });
+  expect(m.fits, 'the complete text fits within its row').toBe(true);
+  return m.lines;
+}
 
 /** Every advice step shows, and there is no toggle under them. */
 async function allSteps(page: Page) {
@@ -46,6 +59,19 @@ async function showAllSteps(page: Page, total: number) {
   await expect(page.locator('.rsteps li')).toHaveCount(total);
   await expect(stepsToggle(page)).toHaveText('Fewer');
   await expect(stepsToggle(page)).toHaveAttribute('aria-expanded', 'true');
+}
+
+/** A fixed sheet may hold back later advice; every real step remains reachable and the sheet can return to its fitted state. */
+async function fittedAdvice(page: Page, advice: string) {
+  const steps = advice.split('\n');
+  const { held, shown } = await heldBack(page, steps.length);
+  if (held) await showAllSteps(page, steps.length);
+  await expect(page.locator('.rsteps li')).toHaveText(steps);
+  if (held) {
+    await stepsToggle(page).click();
+    await expect(page.locator('.rsteps li')).toHaveCount(shown);
+    await expect(stepsToggle(page)).toHaveAttribute('aria-expanded', 'false');
+  }
 }
 
 /** A news item's headline link, by its whole headline. */
@@ -201,10 +227,10 @@ test.describe('new workspace', () => {
 test.describe('active workspace', () => {
   test('compliance task from creation to the list', async ({ page }) => {
     await page.goto('/compliance');
-    await page.getByRole('tab', { name: /Compliance Tasks/ }).click();
-    await page.getByRole('button', { name: 'New Task' }).click();
-    await page.getByLabel('Task Title').fill('Check test waybill');
-    await page.getByRole('button', { name: 'Create Task' }).click();
+    await page.getByRole('tab', { name: 'Tasks', exact: true }).click();
+    await page.getByRole('button', { name: 'New task' }).click();
+    await page.getByLabel('Task title').fill('Check test waybill');
+    await page.getByRole('button', { name: 'Create task' }).click();
     await expect(page.getByText('Check test waybill')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
   });
@@ -227,8 +253,9 @@ test.describe('active workspace', () => {
     await page.goto('/connect');
     await expect(page.getByRole('button', { name: /Zoho Books/ })).toContainText('Suppliers, bills');
     await expect(page.getByRole('button', { name: /^Excel/ })).toContainText('OneDrive files');
-    await page.getByRole('button', { name: /QuickBooks/ }).click();
-    const panel = page.locator('.side, .fold').filter({ visible: true });
+    // the Risk manager lists QuickBooks under Connected sources too: open it from its tile
+    await page.locator('.ctile', { hasText: 'QuickBooks' }).click();
+    const panel = page.locator('.side, .fold, .src-side').filter({ visible: true });
     await panel.getByRole('button', { name: 'Choose what to read' }).click();
     await expect(panel.getByText('What to read')).toBeVisible();
     for (const name of ['Suppliers', 'Bills', 'Purchase orders']) await expect(panel.getByRole('button', { name })).toBeVisible();
@@ -240,7 +267,7 @@ test.describe('active workspace', () => {
     await page.goto('/connect');
     await page.getByRole('button', { name: /Upload files/ }).click();
     // the side panel on a wide window, the fold of the sheet on a narrow one
-    const zones = page.locator('.side .drops, .fold .drops').filter({ visible: true });
+    const zones = page.locator('.side .drops, .fold .drops, .src-side .drops').filter({ visible: true });
     await expect(zones.getByText('CSV or Excel (.xlsx), up to 4 MB')).toBeVisible();
     await mapSettled(page);
     await shot(page, '2b-upload', info.project.name);
@@ -302,13 +329,20 @@ test.describe('active workspace', () => {
     await expect(page.locator('.mapbox[data-hover-routes], .mapbox[data-whatif-routes]')).toHaveCount(0);
     await expect(page.locator('.msite.home')).toHaveCount(1);
     if (!phone) {
-      // the card: on the stage under the toolbar (56), 16 from its right and top, 400 wide (380 at
-      // 1500 and under), only as tall as it needs before anything is asked
-      const box = await page.locator('aside.chat').evaluate((e) => {
+      // The card keeps its 16px stage insets. A late-feed notice has its own in-flow row;
+      // dismissing it restores the original position under the 56px toolbar.
+      const card = page.locator('aside.chat');
+      const notice = page.getByRole('status').filter({ hasText: 'NewsData isn’t reporting.' });
+      await expect(notice).toBeVisible();
+      const floor = await notice.evaluate((node) => node.getBoundingClientRect().bottom);
+      const box = await card.evaluate((e) => {
         const r = e.getBoundingClientRect();
         return { right: innerWidth - r.right, top: r.top, width: r.width, radius: getComputedStyle(e).borderTopLeftRadius, fits: innerHeight - r.bottom >= 12 };
       });
-      expect(box).toEqual({ right: 16, top: 72, width: info.project.use.viewport!.width > 1500 ? 400 : 380, radius: '12px', fits: true });
+      expect(box).toEqual({ right: 16, top: floor + 16, width: info.project.use.viewport!.width > 1500 ? 400 : 380, radius: '12px', fits: true });
+      await notice.getByRole('button', { name: 'Dismiss feed notice' }).click();
+      await expect(notice).toHaveCount(0);
+      await expect.poll(() => card.evaluate((node) => node.getBoundingClientRect().top)).toBe(72);
     }
     await shot(page, '4-briefing', info.project.name);
 
@@ -398,7 +432,7 @@ test.describe('active workspace', () => {
     await shot(page, '4-history', info.project.name);
     await page.getByRole('button', { name: 'Back to briefing' }).click();
 
-    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('complementary', { name: 'Assistant' }).getByRole('button', { name: 'More', exact: true }).click();
     await page.getByRole('menuitem', { name: 'What I watch' }).click();
     const sheet = page.getByRole('dialog', { name: 'What I watch' });
     await expect(sheet.getByRole('switch')).toHaveCount(10);
@@ -437,7 +471,7 @@ test.describe('active workspace', () => {
   test('risks', async ({ page }, info) => {
     await page.goto('/risks');
     await expect(page.getByRole('heading', { name: 'Risks to your business', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Filter and sort risks' })).toHaveText('All 18 risks');
+    await expect(page.getByRole('button', { name: 'Category: All 18 risks' })).toBeVisible();
     await expect(page.getByRole('link', { name: /New trade rules in the Netherlands/ })).toBeVisible();
     await mapSettled(page);
     await shot(page, '5-risks', info.project.name);
@@ -515,7 +549,8 @@ test.describe('active workspace', () => {
       await page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Risk manager' }).click();
     }
     await expect(page).toHaveURL(/\/dashboard$/);
-    await expect(page.locator('.ed')).toHaveCount(0);
+    await expect(page.locator('.ed.hx.rm')).toBeVisible();
+    await expect(page.locator('.ed.hx:not(.rm)')).toHaveCount(0);
   });
 
   test('risks for one entity', async ({ page }, info) => {
@@ -552,11 +587,12 @@ test.describe('active workspace', () => {
     await expect(page.getByText('What to do')).toBeVisible();
     await expect(page.getByText('Up 3 since yesterday')).toBeVisible();
     await mapSettled(page);
-    // the whole page in one 1360 × 900 view: the sheet body does not scroll, and nothing is held back
+    // The 1360 × 900 sheet fits; any advice that needs more space is one control away.
     await shot(page, '6-risk', info.project.name);
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
-    await allSteps(page);
+    if (info.project.name.startsWith('phone')) await allSteps(page);
+    await fittedAdvice(page, riskDetail(r).advice!.text);
     await fitsEachWindow(page, info.project.name, 3);
     // the numbers: one tap away, in place, above the action bar
     await page.getByRole('button', { name: 'More actions' }).click();
@@ -586,7 +622,7 @@ test.describe('active workspace', () => {
     await shot(page, '6-risk-chokepoint', info.project.name);
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
-    await allSteps(page);
+    await fittedAdvice(page, riskDetail(risks[0]).advice!.text);
     await fitsEachWindow(page, info.project.name, 3);
   });
 
@@ -623,7 +659,7 @@ test.describe('active workspace', () => {
     await expect(page.getByText('Kolwezi Northern Copper and Cobalt Refining Complex, a critical site, and 2 other sites are in the Democratic Republic of the Congo.')).toBeVisible();
     await mapSettled(page);
     // what the fixture claims: the title on two lines
-    if (desktop) expect(lines(await title.boundingBox(), 28)).toBe(2);
+    if (desktop) expect(await visibleTextLines(title)).toBe(2);
     await shot(page, '6-risk-worst-case', info.project.name);
     await sheetBodyHeight(page, info.project.name);
     await noSheetScroll(page, info.project.name, '.sbody');
@@ -644,9 +680,9 @@ test.describe('active workspace', () => {
           continue;
         }
         await expect(link).toHaveAttribute('title', text);
-        const { seen, full } = await link.evaluate((el) => ({ seen: el.clientHeight, full: el.scrollHeight }));
-        expect(Math.round(seen / 19), text).toBe(2);
-        expect(Math.round(full / 19), text).toBeGreaterThanOrEqual(3);
+        const { seen, full, lineHeight } = await link.evaluate((el) => ({ seen: el.clientHeight, full: el.scrollHeight, lineHeight: parseFloat(getComputedStyle(el).lineHeight) }));
+        expect(Math.round(seen / lineHeight), text).toBe(2);
+        expect(Math.round(full / lineHeight), text).toBeGreaterThanOrEqual(3);
       }
       expect(hidden.length, 'headlines checked in place').toBeLessThan(WORST_HEADLINES.length);
     }
@@ -674,17 +710,16 @@ test.describe('active workspace', () => {
   });
 
   // Pages real data comes close to (tests/fixtures/data.ts `hormuzCase`, `capeCase`): three advice
-  // steps of three lines each, and the place on one line (Hormuz, 379 of 392 px here) or two (the
-  // Cape of Good Hope). Each must fit one 1360 × 900 view; how many steps that leaves turns on a
+  // steps of three lines each, and the current full risk statement on two lines. Each must fit one 1360 × 900 view; how many steps that leaves turns on a
   // few px of text wrapping (Hormuz has 12 px to spare with 2 steps), so it is not fixed here.
-  for (const [name, d, place, titleLines] of [
-    ['hormuz', hormuzCase, 'the Strait of Hormuz', 1],
-    ['cape', capeCase, 'the Cape of Good Hope', 2],
+  for (const [name, d, place] of [
+    ['hormuz', hormuzCase, 'the Strait of Hormuz'],
+    ['cape', capeCase, 'the Cape of Good Hope'],
   ] as const)
     test(`risk near the limits: ${place}`, async ({ page }, info) => {
       const total = d.advice!.text.split('\n').length;
       await page.goto(`/risks/${d.id}`);
-      const title = page.getByRole('heading', { name: `Shipping through ${place}` });
+      const title = page.getByRole('heading', { name: `Shipments through ${place} may be delayed or rerouted.`, exact: true });
       await expect(title).toBeVisible();
       await expect(page.getByText(`3 of your routes and 2 of your suppliers ship through ${place}.`)).toBeVisible();
       await mapSettled(page);
@@ -699,12 +734,12 @@ test.describe('active workspace', () => {
         await sheetBodyHeight(page, info.project.name, '.sbody', 'sheet-body, all steps');
       }
       if (info.project.name.startsWith('desktop')) {
-        // what the fixture claims: the title's lines, and each step on three
-        expect(lines(await title.boundingBox(), 28)).toBe(titleLines);
+        // The current heading is a full risk statement, not the old short location label.
+        expect(await visibleTextLines(title)).toBe(2);
         for (const [i, step] of d.advice!.text.split('\n').entries()) {
           const li = page.locator('.rsteps li').nth(i);
           await expect(li).toHaveText(step);
-          expect(lines(await li.boundingBox(), 18), step).toBe(3);
+          expect(await visibleTextLines(li), step).toBe(3);
         }
       }
     });

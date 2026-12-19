@@ -53,8 +53,8 @@ export function useChats(ws: string, enabled: boolean) {
   });
 }
 
-export function getChat(ws: string, id: string): Promise<ChatDetail> {
-  return unwrap(api.GET('/v1/assistant/chats/{chat_id}', { params: { header: wsh(ws), path: { chat_id: id } } }));
+export function getChat(ws: string, id: string, signal?: AbortSignal): Promise<ChatDetail> {
+  return unwrap(api.GET('/v1/assistant/chats/{chat_id}', { params: { header: wsh(ws), path: { chat_id: id } }, signal }));
 }
 
 export function deleteChat(ws: string, id: string): Promise<unknown> {

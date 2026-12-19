@@ -1,0 +1,263 @@
+/* Signed-out pages and No workspace, from design/rm/RM-Sign-in, RM-Sign-up(-2), RM-Forgot,
+   RM-No-workspace and the two phone boards. Signed-out pages sit outside the .hx.rm shell, so
+   everything here is scoped under .au (or .au-nw for No workspace). */
+
+.au,
+.au-nw {
+  --ground: #111214;
+  --side: #17181b;
+  --grp: #1c1d20;
+  --ctl: #2a2b2f;
+  --raised: #3a3b40;
+  --sel: #5b5c62;
+  --sep: rgba(84, 84, 88, 0.55);
+  --t2: rgba(235, 235, 245, 0.7);
+  --t3: rgba(235, 235, 245, 0.54);
+  --crit: #ff4245;
+  --ok: #30d158;
+  --map: #0e0f11;
+  color-scheme: dark;
+  color: #fff;
+  caret-color: #fff;
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.au *,
+.au-nw * { box-sizing: border-box; }
+.au :is(h1, h2, p, ul, ol),
+.au-nw :is(h1, h2, p) { margin: 0; padding: 0; }
+.au a,
+.au-nw a { color: inherit; text-decoration: none; }
+.au :is(button, input, select),
+.au-nw :is(button, input) { font: inherit; color: inherit; }
+.au :focus-visible,
+.au-nw :focus-visible { outline: 3px solid rgba(235, 235, 245, 0.6); outline-offset: 2px; border-radius: 8px; }
+.au h1, .au h2 { text-wrap: balance; }
+.au p { text-wrap: pretty; }
+
+/* Page: form on the left, example workspace on the map on the right. */
+.au {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--ground);
+}
+.au-l { display: flex; flex-direction: column; padding: 28px 56px; min-width: 0; min-height: 100%; }
+.au-brand { display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; align-self: flex-start; min-height: 44px; }
+.au-appic { width: 30px; height: 30px; border-radius: 8px; background: var(--ctl); display: grid; place-items: center; flex: none; }
+.au-main { flex: 1; display: flex; align-items: center; justify-content: center; padding: 32px 0; }
+.au-card { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 20px; }
+.au-card h1 { font-size: 28px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.15; outline: 0; }
+.au-sub { font-size: 15px; color: var(--t2); margin-top: -8px !important; }
+.au-form { display: flex; flex-direction: column; gap: 16px; }
+.au-sw { font-size: 14px; color: var(--t2); text-align: center; }
+.au-foot { display: flex; gap: 20px; font-size: 13px; color: var(--t2); }
+.au-foot a { display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; }
+.au-foot a:hover { color: #fff; }
+
+/* Fields */
+.au .field { display: flex; flex-direction: column; gap: 6px; }
+.au .field > label,
+.au .frow > label { font-size: 13px; color: var(--t2); }
+.au .field input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ctl);
+  color: #fff;
+  font-size: 15px;
+  outline: 0;
+  transition: box-shadow 150ms ease-out;
+}
+.au .field input:focus { box-shadow: 0 0 0 2px rgba(235, 235, 245, 0.6); }
+.au .field input[aria-invalid='true'] { box-shadow: 0 0 0 1.5px var(--crit); }
+.au .field input::placeholder { color: var(--t3); }
+.au .field small { font-size: 12px; color: var(--t2); }
+.au .frow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.au .ferr { display: flex; align-items: center; gap: 6px; font-size: 13px; color: #fff; }
+.au .ferr svg { color: var(--crit); flex: none; }
+.au .pw { position: relative; }
+.au .pw input { padding-right: 64px; }
+.au .pw .show {
+  position: absolute; right: 4px; top: 4px; height: 36px; padding: 0 12px; border: 0; border-radius: 8px;
+  background: none; font-size: 13px; font-weight: 600; color: var(--t2); cursor: pointer;
+}
+.au .pw .show:hover { color: #fff; background: rgba(235, 235, 245, 0.08); }
+.au .codein {
+  letter-spacing: 0.5em; font-variant-numeric: tabular-nums; font-size: 22px !important;
+  font-weight: 600; height: 56px !important; padding-left: 18px !important;
+}
+.au .codein::placeholder { letter-spacing: 0.5em; }
+
+/* Links and buttons */
+.au .lk {
+  color: #fff; font-weight: 500; text-decoration: underline; text-decoration-color: var(--t3);
+  text-underline-offset: 3px; display: inline-block; padding: 5px 2px; min-height: 24px;
+}
+.au .txb {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 4px; border: 0; background: none;
+  font-size: 13px; font-weight: 600; color: #fff; text-decoration: underline; text-decoration-color: var(--t3);
+  text-underline-offset: 3px; cursor: pointer; border-radius: 6px;
+}
+.au .txb[disabled] { color: var(--t3); text-decoration: none; cursor: default; }
+.au .btn,
+.au-nw .btn {
+  height: 44px; padding: 0 22px; border-radius: 22px; border: 0; background: var(--ctl); color: #fff;
+  font-size: 15px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center;
+  justify-content: center; gap: 6px; white-space: nowrap; transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+.au .btn:hover,
+.au-nw .btn:hover { background: var(--raised); }
+.au .btn:active,
+.au-nw .btn:active { transform: scale(0.98); }
+.au .btn.pri,
+.au-nw .btn.pri { background: #fff; color: #000; }
+.au .btn.pri:hover,
+.au-nw .btn.pri:hover { background: #e5e5ea; }
+.au .btn[disabled] { opacity: 0.45; cursor: default; transform: none; }
+.au .btn.wide { width: 100%; }
+.au .acts { display: flex; gap: 8px; }
+.au .acts .btn.pri { flex: 1; }
+.au .spin {
+  width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent;
+  animation: au-spin 700ms linear infinite;
+}
+@keyframes au-spin { to { transform: rotate(360deg); } }
+
+/* Notes */
+.au .note {
+  display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 12px;
+  font-size: 14px; line-height: 1.4; background: rgba(235, 235, 245, 0.08);
+}
+.au .note svg { flex: none; margin-top: 2px; }
+.au .note.err svg { color: var(--crit); }
+.au .note.ok { background: rgba(48, 209, 88, 0.12); }
+.au .note.ok svg { color: var(--ok); }
+.au .note b { font-weight: 600; display: block; }
+.au .note .sub { display: block; color: var(--t2); font-size: 13px; margin-top: 2px; }
+.au .note .acts { margin-top: 10px; }
+.au .note .acts .btn { height: 32px; padding: 0 14px; font-size: 13px; flex: none; }
+
+/* Sign-up progress */
+.au .steps { display: flex; flex-direction: column; gap: 8px; }
+.au .steps p { font-size: 13px; color: var(--t2); }
+.au .steps ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; list-style: none; }
+.au .steps li { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--t3); }
+.au .steps li i { display: block; height: 4px; border-radius: 2px; background: var(--raised); overflow: hidden; position: relative; }
+.au .steps li i::after { content: ''; position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: left; transition: transform 250ms ease-out; }
+.au .steps li.done i::after,
+.au .steps li.now i::after { transform: scaleX(1); }
+.au .steps li.done { color: var(--t2); }
+.au .steps li.now { color: #fff; font-weight: 600; }
+
+/* Role choice */
+.au .opts { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.au .opts legend { font-size: 13px; color: var(--t2); padding: 0; margin-bottom: 6px; }
+.au .opt {
+  display: flex; align-items: flex-start; gap: 12px; padding: 10px 12px; border-radius: 12px;
+  background: var(--ctl); cursor: pointer; transition: background-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.au .opt:hover { background: #303136; }
+.au .opt input {
+  appearance: none; -webkit-appearance: none; width: 20px; height: 20px; margin: 1px 0 0; flex: none;
+  border-radius: 50%; border: 2px solid var(--t3); background: none; transition: border-width 150ms ease-out;
+}
+.au .opt input:checked { border: 6px solid #fff; background: var(--ground); }
+.au .opt:has(input:checked) { background: var(--raised); box-shadow: 0 0 0 1px var(--sel); }
+.au .opt span { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.au .opt b { font-size: 14px; font-weight: 600; }
+.au .opt small { font-size: 12.5px; line-height: 1.35; color: var(--t2); }
+
+/* Password rules */
+.au .rules { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--t2); list-style: none; }
+.au .rules li { display: flex; align-items: center; gap: 8px; transition: color 150ms ease-out; }
+.au .rules li.met { color: #fff; }
+.au .rules li svg { color: var(--t3); }
+.au .rules li.met svg { color: var(--ok); }
+.au .sent { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t2); }
+.au .sent b { color: #fff; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+
+/* Right side: the example workspace over a dim map */
+.au-r {
+  position: relative; background: var(--map); box-shadow: inset 1px 0 0 var(--sep); overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end; padding: 56px;
+}
+.au-map { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0.9; }
+.au-map .land { fill: #1f2023; stroke: #2a2b2f; stroke-width: 0.6; vector-effect: non-scaling-stroke; }
+.au-map .lane { fill: none; stroke: rgba(235, 235, 245, 0.32); stroke-width: 1.2; vector-effect: non-scaling-stroke; stroke-dasharray: 3 4; }
+.au-map .sup { fill: #fff; }
+.au-map .sup-h { fill: rgba(255, 255, 255, 0.14); }
+.au-ex {
+  position: relative; background: var(--side); border-radius: 14px; box-shadow: 0 0 0 1px var(--sep);
+  padding: 20px; display: flex; flex-direction: column; gap: 14px; max-width: 420px;
+  animation: au-rise 250ms ease-out both;
+}
+.au-ex-h { display: flex; align-items: center; gap: 10px; }
+.au-ex-h .au-appic { background: #fff; color: #1c1c1e; }
+.au-ex-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.au-ex-t h2 { font-size: 15px; font-weight: 600; }
+.au-ex-t small { font-size: 12px; color: var(--t2); }
+.au-ex > p { font-size: 15px; color: var(--t2); line-height: 1.5; min-height: 45px; }
+.au-ex ul { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.au-ex li { display: flex; align-items: center; gap: 8px; }
+.au-ex li i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.au-roles { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 12px; box-shadow: inset 0 1px 0 var(--sep); }
+.au-roles button {
+  height: 28px; padding: 0 12px; border-radius: 14px; border: 0; background: var(--ctl); color: var(--t2);
+  font-size: 13px; font-weight: 500; cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.au-roles button:hover { color: #fff; }
+.au-roles button[aria-pressed='true'] { background: var(--sel); color: #fff; }
+
+/* Content entering on each step */
+.au-card > * { animation: au-rise 220ms ease-out both; }
+@keyframes au-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* No workspace: one panel over the dimmed map */
+.au-nw { position: fixed; inset: 0; z-index: 10; background: var(--map); overflow: auto; }
+.au-nw .au-map { opacity: 1; }
+.au-nw-veil { position: absolute; inset: 0; background: rgba(17, 18, 20, 0.55); }
+.au-nw .au-brand { position: absolute; left: 28px; top: 20px; z-index: 2; display: inline-flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 600; min-height: 44px; }
+.au-nw main { position: relative; z-index: 2; min-height: 100%; display: grid; place-items: center; padding: 80px 24px; }
+.au-nw section {
+  width: 100%; max-width: 460px; padding: 32px; display: flex; flex-direction: column; gap: 16px;
+  background: var(--side); border-radius: 14px; box-shadow: 0 0 0 1px var(--sep); animation: au-rise 250ms ease-out both;
+}
+.au-nw h1 { font-size: 24px; font-weight: 700; line-height: 1.2; }
+.au-nw p { font-size: 15px; color: var(--t2); line-height: 1.5; }
+.au-nw p.who { font-size: 13px; }
+.au-nw p.who b { color: #fff; font-weight: 600; }
+.au-nw .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+
+/* Phone (RM-Sign-in-phone, RM-Sign-up-phone) */
+@media (max-width: 900px) {
+  .au { grid-template-columns: 1fr; }
+  .au-r { display: none; }
+  .au-l { padding: 8px 16px 20px; }
+  .au-main { justify-content: stretch; padding: 16px 0 24px; }
+  .au-card { max-width: none; gap: 16px; }
+  .au .field input { height: 48px; font-size: 16px; }
+  .au .field > label,
+  .au .frow > label { font-size: 14px; }
+  .au .btn { height: 48px; border-radius: 24px; font-size: 16px; }
+  .au .txb { min-height: 44px; font-size: 14px; }
+  .au .pw .show { height: 44px; top: 2px; padding: 0 14px; font-size: 14px; }
+  .au-foot { justify-content: center; }
+  .au-foot a { min-height: 44px; }
+  .au-sw a { display: inline-flex; align-items: center; min-height: 44px; }
+  .au .steps li { font-size: 11px; }
+  .au .codein { height: 60px !important; font-size: 24px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .au *, .au-nw * { animation: none !important; transition: none !important; }
+}
+
+.au .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.au-nw .au-appic { width: 30px; height: 30px; border-radius: 8px; background: var(--ctl); display: grid; place-items: center; flex: none; }

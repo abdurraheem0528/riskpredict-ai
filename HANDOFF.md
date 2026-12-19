@@ -88,9 +88,9 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 | RM-Home-phone | Done | AI sheet from 36% down to the tab bar (77ce4e8) |
 | RM-Risks | Done | Floating panel with search, category and sort (0e51052) |
 | RM-Risk-detail | Done | 460px panel, statement as the title, score, grouped likelihood and impact, numbered steps before news, pill actions (3b05deb) |
-| Everything else | Not started | Old-look screens exist for every area and still work; they need restyling to the boards |
+| Remaining boards | Built in the consolidated review draft | See the scoped coverage and real-data limits at the end of this file. This is not a release or a claim of pixel parity. |
 
-Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
+The Home board can show the briefing at rest when there is a real briefing; the cold-start card is retained when there is none. The manager shell is designed for dark mode. Some mock figures are not real API data and are omitted.
 
 Layout notes (c5ca543): map labels and strait chips avoid everything listed in `web/src/map/labels.ts` `safeArea` (sidebar `.hside`, top bar `.htb`, AI panel `.chat`, sheets, legend). A new floating panel over the map must use one of those classes or be added there (helper 1 owns that file). Strait chips hide site names they cover (`.slab.uchip`). Executive-view `.chead` rules are scoped to `.cpage`; manager side panels (`.sheet.right .sbody`) get 20px padding from manager.css.
 
@@ -109,6 +109,23 @@ npx playwright test      # e2e and screenshots (needs a browser; CI runs it)
 CI (`.github/workflows/ci-web.yml`) runs on every PR touching `web/`: the "check" job (typecheck, lint, unit) and the "screenshots" job (Playwright e2e).
 
 The e2e tests in `tests/e2e/screens.spec.ts` check layout fit (no scrolling in the risk detail sheet at 1360 × 900, steps held behind "N more steps", the worst-case title on two 28px lines). If a restyle changes heights, check these.
+
+### Risks (rest) and sign-in: branch `design/rm-risks-auth`, PR into `design/rm-shell`
+
+| Board | Status | Where | Notes |
+|---|---|---|---|
+| RM-Sign-in, RM-Sign-up, RM-Sign-up-2, RM-Forgot | Done | `screens/AuthPortal.tsx`, `screens/auth-rm.css`, `screens/AuthMap.tsx` | Dark two-column page with the example-workspace map; 4-step sign-up progress, role radios, password rules, Show/Hide. Logic unchanged. Old `auth-portal.css` removed. |
+| RM-Sign-in-phone, RM-Sign-up-phone | Done | `auth-rm.css` (`@media (max-width:900px)`) | Map column hides, form full width |
+| RM-No-workspace | Wired | `screens/NoWorkspace.tsx`, `App.tsx` | Signed-in account with zero memberships reaches the approved screen. |
+| RM-Risks-filters | Done | `screens/RiskListTools.tsx`, `screens/risks-filters.css`, `Main.tsx` | Category, Sort and Filters menus (severity is narrowed on loaded rows; status goes to the API `status` param via `useRisks({status})`), count badge, No matches, skeleton, Select mode with bar (Acknowledge, Dismiss asks first) |
+| RM-Keyboard | Built | `app/RiskManagerShortcuts.tsx` | Manager-only shortcut help, G then section keys, Ctrl/Command + backslash; ignores text entry and locked sections. |
+| RM-Risk-actions | Done | `RiskView.tsx` (DismissDialog at file end), `screens/risk-tasks.css` | Status chip with ring, Dismiss asks first with optional reason posted as a comment, view-only line for viewers, task count on Tasks & Comments |
+| RM-Risk-tasks | Done | `screens/RiskTasks.tsx`, `screens/risk-tasks.css` | Tasks/Comments segmented tabs, tick to mark done, status select, add form (priority, due, owner), comments with avatars and pinned composer |
+| RM-Watch | Built | `assistant/Interests.tsx`, `assistant/rm-watch.css` | Nine categories, live selected count, focus handling and responsive manager dialog. Existing workspace-level permissions and API save unchanged. |
+| RM-Risks-phone, RM-Risk-detail-phone | Built | `screens/Main.tsx`, `screens/RiskView.tsx`, `screens/rm-risks-phone.css` | Full-width phone views, category chips, scrollable details, fixed actions above the tab bar. No desktop fit changes. |
+| RM-System-states | Built | `app/RiskManagerStates.tsx`, `app/rm-workspace-states.css`, `App.tsx` | Missing page, offline/late feeds, failed risk list, session expiry and access denied. No invented timestamps, contacts or reasons. Expiry immediately clears credentials and hides workspace data. |
+
+Tests for this area: `tests/unit/rm-auth.test.tsx`, `tests/unit/rm-risks.test.tsx`. Shared tests changed only where they check these screens (`portals.test.tsx`, the Risks test in `screens.test.tsx`, the Category button in `e2e/screens.spec.ts` and `e2e/live.spec.ts`).
 
 ## Getting screenshots without a local browser
 
@@ -133,9 +150,9 @@ Done and pushed on `design/rm-shell`:
 Half-done: nothing uncommitted.
 
 Next, in order:
-1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+1. Home screenshots compared at 1440 × 900 and 390 × 844 against `RM-Home` and `RM-Home-phone`. Desktop: panel 380 × 812 with matching insets, corners 12px rather than 14px. Phone: sheet 3px above the board, with matching 83px tabs and 20px corners. The preference hint and longer briefing push risk rows below the initial phone viewport; this is separate from RM-Assistant-states.
 2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
-3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
+3. Next boards for helper 1: `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
 
 Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
 
@@ -148,3 +165,65 @@ Unit tests pass; these Playwright tests in `web/tests/e2e/` fail after the redes
 - `globe.spec.ts` "the imagery layer is added and its three textures load"
 - the same on tablet and phone. Full list: the job log of the CI "screenshots" check on PR 65.
 Check the latest head first: commits after 2eab138 changed the AI panel (briefing open at rest).
+
+## Browser stabilization follow-up (draft against design/rm-shell)
+
+PR #70 cleared the browser stabilization gate (125 passed; 23 existing viewport skips). That check does not certify any later composition. The older run linked above
+had 17 risk-detail failures, five Executive-to-manager assertions, four connection-overlay
+hit targets, two ambiguous phone Assistant menus, and one missing globe imagery attribution.
+
+- Risk-detail fitting must preserve full advice behind the in-place disclosure, plus keyboard
+  access, full headlines, and a non-scrolling body at 1360 × 900. Phone sheets keep all steps.
+- Check the active manager shell after returning from Executive, not the absence of the shell
+  class both views now share. The phone's Assistant and navigation have separate More controls.
+- Sources details now clear the map legend and phone tab bar. Imagery credit follows the
+  actual imagery layer, not the zoom-filtered country-label source.
+- Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
+  unit check or an earlier #65 result. No board or production deployment is included here.
+
+The Assistant-states draft (#69) is applied on top of the verified browser fixes (#70) in this isolated verification branch. Keep both original drafts unchanged; do not merge this composition draft.
+
+## Assistant conversation and history
+
+The next two boards are implemented in the Assistant conversation draft. The scenario result and its
+link use the real engine/API response. Its index is a criticality-weighted mean of entity exposures,
+not the sample board's top-five claim. Follow-up chips come from live replies; the history API does not
+return old suggestions. Private history marks the active chat, keeps actions below the list rather than
+over other rows, returns focus on Escape, and retains the existing Undo behavior. Opening the phone Ask
+tab focuses the composer; its navigation marker is not sent as a question.
+
+
+## Consolidated Risk Manager review candidate (draft, no merge or deployment)
+
+One isolated snapshot against `design/rm-shell` combines the finished lanes below. The 53 authoritative
+boards remain under `design/rm`. The consolidated pull request is the place to verify them together, not
+a direction to merge the individual drafts into one another.
+
+| Boards | Implementation |
+|---|---|
+| Home, Home-phone, Map, Map-details, Empty | Existing Home and globe, true supplier/chokepoint detail panels, empty workspace and viewer gates (#70, #74). |
+| Risks, Risks-filters, Risk-detail, Risk-actions, Risk-tasks, Watch, Risks-phone, Risk-detail-phone | Risk detail fit, filters, bulk and detail actions, tasks/comments, Watch, and responsive panels (#68, #70). |
+| Assistant-chat, Assistant-states, Assistant-history, Ask-phone | Real conversation, retry/slow/cooldown/source states, private history, and one request across phone Ask URL cleanup (#72 carries #69). |
+| Jump, Menus, Export-share, Feeds, More-phone | Scoped search/navigation, account and toolbar menus, share and export, live feed popover, dedicated phone sheet (#73–75). |
+| Two-factor | Authenticator verification and server-issued single-use recovery codes (#76). Sign-in recovery preserves the new auth layouts. |
+| Scenarios, Scenario-result, Scenario-states, Scenarios-phone, Sources, Connection, Upload, Confirm, Sources-phone | Manager screens and current mapping, connection, and what-if APIs (#66). |
+| Compliance overview, Library, Link, Tasks, Documents/Audit, Phone; Admin overview, Users, RBAC, Alerts, Security/Audit, Phone | Manager portals and existing permission/feature boundaries (#67). |
+| Sign-in, Sign-up, Sign-up-2, Forgot, No-workspace, System-states, Keyboard, Sign-in-phone, Sign-up-phone | Responsive auth and setup, explicit offline/error/expiry/denial states, real shortcuts (#68). |
+
+Integration: keep the late-feed notice in the shell flow above the content rather than above a phone
+hit target. Keep the normalized navigation identity so clearing the Ask query does not remount the
+active turn. Retain both independent Executive and Manager permission assertions.
+
+Known limits to review, not sample data to implement as if real:
+
+- The manager workspace is dark only. The phone More appearance row deliberately does not offer a
+  nonfunctional Light or System switch. At 390×844, the initial Home sheet on the base shows fewer
+  briefing rows than the design because live copy and preferences take additional vertical space.
+- CSV is a download, PDF uses the browser's print/save dialog, and Slides is standalone HTML rather
+  than a native presentation file. Real annual spend, risk scores, rerouting, telemetry history, and
+  template actions are shown only where supported; see the Scenarios/Sources and Admin handoffs.
+- Migration `092_mfa_recovery.sql` would have to precede any eventual API/frontend rollout. Existing
+  enabled accounts are not silently issued recovery codes. No customer account or production
+  database was touched.
+- Review the checks for this exact draft head. Neither the original #65 CI nor the earlier 125/128
+  pass runs are evidence that this composition is green. Never launch or merge based on a draft.
