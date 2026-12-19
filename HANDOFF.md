@@ -171,3 +171,7 @@ The manager sidebar displays live unread-alert counts and preserves workspace/ro
 ## Map details, empty workspace, and Jump to
 
 The manager map shows one detail at a time. Jump results use known workspace risks/entities and live feed chokepoints; the Places and Pages actions open that actual detail or a properly seeded what-if without running it. The Ask result deliberately sends only on activation. The toolbar control has an explicit name on compact layouts. New-workspace steps preserve source permissions, actual provider availability, and the existing mapping review. Desktop and phone fixture flows exercised real navigation; no new route data or sample values are shipped.
+
+## Feeds and phone More
+
+The Manager toolbar now opens a real data-feeds popup without leaving the map and keeps workspace-source navigation available. The mobile More affordance is a bottom sheet with existing role controls, account/workspace menus, Executive switch, and Sign out. Risk Manager remains dark-only per the theme resolver; no fake Light or System behavior was added. During later draft composition retain Assistant `path + navActive + workspace.id` identity from #72 and place the #68 late-feed notice above the map. Six focused desktop/phone browser tests passed.
