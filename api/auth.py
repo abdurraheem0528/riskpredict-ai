@@ -15,6 +15,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import re
 import secrets
 import struct
 import time
@@ -154,3 +155,18 @@ def new_reset_code() -> tuple[str, bytes]:
     """Generate a 6-digit numeric password reset code and its 32-byte SHA-256 hash."""
     code = f"{secrets.randbelow(1_000_000):06d}"
     return code, crypto.sha256(code)
+
+
+# Saved recovery codes are high-entropy single-use credentials, separate from TOTP.
+_RECOVERY = re.compile(r"[A-Za-z0-9_-]{24}")
+
+
+def recovery_digest(value: str) -> bytes | None:
+    code = value.strip()
+    return crypto.sha256("mfa-recovery:" + code) if _RECOVERY.fullmatch(code) else None
+
+
+def new_mfa_recovery_codes() -> tuple[list[str], list[bytes]]:
+    """Return plaintext once at enrollment; the caller stores only the digests."""
+    codes = [secrets.token_urlsafe(18) for _ in range(8)]
+    return codes, [crypto.sha256("mfa-recovery:" + code) for code in codes]
