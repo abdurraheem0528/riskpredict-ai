@@ -424,6 +424,7 @@ export function ComplianceRM() {
               type="button"
               role="tab"
               id={`c-tab-${t.id}`}
+              aria-label={t.label}
               aria-selected={tab === t.id}
               aria-controls={`c-panel-${t.id}`}
               className="c-tab"
