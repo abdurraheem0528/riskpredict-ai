@@ -1,0 +1,109 @@
+/* Risk list tools (board RM-Risks-filters): the Category, Sort and Filters menus under their
+   buttons, the empty and loading states, and select mode with its bar. Scoped to the risk list. */
+
+.rf-f { position: relative; }
+
+/* Menus: a raised card under its button. It fades and drops in; Esc and a click outside close it. */
+.risk-feed-sheet .rf-menu {
+  position: absolute; z-index: 30; top: calc(100% + 6px); left: 0; min-width: 236px; padding: 6px;
+  border-radius: 12px; background: var(--rf-ctl, var(--solid)); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--sep), 0 12px 32px rgba(0, 0, 0, .45);
+  transform-origin: top left; animation: rf-pop 180ms cubic-bezier(.2, .8, .2, 1);
+}
+.risk-feed-sheet .rf-menu.rf-cat { min-width: 248px; }
+.risk-feed-sheet .rf-menu.rf-sort { left: 116px; min-width: 200px; }
+.risk-feed-sheet .rf-menu.rf-filters { left: 96px; min-width: 272px; }
+@keyframes rf-pop { from { opacity: 0; transform: translateY(-4px) scale(.98); } to { opacity: 1; transform: none; } }
+
+.rf-menu hr { border: 0; border-top: 1px solid var(--sep); margin: 6px 4px; }
+.rf-menu .mh, .rf-menu .fh { margin: 0; padding: 6px 10px 4px; font-size: 12px; line-height: 16px; color: var(--tx2); }
+.rf-menu .fh { padding-top: 10px; }
+.rf-menu .mi {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 32px; padding: 0 10px;
+  border: 0; border-radius: 7px; background: none; color: inherit; font: inherit; font-size: 14px;
+  text-align: left; cursor: pointer; transition: background-color 120ms ease-out;
+}
+.rf-menu .mi.fm { min-height: 36px; }
+.rf-menu .mi:hover, .rf-menu .mi:focus-visible { background: rgba(235, 235, 245, .10); outline: 0; }
+.rf-menu .mi[aria-checked='true'] { font-weight: 600; }
+.rf-menu .mi small { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--tx2); }
+.rf-menu .ck { width: 18px; display: inline-grid; place-items: center; flex: none; color: var(--ink); }
+.rf-menu .bx {
+  width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid rgba(235, 235, 245, .54);
+  display: grid; place-items: center; flex: none; color: #000; transition: background-color 120ms ease-out, border-color 120ms ease-out;
+}
+.rf-menu .bx.on { background: #FFFFFF; border-color: #FFFFFF; }
+.rf-menu .xf-sev { margin: 0; }
+.rf-menu .rf-clear { justify-content: center; }
+
+/* The Filters button's count. */
+.risk-feed-sheet .cntb {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: #FFFFFF; color: #000; font-size: 12px; font-weight: 700;
+  animation: rf-pop 160ms ease-out;
+}
+
+/* No matches. */
+.risk-feed-sheet .rk-e { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 56px 32px; }
+.risk-feed-sheet .rk-e h3 { margin: 0; font-size: 17px; line-height: 22px; font-weight: 600; }
+.risk-feed-sheet .rk-e p { margin: 0; max-width: 300px; font-size: 14px; line-height: 20px; color: var(--tx2); }
+.risk-feed-sheet .rk-e .eic { width: 48px; height: 48px; border-radius: 50%; background: var(--rf-ctl, var(--fill)); display: grid; place-items: center; color: var(--tx2); }
+
+/* Buttons in the empty state and the bar (board .btn). */
+.risk-feed-sheet .btn {
+  height: 32px; padding: 0 16px; border-radius: 16px; border: 0; background: var(--rf-ctl, var(--fill));
+  color: var(--ink); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  transition: background-color 150ms ease-out, filter 150ms ease-out;
+}
+.risk-feed-sheet .btn:hover { background: var(--rf-raised, var(--hover)); }
+.risk-feed-sheet .btn:active { filter: brightness(1.2); }
+.risk-feed-sheet .btn:disabled { opacity: .5; cursor: default; }
+.risk-feed-sheet .btn.pri { background: #FFFFFF; color: #000; }
+.risk-feed-sheet .btn.pri:hover { background: #E5E5EA; }
+.risk-feed-sheet .btn.red { background: #FF4245; color: #FFFFFF; }
+.risk-feed-sheet .btn.red:hover { background: #FF5C5F; }
+
+/* Loading: skeleton rows that shimmer gently. */
+.rf-sk { list-style: none; margin: 0; padding: 0; }
+.rf-sk-r { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px; animation: rf-breathe 1.4s ease-in-out infinite; }
+.rf-sk-r .c { width: 38px; height: 38px; border-radius: 50%; background: var(--rf-ctl, var(--fill)); flex: none; }
+.rf-sk-r span { flex: 1; display: flex; flex-direction: column; gap: 9px; }
+.rf-sk-r span i { display: block; height: 13px; border-radius: 5px; background: var(--rf-ctl, var(--fill)); }
+@keyframes rf-breathe { 0%, 100% { opacity: 1; } 50% { opacity: .55; } }
+
+/* Select mode: a checkbox at the start of each row; the bar sits at the bottom of the panel. */
+.rf-picking { padding-bottom: 84px; }
+.risk-feed-sheet .rf-pick { cursor: pointer; }
+.risk-feed-sheet .rf-pick .chk {
+  flex: none; width: 22px; height: 22px; margin-top: 8px; border-radius: 6px; border: 1.5px solid rgba(235, 235, 245, .54);
+  display: grid; place-items: center; color: #000; transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out;
+}
+.risk-feed-sheet .rf-pick .chk.on { background: #FFFFFF; border-color: #FFFFFF; }
+.risk-feed-sheet .rf-pick:active .chk { transform: scale(.92); }
+.risk-feed-sheet .rf-pick:focus-within { outline: 2px solid var(--focus, rgba(235, 235, 245, .6)); outline-offset: -2px; }
+.risk-feed-sheet .rf-pick.on { background: rgba(235, 235, 245, .06); }
+
+.risk-feed-sheet .rf-bulk {
+  position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 6;
+  display: flex; align-items: center; gap: 8px; min-height: 56px; padding: 8px 8px 8px 16px;
+  border-radius: 14px; background: var(--rf-raised, var(--solid)); color: var(--ink);
+  box-shadow: 0 0 0 1px var(--sep), 0 12px 32px rgba(0, 0, 0, .45);
+  animation: rf-up 220ms cubic-bezier(.2, .8, .2, 1);
+}
+.rf-bulk > b { margin-right: auto; font-size: 14px; font-weight: 600; }
+.rf-bulk .ib { color: var(--tx2); }
+.rf-bulk .rf-ask { margin-right: auto; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rf-bulk .rf-ask b { font-size: 14px; font-weight: 600; }
+.rf-bulk .rf-ask small { font-size: 12px; line-height: 16px; color: var(--tx2); }
+@keyframes rf-up { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Risk manager colours (dark). */
+.hx.rm .risk-feed-sheet { --rf-ctl: #2A2B2F; --rf-raised: #3A3B40; }
+
+@media (max-width: 760px) {
+  .risk-feed-sheet .rf-menu.rf-sort, .risk-feed-sheet .rf-menu.rf-filters { left: auto; right: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .risk-feed-sheet .rf-menu, .risk-feed-sheet .cntb, .risk-feed-sheet .rf-bulk, .rf-sk-r { animation: none; }
+}

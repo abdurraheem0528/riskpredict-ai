@@ -126,10 +126,11 @@ export function useRiskSummary(ws: string) {
 }
 
 export type RiskSort = '-score' | '-last_seen_at';
-export function useRisks(ws: string, opts: { category?: string | null; sort?: RiskSort; limit?: number; entityId?: string | null; group?: 'story' | null } = {}) {
-  const { category = null, sort = '-score', limit = 50, entityId = null, group = null } = opts;
+export function useRisks(ws: string, opts: { category?: string | null; sort?: RiskSort; limit?: number; entityId?: string | null; group?: 'story' | null; status?: string | null } = {}) {
+  const { category = null, sort = '-score', limit = 50, entityId = null, group = null, status = null } = opts;
   return useInfiniteQuery({
-    queryKey: [ws, 'risks', { category, sort, limit, entityId, group }],
+    // `status` (comma-separated) is only in the key when set, so the usual list keeps its key.
+    queryKey: [ws, 'risks', status ? { category, sort, limit, entityId, group, status } : { category, sort, limit, entityId, group }],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) =>
       unwrap(
@@ -142,6 +143,7 @@ export function useRisks(ws: string, opts: { category?: string | null; sort?: Ri
               ...(category ? { category } : {}),
               ...(entityId ? { entity_id: entityId } : {}),
               ...(group ? { group } : {}),
+              ...(status ? { status } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
             },
           },

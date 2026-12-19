@@ -1,4 +1,4 @@
-// design/project/Confirm.dc.html — check how the AI (or the header heuristics) read the
+// design/rm/RM-Confirm.dc.html — check how the AI (or the header heuristics) read the
 // sheet. Each column's suggestion and confidence is GET /v1/sources/{id}/mapping; the map
 // and the corner card are POST …/mapping/preview, rerun as the user changes a column.
 import { useEffect, useMemo, useState } from 'react';
@@ -10,16 +10,19 @@ import { ApiError, errorText } from '../api/errors';
 import { isReadOnlyRole, useSession, canEdit } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useWorkspaceState } from '../app/TopBar';
-import { navigate } from '../lib/router';
+import { navigate, useLocation } from '../lib/router';
 import { KINDS, plural, fmtInt, type EntityKind } from '../lib/format';
 import { EntitiesLayer } from '../map/layers';
 import { useGazetteer, usePlaced } from '../map/data';
-import { unplacedPorts } from '../map/geo';
+import { countryName, unplacedPorts } from '../map/geo';
 import { useMap, fitTo, sheetPadding } from '../map/MapRoot';
 import { boxOf } from './Main';
 import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
+import { ConfirmMap } from './ConfirmMap';
+import './rm-kit.css';
+import './rm-confirm.css';
 
 type Field = S['MappingField'];
 // `currency`: an annual_spend column's spend currency, read from its header ("Annual spend (USD)").
@@ -31,6 +34,7 @@ const MAX_UNPLACED = 6; // port codes named in the corner card; the rest as "+N"
 export function Confirm({ id }: { id: string }) {
   const { workspace, role, portalRole } = useSession();
   const ws = workspace.id;
+  const manager = useLocation().query.get('view') !== 'executive';
   const source = useSource(ws, id);
   const mapping = useMapping(ws, id);
   const all = useSources(ws);
@@ -127,8 +131,8 @@ export function Confirm({ id }: { id: string }) {
   const { map } = useMap();
   const box = useMemo(() => boxOf(placed?.fc), [placed]);
   useEffect(() => {
-    if (map && box) fitTo(map, box, sheetPadding('left', 460), 5);
-  }, [map, box]);
+    if (!manager && map && box) fitTo(map, box, sheetPadding('left', 460), 5);
+  }, [manager, map, box]);
 
   const siblings = (all.data?.items ?? []).filter((s) => source.data && s.connection_id === source.data.connection_id && s.external_id === source.data.external_id);
   const fields = mapping.data?.fields ?? [];
@@ -162,6 +166,8 @@ export function Confirm({ id }: { id: string }) {
   const card = (
     <PreviewCard
       preview={previewCurrent ? preview.data ?? null : null}
+      placed={previewCurrent ? placed?.fc ?? null : null}
+      manager={manager}
       retryPreview={() => { if (spec) runPreview(spec); }}
       missingSpend={missingSpend}
       spendChoice={editor && candidate ? { column: candidate, choose: () => setField(candidate, 'spend_currency') } : null}
@@ -177,22 +183,22 @@ export function Confirm({ id }: { id: string }) {
     />
   );
 
-  return (
-    <>
-      <EntitiesLayer id="preview" data={placed?.fc ?? null} ring labels="names" />
-      <aside className="sheet w460 tall split glass" aria-label="Check how we read your sheet">
-        <Grab />
+  const back = <SheetHead back={{ to: '/connect', label: 'Sources', onClick: () => navigate('/connect') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 2 of 3</span> : undefined} />;
+  const form = (
+      <aside className={manager ? 'rm-confirm-pane' : 'sheet w460 tall split glass'} aria-label="Check how we read your sheet">
+        {manager ? <header className="rm-confirm-head">{back}</header> : <Grab />}
         <div className="sbody">
-        <SheetHead back={{ to: '/connect', label: 'Sources', onClick: () => navigate('/connect') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 2 of 3</span> : undefined} />
+        {!manager && back}
         {source.isPending || mapping.isPending ? (
           <SkeletonRows n={6} h={48} />
         ) : source.isError || mapping.isError ? (
           <ErrorState error={source.error ?? mapping.error} retry={() => { void source.refetch(); void mapping.refetch(); }} />
         ) : (
           <>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 }}>
+            <div className="rm-confirm-title" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: manager ? 0 : -6 }}>
               <h1 className="h1">Check how we read your sheet</h1>
               <span className="body15">{summaryText}</span>
+              {manager && base && <span className="t13">We read your column names and a few sample values, so change anything that looks off.</span>}
             </div>
             {siblings.length > 1 && (
               <div className="segw" role="group" aria-label="Tabs in your sheet">
@@ -222,7 +228,7 @@ export function Confirm({ id }: { id: string }) {
                     </select>
                   </div>
                 )}
-                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                <div className="rm-confirm-cols" role={manager ? 'group' : undefined} aria-label={manager ? 'Columns' : undefined} style={{ display: 'flex', flexDirection: 'column' }}>
                   {columns.map((col) => {
                     const c = choices[col.name];
                     const need = needs(col.name) || candidate === col.name;
@@ -274,10 +280,24 @@ export function Confirm({ id }: { id: string }) {
                   )}
                 </div>
             )}
-            <div className="fold">{card}</div>
+            {!manager && <div className="fold">{card}</div>}
           </div>
         )}
       </aside>
+  );
+  if (manager) return (
+    <div className="rm-confirm-stage">
+      <div className="rm-confirm-grid">
+        {form}
+        <section className="rm-confirm-pane rm-confirm-preview" aria-label="What happens when you confirm">{card}</section>
+      </div>
+    </div>
+  );
+
+  return (
+    <>
+      <EntitiesLayer id="preview" data={placed?.fc ?? null} ring labels="names" />
+      {form}
       {base && <section className="side glass" aria-label="What happens when you confirm">{card}</section>}
     </>
   );
@@ -285,6 +305,8 @@ export function Confirm({ id }: { id: string }) {
 
 function PreviewCard({
   preview,
+  placed,
+  manager,
   retryPreview,
   missingSpend,
   spendChoice,
@@ -299,6 +321,8 @@ function PreviewCard({
   onConfirm,
 }: {
   preview: S['MappingPreview'] | null;
+  placed: NonNullable<ReturnType<typeof usePlaced<S['MappingPreview']['entities']>>>['fc'] | null;
+  manager: boolean;
   retryPreview: () => void;
   missingSpend: boolean;
   spendChoice: { column: string; choose: () => void } | null;
@@ -318,10 +342,14 @@ function PreviewCard({
   // Valid UN/LOCODEs the port table has no entry for: never dropped silently.
   const unplaced = useGazetteer() ? unplacedPorts(ports) : [];
   const things = kind ? KINDS[kind].many : 'entities';
-  return (
+  const places = placed?.features ?? [];
+  const [showRows, setShowRows] = useState(false);
+  const placesShown = showRows ? places : places.slice(0, 3);
+  const left = places.length - 3;
+  const report = (
     <>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <span className="lbl">When you confirm</span>
+        {!manager && <span className="lbl">When you confirm</span>}
         {!valid ? (
           <span className="h3">{nameCols === 0 ? 'Pick the column with the names' : 'Only one column can be the name'}</span>
         ) : loading && !preview ? (
@@ -334,6 +362,7 @@ function PreviewCard({
         ) : preview ? (
           <>
             <span className="h3">{fmtInt(feats.length)} {things} from {plural(preview.rows_read, 'row')}</span>
+            {manager && preview.entities.truncated && <span className="t13">This preview is limited to the rows checked so far.</span>}
             <span className="t13">
               {countries.size || ports.size
                 ? `We will watch ${[countries.size ? plural(countries.size, 'country', 'countries') : '', ports.size ? plural(ports.size, 'port') : ''].filter(Boolean).join(' and ')}. Nothing else.`
@@ -348,6 +377,29 @@ function PreviewCard({
           </>
         ) : null}
       </div>
+      {manager && preview && valid && (
+        <>
+          <ConfirmMap places={places} />
+          {places.length > 0 && (
+            <div className="k-grp">
+              <ul className="k-list rm-confirm-rows" aria-label="Rows placed">
+                {placesShown.map((f) => {
+                  const p = f.properties;
+                  const place = [p.city, p.countries[0] ? countryName(p.countries[0]) : null].filter(Boolean).join(', ');
+                  return <li key={p._id}>
+                    <div className="k-row static"><span className="k-rt"><b>{p.name}</b>{place && <small>{place}</small>}</span></div>
+                  </li>;
+                })}
+              </ul>
+              {left > 0 && (
+                <button className="k-btn txt rm-confirm-more" type="button" aria-expanded={showRows} onClick={() => setShowRows((on) => !on)}>
+                  {showRows ? 'Show fewer rows' : `${fmtInt(left)} more ${things}`}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
       {spendChoice && (
         <button type="button" className="b sec2" style={{ whiteSpace: 'normal', height: 'auto', minHeight: 44, overflowWrap: 'anywhere' }}
           disabled={confirming} onClick={spendChoice.choose}>
@@ -367,13 +419,28 @@ function PreviewCard({
           {preview.problems.length > 4 && <span className="t12">{plural(preview.problems.length - 4, 'more value')} left out, never guessed.</span>}
         </div>
       )}
-      {valid && preview && <span className="t12" style={{ marginTop: -4 }}>Blue rings on the map show where they go. Risks appear once the feeds are matched.</span>}
+      {!manager && valid && preview && <span className="t12" style={{ marginTop: -4 }}>Blue rings on the map show where they go. Risks appear once the feeds are matched.</span>}
       {confirmError != null && (
         <div className="note" role="alert"><Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />{confirmError instanceof ApiError && confirmError.errors.length ? confirmError.errors.map((e) => e.message).join(' ') : errorText(confirmError)}</div>
       )}
-      <button type="button" className="b pri" disabled={!canConfirm || confirming} onClick={onConfirm}>
-        {confirming && <span className="spin" />}{missingSpend ? 'Skip those amounts and continue' : 'Start monitoring'}
-      </button>
     </>
   );
+  const action = <button type="button" className={manager ? 'k-btn pri lg' : 'b pri'} disabled={!canConfirm || confirming} onClick={onConfirm}>
+    {confirming && <span className="spin" />}{missingSpend ? 'Skip those amounts and continue' : 'Start monitoring'}
+  </button>;
+
+  if (manager) return (
+    <>
+      <header className="rm-confirm-head rm-confirm-preview-head">
+        <strong>When you confirm</strong>
+        <small>This is what will land on your map</small>
+      </header>
+      <div className="k-b">{report}</div>
+      <footer className="k-foot">
+        {action}
+        {valid && preview && <small>Rings on the map show where they go. Risks appear once the feeds are matched.</small>}
+      </footer>
+    </>
+  );
+  return <>{report}{action}</>;
 }

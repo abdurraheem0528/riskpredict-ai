@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scenario states</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&amp;display=swap">
+<style>
+/* ============ 1. TOKENS ============ */
+:root{color-scheme:dark;
+ --ground:#111214;--side:#17181B;--grp:#1C1D20;--ctl:#2A2B2F;--raised:#3A3B40;--sel:#5B5C62;--sep:rgba(84,84,88,.55);
+ --t1:#FFFFFF;--t2:rgba(235,235,245,.70);--t3:rgba(235,235,245,.54);
+ --crit:#FF4245;--high:#FF9230;--med:#FFD600;--low:#8E8E93;--ok:#30D158;--map:#0E0F11}
+/* ============ 2. BASE ============ */
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--t1);caret-color:#FFFFFF;font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button,input,textarea,select{font:inherit;color:inherit}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+:focus-visible{outline:3px solid rgba(235,235,245,.6);outline-offset:2px;border-radius:8px}
+::selection{background:rgba(235,235,245,.28);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:#3A3B40 transparent}
+p,small{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;padding:8px 14px;border-radius:9px;background:#FFFFFF;color:#000;font-weight:600}.skip:focus{top:12px}
+/* ============ 3. WINDOW, SIDEBAR ============ */
+.win{height:100vh;min-height:820px;display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden;position:relative}
+.side{background:var(--side);box-shadow:inset -1px 0 0 var(--sep);display:flex;flex-direction:column;padding:12px 10px;min-height:0}
+.ws{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer;color:var(--t2)}
+.ws:hover{background:rgba(235,235,245,.06)}
+.wst{flex:1;display:flex;flex-direction:column;line-height:1.2;min-width:0}.wst b{color:#FFFFFF;font-size:14px;font-weight:600}.wst small{font-size:12px;color:var(--t2)}
+.side nav{margin-top:14px}
+.sg{font-size:12px;font-weight:600;color:var(--t3);padding:18px 10px 6px}
+.si{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;font-size:14px;color:#FFFFFF}
+.si svg{color:var(--t2);flex:none}
+.si:hover{background:rgba(235,235,245,.06)}
+.si[aria-current=page]{background:var(--raised);font-weight:600}.si[aria-current=page] svg{color:#FFFFFF}
+.si span:first-of-type{flex:1}
+.bdg{font-size:12px;color:var(--t2);font-weight:500}.bdg.warn{color:var(--high)}
+.acct{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer;color:var(--t2)}.acct:hover{background:rgba(235,235,245,.06)}
+.at{flex:1;display:flex;flex-direction:column;line-height:1.25;font-size:13px;min-width:0}.at b{color:#FFFFFF;font-weight:600}.at small{color:var(--t2);font-size:12px}
+/* ============ 4. TOOLBAR ============ */
+.main{display:grid;grid-template-rows:56px minmax(0,1fr);min-width:0;min-height:0}
+.tb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:0 16px 0 10px;box-shadow:inset 0 -1px 0 var(--sep)}
+.tg1{display:flex;align-items:center;gap:8px}.tg3{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.tt{font-size:15px;font-weight:600;line-height:1.2}
+.segc,.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--ctl)}
+.segc a,.seg button{min-width:64px;height:28px;padding:0 14px;border:0;border-radius:7px;background:none;display:grid;place-items:center;font-size:13px;font-weight:500;color:#FFFFFF;cursor:pointer;white-space:nowrap}
+.seg button{min-width:48px}
+.segc a[aria-current=page],.seg button[aria-pressed=true],.seg button[aria-checked=true]{background:var(--sel);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.srch{display:flex;align-items:center;gap:6px;width:240px;height:32px;padding:0 10px;border-radius:9px;background:var(--ctl);color:var(--t2)}
+.srch input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:13px;color:#FFFFFF}.srch input::placeholder{color:var(--t2)}
+.srch kbd{font:inherit;font-size:12px;color:var(--t3)}
+.feed{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--ctl);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.feed:hover{background:var(--raised)}
+/* ============ 5. BUTTONS, CHIPS, FIELDS, SMALL PARTS ============ */
+.ib{width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--t2);display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:hover{background:rgba(235,235,245,.08);color:#FFFFFF}.ib:active{background:rgba(235,235,245,.14)}
+.appic{width:30px;height:30px;border-radius:8px;background:#FFFFFF;color:#1c1c1e;display:grid;place-items:center;flex:none}
+.av{width:30px;height:30px;border-radius:50%;background:var(--ctl);color:#FFFFFF;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.fd{width:8px;height:8px;border-radius:50%;background:var(--high);flex:none}.fd.ok{background:var(--ok)}
+.pnl-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.pnl-t b{font-size:15px;font-weight:600}.pnl-t small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+.lede{font-size:15px;color:var(--t2);padding:0 4px;margin-top:-6px}
+.btn{height:32px;padding:0 16px;border-radius:16px;border:0;background:var(--ctl);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--raised)}.btn:active{filter:brightness(1.2)}
+.btn.pri{background:#FFFFFF;color:#000}.btn.pri:hover{background:#e5e5ea}.btn.pri:active{background:#d1d1d6}
+.btn.lg{height:44px;border-radius:22px;font-size:15px}
+.btn[disabled]{opacity:.45;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:var(--ctl);color:var(--t1);font-size:12px;font-weight:500;white-space:nowrap;border:0}
+a.chip:hover,button.chip:hover{background:var(--raised)}.chip svg{color:var(--t2)}
+.field{display:flex;flex-direction:column;gap:6px}.field>label{font-size:13px;color:var(--t2)}
+.field input,.field select,.field textarea{height:36px;padding:0 12px;border:0;border-radius:9px;background:var(--ctl);color:#FFFFFF;font-size:14px;outline:0}
+.field textarea{height:auto;min-height:72px;padding:9px 12px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.field small{font-size:12px;color:var(--t2)}
+/* ============ 6. GROUPS, LISTS, SEVERITY, SCORE RING ============ */
+.grp{background:var(--grp);border-radius:14px}
+.lh{font-size:20px;font-weight:700;margin:0 0 10px 2px}
+.list{overflow:hidden;padding:4px}
+.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;position:relative;border-radius:10px;width:100%;border:0;background:none;text-align:left;cursor:pointer}
+.row:hover{background:rgba(235,235,245,.07)}.row:active{background:rgba(235,235,245,.10)}
+.row>svg:last-child{color:var(--t3);flex:none}
+.list>li+li .row::before{content:"";position:absolute;top:0;right:12px;left:62px;border-top:1px solid var(--sep)}
+.list>li+li .row.more::before{left:12px}
+.rt{flex:1;display:flex;flex-direction:column;min-width:0;gap:2px}
+.rt b{font-size:15px;line-height:1.3;font-weight:600}
+.rt b.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rt small{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:6px}
+.rs{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.rs b{font-size:17px;font-weight:700}.rs small{font-size:12px;color:var(--t2)}
+.more{min-height:46px}.more .rt b{font-weight:500}
+.sev{flex:none}
+.lk{color:#FFFFFF;font-weight:500;text-decoration:underline;text-decoration-color:var(--t3);text-underline-offset:3px}
+.ring{position:relative;width:38px;height:38px;flex:none;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.4}.ring .trk{stroke:rgba(235,235,245,.16)}.ring .arc{stroke:var(--low);stroke-linecap:round}
+.ring.med .arc{stroke:var(--med)}.ring.high .arc{stroke:var(--high)}.ring.crit .arc{stroke:var(--crit)}
+.ring b{font-size:13px;font-weight:700;line-height:1}
+/* ============ 7. OVERLAYS: scrim, menu, popover, dialog, sheet, toast ============ */
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.52)}
+.menu,.popover{position:absolute;z-index:30;background:var(--ctl);border-radius:12px;box-shadow:0 0 0 1px var(--sep),0 12px 32px rgba(0,0,0,.45)}
+.menu{min-width:224px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:7px;background:none;font-size:14px;text-align:left;cursor:pointer;color:#FFFFFF}
+.mi svg{color:var(--t2);flex:none}.mi:hover{background:rgba(235,235,245,.10)}.mi small{margin-left:auto;font-size:12px;color:var(--t2)}
+.menu hr{border:0;border-top:1px solid var(--sep);margin:6px 4px}
+.menu .mh{padding:6px 10px 4px;font-size:12px;color:var(--t2)}
+.popover{width:320px;padding:14px 16px}
+.dialog{position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 32px);padding:24px;background:var(--grp);border-radius:16px;box-shadow:0 0 0 1px var(--sep),0 20px 48px rgba(0,0,0,.5)}
+.dialog h2{font-size:20px;font-weight:700;margin-bottom:6px}.dialog p{font-size:14px;color:var(--t2)}
+.dact{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.sheet{position:absolute;z-index:30;left:0;right:0;bottom:0;padding:8px 16px 24px;background:var(--grp);border-radius:20px 20px 0 0;box-shadow:0 -1px 0 var(--sep)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sel);margin:0 auto 12px}
+.toast{position:absolute;z-index:40;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--raised);box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px}
+.toast .btn{background:rgba(235,235,245,.12)}
+/* ============ 8. MAP SCREEN: stage, floating panels, legend, controls, details cards ============ */
+.stage{position:relative;min-height:0;overflow:hidden;background:var(--map)}
+.mapfill{position:absolute;inset:0}
+.fl{position:absolute;background:var(--side);border-radius:14px;box-shadow:0 0 0 1px var(--sep)}
+.pnl{top:16px;right:16px;bottom:16px;width:400px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+.pnl-h{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;box-shadow:inset 0 -1px 0 var(--sep);min-height:56px}
+.pnl-b{flex:1;min-height:0;overflow:auto;padding:20px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.pnl-b h2{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.15;padding:0 4px}
+.bodyp{font-size:14px;line-height:1.5;color:var(--t2);padding:0 4px}.bodyp b{color:#FFFFFF;font-weight:600}
+.srcs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 4px;font-size:12px;color:var(--t2)}
+.cmp{padding:12px 16px 16px;box-shadow:inset 0 1px 0 var(--sep)}
+.cmp form{display:flex;align-items:center;gap:8px;height:44px;padding:0 6px 0 14px;border-radius:12px;background:var(--ctl)}
+.cmp input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px;color:#FFFFFF}.cmp input::placeholder{color:var(--t2)}
+.cmp:focus-within form{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.send{width:32px;height:32px;border:0;border-radius:50%;background:var(--raised);color:var(--t3);display:grid;place-items:center;flex:none}
+.send:not([disabled]){background:#FFFFFF;color:#000;cursor:pointer}
+.mnote{top:16px;left:16px;z-index:4;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:18px;font-size:13px;color:var(--t2)}.mnote b{color:#FFFFFF;font-weight:600}
+.leg{left:16px;bottom:16px;width:316px;padding:14px 16px;z-index:4;display:flex;flex-direction:column;gap:12px}
+.lg-t{font-size:12px;font-weight:600;color:var(--t2);display:block;margin-bottom:6px}
+.lg-bar{display:flex;gap:2px;height:8px}.lg-bar i{display:block;border-radius:2px}
+.lg-tk{position:relative;height:16px;margin-top:3px;font-size:11px;color:var(--t2)}.lg-tk span{position:absolute;transform:translateX(-50%)}.lg-tk span:first-child{transform:none}.lg-tk span:last-child{transform:translateX(-100%)}
+.lg-i{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.lg-i li{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t2)}
+.lg-i svg{flex:none}
+.lg-s{font-size:12px;color:var(--t2);box-shadow:0 -1px 0 var(--sep);padding-top:10px;display:flex;gap:8px;align-items:flex-start}.lg-s .fd{margin-top:5px}
+.mctl{bottom:16px;right:432px;display:flex;align-items:center;gap:8px;z-index:4;background:none;box-shadow:none;border-radius:0}
+.cap{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--side);box-shadow:0 0 0 1px var(--sep)}
+.cap .seg{background:var(--ctl)}.cap .ib{width:32px}
+.cap .sepv{width:1px;height:18px;background:var(--sep);margin:0 3px}
+.mcard{top:16px;left:16px;width:320px;padding:16px;z-index:6;display:flex;flex-direction:column;gap:8px}.mcard.st{position:static}
+.cardcol{position:absolute;top:16px;z-index:6;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.mcard header{display:flex;align-items:flex-start;gap:8px}.mcard h2{flex:1;font-size:17px;font-weight:600;line-height:1.3;padding-top:2px}
+.mcard .mk{font-size:14px;color:var(--t2)}.mcard .mr{display:flex;align-items:center;gap:6px;font-size:14px}
+.mcard .rl{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--t2);padding:8px 0 2px;box-shadow:inset 0 1px 0 var(--sep)}
+.mcard .rl li{display:flex;align-items:center;gap:8px;min-height:24px;color:#FFFFFF}.mcard .rl li svg{color:var(--t3)}.mcard .rl li.sm{color:var(--t2)}.mcard .rl .rh{color:var(--t2);min-height:22px}
+.mcard .btn{align-self:flex-start;margin-top:4px}
+.mtip{z-index:6}
+.capn{max-width:320px;padding:6px 12px;border-radius:10px;background:var(--grp);box-shadow:0 0 0 1px var(--sep);font-size:12px;color:var(--t2);line-height:1.35}
+/* ============ 9. RESPONSIVE ============ */
+@media (max-width:1500px){.srch{width:150px}.srch kbd{display:none}.pnl{width:380px}.mctl{right:412px}}
+@media (max-width:1366px){.srch{width:32px;padding:0;justify-content:center;gap:0}.srch input,.srch kbd{display:none}}
+@media (max-width:1180px){.win{grid-template-columns:72px minmax(0,1fr)}.si span,.sg,.wst,.ws>svg:last-child,.at,.bdg,.acct>svg:last-child{display:none}.si,.ws,.acct{justify-content:center}.feed .ft{display:none}.feed{padding:0 10px}}
+
+/* ============ BOARD EXTRAS (scenarios, sources, setup) ============ */
+.win.auto{height:auto;min-height:100vh;overflow:visible}
+.page{padding:28px 32px 56px;min-width:0}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:28px}
+.h1{font-size:28px;font-weight:700;letter-spacing:-.01em;line-height:1.15}
+.sub{font-size:15px;color:var(--t2);margin-top:6px;max-width:64ch}
+.h2{font-size:20px;font-weight:700;line-height:1.2}
+.h3{font-size:17px;font-weight:600;line-height:1.25}
+.sec{display:flex;flex-direction:column;gap:10px}
+.bt{width:40px;height:40px;border-radius:10px;background:var(--ctl);display:grid;place-items:center;color:#fff;flex:none}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--t2)}
+.stt.warn{color:#fff;font-weight:600}.stt.warn svg{color:#AEAEB2}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.tile{display:flex;align-items:center;gap:12px;min-height:68px;padding:12px 14px;border:0;border-radius:14px;background:var(--grp);text-align:left;cursor:pointer;width:100%}
+.tile:hover{background:#232428}.tile[disabled]{opacity:.6;cursor:default}.tile[disabled]:hover{background:var(--grp)}
+.tile .x{display:flex;flex-direction:column;line-height:1.3;min-width:0}.tile b{font-size:15px;font-weight:600}.tile small{font-size:13px;color:var(--t2)}
+.capt{font-size:13px;color:var(--t2);margin:0 0 8px 2px}.capt b{color:#fff;font-weight:600}
+.frame{position:relative;border-radius:16px;background:var(--ground);box-shadow:0 0 0 1px var(--sep);overflow:hidden}
+.sp{background:var(--side);border-radius:14px;box-shadow:0 0 0 1px var(--sep);display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.sp .pnl-b{overflow:visible}
+.sp .pnl-b h2{font-size:22px}
+.sech{font-size:13px;font-weight:600;color:var(--t2);padding:0 4px}
+.kv{display:flex;justify-content:space-between;gap:12px;font-size:14px;padding:9px 4px;color:var(--t2)}.kv b{color:#fff;font-weight:500}.kv+.kv{box-shadow:inset 0 1px 0 var(--sep)}
+.pbar{height:6px;border-radius:3px;background:rgba(235,235,245,.16);overflow:hidden;display:block}.pbar i{display:block;height:100%;background:#fff;border-radius:3px}
+.note{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--grp);font-size:14px;color:var(--t2);line-height:1.45}
+.note svg{flex:none;margin-top:2px}.note b{color:#fff;font-weight:600}
+.note.warn{box-shadow:inset 0 0 0 1px rgba(255,69,66,.55)}.note.warn svg{color:#fff}
+.skel{height:12px;border-radius:6px;background:rgba(235,235,245,.12)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn.dng{background:var(--crit);color:#000}.btn.dng:hover{background:#ff6b62}
+.pill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;background:var(--ctl);font-size:12px;font-weight:600;color:var(--t1)}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;border:0;padding:0;margin:0;min-width:0}
+.opt{position:relative;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--grp);cursor:pointer;min-height:56px;justify-content:center}
+.opt input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.opt b{font-size:14px;font-weight:600}.opt small{font-size:12px;color:var(--t2)}
+.opt.on{background:var(--raised);box-shadow:inset 0 0 0 1.5px #fff}
+.opt:focus-within{outline:3px solid rgba(235,235,245,.6);outline-offset:2px}
+.opt.off{opacity:.55;cursor:default}
+.rdo{width:20px;height:20px;border-radius:50%;box-shadow:inset 0 0 0 1.8px var(--t3);flex:none;display:grid;place-items:center}
+.row.pick{cursor:pointer}.row.pick.on{background:rgba(235,235,245,.10)}
+.row.pick.on .rdo{box-shadow:inset 0 0 0 1.8px #fff}.row.pick.on .rdo::after{content:"";width:10px;height:10px;border-radius:50%;background:#fff}
+.row.pick input{position:absolute;opacity:0;inset:0;margin:0}
+.row.pick:focus-within{outline:3px solid rgba(235,235,245,.6);outline-offset:-3px}
+.sl{display:flex;align-items:center;gap:12px}.sl input[type=range]{flex:1;accent-color:#fff;height:28px}.sl b{min-width:44px;text-align:right;font-size:15px}
+.tilestat{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tilestat div{padding:12px 14px;border-radius:12px;background:var(--grp);display:flex;flex-direction:column;gap:2px}.tilestat b{font-size:20px;font-weight:700}.tilestat small{font-size:12px;color:var(--t2);line-height:1.35}
+.idx{padding:14px 16px;border-radius:14px;background:var(--grp);display:flex;align-items:center;gap:14px}
+.idx .big{font-size:36px;font-weight:700;letter-spacing:-.02em;display:flex;align-items:baseline;gap:10px}.idx .big span{color:var(--t3);font-weight:500;font-size:28px}
+.idx .lv{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--t2);margin-left:auto;align-items:flex-end}.idx .lv b{display:flex;align-items:center;gap:6px;color:#fff;font-size:14px}
+.ba{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700}.ba i{font-style:normal;color:var(--t3);font-weight:500}
+.sfoot{padding:12px 16px 16px;box-shadow:inset 0 1px 0 var(--sep);display:flex;flex-direction:column;gap:10px}
+.sfoot small{font-size:12px;color:var(--t2);line-height:1.4}
+.modal{position:absolute;z-index:30;left:50%;top:20px;transform:translateX(-50%);width:min(720px,calc(100% - 32px));background:var(--grp);border-radius:16px;box-shadow:0 0 0 1px var(--sep),0 20px 48px rgba(0,0,0,.5);display:flex;flex-direction:column}
+.modal>header,.modal>footer{padding:16px 20px;display:flex;align-items:center;gap:12px}
+.modal>header{box-shadow:inset 0 -1px 0 var(--sep)}.modal>footer{box-shadow:inset 0 1px 0 var(--sep);justify-content:flex-end}
+.modal .mb{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.dim{filter:brightness(.55);pointer-events:none}
+.fg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.fg .field input,.fg .field select{height:34px}
+.dcard{padding:14px;border-radius:12px;background:var(--side);display:flex;flex-direction:column;gap:10px}
+.dcard header{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--t2)}
+.thumb{width:36px;height:44px;border-radius:6px;background:var(--ctl);flex:none;display:grid;place-items:center;color:var(--t2)}
+.err{color:var(--high);font-size:13px;font-weight:600;display:flex;align-items:center;gap:6px}
+.dz{display:flex;align-items:center;gap:12px;padding:14px;border-radius:12px;background:var(--grp);box-shadow:inset 0 0 0 1.5px rgba(235,235,245,.28);border:0;width:100%;text-align:left;cursor:pointer}
+.dz .x{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.35}.dz b{font-size:14px;font-weight:600}.dz small{font-size:12px;color:var(--t2)}
+.cc{display:grid;grid-template-columns:minmax(0,1fr) 196px;gap:12px;align-items:center;padding:10px 12px;border-radius:12px}
+.cc.need{box-shadow:inset 0 0 0 1.5px rgba(255,146,48,.65);background:rgba(255,146,48,.07)}
+.cc .nm{display:flex;flex-direction:column;gap:2px;min-width:0}.cc .nm b{font-size:15px;font-weight:600}.cc .nm small{font-size:12px;color:var(--t2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cc .rd{display:flex;flex-direction:column;gap:4px}.cc select{height:34px;padding:0 10px;border:0;border-radius:9px;background:var(--ctl);color:#fff;font-size:13px;width:100%}
+.cc .st{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}.cc .st.w{color:var(--high);font-weight:600}
+.cc+.cc{margin-top:2px}
+</style>
+</helmet>
+<a class="skip" href="#main">Skip to content</a><div class="win auto"><aside class="side" aria-label="Sidebar"><button type="button" class="ws" aria-label="Switch workspace, current: Kestrel Components"><span class="appic"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M6.5 6.5a5 5 0 000 7M13.5 6.5a5 5 0 010 7M4 4a8.5 8.5 0 000 12M16 4a8.5 8.5 0 010 12"/></svg></span><span class="wst"><b>Kestrel Components</b><small>Risk manager</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8l3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></svg></button><nav aria-label="Sections"><ul><li><a class="si" href="RM-Home.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l4.5-2 5 2 4.5-2v11l-4.5 2-5-2-4.5 2z"/><path d="M7.5 3.5v11M12.5 5.5v11"/></svg><span>Map</span></a></li><li><a class="si" href="RM-Risks.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5h9M7.5 10h9M7.5 15h9"/><circle cx="4" cy="5" r=".6" fill="currentColor"/><circle cx="4" cy="10" r=".6" fill="currentColor"/><circle cx="4" cy="15" r=".6" fill="currentColor"/></svg><span>Risks</span><span class="bdg">15</span></a></li><li><a class="si" href="RM-Scenarios.dc.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg><span>Scenarios</span></a></li></ul><p class="sg">Workspace</p><ul><li><a class="si" href="RM-Sources.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.5v4M13 2.5v4M5 6.5h10v3a5 5 0 01-10 0zM10 14.5v3"/></svg><span>Sources</span><span class="bdg warn">1 issue</span></a></li><li><a class="si" href="RM-Compliance.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l6 2.2v4.8c0 3.6-2.6 6-6 7.5-3.4-1.5-6-3.9-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8 3.6-3.6"/></svg><span>Compliance</span></a></li><li><a class="si" href="RM-Admin.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 17c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/></svg><span>Admin</span></a></li></ul></nav><button type="button" class="acct" aria-label="Account menu, Maya Okafor"><span class="av">MO</span><span class="at"><b>Maya Okafor</b><small>Risk manager</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8l3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></svg></button></aside><div class="main"><header class="tb"><div class="tg1"><button type="button" class="ib" aria-label="Hide sidebar" title="Hide sidebar"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button><h1 class="tt">Scenarios</h1></div><div class="tg2"><nav class="segc" aria-label="View"><a href="RM-Home.dc.html" aria-current="page">Risk manager</a><a href="Executive.dc.html">Executive</a></nav></div><div class="tg3"><button type="button" class="feed" aria-label="Data feeds: 19 of 20 feeds reporting. Open data feeds"><span class="fd" aria-hidden="true"></span><span class="ft">19 of 20 feeds</span></button><label class="srch"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/></svg><span class="vh">Ask or search</span><input type="search" placeholder="Ask or search" aria-keyshortcuts="Meta+K"><kbd>⌘K</kbd></label><button type="button" class="ib" aria-label="Share" title="Share"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8v10M6.5 6.2L10 2.8l3.5 3.4M6 9H4.8a1 1 0 00-1 1v6.2a1 1 0 001 1h10.4a1 1 0 001-1V10a1 1 0 00-1-1H14"/></svg></button><button type="button" class="btn pri">Export brief</button></div></header><main class="page" id="main"><div class="wrap" style="max-width:1180px"><div><h1 class="h1">Scenario states</h1><p class="sub">What the What if panel shows while it runs, when it fails, for viewers, and in the saved list.</p></div><div style="display:grid;grid-template-columns:1fr;gap:28px"><div><p class="capt"><b>Running.</b> The button shows a spinner and the result is a skeleton.</p><div class="frame" style="height:640px"><div class="mapfill"><dc-import name="RM-Map" hint-size="100%,100%" focus="europe-asia" show-circles="{{ true }}" show-spots="{{ false }}" show-suppliers="{{ true }}" show-lanes="{{ true }}" what-if="bab-el-mandeb"></dc-import></div><section class="sp" style="position:absolute;top:12px;right:12px;bottom:12px;width:380px;z-index:5"><div class="pnl-h"><span class="appic" style="background:#2A2B2F;color:#fff"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg></span><div class="pnl-t"><b>What if</b><small>Running</small></div><button type="button" class="ib" aria-label="Saved what-ifs" title="Saved what-ifs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.3l2.8 1.7"/></svg></button></div><div class="pnl-b"><h2>Bab el-Mandeb closes</h2><p class="lede">Checking your 12 suppliers against today’s feeds. This takes a few seconds.</p><div class="sec" role="status" aria-label="Running, about 60 percent"><div class="pbar"><i style="width:60%"></i></div><small style="color:var(--t2);padding:0 2px">Reading routes and scores</small></div><div class="idx" aria-hidden="true"><div style="flex:1;display:flex;flex-direction:column;gap:10px"><div class="skel" style="width:40%"></div><div class="skel" style="height:28px;width:70%"></div></div></div><div class="grp" style="padding:14px;display:flex;flex-direction:column;gap:14px" aria-hidden="true"><div class="skel" style="width:85%"></div><div class="skel" style="width:60%"></div><div class="skel" style="width:75%"></div></div></div><div class="sfoot"><button type="button" class="btn pri lg" disabled aria-busy="true"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7" opacity=".3"/><path d="M10 3a7 7 0 017 7"/></svg>Running</button><small>An estimate from your current entities and today’s feeds, not a forecast. Saved for everyone in this workspace.</small></div></section></div></div><div><p class="capt"><b>Run failed.</b> A plain note and one way forward.</p><div class="frame" style="height:640px"><div class="mapfill"><dc-import name="RM-Map" hint-size="100%,100%" focus="europe-asia" show-circles="{{ true }}" show-spots="{{ false }}" show-suppliers="{{ true }}" show-lanes="{{ true }}" what-if="bab-el-mandeb"></dc-import></div><section class="sp" style="position:absolute;top:12px;right:12px;bottom:12px;width:380px;z-index:5"><div class="pnl-h"><span class="appic" style="background:#2A2B2F;color:#fff"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg></span><div class="pnl-t"><b>What if</b><small>Run failed</small></div><button type="button" class="ib" aria-label="Saved what-ifs" title="Saved what-ifs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.3l2.8 1.7"/></svg></button></div><div class="pnl-b"><h2>Bab el-Mandeb closes</h2><div class="note warn" role="alert"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l7.5 13h-15z"/><path d="M10 8.5v3.5M10 14.3v.01"/></svg><span><b>Bab el-Mandeb did not run.</b> The engine could not run this what-if. Nothing was changed, and your last result is still saved.</span></div><div class="btns"><button type="button" class="btn pri"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 8a6 6 0 00-10.5-2.5M4 12a6 6 0 0010.5 2.5M5.5 2.5v3h3M14.5 17.5v-3h-3"/></svg>Try again</button><button type="button" class="btn">Pick another choke point</button></div><p class="bodyp" style="font-size:13px">If it fails again, ask an admin to check that the feeds are reporting. 19 of 20 are today.</p></div><div class="sfoot"><small>An estimate from your current entities and today’s feeds, not a forecast. Saved for everyone in this workspace.</small></div></section></div></div><div><p class="capt"><b>View only.</b> Tom Becker, Viewer, can open results but not run.</p><div class="frame" style="height:740px"><div style="position:absolute;top:14px;left:14px;z-index:4;display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:var(--side);box-shadow:0 0 0 1px var(--sep);font-size:13px"><span aria-hidden="true" style="width:26px;height:26px;border-radius:50%;background:#2A2B2F;display:grid;place-items:center;font-size:11px;font-weight:600">TB</span><span><b style="font-weight:600">Tom Becker</b> · Viewer</span></div><div class="mapfill"><dc-import name="RM-Map" hint-size="100%,100%" focus="europe-asia" show-circles="{{ true }}" show-spots="{{ false }}" show-suppliers="{{ true }}" show-lanes="{{ true }}" what-if="bab-el-mandeb"></dc-import></div><section class="sp" style="position:absolute;top:12px;right:12px;bottom:12px;width:380px;z-index:5"><div class="pnl-h"><span class="appic" style="background:#2A2B2F;color:#fff"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg></span><div class="pnl-t"><b>What if</b><small>Saved result · view only</small></div><button type="button" class="ib" aria-label="Saved what-ifs" title="Saved what-ifs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.3l2.8 1.7"/></svg></button></div><div class="pnl-b"><h2>Bab el-Mandeb closes</h2><div class="idx"><div><span class="sech">Risk index</span><div class="big num">42<span aria-hidden="true">→</span>74</div></div><div class="lv"><b><svg class="sev" width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.6L18.2 16.8H1.8z" fill="#FF9230" stroke="#FF9230" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4" stroke="#1c1c1e" stroke-width="2" stroke-linecap="round"/></svg>High</b><span class="num">+32 from today</span></div></div><p style="font-size:13px;color:var(--t2);padding:0 4px;margin:-4px 0 0">Risk index is the average of your five highest risk scores.</p><div class="sec"><h3 class="h3" style="padding:0 4px">Who feels it first</h3><ul class="grp list" aria-label="Who feels it first"><li><div class="row" style="cursor:default"><span class="rt"><b>Formosa Microcircuits</b><small>Taiwan to Hamburg via the Suez Canal</small></span><span class="ba"><span class="num">34</span><i aria-hidden="true">→</i><span class="num">71</span></span></div></li><li><div class="row" style="cursor:default"><span class="rt"><b>Pearl River PCB Works</b><small>Shenzhen to Hamburg via the Suez Canal</small></span><span class="ba"><span class="num">33</span><i aria-hidden="true">→</i><span class="num">68</span></span></div></li><li><div class="row" style="cursor:default"><span class="rt"><b>Penang Semicon Assembly</b><small>Penang to Hamburg via the Suez Canal</small></span><span class="ba"><span class="num">31</span><i aria-hidden="true">→</i><span class="num">66</span></span></div></li><li><div class="row more" style="cursor:default"><span class="rt"><b>7 more suppliers change</b></span></div></li></ul></div></div><div class="sfoot"><div class="btns"><button type="button" class="btn" disabled>Run again</button><button type="button" class="btn">Ask RiskPredict AI</button></div><small>Viewers can open saved what-ifs. Ask Maya Okafor or Aisha Khan to run a new one.</small></div></section></div></div><div><p class="capt"><b>Saved what-ifs.</b> The list from the panel’s clock button.</p><div class="frame" style="height:640px"><div class="mapfill"><dc-import name="RM-Map" hint-size="100%,100%" focus="europe-asia" show-circles="{{ true }}" show-spots="{{ false }}" show-suppliers="{{ true }}" show-lanes="{{ true }}" what-if="bab-el-mandeb"></dc-import></div><section class="sp" style="position:absolute;top:12px;right:12px;bottom:12px;width:380px;z-index:5"><div class="pnl-h"><span class="appic" style="background:#2A2B2F;color:#fff"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg></span><div class="pnl-t"><b>What if</b><small>Saved what-ifs</small></div><button type="button" class="ib" aria-label="Saved what-ifs" title="Saved what-ifs"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7.5"/><path d="M10 6v4.3l2.8 1.7"/></svg></button></div><div class="pnl-b"><h2>Your other what-ifs</h2><p class="lede">Open one to see its result again. They are shared with everyone in this workspace.</p><ul class="grp list" aria-label="Saved what-ifs"><li><button type="button" class="row"><span class="rt"><b>Bab el-Mandeb closes</b><small>Saved for everyone in this workspace</small></span><span class="stt">3 min ago</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></li><li><button type="button" class="row"><span class="rt"><b>Strait of Hormuz closes</b><small>Saved for everyone in this workspace</small></span><span class="stt">15 Dec</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></li><li><button type="button" class="row"><span class="rt"><b>Typhoon near Kaohsiung (example)</b><small>Could not run. Open to try again.</small></span><span class="stt warn"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3l7.5 13h-15z"/><path d="M10 8.5v3.5M10 14.3v.01"/></svg>failed</span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5l5 5-5 5"/></svg></button></li></ul><button type="button" class="btn" style="align-self:flex-start">New what-if</button></div></section></div></div></div></div></main></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":3097}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

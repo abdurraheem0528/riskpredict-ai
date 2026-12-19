@@ -19,6 +19,7 @@ const RT_KEY = 'rp.refresh';
 export type AuthStatus = 'unknown' | 'signed-in' | 'signed-out';
 
 let access: { token: string; exp: number } | null = null;
+let expired = false;
 let status: AuthStatus = readRefresh() ? 'unknown' : 'signed-out';
 const listeners = new Set<() => void>();
 
@@ -44,18 +45,30 @@ function setStatus(s: AuthStatus) {
   listeners.forEach((l) => l());
 }
 export const getAuthStatus = () => status;
+export const getSessionExpired = () => expired;
+function setExpired(value: boolean) {
+  if (expired === value) return;
+  expired = value;
+  listeners.forEach((l) => l());
+}
 export function subscribeAuth(l: () => void) {
   listeners.add(l);
   return () => listeners.delete(l);
 }
 
 function store(t: Tokens) {
+  setExpired(false);
   access = { token: t.access_token, exp: new Date(t.access_token_expires_at).getTime() };
   writeRefresh(t.refresh_token);
   setStatus('signed-in');
 }
 
 export function clearSession() {
+  setExpired(false);
+  forgetCredentials();
+}
+
+function forgetCredentials() {
   access = null;
   writeRefresh(null);
   setStatus('signed-out');
@@ -106,7 +119,7 @@ let inflight: Promise<string | null> | null = null;
 async function doRefresh(): Promise<string | null> {
   const rt = readRefresh();
   if (!rt) {
-    clearSession();
+    if (status !== 'signed-out') clearSession();
     return null;
   }
   try {
@@ -116,7 +129,10 @@ async function doRefresh(): Promise<string | null> {
   } catch (e) {
     // 401 (expired, revoked or reused): the session is over. Anything else (offline, 5xx)
     // keeps the refresh token so the next attempt can succeed.
-    if (e instanceof ApiError && e.status === 401) clearSession();
+    if (e instanceof ApiError && e.status === 401) {
+      setExpired(true);
+      forgetCredentials();
+    }
     else if (status === 'unknown') setStatus('signed-out');
     return null;
   }
@@ -142,6 +158,7 @@ export async function accessToken(): Promise<string | null> {
 
 /** For tests only. */
 export function __resetAuth() {
+  expired = false;
   access = null;
   inflight = null;
   status = readRefresh() ? 'unknown' : 'signed-out';

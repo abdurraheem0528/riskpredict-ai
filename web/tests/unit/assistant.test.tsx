@@ -30,8 +30,8 @@ function boot(path = '/') {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(<App client={client} />);
 }
-/** The card opens small; the briefing (and the panel's header buttons) come with "Brief me". */
-const openBriefing = async () => userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+/** The panel opens on the briefing, as on the boards (RM-Home), with its header buttons. */
+const openBriefing = async () => { await screen.findByRole('log', { name: 'Conversation' }); };
 const composer = () => screen.getByRole('textbox', { name: 'Your question' });
 const log = () => screen.getByRole('log');
 const problem = (status: number, code: string, detail: string, headers: Record<string, string> = {}) =>
@@ -47,6 +47,15 @@ describe('cards: drawn from the card data', () => {
     expect(within(rows[0]).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '3 more in categories you don’t follow' })).toHaveAttribute('href', '/risks?category=cyber');
+  });
+
+  it('risks with more: the top three, then a row to the rest of the open risks', () => {
+    const c: Card = { kind: 'risks', items: risks.slice(0, 3).map(story), total: 18, left_out: 0, left_out_by_category: [] };
+    render(<CardView card={c} limit={3} more />);
+    const rows = within(screen.getByRole('list', { name: 'Risks' })).getAllByRole('link');
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toHaveAccessibleName('15 more open risks');
+    expect(rows[3]).toHaveAttribute('href', '/register');
   });
 
   it('risk: likelihood and impact as words, the explanation, up to three steps and reports with source and age', () => {
@@ -116,7 +125,7 @@ describe('cards: drawn from the card data', () => {
     );
     boot();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
-    const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
+    const card = await within(log()).findByRole('article', { name: 'Risk answer' });
     expect(within(card).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/99|90|12 routes/);
   });
@@ -129,7 +138,7 @@ describe('the chat panel', () => {
     expect(sourceTokens(briefing().sources)).toEqual(['3 news reports', 'Suppliers sheet']);
   });
 
-  it('shows the question at once, then "Checking your data…", then the answer and its suggestions', async () => {
+  it('shows the question at once, then "Checking your data", then the answer and its suggestions', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     server.use(
@@ -144,13 +153,13 @@ describe('the chat panel', () => {
     boot();
     await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }));
     expect(within(log()).getByText('Why is Bab el-Mandeb at 61?')).toBeInTheDocument();
-    expect(screen.getByText('Checking your data…')).toBeInTheDocument();
+    expect(screen.getByText('Checking your data')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(composer()).toHaveFocus();
     release();
     expect(await screen.findByText(/two recent reports describe attacks/)).toBeInTheDocument();
-    expect(screen.queryByText('Checking your data…')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Suggestions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking your data')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Follow-up questions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
   });
 
   it('Shift+Enter makes a new line; a counter shows after 900 characters', async () => {
@@ -255,7 +264,7 @@ describe('the chat panel', () => {
     await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
     await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(1);
-    await userEvent.click(within(screen.getByRole('status')).getByRole('button', { name: 'Undo' }));
+    await userEvent.click(within(document.querySelector<HTMLElement>('.cundo')!).getByRole('button', { name: 'Undo' }));
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     // deleted for real this time
     await userEvent.click(within(list).getByRole('button', { name: `Options for ${chats[0].title}` }));
@@ -285,7 +294,8 @@ describe('the chat panel', () => {
 
 describe('What I watch', () => {
   const openSheet = async () => {
-    await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+    // the chat panel's own More menu, not the phone tab bar's
+    await userEvent.click((await screen.findAllByRole('button', { name: 'More' })).find((b) => b.classList.contains('cib'))!);
     await userEvent.click(screen.getByRole('menuitem', { name: 'What I watch' }));
     return screen.getByRole('dialog', { name: 'What I watch' });
   };
@@ -303,7 +313,9 @@ describe('What I watch', () => {
     const every = within(d).getByRole('switch', { name: 'Everything' });
     expect(every).toBeChecked();
     const nine = within(d).getAllByRole('switch').slice(1);
-    expect(nine.map((s) => s.closest('label')!.textContent)).toEqual(['Natural hazards', 'Shipping and logistics', 'Geopolitics', 'Sanctions', 'Trade policy', 'Cyber', 'Financial', 'Labour', 'Other']);
+    ['Natural hazards', 'Shipping and logistics', 'Geopolitics', 'Sanctions', 'Trade policy', 'Cyber', 'Financial', 'Labour', 'Other'].forEach((name, i) => expect(nine[i]).toHaveAccessibleName(name));
+    expect(within(d).getByText('Ports, straits, carriers and delays')).toBeInTheDocument();
+    expect(within(d).getByText('9 of 9 kinds selected')).toBeInTheDocument();
     for (const s of nine) expect(s).toBeDisabled();
     expect(within(d).getByRole('button', { name: 'Save' })).toBeDisabled();
     await userEvent.click(every);
@@ -311,12 +323,29 @@ describe('What I watch', () => {
     for (const s of nine.slice(0, 8)) await userEvent.click(s);
     expect(nine[8]).toBeChecked();
     expect(nine[8]).toBeDisabled();
+    expect(within(d).getByText('1 of 9 kinds selected')).toBeInTheDocument();
     await userEvent.click(within(d).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(saved).toEqual({ interests: ['other'] });
     // the briefing is fetched again and the hint is gone (interests are set)
     await waitFor(() => expect(screen.queryByText('Showing every kind of risk.')).not.toBeInTheDocument());
     server.events.removeAllListeners();
+  });
+
+  it('Escape closes an unsaved change without updating the workspace', async () => {
+    server.use(...handlers('active'));
+    boot();
+    await openBriefing();
+    const d = await openSheet();
+    const every = within(d).getByRole('switch', { name: 'Everything' });
+    await userEvent.click(every);
+    await userEvent.click(within(d).getByRole('switch', { name: 'Cyber' }));
+    expect(within(d).getByText('8 of 9 kinds selected')).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog', { name: 'What I watch' })).not.toBeInTheDocument();
+    const reopened = await openSheet();
+    expect(within(reopened).getByRole('switch', { name: 'Everything' })).toBeChecked();
+    expect(within(reopened).getByText('9 of 9 kinds selected')).toBeInTheDocument();
   });
 
   it('the first-run hint is dismissed per workspace', async () => {
@@ -378,8 +407,8 @@ describe('focus: what a reply hands the globe', () => {
     await userEvent.click(screen.getAllByRole('button', { name: 'New chat' })[0]);
     expect(onApply).toHaveBeenLastCalledWith(null);
     expect(screen.queryByRole('link', { name: 'Open what-if' })).not.toBeInTheDocument();
-    // an opened chat applies its last answer; Back to briefing clears it
-    await openBriefing();
+    // a new chat starts from the suggestions; an opened chat applies its last answer; Back to briefing clears it
+    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
     await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
     await userEvent.click(within(await screen.findByRole('list', { name: 'Your chats' })).getByRole('button', { name: /^Why is Bab el-Mandeb at 61\?/ }));
     await waitFor(() => expect((onApply.mock.lastCall![0] as Applied | null)?.focus.chokepoints).toEqual(['bab_el_mandeb']));

@@ -1,14 +1,17 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from './api/errors';
+import { clearSession, getSessionExpired, subscribeAuth } from './api/auth';
+import { AdminDenied, PageNotFound, SessionExpired } from './app/RiskManagerStates';
 import { API_CONFIGURED } from './api/config';
 import { portalHome } from './api/portal';
 import { MapRoot } from './map/MapRoot';
-import { SessionProvider, useAuthStatus, useSession } from './app/Session';
+import { canAdmin, SessionProvider, useAuthStatus, useSession } from './app/Session';
 import { ToastProvider } from './app/Toast';
-import { TopBar, useWorkspaceState } from './app/TopBar';
+import { useWorkspaceState } from './app/TopBar';
 import { JumpTo } from './app/JumpTo';
 import { DASHBOARD_PATH, executivePath, match, navigate, useLocation } from './lib/router';
+import { NoWorkspace } from './screens/NoWorkspace';
 import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
@@ -65,12 +68,15 @@ const isAuthRoute = (p: string) => p === '/sign-in' || p === '/sign-up' || p ===
 
 function Root() {
   const status = useAuthStatus();
+  const expired = useSyncExternalStore(subscribeAuth, getSessionExpired, getSessionExpired);
+  const client = useQueryClient();
   const { path } = useLocation();
   const authPath = isAuthRoute(path);
 
   useEffect(() => {
-    if (status === 'signed-out' && !authPath) navigate('/sign-in', { replace: true });
-  }, [status, authPath]);
+    if (expired) client.clear();
+    if (status === 'signed-out' && !expired && !authPath) navigate('/sign-in', { replace: true });
+  }, [status, expired, authPath, client]);
 
   if (!API_CONFIGURED)
     return (
@@ -80,6 +86,7 @@ function Root() {
         </Card>
       </MapRoot>
     );
+  if (expired) return <SessionExpired onContinue={() => { clearSession(); navigate('/sign-in', { replace: true }); }} />;
   if (status === 'unknown') return authPath ? null : <MapRoot />;
   if (status === 'signed-out') {
     const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
@@ -94,11 +101,7 @@ function Root() {
             <ErrorState error={err} retry={retry} title="" />
           </Card>
         )}
-        noWorkspace={
-          <Card title="You are not in a workspace">
-            <span className="body15">Ask an admin to add your email to theirs, or sign out and create a new account for your company.</span>
-          </Card>
-        }
+        noWorkspace={<NoWorkspace />}
       >
         <Shell />
       </SessionProvider>
@@ -138,7 +141,7 @@ function Shell() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('.rm-key-scrim')) {
         e.preventDefault();
         setJump((j) => !j);
       }
@@ -153,7 +156,7 @@ function Shell() {
     <>
       {executive
         ? <ExecutiveFrame onJump={() => setJump(true)}><Screen /></ExecutiveFrame>
-        : <><TopBar onJump={() => setJump(true)} /><Screen /></>}
+        : <ExecutiveFrame mode="manager" onJump={() => setJump(true)}><Screen /></ExecutiveFrame>}
       {jump && <JumpTo onClose={() => setJump(false)} />}
       <InterestsSheet />
     </>
@@ -162,7 +165,7 @@ function Shell() {
 
 function Screen() {
   const { path, query } = useLocation();
-  const { workspace } = useSession();
+  const { workspace, role, portalRole } = useSession();
   const { ready, sources, connections } = useWorkspaceState();
 
   let m: Record<string, string> | null;
@@ -171,7 +174,8 @@ function Screen() {
   if (path === '/connect') return <Connect />;
   // Compliance & Admin work even before a supply-chain source is connected.
   if (path === '/compliance') return <Compliance key={workspace.id} />;
-  if (path === '/admin') return <Admin key={workspace.id} />;
+  if (path === '/admin') return !executivePath(path, query) && !canAdmin(role, portalRole)
+    ? <AdminDenied role={role} executive={portalRole === 'executive'} /> : <Admin key={workspace.id} />;
 
   if (path === DASHBOARD_PATH || path === '/register' || path === '/risks' || path === '/scenarios' || path === '/executive') {
     if (sources.isPending || connections.isPending) return null;
@@ -200,10 +204,5 @@ function Screen() {
     if (path === DASHBOARD_PATH) return <Home key={workspace.id} />;
     return <Main key={`${workspace.id}:risks`} />;
   }
-  return (
-    <Card title="Nothing here">
-      <span className="body15">This address is not part of RiskPredict.</span>
-      <button type="button" className="b pri" onClick={() => navigate('/')}>Go to the overview</button>
-    </Card>
-  );
+  return <PageNotFound />;
 }

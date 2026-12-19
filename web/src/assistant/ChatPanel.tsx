@@ -2,12 +2,13 @@
 // the composer; the history of chats in place of the log. The engine decides, the assistant
 // explains: every number here comes from the briefing's fields and the cards the server builds,
 // never from the reply's text. No streaming, no typing effect, no avatars.
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../app/Session';
 import { useDismiss } from '../app/TopBar';
 import { ApiError, errorText } from '../api/errors';
 import { ago, plural } from '../lib/format';
+import { Link, navigate, useLocation } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { ErrorState } from '../ui/parts';
 import { Grab } from '../ui/Grab';
@@ -16,6 +17,8 @@ import { CardView } from './cards';
 import { MAX_TEXT, ask, deleteChat, getChat, useBriefing, useChats, type Briefing, type Focus, type Message, type ScenarioCard } from './api';
 import { openInterests } from './interests';
 import { ReplyText } from './text';
+import './rm-assistant-states.css';
+import './rm-assistant-conversation.css';
 
 /** What a message asks the globe to show; a scenario card turns on the what-if map state. */
 export type Applied = { focus: Focus; scenario: ScenarioCard | null };
@@ -23,9 +26,16 @@ export type Applied = { focus: Focus; scenario: ScenarioCard | null };
 type Entry =
   | { k: 'user'; id: string; text: string }
   | { k: 'bot'; id: string; msg: Message }
-  | { k: 'note'; id: string; text: string };
+  | { k: 'note'; id: string; text: string; retryQuestion?: string };
 
 const NETWORK = 'Couldn’t reach RiskPredict. Check your connection and try again.';
+// A failed HTTP request alone doesn't prove the whole device is offline.
+const subscribeNetwork = (notify: () => void) => {
+  window.addEventListener('online', notify);
+  window.addEventListener('offline', notify);
+  return () => { window.removeEventListener('online', notify); window.removeEventListener('offline', notify); };
+};
+const networkOnline = () => navigator.onLine;
 const SLOW_MS = 10_000;
 const UNDO_MS = 5_000;
 let seq = 0;
@@ -67,6 +77,7 @@ export function suggestionIcon(s: string): 'info' | 'scenarios' | 'sources' | 's
 export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | null) => void; hasEntities: boolean }) {
   const { workspace, stream } = useSession();
   const ws = workspace.id;
+  const online = useSyncExternalStore(subscribeNetwork, networkOnline);
   const briefing = useBriefing(ws);
   const [view, setView] = useState<'chat' | 'history'>('chat');
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -79,9 +90,11 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const [full, setFull] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const refocus = useRef(false);
-  const [brief, setBrief] = useState(false);
+  // The briefing is open at rest, as on the boards (RM-Home); a new chat starts from the suggestions.
+  const [brief, setBrief] = useState(true);
   const [closed, setClosed] = useState(false);
   const log = useRef<HTMLDivElement>(null);
+  const chatLoad = useRef<AbortController | null>(null);
   const [faded, setFaded] = useState(false);
   const applyRef = useRef(onApply);
   useEffect(() => {
@@ -89,9 +102,9 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   });
 
   // Live: when risks change, a fresh briefing, but only while nothing has been asked yet
-  // (a briefing above a conversation is never rewritten).
+  // (an active conversation never contains a stale briefing).
   const qc = useQueryClient();
-  const onBriefing = entries.length === 0 && view === 'chat';
+  const onBriefing = brief && entries.length === 0 && view === 'chat';
   const onBriefingRef = useRef(onBriefing);
   useEffect(() => {
     onBriefingRef.current = onBriefing;
@@ -130,13 +143,20 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [entries.length, pending]);
 
   const send = useCallback(
-    (raw: string) => {
+    (raw: string, retry = false) => {
       const text = raw.trim().slice(0, MAX_TEXT);
       if (!text || pending || until) return;
       refocus.current = true; // sending puts the cursor in the box (below), wherever the box lands
       const ctrl = new AbortController();
-      setEntries((es) => [...es, { k: 'user', id: nextId(), text }]);
-      setDraft('');
+      // Retrying a failed turn keeps its question in place and removes the old error.
+      // A separately edited draft belongs to the user, even while retry is in flight.
+      const user: Entry = { k: 'user', id: nextId(), text };
+      setEntries((es) => {
+        const last = es.at(-1);
+        return last?.k === 'note' && last.retryQuestion === text
+          ? es.slice(0, -1) : [...es, user];
+      });
+      setDraft((d) => retry && d.trim() !== text ? d : '');
       setFollow(null);
       setPending({ ctrl, at: Date.now() });
       ask(ws, text, chatId, ctrl.signal).then(
@@ -153,13 +173,17 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           if (ctrl.signal.aborted) return;
           setPending(null);
           let line = errorText(e);
+          let retryQuestion: string | undefined;
           if (e instanceof ApiError) {
             if (e.code === 'network') line = NETWORK;
             else if ((e.code === 'assistant_unavailable' || e.code === 'rate_limited') && e.detail) line = e.detail;
-            if (e.code === 'assistant_unavailable' || e.code === 'rate_limited' || e.code === 'network') setDraft(text);
+            if (e.code === 'assistant_unavailable' || e.code === 'rate_limited' || e.code === 'network') {
+              retryQuestion = text;
+              setDraft((d) => d || text);
+            }
             if (e.retryAfter && (e.code === 'rate_limited' || e.code === 'assistant_unavailable')) setUntil(Date.now() + e.retryAfter * 1000);
           }
-          setEntries((es) => [...es, { k: 'note', id: nextId(), text: line }]);
+          setEntries((es) => [...es, { k: 'note', id: nextId(), text: line, retryQuestion }]);
         },
       );
       input.current?.focus();
@@ -167,25 +191,33 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     [ws, chatId, pending, until],
   );
 
-  // A question asked elsewhere (the Executive screen sends /?ask=…): ask it once, then drop it
-  // from the address so a reload does not ask again.
-  const asked = useRef(false);
+  // The Ask tab's marker opens the composer without sending a message. A question
+  // explicitly passed by another screen is sent once and removed from the address.
+  const incoming = useLocation().query.get('ask');
+  const asked = useRef<string | null>(null);
   useEffect(() => {
-    if (asked.current) return;
+    if (!incoming) { asked.current = null; return; }
+    if (asked.current === incoming) return;
+    asked.current = incoming;
+    if (incoming === '1') {
+      setClosed(false);
+      setView('chat');
+      requestAnimationFrame(() => input.current?.focus());
+      return;
+    }
     const url = new URL(window.location.href);
-    const q = url.searchParams.get('ask');
-    if (!q) return;
-    asked.current = true;
     url.searchParams.delete('ask');
-    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash);
-    send(q);
-  }, [send]);
+    navigate(url.pathname + url.search + url.hash, { replace: true });
+    send(incoming);
+  }, [incoming, send]);
 
   const reset = useCallback(() => {
+    chatLoad.current?.abort();
     pending?.ctrl.abort();
     setPending(null);
     setEntries([]);
     setChatId(null);
+    setDraft('');
     setFollow(null);
     setView('chat');
     setBrief(false);
@@ -193,21 +225,31 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [pending]);
 
   // New chat or switching workspace: a clean slate.
-  useEffect(() => () => applyRef.current(null), []);
+  useEffect(() => () => {
+    chatLoad.current?.abort();
+    applyRef.current(null);
+  }, []);
 
   const open = async (id: string) => {
+    chatLoad.current?.abort();
+    const ctrl = new AbortController();
+    chatLoad.current = ctrl;
     pending?.ctrl.abort();
     setPending(null);
     try {
-      const chat = await getChat(ws, id);
+      const chat = await getChat(ws, id, ctrl.signal);
+      if (ctrl.signal.aborted) return;
       setChatId(chat.id);
+      setDraft('');
       setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
-      setFollow(null);
+      const replies = chat.messages.filter((m) => m.role === 'assistant');
+      setFollow(null); // the history endpoint does not return follow-up suggestions
       setView('chat');
-      const last = [...chat.messages].reverse().find((m) => m.role === 'assistant' && messageApplied(m));
+      const last = [...replies].reverse().find((m) => messageApplied(m));
       applyRef.current(last ? messageApplied(last) : null);
       requestAnimationFrame(() => input.current?.focus());
     } catch (e) {
+      if (ctrl.signal.aborted) return;
       setView('chat');
       setEntries([{ k: 'note', id: nextId(), text: e instanceof ApiError && e.code === 'not_found' ? 'That chat is no longer there.' : errorText(e) }]);
     }
@@ -240,7 +282,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }, [start]);
   const sugg = (
     view === 'chat' && (suggestions.length > 0 || start) && !pending && (
-        <div className={`csugg${start ? ' rows' : ''}`} role="group" aria-label="Suggestions">
+        <div className={`csugg${start ? ' rows' : ''}`} role="group" aria-label={entries.length ? 'Follow-up questions' : 'Suggestions'}>
           {start && (
             <button type="button" className="csug" onClick={() => setBrief(true)}><Icon name="signals" size={18} stroke={1.75} />Brief me on today’s risks</button>
           )}
@@ -264,13 +306,12 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={onKey}
             onFocus={() => setFull(true)}
-            onBlur={() => setFull(false)}
             aria-describedby={wait ? 'cwait' : undefined}
           />
         </label>
         {draft.length > 900 && <span className="ccount tnum" aria-live="polite">{draft.length}/{MAX_TEXT}</span>}
-        <button type="submit" className={`csend${canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
-          {wait ? <span className="tnum cw">{wait}</span> : <Icon name="up" size={18} stroke={2.25} />}
+        <button type="submit" className={`csend${wait ? ' countdown' : canSend ? ' on' : ''}`} aria-label={wait ? `Send (wait ${wait} s)` : 'Send'} disabled={!canSend}>
+          {wait ? <span className="tnum cw">{wait} s</span> : <Icon name="up" size={18} stroke={2.25} />}
         </button>
       </form>
   );
@@ -286,26 +327,31 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }
 
   return (
-    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}`} aria-label="Assistant">
+    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}${view === 'history' ? ' history-view' : entries.length ? ' conversation-view' : ''}`} aria-label="Assistant"
+      onBlur={(e) => {
+        // On phones, collapsing on textarea blur moves a tapped action before its click fires.
+        if (!e.currentTarget.contains(e.relatedTarget)) setFull(false);
+      }}>
       <Grab />
       {start ? (
         <div className="chead mini">
           <h2 className="cbig">RiskPredict AI</h2>
           <button type="button" className="cib" aria-label="Close RiskPredict AI" onClick={() => setClosed(true)}><Icon name="close" size={18} stroke={1.75} /></button>
         </div>
-      ) : (
+      ) : view === 'history' ? null : (
         <Header
-          view={view}
           generatedAt={b?.generated_at ?? null}
           live={stream === 'live'}
-          onHistory={() => setView((v) => (v === 'history' ? 'chat' : 'history'))}
+          online={online}
+          onHistory={() => setView('history')}
           onNew={reset}
         />
       )}
       {start && composer}
       {start && sugg}
       {start ? null : view === 'history' ? (
-        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }} onDeleted={(id) => id === chatId && reset()} />
+        <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }}
+          onAsk={() => { reset(); requestAnimationFrame(() => input.current?.focus()); }} onDeleted={(id) => id === chatId && reset()} />
       ) : (
         <div
           className={`clog${faded ? ' fade' : ''}`}
@@ -315,7 +361,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           aria-label="Conversation"
           onScroll={(e) => setFaded(e.currentTarget.scrollTop > 4)}
         >
-          {briefing.isPending ? (
+          {onBriefing && (briefing.isPending ? (
             <div className="cbrief" aria-busy="true">
               <span className="sk" style={{ height: 30, width: '70%' }} />
               <span className="sk" style={{ height: 66 }} />
@@ -325,7 +371,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
             <ErrorState error={briefing.error} retry={() => void briefing.refetch()} />
           ) : b ? (
             <BriefingView b={b} ws={ws} hint={hasEntities && workspace.interests === null} />
-          ) : null}
+          ) : null)}
           {entries.map((e) =>
             e.k === 'user' ? (
               <div key={e.id} className="cuser"><p>{e.text}</p></div>
@@ -335,19 +381,27 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
                 {(e.msg.cards ?? []).map((c, i) => <CardView key={i} card={c} />)}
               </div>
             ) : (
-              <div key={e.id} className="cbot note"><p className="cbody">{e.text}</p></div>
+              <div key={e.id} className="cerror-note" role="alert">
+                <Icon name="warning" size={18} />
+                <div><p className="cbody">{e.text}</p>
+                  {e.retryQuestion && e === entries.at(-1) && (
+                    <button type="button" className="cretry" disabled={disabled} onClick={() => e.retryQuestion && send(e.retryQuestion, true)}>Try again</button>
+                  )}
+                </div>
+              </div>
             ),
           )}
           {pending && (
-            <div className="cbot pending" aria-label="Checking your data">
-              <p className="cbody sec"><span className="dots" aria-hidden="true"><i /><i /><i /></span>Checking your data…</p>
+            <div className="cbot pending" role="status" aria-label="Checking your data">
+              <p className="cbody sec">Checking your data<span className="dots" aria-hidden="true"><i /><i /><i /></span></p>
               {slow && <p className="csec">This can take up to a minute on the free plan.</p>}
             </div>
           )}
+          {entries.length > 0 && sugg}
         </div>
       )}
-      {!start && sugg}
-      {!start && composer}
+      {!start && entries.length === 0 && sugg}
+      {!start && view === 'chat' && composer}
       {wait > 0 && <p id="cwait" className="vh">You can send again in {wait} seconds.</p>}
     </aside>
   );
@@ -364,7 +418,7 @@ function useTicker(until: number | null) {
   return now;
 }
 
-function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 'history'; generatedAt: string | null; live: boolean; onHistory: () => void; onNew: () => void }) {
+function Header({ generatedAt, live, online, onHistory, onNew }: { generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onNew: () => void }) {
   const now = useNow(generatedAt);
   const [menu, setMenu] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -373,16 +427,16 @@ function Header({ view, generatedAt, live, onHistory, onNew }: { view: 'chat' | 
     <div className="chead">
       <span className="cglyph" aria-hidden="true"><Icon name="signals" size={18} stroke={1.75} /></span>
       <span className="ctitle">
-        <span className="cname">{view === 'history' ? 'Chats' : 'RiskPredict AI'}</span>
-        {view === 'chat' && when && (
-          <span className={`rp-live line${live ? '' : ' off'}`} role="status" aria-live="off">
+        <span className="cname">RiskPredict AI</span>
+        {(!online || when) && (
+          <span className={`rp-live line${online && live ? '' : ' off'}`} role="status" aria-live="off">
             <i aria-hidden="true" />
-            <span>{live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
+            <span>{!online ? 'Offline' : live ? `Live · ${when}` : when[0].toUpperCase() + when.slice(1)}</span>
           </span>
         )}
       </span>
-      <button type="button" className="cib" aria-label={view === 'history' ? 'Close chat history' : 'Chat history'} aria-pressed={view === 'history'} onClick={onHistory}>
-        <Icon name={view === 'history' ? 'back' : 'clock'} size={18} stroke={1.75} />
+      <button type="button" className="cib" aria-label="Chat history" onClick={onHistory}>
+        <Icon name="clock" size={18} stroke={1.75} />
       </button>
       <button type="button" className="cib" aria-label="New chat" onClick={onNew}><Icon name="compose" size={18} stroke={1.75} /></button>
       <div ref={ref} style={{ position: 'relative' }}>
@@ -436,23 +490,31 @@ function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean 
         </p>
       )}
       <ReplyText text={b.text} />
-      {risks && <CardView card={risks} limit={3} />}
+      {risks && <CardView card={risks} limit={3} more />}
       {tokens.length > 0 && (
-        <p className="ctok" aria-label="From">
-          {tokens.map((t) => <span key={t}>{t}</span>)}
+        <p className="ctok">
+          <span className="ctokl">Based on</span>
+          {tokens.map((t) => <Link key={t} to="/connect" className="ctokc">{t}</Link>)}
         </p>
       )}
     </section>
   );
 }
 
-function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onDeleted: (id: string) => void }) {
+function History({ ws, current, onOpen, onBack, onAsk, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onAsk: () => void; onDeleted: (id: string) => void }) {
   const chats = useChats(ws, true);
   const qc = useQueryClient();
   const [gone, setGone] = useState<string[]>([]);
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const [menu, setMenu] = useState<string | null>(null);
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const history = useDismiss(menu !== null, closeMenu);
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const action = useRef<HTMLButtonElement>(null);
+  const trigger = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => { historyHeading.current?.focus(); }, []);
+  useEffect(() => { if (menu) action.current?.focus(); }, [menu]);
   const items = useMemo(() => (chats.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => !gone.includes(c.id)), [chats.data, gone]);
 
   const commit = useCallback(
@@ -495,13 +557,16 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
     setUndo(null);
   };
 
+  const selected = items.find((c) => c.id === menu);
   let body: ReactNode;
   if (chats.isPending) body = <div className="cbrief"><span className="sk" style={{ height: 52 }} /><span className="sk" style={{ height: 52 }} /></div>;
   else if (chats.isError) body = <ErrorState error={chats.error} retry={() => void chats.refetch()} />;
   else if (!items.length)
     body = (
       <div className="cempty">
-        <p className="h3">No chats yet</p>
+        <h3>No chats yet</h3>
+        <p>You have no chats yet. Ask RiskPredict AI a question and it will show up here.</p>
+        <button type="button" className="b pri" onClick={onAsk}>Ask a question</button>
         <p className="csec">Only you can see your chats.</p>
       </div>
     );
@@ -511,16 +576,27 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
         <div className="agroup" role="list" aria-label="Your chats">
           {items.map((c) => (
             <div role="listitem" key={c.id} className="hrow">
-              <button type="button" className="arow" aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
+              <button type="button" className="arow" aria-label={c.title} aria-describedby={`history-time-${c.id}`} aria-current={c.id === current ? 'true' : undefined} onClick={() => onOpen(c.id)}>
                 <span className="at">
                   <span className="ap">{c.title}</span>
-                  <span className="ar">{ago(c.updated_at)}</span>
+                  <span id={`history-time-${c.id}`} className="ar">{ago(c.updated_at)}</span>
                 </span>
               </button>
-              <ChatMenu open={menu === c.id} title={c.title} onToggle={() => setMenu((m) => (m === c.id ? null : c.id))} onClose={() => setMenu(null)} onDelete={() => remove(c.id, c.title)} />
+              {c.id === current && <span className="history-current" aria-hidden="true">Current</span>}
+              <button type="button" className="cib" aria-label={`Options for ${c.title}`} aria-haspopup="menu"
+                aria-expanded={menu === c.id} aria-controls={menu === c.id ? 'history-chat-actions' : undefined}
+                onClick={(event) => { trigger.current = event.currentTarget; setMenu((m) => m === c.id ? null : c.id); }}>
+                <Icon name="more" size={18} stroke={1.75} />
+              </button>
             </div>
           ))}
         </div>
+        {selected && (
+          <div className="history-actions" role="menu" id="history-chat-actions" aria-label={`Chat actions for ${selected.title}`}
+            onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closeMenu(); trigger.current?.focus(); } }}>
+            <button ref={action} type="button" className="mi" role="menuitem" onClick={() => { remove(selected.id, selected.title); historyHeading.current?.focus(); }}>Delete</button>
+          </div>
+        )}
         {chats.hasNextPage && (
           <button type="button" className="b sec2" style={{ width: '100%' }} onClick={() => void chats.fetchNextPage()} disabled={chats.isFetchingNextPage}>
             {chats.isFetchingNextPage && <span className="spin" />}Show more
@@ -531,31 +607,21 @@ function History({ ws, current, onOpen, onBack, onDeleted }: { ws: string; curre
     );
 
   return (
-    <div className="clog hist">
-      <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
-      {body}
-      {undo && (
-        <div className="cundo" role="status">
-          <span>Chat deleted</span>
-          <button type="button" className="b plain" onClick={() => restore(undo.id)}>Undo</button>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ChatMenu({ open, title, onToggle, onClose, onDelete }: { open: boolean; title: string; onToggle: () => void; onClose: () => void; onDelete: () => void }) {
-  const ref = useDismiss(open, onClose);
-  return (
-    <div ref={ref} style={{ position: 'relative' }}>
-      <button type="button" className="cib" aria-label={`Options for ${title}`} aria-haspopup="true" aria-expanded={open} onClick={onToggle}>
-        <Icon name="more" size={18} stroke={1.75} />
-      </button>
-      {open && (
-        <div className="menu r" role="menu" aria-label="Chat" style={{ top: 42, width: 160 }}>
-          <button type="button" role="menuitem" className="mi" onClick={onDelete}>Delete</button>
-        </div>
-      )}
-    </div>
+    <>
+      <div className="chead history-head">
+        <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
+        <button type="button" className="cib" aria-label="New chat" onClick={onAsk}><Icon name="compose" size={18} stroke={1.75} /></button>
+      </div>
+      <div className="clog hist" ref={history}>
+        <h2 ref={historyHeading} tabIndex={-1}>Your chats</h2>
+        {body}
+        {undo && (
+          <div className="cundo" role="status">
+            <span>Chat deleted</span>
+            <button type="button" className="b plain" onClick={() => restore(undo.id)}>Undo</button>
+          </div>
+        )}
+      </div>
+    </>
   );
 }

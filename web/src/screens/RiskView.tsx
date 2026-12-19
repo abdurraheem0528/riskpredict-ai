@@ -3,12 +3,13 @@
 // news behind it and what to do. Everything comes from GET /v1/risks/{id}; status changes are
 // PATCH /v1/risks/{id}; the formula is one tap away ("···" → Show the working); mitigation tasks
 // and team comments open on demand from the sheet header without affecting default sheet fit.
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type RefObject } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { FeatureCollection, Point } from 'geojson';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useDisruptions, useMapEntities, useRisk, useSeries, type RiskDetail, type S } from '../api/queries';
-import { addRiskComment, createRiskTask, fetchRiskComments, fetchRiskTasks, updateRiskTask } from '../api/portal';
+import { addRiskComment } from '../api/portal';
+import { RiskCollaboration, riskCommentsKey, useRiskTaskCount } from './RiskTasks';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
@@ -17,10 +18,12 @@ import { useToast } from '../app/Toast';
 import { useDismiss } from '../app/TopBar';
 import { Globe } from './exec/Globe';
 import { riskSpendByEntity } from './RiskFeed';
-import { money, storySpend } from './exec/model';
+import { money, riskStatement, storySpend } from './exec/model';
+import './risk-detail.css';
+import './risk-tasks.css';
 import { useEntities } from '../api/queries';
 import { navigate, useLocation } from '../lib/router';
-import { LEVELS, levelOf, fmtDate, fmtHm, fmtInt, feedName, scoreText } from '../lib/format';
+import { LEVELS, levelOf, fmtDate, fmtInt, feedName, plural, scoreText } from '../lib/format';
 import { headlineText, latestReports, receipt, shownReports, trendText, whySentence } from '../lib/story';
 import { fitCounts, measureSheet, type Fit } from '../lib/fit';
 import { placeOf, countryName, portName } from '../map/geo';
@@ -117,7 +120,7 @@ export function RiskView({ id }: { id: string }) {
       <DotsLayer id="evidence" data={evidencePoints} color={P.signal} radius={3.5} />
       <RiskPlacesLayer data={hotspot} />
 
-      <aside className="sheet w440 split glass" aria-label={r ? `Risk: ${rowPlace(r)}` : 'Risk'}>
+      <aside className="sheet w440 split glass risk-detail" aria-label={r ? `Risk: ${rowPlace(r)}` : 'Risk'}>
         <Grab />
         {risk.isPending ? (
           <div className="sbody">
@@ -167,6 +170,8 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
   const [working, setWorking] = useState(false);
   const executive = useLocation().query.get('view') === 'executive';
   const [collabOpen, setCollabOpen] = useState(executive);
+  const [askDismiss, setAskDismiss] = useState(false);
+  const taskCount = useRiskTaskCount(useSession().workspace.id, r.id);
   const opened = useRef(false);
   const [allNews, setAllNews] = useState(false);
   const [allSteps, setAllSteps] = useState(false);
@@ -237,17 +242,19 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         back={{ to: '/register', label: 'Risks', onClick: () => (window.history.length > 1 ? window.history.back() : navigate('/register')) }}
         right={
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, position: 'relative' }} ref={ref}>
+            <span className="t13 rd-stt" role="status" data-status={r.status}><i aria-hidden="true" />{STATUS_TEXT[r.status]}</span>
             <button
               type="button"
-              className="more"
+              className="more rd-tc"
+              aria-label="Tasks & Comments"
               style={{ margin: 0 }}
               aria-expanded={collabOpen}
               aria-controls={collabId}
               onClick={() => setCollabOpen((o) => !o)}
             >
-              Tasks &amp; Comments
+              <span className="rmp-wide">Tasks &amp; Comments</span><span className="rmp-narrow" aria-hidden="true">Tasks</span>
+              {taskCount != null && taskCount > 0 && <span className="tnum">{plural(taskCount, 'task')}</span>}
             </button>
-            <span className="t13">{STATUS_TEXT[r.status]}</span>
             {(r.factors.explain || (editor && r.status !== 'resolved')) && (
               <button type="button" className="ib" aria-label="More actions" aria-expanded={menu} aria-haspopup="true" onClick={() => setMenu((m) => !m)}>
                 <Icon name="more" size={20} />
@@ -274,7 +281,7 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
                     {r.status !== 'dismissed' && (
                       <>
                         <span className="mdiv" />
-                        <button type="button" role="menuitem" className="mi red" onClick={() => { setMenu(false); setStatus.mutate('dismissed'); }}>Dismiss</button>
+                        <button type="button" role="menuitem" className="mi red" onClick={() => { setMenu(false); setAskDismiss(true); }}>Dismiss</button>
                       </>
                     )}
                   </>
@@ -285,18 +292,18 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         }
       />
 
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -8 }}>
-        <h1 className="h2" data-vt-title={r.id}>{rowPlace(r)}</h1>
-        <span className="t14">{why.text}</span>
+      <div className="rd-top" style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -8 }}>
+        <h1 className="h2" data-vt-title={r.id}>{riskStatement(r, countryName)}</h1>
+        <span className="t14 rd-why">{why.text}</span>
       </div>
 
       {executive && <RiskExposure risk={r} />}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-          {!executive && <span className="figxl">{scoreText(r.score)}</span>}
-          <span className={`tx-${lvl}`} style={{ fontSize: 17, lineHeight: '22px', fontWeight: 600 }}>{LEVELS[lvl].name}</span>
+      <div className="rd-score" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="rd-sc" style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
+          {!executive && <span className="figxl" aria-label={`Score ${scoreText(r.score)} out of 100`}>{scoreText(r.score)}</span>}
+          <span className={`tx-${lvl} rd-lv`} style={{ fontSize: 17, lineHeight: '22px', fontWeight: 600 }}>{LEVELS[lvl].name}</span>
           {trend && (
-            <span className="trend" style={{ marginLeft: 'auto' }}>
+            <span className="trend rd-chip" style={{ marginLeft: 'auto' }}>
               <Icon name={trend.dir} size={14} stroke={2} aria-hidden="true" />
               {trend.text}
             </span>
@@ -314,8 +321,29 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         </div>
       )}
 
+      <div className="rd-sec rd-steps" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div className="shd">
+          <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>What to do</h2>
+          {r.advice && <span className="t12">{r.advice.source === 'groq' ? 'Written by AI from these reports' : 'From the playbook'}</span>}
+        </div>
+        {steps.length ? (
+          <ul className="rsteps" id={stepsId} ref={stepsRef} data-fit="list" data-fit-list="steps">
+            {shownSteps.map((s, i) => (
+              <li key={i} data-fit-key={`step:${i}`}>{s}</li>
+            ))}
+          </ul>
+        ) : (
+          <span className="t13">Advice is written after the next scoring run.</span>
+        )}
+        {held > 0 && (
+          <button type="button" className="more under" data-fit="toggle" aria-expanded={allSteps} aria-controls={stepsId} onClick={() => setAllSteps((a) => !a)}>
+            {allSteps ? 'Fewer' : `${held} more ${held === 1 ? 'step' : 'steps'}`}
+          </button>
+        )}
+      </div>
+
       {news.length > 0 && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div className="rd-sec rd-news" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div className="shd">
             <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>The news</h2>
             {news.length > fitNews.length && (
@@ -345,27 +373,6 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
           </div>
         </div>
       )}
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="shd">
-          <h2 style={{ margin: 0, font: 'inherit', fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>What to do</h2>
-          {r.advice && <span className="t12">{r.advice.source === 'groq' ? 'Written by AI from these reports' : 'From the playbook'}</span>}
-        </div>
-        {steps.length ? (
-          <ul className="rsteps" id={stepsId} ref={stepsRef} data-fit="list" data-fit-list="steps">
-            {shownSteps.map((s, i) => (
-              <li key={i} data-fit-key={`step:${i}`}>{s}</li>
-            ))}
-          </ul>
-        ) : (
-          <span className="t13">Advice is written after the next scoring run.</span>
-        )}
-        {held > 0 && (
-          <button type="button" className="more under" data-fit="toggle" aria-expanded={allSteps} aria-controls={stepsId} onClick={() => setAllSteps((a) => !a)}>
-            {allSteps ? 'Fewer' : `${held} more ${held === 1 ? 'step' : 'steps'}`}
-          </button>
-        )}
-      </div>
 
       {!why.named && others.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -408,291 +415,30 @@ function RiskBody({ r, editor }: { r: RiskDetail; editor: boolean }) {
         {editor && r.status === 'dismissed' && (
           <button type="button" className="b sec2" onClick={() => setStatus.mutate('open')} disabled={setStatus.isPending}>Reopen</button>
         )}
+        {!editor && !executive && (
+          <p className="rd-viewonly"><b>View only.</b> Ask a risk manager or an admin to change its status.</p>
+        )}
       </div>
       </div>
-    </>
-  );
-}
-
-/** Expandable Mitigation Tasks & Comment Threads panel inside RiskView (collapsed by default). */
-function RiskCollaboration({ ws, riskId, editor }: { ws: string; riskId: string; editor: boolean }) {
-  const qc = useQueryClient();
-  const toast = useToast();
-  const [pane, setPane] = useState<'tasks' | 'comments'>('tasks');
-  const [taskTitle, setTaskTitle] = useState('');
-  const [taskPriority, setTaskPriority] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
-  const [taskDue, setTaskDue] = useState('');
-  const [commentBody, setCommentBody] = useState('');
-
-  const tasksQ = useQuery({
-    queryKey: [ws, 'risk', riskId, 'tasks'],
-    queryFn: () => fetchRiskTasks(ws, riskId),
-  });
-
-  const commentsQ = useQuery({
-    queryKey: [ws, 'risk', riskId, 'comments'],
-    queryFn: () => fetchRiskComments(ws, riskId),
-  });
-
-  const addTaskMut = useMutation({
-    mutationFn: () =>
-      createRiskTask(ws, riskId, {
-        title: taskTitle.trim(),
-        priority: taskPriority,
-        ...(taskDue ? { due_date: taskDue } : {}),
-      }),
-    onSuccess: () => {
-      setTaskTitle('');
-      setTaskDue('');
-      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'tasks'] });
-      toast({ text: 'Mitigation task created.' });
-    },
-    onError: (e) => toast({ text: errorText(e) }),
-  });
-
-  const patchTaskMut = useMutation({
-    mutationFn: (vars: { taskId: string; status: 'open' | 'in_progress' | 'done' }) =>
-      updateRiskTask(ws, vars.taskId, { status: vars.status }),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'tasks'] });
-    },
-    onError: (e) => toast({ text: errorText(e) }),
-  });
-
-  const addCommentMut = useMutation({
-    mutationFn: () => addRiskComment(ws, riskId, commentBody.trim()),
-    onSuccess: () => {
-      setCommentBody('');
-      void qc.invalidateQueries({ queryKey: [ws, 'risk', riskId, 'comments'] });
-      toast({ text: 'Comment posted.' });
-    },
-    onError: (e) => toast({ text: errorText(e) }),
-  });
-
-  const tasks = tasksQ.data?.items ?? [];
-  const comments = commentsQ.data?.items ?? [];
-
-  const submitTask = (e: FormEvent) => {
-    e.preventDefault();
-    if (!taskTitle.trim()) return;
-    addTaskMut.mutate();
-  };
-
-  const submitComment = (e: FormEvent) => {
-    e.preventDefault();
-    if (!commentBody.trim()) return;
-    addCommentMut.mutate();
-  };
-
-  return (
-    <section
-      aria-label="Mitigation tasks and comments"
-      style={{
-        borderTop: '1px solid var(--rule)',
-        paddingTop: 12,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 10,
-      }}
-    >
-      <div
-        role="tablist"
-        aria-label="Collaboration tabs"
-        style={{
-          display: 'flex',
-          gap: 4,
-          padding: 3,
-          borderRadius: 'var(--r-row)',
-          background: 'var(--fill)',
-        }}
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === 'tasks'}
-          onClick={() => setPane('tasks')}
-          style={{
-            flex: 1,
-            height: 30,
-            border: 0,
-            borderRadius: 5,
-            cursor: 'pointer',
-            fontSize: 12.5,
-            fontWeight: pane === 'tasks' ? 600 : 500,
-            background: pane === 'tasks' ? 'var(--solid)' : 'transparent',
-            color: pane === 'tasks' ? 'var(--ink)' : 'var(--tx2)',
-            boxShadow: pane === 'tasks' ? 'var(--seg-on-sh)' : 'none',
+      {askDismiss && (
+        <DismissDialog
+          busy={setStatus.isPending}
+          onCancel={() => setAskDismiss(false)}
+          onConfirm={(reason) => {
+            setStatus.mutate('dismissed', {
+              onSuccess: () => {
+                setAskDismiss(false);
+                if (reason) {
+                  void addRiskComment(workspace.id, r.id, reason)
+                    .then(() => qc.invalidateQueries({ queryKey: riskCommentsKey(workspace.id, r.id) }))
+                    .catch((e: unknown) => toast({ text: errorText(e) }));
+                }
+              },
+            });
           }}
-        >
-          Tasks ({tasks.length})
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={pane === 'comments'}
-          onClick={() => setPane('comments')}
-          style={{
-            flex: 1,
-            height: 30,
-            border: 0,
-            borderRadius: 5,
-            cursor: 'pointer',
-            fontSize: 12.5,
-            fontWeight: pane === 'comments' ? 600 : 500,
-            background: pane === 'comments' ? 'var(--solid)' : 'transparent',
-            color: pane === 'comments' ? 'var(--ink)' : 'var(--tx2)',
-            boxShadow: pane === 'comments' ? 'var(--seg-on-sh)' : 'none',
-          }}
-        >
-          Comments ({comments.length})
-        </button>
-      </div>
-
-      {pane === 'tasks' ? (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {tasksQ.isPending ? (
-            <SkeletonRows n={2} h={32} />
-          ) : tasksQ.isError ? (
-            <ErrorState error={tasksQ.error} title="Tasks did not load" retry={() => void tasksQ.refetch()} />
-          ) : tasks.length === 0 ? (
-            <span className="t13">No mitigation tasks yet.</span>
-          ) : (
-            tasks.map((t) => (
-              <div
-                key={t.id}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                  padding: '8px 10px',
-                  borderRadius: 'var(--r-row)',
-                  background: 'var(--hover)',
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
-                  <span style={{ fontWeight: 500, textDecoration: t.status === 'done' ? 'line-through' : 'none' }}>
-                    {t.title}
-                  </span>
-                  <span className="t12">
-                    Priority: {t.priority ?? 'medium'}
-                    {t.due_date ? ` · Due ${t.due_date}` : ''}
-                  </span>
-                </div>
-                {editor ? (
-                  <select
-                    aria-label={`Status for ${t.title}`}
-                    className="sel"
-                    style={{ width: 112, height: 30, fontSize: 12, padding: '0 6px' }}
-                    value={t.status}
-                    disabled={patchTaskMut.isPending}
-                    onChange={(e) => patchTaskMut.mutate({ taskId: t.id, status: e.target.value as 'open' | 'in_progress' | 'done' })}
-                  >
-                    <option value="open">Open</option>
-                    <option value="in_progress">In progress</option>
-                    <option value="done">Done</option>
-                  </select>
-                ) : (
-                  <span className="t12">{t.status}</span>
-                )}
-              </div>
-            ))
-          )}
-
-          {editor ? (
-            <form onSubmit={submitTask} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
-              <input
-                aria-label="New mitigation task"
-                className="inp"
-                style={{ height: 36, fontSize: 13 }}
-                placeholder="Add a mitigation task..."
-                value={taskTitle}
-                onChange={(e) => setTaskTitle(e.target.value)}
-              />
-              <div style={{ display: 'flex', gap: 6 }}>
-                <select
-                  aria-label="Task priority"
-                  className="sel"
-                  style={{ height: 34, fontSize: 12.5, flex: 1 }}
-                  value={taskPriority}
-                  onChange={(e) => setTaskPriority(e.target.value as 'low' | 'medium' | 'high' | 'critical')}
-                >
-                  <option value="low">Low priority</option>
-                  <option value="medium">Medium priority</option>
-                  <option value="high">High priority</option>
-                  <option value="critical">Critical priority</option>
-                </select>
-                <input
-                  aria-label="Task due date"
-                  type="date"
-                  className="inp"
-                  style={{ height: 34, fontSize: 12.5, flex: 1, padding: '0 8px' }}
-                  value={taskDue}
-                  onChange={(e) => setTaskDue(e.target.value)}
-                />
-                <button type="submit" className="b pri" style={{ height: 34, padding: '0 12px', fontSize: 13 }} disabled={addTaskMut.isPending || !taskTitle.trim()}>
-                  Add
-                </button>
-              </div>
-            </form>
-          ) : (
-            <span className="t12">Read-only access: task creation and updates are disabled for your role.</span>
-          )}
-        </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {commentsQ.isPending ? (
-            <SkeletonRows n={2} h={32} />
-          ) : commentsQ.isError ? (
-            <ErrorState error={commentsQ.error} title="Comments did not load" retry={() => void commentsQ.refetch()} />
-          ) : comments.length === 0 ? (
-            <span className="t13">No comments on this risk yet.</span>
-          ) : (
-            comments.map((c) => (
-              <div
-                key={c.id}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 3,
-                  padding: '8px 10px',
-                  borderRadius: 'var(--r-row)',
-                  background: 'var(--hover)',
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                  <strong style={{ fontSize: 12.5 }}>{c.author_name || c.author_email || 'Team member'}</strong>
-                  <span className="t12 tnum">
-                    {c.created_at ? `${fmtDate(c.created_at)}, ${fmtHm(c.created_at)}` : ''}
-                  </span>
-                </div>
-                <span>{c.body}</span>
-              </div>
-            ))
-          )}
-
-          {editor ? (
-            <form onSubmit={submitComment} style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-              <input
-                aria-label="Add a comment"
-                className="inp"
-                style={{ height: 36, fontSize: 13, flex: 1 }}
-                placeholder="Write a comment for your team..."
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-              />
-              <button type="submit" className="b pri" style={{ height: 36, padding: '0 12px', fontSize: 13 }} disabled={addCommentMut.isPending || !commentBody.trim()}>
-                Post
-              </button>
-            </form>
-          ) : (
-            <span className="t12">Read-only access: posting comments is disabled for your role.</span>
-          )}
-        </div>
+        />
       )}
-    </section>
+    </>
   );
 }
 
@@ -850,4 +596,37 @@ function minmax(v: number[]): [number, number] {
   const lo = Math.min(...v), hi = Math.max(...v);
   const pad = (hi - lo) * 0.1 || 1;
   return [lo - pad, hi + pad];
+}
+
+/** Dismiss asks first (board RM-Risk-actions). The reason is optional and goes to the risk's comments. */
+function DismissDialog({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState('');
+  const id = useId();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLTextAreaElement>('textarea')?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel(); };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus?.(); };
+  }, [onCancel]);
+  return (
+    <div className="rd-scrim" onPointerDown={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div ref={ref} className="rd-dlg" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={`${id}-d`}>
+        <h2 id={`${id}-t`}>Dismiss this risk?</h2>
+        <p id={`${id}-d`}>It leaves your open risks. You can reopen it from the list later.</p>
+        <label className="rt-field">
+          <span>Reason, optional</span>
+          <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <small>Your team can read it in the risk’s comments.</small>
+        </label>
+        <div className="rd-dact">
+          <button type="button" className="btn" onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="button" className="btn pri" onClick={() => onConfirm(reason.trim())} disabled={busy}>
+            {busy && <span className="spin" />}Dismiss risk
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }

@@ -4,7 +4,7 @@
 // Share and Export brief. ≤1100 the view switch and Share go; ≤900 the sections fold into one menu
 // and the status goes; ≤760 Jump to moves into that menu. Risks and Scenarios stay greyed out until
 // a source is live.
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { openInterests } from '../assistant/interests';
 import { Icon } from '../ui/Icon';
@@ -12,16 +12,17 @@ import { Link, navigate, useLocation } from '../lib/router';
 import { useAlerts, useConnections, useFeedHealth, useRiskSummary, useSources } from '../api/queries';
 import { feedSummary } from '../lib/feeds';
 import { exportBrief } from './exportBrief';
+import './rm-menus.css';
+import { MfaEnrollment } from './MfaEnrollment';
 import { api, unwrap } from '../api/client';
 import { signOut } from '../api/auth';
-import { disableMfa, PORTAL_META, setupMfa, verifyMfa, type MfaSetupResponse } from '../api/portal';
+import { PORTAL_META } from '../api/portal';
 import { wsh, setWorkspaceId } from '../api/workspace';
 import { errorText } from '../api/errors';
 import { ago, fmtInt, initials } from '../lib/format';
 import { canAdmin, useSession } from './Session';
 import { useNow } from '../live/LiveDot';
 import { motionOff } from '../lib/motion';
-import { setThemeChoice, useThemeChoice, type ThemeChoice } from '../lib/theme';
 
 export type Section = 'overview' | 'register' | 'scenarios' | 'sources' | 'compliance' | 'admin';
 
@@ -402,7 +403,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
         <Icon name="expand" size={12} stroke={1.75} className="chv" />
       </button>
       {open && (
-        <div className="menu l" role="menu" aria-label="Workspaces">
+        <div className="menu l rm-workspace-menu" role="menu" aria-label="Workspaces">
           <span className="mh">Workspaces</span>
           {memberships.map((m) => (
             <button
@@ -481,10 +482,10 @@ export function AccountMenu({
     <div style={{ position: 'relative' }} ref={ref}>
       <button type="button" className="cap glass acct" aria-label={unread ? `Account, ${unread} unread alerts` : 'Account'} aria-expanded={open} aria-haspopup="true" onClick={onToggle} style={{ position: 'relative' }}>
         {label}
-        {unread > 0 && <span className="rdot" style={{ position: 'absolute', top: 0, right: 0, boxShadow: '0 0 0 2px var(--bar)' }} aria-hidden="true" />}
+        {unread > 0 && <span className="rdot rm-alert-count" style={{ position: 'absolute', top: 0, right: 0, boxShadow: '0 0 0 2px var(--bar)' }} aria-hidden="true"><span>{unread > 99 ? '99+' : unread}</span></span>}
       </button>
       {open && (
-        <div className="menu r" role="menu" aria-label="Account">
+        <div className="menu r rm-account-menu" role="menu" aria-label="Account">
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '8px 18px 8px' }}>
             <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.display_name ?? user.email}</span>
             {user.display_name && <span className="t12" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</span>}
@@ -523,7 +524,6 @@ export function AccountMenu({
               )}
             </span>
           </div>
-          <Appearance />
           <span className="mdiv" />
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 6px 0 18px' }}>
             <span className="lbl">Alerts{unread ? ` · ${fmtInt(unread)} unread` : ''}</span>
@@ -544,7 +544,7 @@ export function AccountMenu({
                   key={a.id}
                   type="button"
                   role="menuitem"
-                  className="mi"
+                  className={`mi rm-alert-row${done ? ' resolved' : !a.read_at ? ' unread' : ''}`}
                   style={{ alignItems: 'flex-start', padding: '8px 12px', flexDirection: 'column', gap: 2, justifyContent: 'center', flex: 'none' }}
                   onClick={() => {
                     onClose();
@@ -554,7 +554,7 @@ export function AccountMenu({
                 >
                   <span style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
                     {!a.read_at && !done && <span className={a.severity === 'critical' ? 'rdot' : `gdot${a.severity === 'info' ? ' dot-info' : a.severity === 'warning' ? ' dot-warn' : ''}`} aria-hidden="true" />}
-                    <span className={done ? 'muted' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{a.title}</span>
+                    <span className={done ? 'muted rm-alert-title' : 'rm-alert-title'} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{a.title}</span>
                   </span>
                   <small>{done ? `${a.risk_status === 'resolved' ? 'Resolved' : 'Dismissed'} · ` : ''}{ago(a.created_at)}</small>
                 </button>
@@ -595,194 +595,5 @@ export function AccountMenu({
 }
 
 export function MfaDialog({ onClose }: { onClose: () => void }) {
-  const { mfaEnabled } = useSession();
-  const qc = useQueryClient();
-  const [setupData, setSetupData] = useState<MfaSetupResponse | null>(null);
-  const [code, setCode] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<unknown>(null);
-  const [doneMsg, setDoneMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const startSetup = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const r = await setupMfa();
-      setSetupData(r);
-    } catch (e) {
-      setErr(e);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmVerify = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr(null);
-    try {
-      await verifyMfa(code.trim());
-      await qc.invalidateQueries({ queryKey: ['portal-profile'] });
-      setDoneMsg('Two-factor authentication is now enabled.');
-      setSetupData(null);
-      setCode('');
-    } catch (ex) {
-      setErr(ex);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const confirmDisable = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setErr(null);
-    try {
-      await disableMfa(password);
-      await qc.invalidateQueries({ queryKey: ['portal-profile'] });
-      setDoneMsg('Two-factor authentication has been disabled.');
-      setPassword('');
-    } catch (ex) {
-      setErr(ex);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <div className="scrim" onClick={onClose} aria-hidden="true" />
-      <div className="card solid" role="dialog" aria-modal="true" aria-label="Two-factor authentication" style={{ zIndex: 25 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-          <h2 className="h2">Two-factor authentication</h2>
-          <button type="button" className="ib" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={18} />
-          </button>
-        </div>
-
-        {doneMsg && (
-          <div className="note info" role="status">
-            <span>{doneMsg}</span>
-          </div>
-        )}
-
-        {err != null && (
-          <div className="note" role="alert">
-            <Icon name="warning" style={{ flex: 'none', marginTop: 1 }} />
-            {errorText(err)}
-          </div>
-        )}
-
-        {!mfaEnabled && !setupData && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <span className="body15">Protect your RiskPredict AI account with a time-based 6-digit authenticator code (TOTP).</span>
-            <button type="button" className="b pri" disabled={busy} onClick={() => void startSetup()}>
-              {busy && <span className="spin" />}
-              Generate authenticator key
-            </button>
-          </div>
-        )}
-
-        {!mfaEnabled && setupData && (
-          <form onSubmit={confirmVerify} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span className="t13">Add this key to your authenticator app (1Password, Authy, Google Authenticator), then enter the 6-digit code below.</span>
-            <div style={{ padding: '10px 12px', borderRadius: 8, background: 'var(--fill)', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 13, wordBreak: 'break-all' }}>
-              {setupData.secret}
-            </div>
-            <div className="field">
-              <label htmlFor="mfa-verify-code">6-digit verification code</label>
-              <input
-                id="mfa-verify-code"
-                className="inp"
-                type="text"
-                inputMode="numeric"
-                maxLength={8}
-                placeholder="000000"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="b pri" disabled={busy || code.trim().length < 6}>
-              {busy && <span className="spin" />}
-              Verify and enable MFA
-            </button>
-          </form>
-        )}
-
-        {mfaEnabled && (
-          <form onSubmit={confirmDisable} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span className="body15">Two-factor authentication is currently active on your account. Enter your password to disable it.</span>
-            <div className="field">
-              <label htmlFor="mfa-disable-pw">Current password</label>
-              <input
-                id="mfa-disable-pw"
-                className="inp"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
-            <button type="submit" className="b dest" disabled={busy || !password}>
-              {busy && <span className="spin" />}
-              Disable MFA
-            </button>
-          </form>
-        )}
-      </div>
-    </>
-  );
-}
-
-const THEMES: { id: ThemeChoice; label: string }[] = [
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-  { id: 'system', label: 'System' },
-];
-
-/** Light / Dark / System (src/lib/theme.ts): kept on this device, applied before first paint. */
-function Appearance() {
-  const choice = useThemeChoice();
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-  // Three menu radio items in a group: arrows move the choice, as in any segmented control.
-  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    const i = THEMES.findIndex((t) => t.id === choice);
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (i + step + THEMES.length) % THEMES.length;
-    setThemeChoice(THEMES[next].id);
-    refs.current[next]?.focus();
-  };
-  return (
-    <div className="appear">
-      <span className="lbl" id="appear-l">Appearance</span>
-      <div className="segw" role="group" aria-labelledby="appear-l" onKeyDown={onKey}>
-        {THEMES.map((t, i) => (
-          <button
-            key={t.id}
-            ref={(el) => {
-              refs.current[i] = el;
-            }}
-            type="button"
-            role="menuitemradio"
-            aria-checked={choice === t.id}
-            tabIndex={choice === t.id ? 0 : -1}
-            className={`sg${choice === t.id ? ' on' : ''}`}
-            onClick={() => setThemeChoice(t.id)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
+  return <MfaEnrollment onClose={onClose} />;
 }

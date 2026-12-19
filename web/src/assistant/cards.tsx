@@ -2,6 +2,8 @@
 // engine's results, and nothing here reads a number out of the reply's text.
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import { money } from '../screens/exec/model';
+import { spendOf } from '../map/straits';
 import { KINDS, ago, fmtInt, levelOf, listWords, plural, scoreText, type EntityKind } from '../lib/format';
 import type { Card, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
@@ -48,14 +50,23 @@ export function StoryRow({ s }: { s: Story }) {
   );
 }
 
-function RisksView({ c, limit }: { c: RisksCard; limit?: number }) {
+function RisksView({ c, limit, more }: { c: RisksCard; limit?: number; more?: boolean }) {
   const items = limit ? c.items.slice(0, limit) : c.items;
+  const rest = Math.max(c.total, c.items.length) - items.length;
   return (
     <div className="acard">
       <div className="agroup" role="list" aria-label="Risks">
         {items.map((s) => (
           <div role="listitem" key={s.id}><StoryRow s={s} /></div>
         ))}
+        {more && rest > 0 && (
+          <div role="listitem">
+            <Link to="/register" className="arow amorerow">
+              <span className="at"><span className="ap">{fmtInt(rest)} more open {rest === 1 ? 'risk' : 'risks'}</span></span>
+              <Icon name="chev" size={16} stroke={2} className="ach" />
+            </Link>
+          </div>
+        )}
       </div>
       {c.left_out > 0 && (
         <Link
@@ -73,45 +84,61 @@ function RisksView({ c, limit }: { c: RisksCard; limit?: number }) {
 export const likelyWord = (x: number) => (x < 0.2 ? 'Unlikely' : x < 0.4 ? 'Possible' : x < 0.6 ? 'Likely' : x < 0.8 ? 'Very likely' : 'Almost certain');
 export const impactWord = (x: number) => (x < 0.25 ? 'Small' : x < 0.5 ? 'Moderate' : x < 0.75 ? 'Large' : 'Severe');
 
+/** Evidence without a public URL is still readable, but never looks like a link. */
+function ReportRow({ title, meta, url }: { title: string; meta: string; url: string | null }) {
+  const label = <>
+    <Icon name="register" size={16} />
+    <span className="at">
+      <span className="aeh">{title}</span>
+      {meta && <span className="aem">{meta}</span>}
+    </span>
+  </>;
+  return url ? (
+    <a className="aevl" href={url} target="_blank" rel="noopener noreferrer">
+      {label}<Icon name="expand" size={14} />
+    </a>
+  ) : <span className="aevl">{label}</span>;
+}
+
 function RiskView({ c }: { c: RiskCard }) {
   const r = c.risk;
+  const spend = spendOf(r.entity.annual_spend);
+  const annual = spend != null && r.entity.spend_currency ? `, ${money(spend, r.entity.spend_currency)} a year` : '';
   const steps = (r.advice ?? '').split('\n').map((t) => t.trim()).filter(Boolean).slice(0, 3);
   return (
-    <div className="acard">
-      <div className="agroup"><StoryRow s={r} /></div>
+    <article className="acard aanswer" aria-label="Risk answer">
+      <Link to={`/risks/${r.id}`} className="arow">
+        <ScoreRing score={r.score} level={r.level} size={38} />
+        <span className="at"><span className="ap">{r.title}</span>
+          <span className="ar">{LEVEL_NAME[r.level]} · {r.entity.name}{annual}</span>
+        </span>
+        <Icon name="chev" size={14} className="ach" />
+      </Link>
       <dl className="akv">
         <div><dt>Likelihood</dt><dd>{likelyWord(r.likelihood)}</dd></div>
         <div><dt>Impact</dt><dd>{impactWord(r.impact)}</dd></div>
       </dl>
       {r.explanation && <p className="abody2">{r.explanation}</p>}
       {steps.length > 0 && (
-        <ol className="asteps" aria-label="What to do">
-          {steps.map((t, i) => <li key={i}>{t}</li>)}
-        </ol>
+        <>
+          <h3 className="acard-sub">What to do</h3>
+          <ol className="asteps" aria-label="What to do">
+            {steps.map((t, i) => <li key={i}>{t}</li>)}
+          </ol>
+        </>
       )}
       {r.evidence.length > 0 && (
-        <ul className="aev" aria-label="Evidence">
-          {r.evidence.slice(0, 3).map((e, i) => {
-            const meta = [e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ');
-            return (
-              <li key={i}>
-                {e.url ? (
-                  <a href={e.url} target="_blank" rel="noopener noreferrer" className="aevl">
-                    <span className="aeh">{e.headline}</span>
-                    {meta && <span className="aem">{meta}</span>}
-                  </a>
-                ) : (
-                  <span className="aevl">
-                    <span className="aeh">{e.headline}</span>
-                    {meta && <span className="aem">{meta}</span>}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <>
+          <h3 className="acard-sub">Evidence</h3>
+          <ul className="aev" aria-label="Evidence">
+            {r.evidence.slice(0, 3).map((e, i) => (
+              <li key={i}><ReportRow title={e.headline} url={e.url}
+                meta={[e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ')} /></li>
+            ))}
+          </ul>
+        </>
       )}
-    </div>
+    </article>
   );
 }
 
@@ -140,12 +167,20 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
     );
   }
   return (
-    <div className="acard">
+    <article className="acard asc-result" aria-label="What-if result">
+      <h3>{`If ${c.name}`}</h3>
       <div className="arings">
-        <span className="aringc"><ScoreRing score={c.index.before} size={52} label={`Now: ${scoreText(c.index.before)}`} /><span>Now</span></span>
-        <Icon name="chev" size={16} stroke={2} className="ach" />
-        <span className="aringc"><ScoreRing score={c.index.after} size={52} label={`If ${c.name}: ${scoreText(c.index.after)}`} /><span>If {c.name}</span></span>
+        <span className="aringc">
+          <ScoreRing score={c.index.before} size={44} label={`Now: ${scoreText(c.index.before)}`} />
+          <span><strong>Risk index now</strong><small>{c.index.before == null ? 'Not scored' : KEY_NAME[levelOf(c.index.before)]}</small></span>
+        </span>
+        <Icon name="chev" size={16} stroke={2} className="ach" aria-hidden="true" />
+        <span className="aringc">
+          <ScoreRing score={c.index.after} size={44} label={`If ${c.name}: ${scoreText(c.index.after)}`} />
+          <span><strong>If this happens</strong><small>{c.index.after == null ? 'Not scored' : KEY_NAME[levelOf(c.index.after)]}</small></span>
+        </span>
       </div>
+      <p className="asc-note">The risk index averages exposure across your entities, weighted by how critical each one is.</p>
       <dl className="akv">
         <div><dt>Stories</dt><dd className="tnum">{arrow(c.stories.before, c.stories.after)}</dd></div>
         <div><dt>Gets worse</dt><dd>{worseText(c.entities_worse_by_kind, c.entities_worse)}</dd></div>
@@ -154,33 +189,47 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
         <ul className="achg" aria-label="Biggest changes">
           {c.top_changes.slice(0, 3).map((t, i) => (
             <li key={`${t.entity_id}:${i}`}>
-              <span className="at"><span className="ap">{t.entity_name}</span><span className="ar">{t.title}</span></span>
-              <span className="tnum av">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
+              <span className="at">
+                <span className="ap">{t.entity_name}</span>
+                <span className="ar">{t.before == null || t.after == null ? t.title : `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`}</span>
+              </span>
+              <span className="tnum asc-value">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
             </li>
           ))}
         </ul>
       )}
       <Link to={`/scenarios?id=${c.scenario_id}`} className="b pri abtn">Open what-if</Link>
-    </div>
+    </article>
   );
+}
+
+function syncLabel(s: SourcesCard['sources'][number]) {
+  if (s.status === 'error') return 'Sync failed';
+  if (s.status === 'paused') return 'Paused';
+  if (s.status === 'mapping_suggested') return 'Needs review';
+  return s.last_synced_at ? `Synced ${ago(s.last_synced_at)}` : 'Not synced yet';
 }
 
 function SourcesView({ c }: { c: SourcesCard }) {
   return (
-    <div className="acard">
+    <article className="acard aanswer" aria-label="Sources">
+      <h3>Your sources</h3>
       <div className="agroup" role="list" aria-label="Your data">
         {c.sources.map((s) => (
-          <div role="listitem" key={s.id} className="asrc">
-            <span className="at">
-              <span className="ap">{s.name}</span>
-              <span className="ar">{[SOURCE_KIND[s.kind] ?? s.kind, plural(s.entity_count, 'row')].join(' · ')}</span>
-            </span>
-            <span className="ar">{s.last_synced_at ? `Synced ${ago(s.last_synced_at)}` : 'Not synced yet'}</span>
+          <div role="listitem" key={s.id}>
+            <Link className="asrc" to={s.status === 'mapping_suggested' ? `/sources/${s.id}/confirm` : '/connect'}>
+              <span className="at">
+                <span className="ap">{s.name}</span>
+                <span className="ar">{[SOURCE_KIND[s.kind] ?? s.kind, plural(s.entity_count, 'row')].join(' · ')}</span>
+              </span>
+              <span className="ar">{syncLabel(s)}</span>
+              <Icon name="chev" size={14} className="ach" />
+            </Link>
           </div>
         ))}
       </div>
       <p className="asec">{c.feeds.line}</p>
-    </div>
+    </article>
   );
 }
 
@@ -188,25 +237,24 @@ function SourcesView({ c }: { c: SourcesCard }) {
 function WebView({ c }: { c: WebCard }) {
   if (!c.results.length) return null;
   return (
-    <div className="acard">
+    <article className="acard aanswer" aria-label="Web results">
+      <h3>From the web</h3>
       <ul className="aev" aria-label="From the web">
         {c.results.slice(0, 4).map((r) => (
           <li key={r.url}>
-            <a href={r.url} target="_blank" rel="noopener noreferrer" className="aevl">
-              <span className="aeh">{r.title}</span>
-              <span className="aem">{[r.site, r.date ? ago(r.date) : null].filter(Boolean).join(' · ')}</span>
-            </a>
+            <ReportRow title={r.title} url={r.url}
+              meta={[r.site, r.date ? ago(r.date) : null].filter(Boolean).join(' · ')} />
           </li>
         ))}
       </ul>
-    </div>
+    </article>
   );
 }
 
-export function CardView({ card, limit }: { card: Card; limit?: number }) {
+export function CardView({ card, limit, more }: { card: Card; limit?: number; more?: boolean }) {
   switch (card.kind) {
     case 'risks':
-      return <RisksView c={card} limit={limit} />;
+      return <RisksView c={card} limit={limit} more={more} />;
     case 'risk':
       return <RiskView c={card} />;
     case 'scenario':

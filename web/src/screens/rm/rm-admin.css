@@ -1,0 +1,75 @@
+/* Risk manager Admin boards. The Executive view keeps its original navigation and styles. */
+.hx.rm .rmp.rm-admin > .p-page {max-width:1480px}
+.hx.rm .rm-admin .rm-admin-tabs {display:flex;gap:2px;overflow-x:auto;box-shadow:inset 0 -1px 0 var(--sep);scrollbar-width:none}
+.hx.rm .rm-admin .rm-admin-tabs button {position:relative;min-height:44px;padding:0 14px;border:0;background:none;color:var(--t2);font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer}
+.hx.rm .rm-admin .rm-admin-tabs button:hover,.hx.rm .rm-admin .rm-admin-tabs button[aria-current=page] {color:#fff}
+.hx.rm .rm-admin .rm-admin-tabs button[aria-current=page] {font-weight:600}
+.hx.rm .rm-admin .rm-admin-tabs button[aria-current=page]::after {content:'';position:absolute;left:10px;right:10px;bottom:0;height:2px;border-radius:1px;background:#fff}
+.hx.rm .rm-admin .rm-admin-tabs button:focus-visible {outline-offset:-3px}
+.hx.rm .rm-admin .rm-admin-kpis {margin:0;padding:16px 4px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.hx.rm .rm-admin .rm-admin-kpis > div {display:flex;flex-direction:column-reverse;gap:4px;padding:4px 16px}
+.hx.rm .rm-admin .rm-admin-kpis > div + div {border-inline-start:1px solid var(--sep)}
+.hx.rm .rm-admin .rm-admin-kpis dd {margin:0;font-size:28px;line-height:1.12;font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere}
+.hx.rm .rm-admin .rm-admin-kpis dt,.hx.rm .rm-admin .rm-admin-kv dt {color:var(--t2);font-size:13px}
+.hx.rm .rm-admin .rm-admin-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.hx.rm .rm-admin .rm-admin-kv {margin:0;padding:0}
+.hx.rm .rm-admin .rm-admin-kv > div {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:8px 16px}
+.hx.rm .rm-admin .rm-admin-kv > div + div {box-shadow:inset 0 1px 0 var(--sep)}
+.hx.rm .rm-admin .rm-admin-kv dd {margin:0;text-align:right}
+.hx.rm .rm-admin .rm-admin-health i {width:8px;height:8px;border-radius:50%;background:var(--low)}
+.hx.rm .rm-admin .rm-admin-health[data-health="Healthy"] i {background:var(--ok)}
+.hx.rm .rm-admin .rm-admin-health[data-health="Degraded"] i {background:var(--high)}
+.hx.rm .rm-admin .rm-admin-health[data-health="Down"] i {background:var(--crit)}
+.hx.rm .rm-admin .rm-admin-table {overflow-x:auto}
+.hx.rm .rm-admin .rm-admin-table .p-code {max-width:100%;height:auto;min-height:24px;overflow-wrap:anywhere;white-space:normal}
+@media(max-width:1050px) {
+  .hx.rm .rm-admin .rm-admin-kpis dd {font-size:24px}
+}
+@media(max-width:760px) {
+  .hx.rm .rm-admin .rm-admin-tabs {gap:6px;box-shadow:none}
+  .hx.rm .rm-admin .rm-admin-tabs button {background:var(--ctl);padding:0 12px;border-radius:22px}
+  .hx.rm .rm-admin .rm-admin-tabs button[aria-current=page] {background:var(--sel)}
+  .hx.rm .rm-admin .rm-admin-tabs button[aria-current=page]::after {display:none}
+  .hx.rm .rm-admin .rm-admin-two,.hx.rm .rm-admin .rm-admin-kpis {grid-template-columns:1fr 1fr}
+  .hx.rm .rm-admin .rm-admin-kpis > div:nth-child(odd) {border-inline-start:0}
+  .hx.rm .rm-admin .rm-admin-kpis > div:nth-child(n+3) {border-top:1px solid var(--sep);margin-top:8px;padding-top:12px}
+  .hx.rm .rm-admin .rm-admin-two {grid-template-columns:1fr}
+  .hx.rm .rm-admin .p-phead h1 {font-size:24px}
+}
+
+.hx.rm .rm-admin .p-who .rt .rm-admin-role-phone {display:none}
+.hx.rm .rm-admin .rm-admin-users td:first-child {min-width:160px;overflow-wrap:anywhere}
+.hx.rm .rm-admin .rm-admin-users td:last-child {text-align:right}
+.hx.rm .rm-admin .rm-admin-users .p-mw {text-align:left}
+.hx.rm .rm-admin :is(.acard,.adrawer) {background:var(--grp);color:#fff;box-shadow:none;border-radius:14px;padding:16px;gap:12px}
+.hx.rm .rm-admin :is(.aheader,.aheader-text) {color:#fff}
+.hx.rm .rm-admin :is(.aheader,.acard) :is(.t12,.t13,.body15) {color:var(--t2)}
+.hx.rm .rm-admin :is(.abtn,.inp,.sel,.atextarea) {background:var(--ctl);border:0;color:#fff}
+.hx.rm .rm-admin .abtn {border-radius:999px;text-decoration:none}
+.hx.rm .rm-admin .abtn.pri {background:#fff;color:#000}
+.hx.rm .rm-admin .apreview {background:var(--ctl);color:#fff}
+.hx.rm .rm-admin .atable th {color:var(--t2)}
+.hx.rm .rm-admin .atable td {color:#fff}
+.rmp-layer .rm-admin-editor p {color:var(--t2)}
+.rmp-layer .rm-admin-role-field {border:0;padding:0;margin:0;min-width:0}
+.rmp-layer .rm-admin-role-field legend {color:var(--t2);font-size:13px;margin-bottom:4px}
+@media(max-width:760px) {
+  .hx.rm .rm-admin .rm-admin-users .p-who .rt .rm-admin-role-phone {display:block;white-space:normal}
+  .hx.rm .rm-admin .rm-admin-users :is(th,td):nth-child(n+2):nth-child(-n+5) {display:none}
+  .hx.rm .rm-admin .rm-admin-users .p-ib {width:44px;height:44px}
+  .hx.rm .rm-admin .rm-admin-users :is(th,td):first-child {max-width:244px}
+  .rmp-layer .p-dialog:has(.rm-admin-editor) {inset:auto 0 0;width:100%;max-width:none;max-height:calc(100dvh - 80px);transform:none;border-radius:20px 20px 0 0;padding:20px 16px max(20px,env(safe-area-inset-bottom));animation:p-slide .24s var(--ease) both}
+  .rmp-layer .rm-admin-editor .p-btn.pri {min-height:44px;flex:1}
+}
+@media(prefers-reduced-motion:reduce) {.rmp-layer .p-dialog:has(.rm-admin-editor) {animation:none}}
+
+.hx.rm .rm-admin .rm-admin-mfa {border-top:1px solid var(--sep);padding-top:12px}
+.hx.rm .rm-admin .rm-admin-mfa ul {margin-top:8px}
+.hx.rm .rm-admin .rm-admin-mfa li {display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:8px 0;border-bottom:1px solid var(--sep)}
+.hx.rm .rm-admin .rm-admin-zones {display:grid;gap:6px}
+.hx.rm .rm-admin .rm-admin-zones-band {display:grid;gap:2px;height:8px;border-radius:6px;overflow:hidden}
+.hx.rm .rm-admin .rm-admin-zones-band i {background:var(--low)}
+.hx.rm .rm-admin .rm-admin-zones-band i:nth-child(2) {background:var(--high)}
+.hx.rm .rm-admin .rm-admin-zones-band i:nth-child(3) {background:var(--crit)}
+.hx.rm .rm-admin .rm-admin-table,.hx.rm .rm-admin .atable-wrap {max-width:100%;min-width:0}
+.hx.rm .rm-admin .acard .field,.hx.rm .rm-admin .acard .agrid2>div {min-width:0}

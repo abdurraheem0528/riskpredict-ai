@@ -73,30 +73,34 @@ describe('screens', () => {
     expect(screen.getByText('Google Sheets, QuickBooks, Zoho Books and 3 more tools, or upload a file')).toBeInTheDocument();
     // Register and Scenarios wait for a source; one blue button.
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByText('Risks').closest('.ib')).toHaveAttribute('aria-disabled', 'true');
+    expect(within(nav).getByText('Risks').closest('.si')).toHaveAttribute('aria-disabled', 'true');
     expect(document.querySelectorAll('.b.pri')).toHaveLength(1);
   });
 
   it('opens the feed status list without starting source setup', async () => {
     server.use(...handlers('new'));
     boot('/dashboard');
-    await userEvent.click(await screen.findByRole('link', { name: 'See feeds' }));
-    const panel = await screen.findByRole('complementary', { name: 'Data feeds' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Data feeds:/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Data feeds' });
+    expect(window.location.pathname).toBe('/dashboard');
     expect(await within(panel).findByText('NewsData')).toBeInTheDocument();
     expect(within(panel).getByText(/Rate limited/)).toBeInTheDocument();
-    await userEvent.click(within(panel).getByRole('button', { name: 'Workspace sources' }));
+    await userEvent.click(within(panel).getByRole('link', { name: 'Workspace sources' }));
+    expect(window.location.pathname).toBe('/connect');
     expect(await screen.findByRole('heading', { name: 'Connect a source' })).toBeInTheDocument();
   });
 
   it('Home: the briefing beside the globe, the top three stories, and a send button', async () => {
     boot('/dashboard');
-    // the card opens small; "Brief me on today's risks" opens the briefing
-    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+    // the panel opens on the briefing, as on the boards
+    await screen.findByRole('log', { name: 'Conversation' });
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
     expect(screen.getByText('1 is High, 17 Low.')).toBeInTheDocument();
     const top = screen.getByRole('list', { name: 'Risks' });
     const rows = within(top).getAllByRole('link');
-    expect(rows).toHaveLength(3);
+    // the top three, then a row to the rest of the open risks
+    expect(rows).toHaveLength(4);
+    expect(rows[3]).toHaveAccessibleName('15 more open risks');
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
     expect(within(rows[0]).getByText('Bab el-Mandeb')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Your question' })).toHaveAttribute('placeholder', 'Ask about a risk or what to do');
@@ -215,12 +219,13 @@ describe('screens', () => {
     expect(rows[0]).toHaveAttribute('href', `/risks/${risks[0].id}`);
     expect(within(rows[1]).getByText('New trade rules in the Netherlands could hold up goods at your 2 sites.')).toBeInTheDocument();
     expect(within(rows[1]).getByText('Reaches 2 sites')).toBeInTheDocument();
-    const filters = within(panel).getByRole('button', { name: 'Filter and sort risks' });
-    expect(filters).toHaveTextContent('All 18 risks');
+    const filters = within(panel).getByRole('button', { name: 'Category: All 18 risks' });
     await userEvent.click(filters);
-    expect(within(panel).getByRole('option', { name: 'Shipping' })).toBeInTheDocument();
-    await userEvent.selectOptions(within(panel).getByRole('combobox', { name: 'Sort' }), '-last_seen_at');
-    expect(within(panel).getByRole('combobox', { name: 'Sort' })).toHaveValue('-last_seen_at');
+    expect(within(panel).getByRole('menuitemradio', { name: /^Shipping/ })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(within(panel).getByRole('button', { name: /^Sort/ }));
+    await userEvent.click(within(panel).getByRole('menuitemradio', { name: 'Newest first' }));
+    expect(within(panel).getByRole('button', { name: /^Sort/ })).toHaveTextContent('Newest first');
     await userEvent.click(within(panel).getByRole('button', { name: 'Close risks' }));
     expect(window.location.pathname).toBe('/dashboard');
     expect(screen.queryByRole('complementary', { name: 'Risks' })).not.toBeInTheDocument();
@@ -235,7 +240,7 @@ describe('screens', () => {
   it('Home: /overview opens the briefing', async () => {
     // (a typed or bookmarked /overview is replaced by /dashboard before the first render: tests/e2e)
     boot('/overview');
-    await userEvent.click(await screen.findByRole('button', { name: 'Brief me on today’s risks' }));
+    await screen.findByRole('log', { name: 'Conversation' });
     expect(await screen.findByRole('heading', { name: /^18 risks touch Kestrel Components\./ })).toBeInTheDocument();
   });
 
@@ -272,8 +277,8 @@ describe('screens', () => {
     );
     const r = risks[1]; // the live Atlas Eindhoven risk
     boot(`/risks/${r.id}`);
-    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Risks' })).toHaveAttribute('href', '/register');
+    expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
+    for (const link of screen.getAllByRole('link', { name: /^Risks/ })) expect(link).toHaveAttribute('href', '/register');
     expect(screen.getByText('Open')).toBeInTheDocument();
     expect(screen.getByText('Atlas Eindhoven Assembly Plant, a critical site, and Atlas Rotterdam Distribution Centre are in the Netherlands.')).toBeInTheDocument();
     expect(screen.getByText('30')).toHaveClass('figxl');
@@ -325,7 +330,7 @@ describe('screens', () => {
 
   it('Risk: a chokepoint story counts what ships through it; a market move says what moved', async () => {
     boot(`/risks/${risks[0].id}`);
-    expect(await screen.findByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shipments through Bab el-Mandeb may be delayed or rerouted.' })).toBeInTheDocument();
     expect(screen.getByText('8 of your routes and 7 of your suppliers ship through Bab el-Mandeb.')).toBeInTheDocument();
     expect(screen.getByText('Up 9 since yesterday')).toBeInTheDocument();
     expect(screen.getByText(/^2 reports (in \d days|on \d+ \w+) mention Bab el-Mandeb$/)).toBeInTheDocument();
@@ -334,7 +339,7 @@ describe('screens', () => {
   it('Risk: a market move says what moved, and has no news', async () => {
     const fx = risks.find((x) => x.category === 'financial')!;
     boot(`/risks/${fx.id}`);
-    expect(await screen.findByRole('heading', { name: 'TWD swings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'A swing in the Taiwan dollar could raise what you pay suppliers.' })).toBeInTheDocument();
     expect(screen.getByText('An unusual move in EUR/TWD')).toBeInTheDocument();
     expect(screen.queryByText('The news')).not.toBeInTheDocument();
     expect(screen.getByText('From the playbook')).toBeInTheDocument();
@@ -344,7 +349,7 @@ describe('screens', () => {
     // three steps and two news items need 662 px; two steps and the toggle 630; one step 570
     sheet.available = 600;
     boot(`/risks/${risks[1].id}`);
-    expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
     const steps = () => [...document.querySelectorAll('.rsteps li')].map((li) => li.textContent);
     expect(steps()).toHaveLength(1);
     expect(steps()[0]).toMatch(/^Ask the Eindhoven plant’s equipment suppliers/);
@@ -374,7 +379,7 @@ describe('screens', () => {
   it('Risk: with one step still too tall, a news item waits behind "All N"', async () => {
     sheet.available = 560; // one step and both news items need 570
     boot(`/risks/${risks[0].id}`); // Bab el-Mandeb: two reports, so no "All" button until one is held back
-    expect(await screen.findByRole('heading', { name: 'Shipping through Bab el-Mandeb' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Shipments through Bab el-Mandeb may be delayed or rerouted.' })).toBeInTheDocument();
     expect(document.querySelectorAll('.rsteps li')).toHaveLength(1);
     expect(screen.getByRole('button', { name: '2 more steps' })).toBeInTheDocument();
     expect(document.querySelectorAll('.rnews .ni')).toHaveLength(1);
@@ -390,7 +395,7 @@ describe('screens', () => {
     window.matchMedia = vi.fn(narrow) as unknown as typeof window.matchMedia;
     try {
       boot(`/risks/${risks[1].id}`);
-      expect(await screen.findByRole('heading', { name: 'Trade policy in the Netherlands' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { name: 'New trade rules in the Netherlands could hold up goods at your 2 sites.' })).toBeInTheDocument();
       expect(document.querySelectorAll('.rsteps li')).toHaveLength(3);
       expect(document.querySelectorAll('.rnews .ni')).toHaveLength(2);
       expect(screen.queryByRole('button', { name: /more steps?$/ })).not.toBeInTheDocument();

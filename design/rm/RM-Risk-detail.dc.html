@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk detail</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&amp;display=swap">
+<style>
+/* ============ 1. TOKENS ============ */
+:root{color-scheme:dark;
+ --ground:#111214;--side:#17181B;--grp:#1C1D20;--ctl:#2A2B2F;--raised:#3A3B40;--sel:#5B5C62;--sep:rgba(84,84,88,.55);
+ --t1:#FFFFFF;--t2:rgba(235,235,245,.70);--t3:rgba(235,235,245,.54);
+ --crit:#FF4245;--high:#FF9230;--med:#FFD600;--low:#8E8E93;--ok:#30D158;--map:#0E0F11}
+/* ============ 2. BASE ============ */
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--t1);caret-color:#FFFFFF;font:14px/1.4 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}button,input,textarea,select{font:inherit;color:inherit}
+h1,h2,h3,p,ul,dl,dd{margin:0;padding:0}ul{list-style:none}
+:focus-visible{outline:3px solid rgba(235,235,245,.6);outline-offset:2px;border-radius:8px}
+::selection{background:rgba(235,235,245,.28);color:#fff}
+*{scrollbar-width:thin;scrollbar-color:#3A3B40 transparent}
+p,small{text-wrap:pretty}h1,h2,h3{text-wrap:balance}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.num{font-variant-numeric:tabular-nums}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;padding:8px 14px;border-radius:9px;background:#FFFFFF;color:#000;font-weight:600}.skip:focus{top:12px}
+/* ============ 3. WINDOW, SIDEBAR ============ */
+.win{height:100vh;min-height:820px;display:grid;grid-template-columns:260px minmax(0,1fr);overflow:hidden;position:relative}
+.side{background:var(--side);box-shadow:inset -1px 0 0 var(--sep);display:flex;flex-direction:column;padding:12px 10px;min-height:0}
+.ws{display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer;color:var(--t2)}
+.ws:hover{background:rgba(235,235,245,.06)}
+.wst{flex:1;display:flex;flex-direction:column;line-height:1.2;min-width:0}.wst b{color:#FFFFFF;font-size:14px;font-weight:600}.wst small{font-size:12px;color:var(--t2)}
+.side nav{margin-top:14px}
+.sg{font-size:12px;font-weight:600;color:var(--t3);padding:18px 10px 6px}
+.si{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;font-size:14px;color:#FFFFFF}
+.si svg{color:var(--t2);flex:none}
+.si:hover{background:rgba(235,235,245,.06)}
+.si[aria-current=page]{background:var(--raised);font-weight:600}.si[aria-current=page] svg{color:#FFFFFF}
+.si span:first-of-type{flex:1}
+.bdg{font-size:12px;color:var(--t2);font-weight:500}.bdg.warn{color:var(--high)}
+.acct{margin-top:auto;display:flex;align-items:center;gap:10px;width:100%;padding:8px;border:0;border-radius:10px;background:none;text-align:left;cursor:pointer;color:var(--t2)}.acct:hover{background:rgba(235,235,245,.06)}
+.at{flex:1;display:flex;flex-direction:column;line-height:1.25;font-size:13px;min-width:0}.at b{color:#FFFFFF;font-weight:600}.at small{color:var(--t2);font-size:12px}
+/* ============ 4. TOOLBAR ============ */
+.main{display:grid;grid-template-rows:56px minmax(0,1fr);min-width:0;min-height:0}
+.tb{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;padding:0 16px 0 10px;box-shadow:inset 0 -1px 0 var(--sep)}
+.tg1{display:flex;align-items:center;gap:8px}.tg3{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.tt{font-size:15px;font-weight:600;line-height:1.2}
+.segc,.seg{display:inline-flex;padding:3px;border-radius:10px;background:var(--ctl)}
+.segc a,.seg button{min-width:64px;height:28px;padding:0 14px;border:0;border-radius:7px;background:none;display:grid;place-items:center;font-size:13px;font-weight:500;color:#FFFFFF;cursor:pointer;white-space:nowrap}
+.seg button{min-width:48px}
+.segc a[aria-current=page],.seg button[aria-pressed=true],.seg button[aria-checked=true]{background:var(--sel);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.srch{display:flex;align-items:center;gap:6px;width:240px;height:32px;padding:0 10px;border-radius:9px;background:var(--ctl);color:var(--t2)}
+.srch input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:13px;color:#FFFFFF}.srch input::placeholder{color:var(--t2)}
+.srch kbd{font:inherit;font-size:12px;color:var(--t3)}
+.feed{display:inline-flex;align-items:center;gap:8px;height:32px;padding:0 12px;border:0;border-radius:16px;background:var(--ctl);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap}
+.feed:hover{background:var(--raised)}
+/* ============ 5. BUTTONS, CHIPS, FIELDS, SMALL PARTS ============ */
+.ib{width:32px;height:32px;border:0;border-radius:8px;background:none;color:var(--t2);display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:hover{background:rgba(235,235,245,.08);color:#FFFFFF}.ib:active{background:rgba(235,235,245,.14)}
+.appic{width:30px;height:30px;border-radius:8px;background:#FFFFFF;color:#1c1c1e;display:grid;place-items:center;flex:none}
+.av{width:30px;height:30px;border-radius:50%;background:var(--ctl);color:#FFFFFF;display:grid;place-items:center;font-size:12px;font-weight:600;flex:none}
+.fd{width:8px;height:8px;border-radius:50%;background:var(--high);flex:none}.fd.ok{background:var(--ok)}
+.pnl-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.pnl-t b{font-size:15px;font-weight:600}.pnl-t small{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--t2)}
+.lede{font-size:15px;color:var(--t2);padding:0 4px;margin-top:-6px}
+.btn{height:32px;padding:0 16px;border-radius:16px;border:0;background:var(--ctl);font-size:13px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap}
+.btn:hover{background:var(--raised)}.btn:active{filter:brightness(1.2)}
+.btn.pri{background:#FFFFFF;color:#000}.btn.pri:hover{background:#e5e5ea}.btn.pri:active{background:#d1d1d6}
+.btn.lg{height:44px;border-radius:22px;font-size:15px}
+.btn[disabled]{opacity:.45;cursor:default}
+.chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 11px;border-radius:14px;background:var(--ctl);color:var(--t1);font-size:12px;font-weight:500;white-space:nowrap;border:0}
+a.chip:hover,button.chip:hover{background:var(--raised)}.chip svg{color:var(--t2)}
+.field{display:flex;flex-direction:column;gap:6px}.field>label{font-size:13px;color:var(--t2)}
+.field input,.field select,.field textarea{height:36px;padding:0 12px;border:0;border-radius:9px;background:var(--ctl);color:#FFFFFF;font-size:14px;outline:0}
+.field textarea{height:auto;min-height:72px;padding:9px 12px;resize:vertical}
+.field input:focus,.field select:focus,.field textarea:focus{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.field small{font-size:12px;color:var(--t2)}
+/* ============ 6. GROUPS, LISTS, SEVERITY, SCORE RING ============ */
+.grp{background:var(--grp);border-radius:14px}
+.lh{font-size:20px;font-weight:700;margin:0 0 10px 2px}
+.list{overflow:hidden;padding:4px}
+.row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;position:relative;border-radius:10px;width:100%;border:0;background:none;text-align:left;cursor:pointer}
+.row:hover{background:rgba(235,235,245,.07)}.row:active{background:rgba(235,235,245,.10)}
+.row>svg:last-child{color:var(--t3);flex:none}
+.list>li+li .row::before{content:"";position:absolute;top:0;right:12px;left:62px;border-top:1px solid var(--sep)}
+.list>li+li .row.more::before{left:12px}
+.rt{flex:1;display:flex;flex-direction:column;min-width:0;gap:2px}
+.rt b{font-size:15px;line-height:1.3;font-weight:600}
+.rt b.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rt small{font-size:13px;color:var(--t2);display:flex;align-items:center;gap:6px}
+.rs{display:flex;flex-direction:column;align-items:flex-end;line-height:1.2}.rs b{font-size:17px;font-weight:700}.rs small{font-size:12px;color:var(--t2)}
+.more{min-height:46px}.more .rt b{font-weight:500}
+.sev{flex:none}
+.lk{color:#FFFFFF;font-weight:500;text-decoration:underline;text-decoration-color:var(--t3);text-underline-offset:3px}
+.ring{position:relative;width:38px;height:38px;flex:none;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:3.4}.ring .trk{stroke:rgba(235,235,245,.16)}.ring .arc{stroke:var(--low);stroke-linecap:round}
+.ring.med .arc{stroke:var(--med)}.ring.high .arc{stroke:var(--high)}.ring.crit .arc{stroke:var(--crit)}
+.ring b{font-size:13px;font-weight:700;line-height:1}
+/* ============ 7. OVERLAYS: scrim, menu, popover, dialog, sheet, toast ============ */
+.scrim{position:absolute;inset:0;z-index:20;background:rgba(0,0,0,.52)}
+.menu,.popover{position:absolute;z-index:30;background:var(--ctl);border-radius:12px;box-shadow:0 0 0 1px var(--sep),0 12px 32px rgba(0,0,0,.45)}
+.menu{min-width:224px;padding:6px}
+.mi{display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:7px;background:none;font-size:14px;text-align:left;cursor:pointer;color:#FFFFFF}
+.mi svg{color:var(--t2);flex:none}.mi:hover{background:rgba(235,235,245,.10)}.mi small{margin-left:auto;font-size:12px;color:var(--t2)}
+.menu hr{border:0;border-top:1px solid var(--sep);margin:6px 4px}
+.menu .mh{padding:6px 10px 4px;font-size:12px;color:var(--t2)}
+.popover{width:320px;padding:14px 16px}
+.dialog{position:absolute;z-index:30;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;max-width:calc(100% - 32px);padding:24px;background:var(--grp);border-radius:16px;box-shadow:0 0 0 1px var(--sep),0 20px 48px rgba(0,0,0,.5)}
+.dialog h2{font-size:20px;font-weight:700;margin-bottom:6px}.dialog p{font-size:14px;color:var(--t2)}
+.dact{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.sheet{position:absolute;z-index:30;left:0;right:0;bottom:0;padding:8px 16px 24px;background:var(--grp);border-radius:20px 20px 0 0;box-shadow:0 -1px 0 var(--sep)}
+.grab{width:36px;height:5px;border-radius:3px;background:var(--sel);margin:0 auto 12px}
+.toast{position:absolute;z-index:40;display:flex;align-items:center;gap:12px;min-height:44px;padding:8px 8px 8px 16px;border-radius:12px;background:var(--raised);box-shadow:0 8px 24px rgba(0,0,0,.4);font-size:14px}
+.toast .btn{background:rgba(235,235,245,.12)}
+/* ============ 8. MAP SCREEN: stage, floating panels, legend, controls, details cards ============ */
+.stage{position:relative;min-height:0;overflow:hidden;background:var(--map)}
+.mapfill{position:absolute;inset:0}
+.fl{position:absolute;background:var(--side);border-radius:14px;box-shadow:0 0 0 1px var(--sep)}
+.pnl{top:16px;right:16px;bottom:16px;width:400px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+.pnl-h{display:flex;align-items:center;gap:10px;padding:10px 10px 10px 16px;box-shadow:inset 0 -1px 0 var(--sep);min-height:56px}
+.pnl-b{flex:1;min-height:0;overflow:auto;padding:20px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.pnl-b h2{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.15;padding:0 4px}
+.bodyp{font-size:14px;line-height:1.5;color:var(--t2);padding:0 4px}.bodyp b{color:#FFFFFF;font-weight:600}
+.srcs{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 4px;font-size:12px;color:var(--t2)}
+.cmp{padding:12px 16px 16px;box-shadow:inset 0 1px 0 var(--sep)}
+.cmp form{display:flex;align-items:center;gap:8px;height:44px;padding:0 6px 0 14px;border-radius:12px;background:var(--ctl)}
+.cmp input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px;color:#FFFFFF}.cmp input::placeholder{color:var(--t2)}
+.cmp:focus-within form{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.send{width:32px;height:32px;border:0;border-radius:50%;background:var(--raised);color:var(--t3);display:grid;place-items:center;flex:none}
+.send:not([disabled]){background:#FFFFFF;color:#000;cursor:pointer}
+.mnote{top:16px;left:16px;z-index:4;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:18px;font-size:13px;color:var(--t2)}.mnote b{color:#FFFFFF;font-weight:600}
+.leg{left:16px;bottom:16px;width:316px;padding:14px 16px;z-index:4;display:flex;flex-direction:column;gap:12px}
+.lg-t{font-size:12px;font-weight:600;color:var(--t2);display:block;margin-bottom:6px}
+.lg-bar{display:flex;gap:2px;height:8px}.lg-bar i{display:block;border-radius:2px}
+.lg-tk{position:relative;height:16px;margin-top:3px;font-size:11px;color:var(--t2)}.lg-tk span{position:absolute;transform:translateX(-50%)}.lg-tk span:first-child{transform:none}.lg-tk span:last-child{transform:translateX(-100%)}
+.lg-i{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px}.lg-i li{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--t2)}
+.lg-i svg{flex:none}
+.lg-s{font-size:12px;color:var(--t2);box-shadow:0 -1px 0 var(--sep);padding-top:10px;display:flex;gap:8px;align-items:flex-start}.lg-s .fd{margin-top:5px}
+.mctl{bottom:16px;right:432px;display:flex;align-items:center;gap:8px;z-index:4;background:none;box-shadow:none;border-radius:0}
+.cap{display:flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:var(--side);box-shadow:0 0 0 1px var(--sep)}
+.cap .seg{background:var(--ctl)}.cap .ib{width:32px}
+.cap .sepv{width:1px;height:18px;background:var(--sep);margin:0 3px}
+.mcard{top:16px;left:16px;width:320px;padding:16px;z-index:6;display:flex;flex-direction:column;gap:8px}.mcard.st{position:static}
+.cardcol{position:absolute;top:16px;z-index:6;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.mcard header{display:flex;align-items:flex-start;gap:8px}.mcard h2{flex:1;font-size:17px;font-weight:600;line-height:1.3;padding-top:2px}
+.mcard .mk{font-size:14px;color:var(--t2)}.mcard .mr{display:flex;align-items:center;gap:6px;font-size:14px}
+.mcard .rl{display:flex;flex-direction:column;gap:2px;font-size:13px;color:var(--t2);padding:8px 0 2px;box-shadow:inset 0 1px 0 var(--sep)}
+.mcard .rl li{display:flex;align-items:center;gap:8px;min-height:24px;color:#FFFFFF}.mcard .rl li svg{color:var(--t3)}.mcard .rl li.sm{color:var(--t2)}.mcard .rl .rh{color:var(--t2);min-height:22px}
+.mcard .btn{align-self:flex-start;margin-top:4px}
+.mtip{z-index:6}
+.capn{max-width:320px;padding:6px 12px;border-radius:10px;background:var(--grp);box-shadow:0 0 0 1px var(--sep);font-size:12px;color:var(--t2);line-height:1.35}
+/* ============ 9. RESPONSIVE ============ */
+@media (max-width:1500px){.srch{width:150px}.srch kbd{display:none}.pnl{width:380px}.mctl{right:412px}}
+@media (max-width:1366px){.srch{width:32px;padding:0;justify-content:center;gap:0}.srch input,.srch kbd{display:none}}
+@media (max-width:1180px){.win{grid-template-columns:72px minmax(0,1fr)}.si span,.sg,.wst,.ws>svg:last-child,.at,.bdg,.acct>svg:last-child{display:none}.si,.ws,.acct{justify-content:center}.feed .ft{display:none}.feed{padding:0 10px}}
+</style>
+
+<style>
+
+/* ============ 11. RISKS (shared by the RM-Risk* boards) ============ */
+.rk{top:16px;left:16px;bottom:16px;width:420px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+.rk-h{padding:16px 16px 12px;display:flex;flex-direction:column;gap:12px;box-shadow:inset 0 -1px 0 var(--sep);position:relative}
+.rk-t{display:flex;align-items:flex-start;gap:8px}.rk-t>div{flex:1;min-width:0}
+.rk-t h2{font-size:20px;font-weight:700;line-height:1.2}.rk-t .sub{font-size:13px;color:var(--t2);margin-top:2px}
+.rk-q{display:flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:10px;background:var(--ctl);color:var(--t2)}
+.rk-q input{flex:1;min-width:0;border:0;outline:0;background:none;font-size:14px;color:#FFFFFF}.rk-q input::placeholder{color:var(--t2)}
+.rk-q:focus-within{box-shadow:0 0 0 2px rgba(235,235,245,.6)}
+.rk-f{display:flex;gap:8px}
+.dd{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 8px 0 12px;border:0;border-radius:9px;background:var(--ctl);font-size:13px;font-weight:500;cursor:pointer;white-space:nowrap;color:#FFFFFF}
+.dd small{color:var(--t2);font-weight:400;font-size:13px}.dd svg{color:var(--t2)}.dd:hover,.dd[aria-expanded=true]{background:var(--raised)}
+.rk-l{flex:1;min-height:0;overflow:auto;padding:6px}
+.rr{display:flex;align-items:center;gap:12px;padding:10px;border-radius:10px;width:100%;position:relative;min-height:64px}
+.rk-l>li+li .rr::before{content:"";position:absolute;top:0;right:10px;left:60px;border-top:1px solid var(--sep)}
+.rr:hover,.rr.hov{background:rgba(235,235,245,.08)}
+.rr.hov::before,.rk-l>li:has(+li .rr.hov) .rr::before{border-color:transparent}
+.rr .rt b{font-size:14px;font-weight:600}.rr .rt small{font-size:12.5px}
+.rr time{font-size:12px;color:var(--t2);flex:none;align-self:flex-start;padding-top:2px}
+.rk-more{display:flex;justify-content:center;padding:10px 0 6px}
+.rk-e{display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px;padding:56px 32px}
+.rk-e h3{font-size:17px;font-weight:600}.rk-e p{font-size:14px;color:var(--t2);max-width:300px}
+.rk-e .eic{width:48px;height:48px;border-radius:50%;background:var(--ctl);display:grid;place-items:center;color:var(--t2)}
+.sk .c{width:38px;height:38px;border-radius:50%;background:var(--ctl);flex:none}.sk i{display:block;height:13px;border-radius:5px;background:var(--ctl)}.sk .rt{gap:9px}
+.btn.sm{height:30px;padding:0 12px;font-size:12.5px}
+.mi .ck{width:18px;display:inline-grid;place-items:center;flex:none}
+.mi[aria-checked=true]{font-weight:600}
+.stt{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:500;color:#FFFFFF;height:28px;padding:0 10px 0 8px;border-radius:14px;background:var(--ctl);white-space:nowrap}
+/* detail sheet */
+.dp{top:16px;left:16px;bottom:16px;width:460px;display:flex;flex-direction:column;overflow:hidden;z-index:5}
+.dp.fit{left:12px;right:12px;top:12px;bottom:12px;width:auto}
+.dp-h{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 8px;min-height:52px;box-shadow:inset 0 -1px 0 var(--sep)}
+.bk{display:inline-flex;align-items:center;gap:2px;height:32px;padding:0 10px 0 6px;border-radius:8px;font-size:14px;font-weight:500;color:#FFFFFF}.bk:hover{background:rgba(235,235,245,.08)}
+.sp{flex:1}
+.dp-b{flex:1;min-height:0;overflow:auto;padding:20px 20px 24px;display:flex;flex-direction:column;gap:20px}
+.dp-b h1{font-size:24px;font-weight:700;line-height:1.2;letter-spacing:-.01em}
+.why{font-size:15px;line-height:1.5;color:var(--t2);margin-top:8px}.why b{color:#FFFFFF;font-weight:600}
+.sc{display:flex;align-items:center;gap:14px}
+.sc .big{font-size:56px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.sc .scr{display:flex;flex-direction:column;align-items:flex-start;gap:6px}.sc .lv{display:inline-flex;align-items:center;gap:7px;font-size:17px;font-weight:600}
+.scale{position:relative;margin-top:2px}.scale .bar{display:flex;gap:2px;height:8px}.scale .bar i{display:block;border-radius:2px}
+.scale .dot{position:absolute;top:-3px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#FFFFFF;box-shadow:0 0 0 3px var(--side)}
+.scale .tk{position:relative;height:16px;margin-top:6px;font-size:11px;color:var(--t2)}.scale .tk span{position:absolute;transform:translateX(-50%)}.scale .tk span:first-child{transform:none}.scale .tk span:last-child{transform:translateX(-100%)}
+.sec h2{font-size:17px;font-weight:600;margin:0 0 10px 2px;display:flex;align-items:center;gap:10px}
+.sec h2 .chip{font-weight:500}
+.trendp{padding:12px 12px 8px}
+.rcpt{padding:4px 16px}
+.rcpt>div{grid-template-columns:84px minmax(0,1fr)!important}.rcpt>div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0}.rcpt>div+div{box-shadow:inset 0 1px 0 var(--sep)}
+.rcpt dt{font-size:13px;color:var(--t2);padding-top:2px}.rcpt dd b{font-size:15px;font-weight:600}.rcpt dd span{display:block;font-size:13px;color:var(--t2);margin-top:2px;line-height:1.4}
+.rch .row{cursor:default;min-height:56px}.rch .rt small{font-size:12.5px}
+.ricn{width:34px;height:34px;border-radius:9px;background:var(--ctl);display:grid;place-items:center;color:var(--t2);flex:none}
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:2px;padding:6px}
+.steps li{display:flex;gap:12px;padding:10px;font-size:14px;line-height:1.5}
+.steps li::before{counter-increment:s;content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--ctl);display:grid;place-items:center;font-size:12px;font-weight:600;flex:none;margin-top:0}
+.steps+.tgl,.tgl{display:flex;align-items:center;gap:6px;height:40px;width:100%;padding:0 16px;border:0;background:none;color:#FFFFFF;font-size:13px;font-weight:500;cursor:pointer;box-shadow:inset 0 1px 0 var(--sep);border-radius:0 0 14px 14px}
+.nws{padding:4px}.nw{display:flex;align-items:flex-start;gap:12px;padding:12px;border-radius:10px;position:relative}
+.nws li+li .nw::before{content:"";position:absolute;top:0;right:12px;left:12px;border-top:1px solid var(--sep)}
+.nw:hover{background:rgba(235,235,245,.07)}.nw .rt b{font-size:14px;font-weight:600;line-height:1.35}.nw .rt small{font-size:12.5px}.nw>svg{color:var(--t3);flex:none;margin-top:3px}
+.spk{padding:14px 16px}.spk p{font-size:13px;color:var(--t2);margin-bottom:8px}.spk svg{display:block;width:100%;height:56px}
+.dp-f{display:flex;align-items:center;gap:8px;padding:12px 16px;box-shadow:inset 0 1px 0 var(--sep);background:var(--side)}
+.dp-f .btn{height:40px;border-radius:20px;font-size:14px}.dp-f .ib{width:40px;height:40px}
+.dp-n{font-size:13px;color:var(--t2);line-height:1.45;flex:1}
+.mnote.r{left:auto;right:16px}
+.rcard{top:16px;left:496px;width:300px;padding:16px;z-index:5;display:flex;flex-direction:column;gap:6px}
+.rcard h2{font-size:16px;font-weight:600}.rcard p{font-size:13.5px;color:var(--t2);line-height:1.45}.rcard .kv{display:flex;justify-content:space-between;font-size:13.5px;padding-top:8px;margin-top:4px;box-shadow:inset 0 1px 0 var(--sep)}.rcard .kv span{color:var(--t2)}
+/* board pages (states) */
+.pgs .win{height:auto;min-height:100vh;overflow:visible}.pgs .main{grid-template-rows:56px auto}
+.pg{padding:24px 28px 48px;display:flex;flex-direction:column;gap:20px;min-width:0}
+.pg h1{font-size:28px;font-weight:700;letter-spacing:-.01em}.pg .lede{padding:0;margin:6px 0 0}
+.frs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}
+.frc h2{font-size:17px;font-weight:600}.cap{font-size:13px;color:var(--t2);margin:3px 0 10px;line-height:1.45}
+.frm{position:relative;height:560px;border-radius:14px;overflow:hidden;background:var(--map);box-shadow:0 0 0 1px var(--sep)}
+.frm .rk{left:12px;top:12px;bottom:12px;width:min(420px,calc(100% - 24px))}
+.frm .menu{z-index:30}
+.frm .toast{left:50%;transform:translateX(-50%);bottom:84px;white-space:nowrap}
+
+</style>
+</helmet>
+<a class="skip" href="#main">Skip to the content</a><div class="win"><aside class="side" aria-label="Sidebar"><button type="button" class="ws" aria-label="Switch workspace, current: Kestrel Components"><span class="appic"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="1.6" fill="currentColor"/><path d="M6.5 6.5a5 5 0 000 7M13.5 6.5a5 5 0 010 7M4 4a8.5 8.5 0 000 12M16 4a8.5 8.5 0 010 12"/></svg></span><span class="wst"><b>Kestrel Components</b><small>Risk manager</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8l3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></svg></button><nav aria-label="Sections"><ul><li><a class="si" href="RM-Home.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5.5l4.5-2 5 2 4.5-2v11l-4.5 2-5-2-4.5 2z"/><path d="M7.5 3.5v11M12.5 5.5v11"/></svg><span>Map</span></a></li><li><a class="si" href="RM-Risks.dc.html" aria-current="page"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 5h9M7.5 10h9M7.5 15h9"/><circle cx="4" cy="5" r=".6" fill="currentColor"/><circle cx="4" cy="10" r=".6" fill="currentColor"/><circle cx="4" cy="15" r=".6" fill="currentColor"/></svg><span>Risks</span><span class="bdg">15</span></a></li><li><a class="si" href="RM-Scenarios.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg><span>Scenarios</span></a></li></ul><p class="sg">Workspace</p><ul><li><a class="si" href="RM-Sources.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 2.5v4M13 2.5v4M5 6.5h10v3a5 5 0 01-10 0zM10 14.5v3"/></svg><span>Sources</span><span class="bdg warn">1 issue</span></a></li><li><a class="si" href="RM-Compliance.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l6 2.2v4.8c0 3.6-2.6 6-6 7.5-3.4-1.5-6-3.9-6-7.5V4.7z"/><path d="M7.4 10l1.8 1.8 3.6-3.6"/></svg><span>Compliance</span></a></li><li><a class="si" href="RM-Admin.dc.html"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="7" r="3"/><path d="M4 17c.8-3 3.2-4.5 6-4.5s5.2 1.5 6 4.5"/></svg><span>Admin</span></a></li></ul></nav><button type="button" class="acct" aria-label="Account menu, Maya Okafor"><span class="av">MO</span><span class="at"><b>Maya Okafor</b><small>Risk manager</small></span><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 8l3.5-3.5L13.5 8M6.5 12l3.5 3.5 3.5-3.5"/></svg></button></aside><div class="main"><header class="tb"><div class="tg1"><button type="button" class="ib" aria-label="Hide sidebar" title="Hide sidebar"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button><h1 class="tt">Risks</h1></div><div class="tg2"><nav class="segc" aria-label="View"><a href="RM-Home.dc.html" aria-current="page">Risk manager</a><a href="Executive.dc.html">Executive</a></nav></div><div class="tg3"><button type="button" class="feed" aria-label="Data feeds: 19 of 20 feeds reporting. Open data feeds"><span class="fd" aria-hidden="true"></span><span class="ft">19 of 20 feeds</span></button><label class="srch"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5"/><path d="M12.5 12.5L17 17"/></svg><span class="vh">Ask or search</span><input type="search" placeholder="Ask or search" aria-keyshortcuts="Meta+K"><kbd>⌘K</kbd></label><button type="button" class="ib" aria-label="Share" title="Share"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8v10M6.5 6.2L10 2.8l3.5 3.4M6 9H4.8a1 1 0 00-1 1v6.2a1 1 0 001 1h10.4a1 1 0 001-1V10a1 1 0 00-1-1H14"/></svg></button><button type="button" class="btn">Export brief</button></div></header><main class="stage" id="main" aria-label="Risk detail and map"><div class="mapfill" style="transform:translateX(100px)"><dc-import name="RM-Map" hint-size="100%,100%" focus="middle-east" show-circles="{{ true }}" show-spots="{{ true }}" show-suppliers="{{ true }}" show-lanes="{{ true }}" selected="Gulf Polymer Industries" show-tip="hormuz"></dc-import></div><section class="fl dp" aria-labelledby="rd-t"><div class="dp-h"><a class="bk" href="RM-Risks.dc.html"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>Risks</a><span class="sp"></span><span class="stt" role="status"><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/></svg>Open</span><button type="button" class="btn sm"><svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3"/><path d="M7 10.2l2.2 2.2L13.2 8"/></svg>Tasks &amp; Comments<span class="num" style="color:var(--t2)">3 tasks</span></button><button type="button" class="ib" aria-label="More actions" title="More actions" aria-haspopup="menu"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="4.5" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="15.5" cy="10" r="1.3" fill="currentColor"/></svg></button></div><div class="dp-b"><div><h1 id="rd-t">Shipments through the Strait of Hormuz may be delayed or rerouted</h1><p class="why"><b>Gulf Polymer Industries</b> in Jebel Ali is your only source of plastic housings and ships through this strait. A <b>$55K delivery is due 20 Dec</b>.</p></div><div class="sc"><b class="big num" aria-label="Score 47 out of 100">47</b><div class="scr"><span class="lv"><svg class="sev" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="#FFD600"/><path d="M6.6 10h6.8" stroke="#1c1c1e" stroke-width="2" stroke-linecap="round"/></svg>Medium</span><span class="chip"><svg width="13" height="13" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 15.5V4.5M5.5 9L10 4.5 14.5 9"/></svg>Up 4 since yesterday</span></div></div><div class="scale" role="img" aria-label="Score 47 on a scale of 0 to 100. Low under 40, Medium 40 to 59, High 60 to 79, Critical 80 and over."><div class="bar"><i style="flex:40;background:#8E8E93"></i><i style="flex:20;background:#FFD600"></i><i style="flex:20;background:#FF9230"></i><i style="flex:20;background:#FF4245"></i></div><span class="dot" style="left:47%"></span><div class="tk" aria-hidden="true"><span style="left:0">0</span><span style="left:40%">40</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:100%">100</span></div></div><section class="sec trendsec" aria-labelledby="tr-t"><h2 id="tr-t">Score, last 90 days</h2><div class="grp trendp"><svg viewBox="0 0 420 214" width="100%" role="img" aria-label="Score over the last 90 days, 18 Sep to 17 Dec 2026. It rose from 22 to 47 and crossed 40, Medium, on 28 Nov." style="display:block;font-family:inherit"><line x1="34" x2="412" y1="188.0" y2="188.0" stroke="rgba(235,235,245,.12)" stroke-width="1"/><text x="28" y="192.0" text-anchor="end" font-size="11" fill="rgba(235,235,245,.70)">0</text><line x1="34" x2="412" y1="99.0" y2="99.0" stroke="rgba(235,235,245,.12)" stroke-width="1"/><text x="28" y="103.0" text-anchor="end" font-size="11" fill="rgba(235,235,245,.70)">50</text><line x1="34" x2="412" y1="10.0" y2="10.0" stroke="rgba(235,235,245,.12)" stroke-width="1"/><text x="28" y="14.0" text-anchor="end" font-size="11" fill="rgba(235,235,245,.70)">100</text><line x1="34" x2="412" y1="81.2" y2="81.2" stroke="#FF9230" stroke-width="1.3" stroke-dasharray="5 4" opacity=".85"/><text x="412" y="76.2" text-anchor="end" font-size="11" fill="rgba(235,235,245,.80)">60 High</text><line x1="34" x2="412" y1="45.6" y2="45.6" stroke="#FF4245" stroke-width="1.3" stroke-dasharray="5 4" opacity=".85"/><text x="412" y="40.6" text-anchor="end" font-size="11" fill="rgba(235,235,245,.80)">80 Critical</text><polyline points="34.0,148.8 67.6,145.3 101.2,150.6 134.8,143.5 168.4,139.9 202.0,141.7 235.6,136.4 269.2,132.8 294.4,127.5 311.2,122.1 332.2,116.8 353.2,115.0 370.0,111.5 391.0,113.2 407.8,111.5 412.0,104.3" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><line x1="332.2" x2="332.2" y1="122.8" y2="142.8" stroke="rgba(235,235,245,.54)" stroke-width="1"/><circle cx="332.2" cy="116.8" r="4.5" fill="#111214" stroke="#FFFFFF" stroke-width="2"/><text x="338.2" y="156.8" text-anchor="end" font-size="12" fill="#FFFFFF">Crossed 40 Medium · 28 Nov</text><circle cx="412.0" cy="104.3" r="4.5" fill="#FFFFFF"/><text x="410.0" y="93.3" text-anchor="end" font-size="12" font-weight="600" fill="#FFFFFF">47 today</text><text x="34.0" y="206" text-anchor="start" font-size="11" fill="rgba(235,235,245,.70)">18 Sep</text><text x="160.0" y="206" text-anchor="middle" font-size="11" fill="rgba(235,235,245,.70)">18 Oct</text><text x="290.2" y="206" text-anchor="middle" font-size="11" fill="rgba(235,235,245,.70)">18 Nov</text><text x="412.0" y="206" text-anchor="end" font-size="11" fill="rgba(235,235,245,.70)">17 Dec</text></svg></div></section><dl class="grp rcpt"><div><dt>Likelihood</dt><dd><b>Likely</b><span>Tanker traffic through the strait has slowed twice this month.</span></dd></div><div><dt>Impact</dt><dd><b>Large</b><span>Plastic housings have no second source, and the 20 Dec delivery would slip.</span></dd></div></dl><section class="sec"><h2>Who it reaches</h2><ul class="grp list rch"><li><div class="row"><span class="ricn"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V8l5 2.5V8l5 2.5V4h4v12.5z"/></svg></span><span class="rt"><b>Gulf Polymer Industries</b><small>Jebel Ali · only source of plastic housings</small></span><span class="rs"><b class="num">$700K</b><small>a year</small></span></div></li><li><div class="row"><span class="ricn"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2.5"/><path d="M3.5 8.5h13M7 2.8v3M13 2.8v3"/></svg></span><span class="rt"><b>$55K delivery due 20 Dec</b><small>In 3 days. Plastic housings for the December build.</small></span></div></li></ul></section><section class="sec"><h2>What to do<span class="chip">Written by AI from these reports</span></h2><div class="grp"><ol class="steps"><li><span>Ask Gulf Polymer Industries which route the 20 Dec delivery is on, and whether it can leave Jebel Ali by road or air.</span></li><li><span>Ask them to ship the $55K delivery before 20 Dec if they can.</span></li><li><span>Check how many weeks of plastic housings you hold. Raise the stock if it is under four.</span></li></ol><button type="button" class="tgl" aria-expanded="false">2 more steps<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button></div></section><section class="sec"><h2>The news</h2><div class="grp"><ul class="nws"><li><a class="nw" href="#"><span class="rt"><b>Tanker owners reroute cargoes as Gulf transits slow</b><small>Reuters · 3h ago</small></span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4.5H5.5a1 1 0 00-1 1v9a1 1 0 001 1h9a1 1 0 001-1V12M11 4.5h4.5V9M15.5 4.5L9 11"/></svg></a></li><li><a class="nw" href="#"><span class="rt"><b>War-risk cover for Hormuz calls rises for a second week</b><small>Lloyd’s List · 9h ago</small></span><svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4.5H5.5a1 1 0 00-1 1v9a1 1 0 001 1h9a1 1 0 001-1V12M11 4.5h4.5V9M15.5 4.5L9 11"/></svg></a></li></ul><button type="button" class="tgl" aria-expanded="false">All 5<svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l5 5 5-5"/></svg></button></div></section><section class="sec"><div class="grp spk"><p>Hormuz, tanker transits per day (count)</p><svg viewBox="0 0 300 56" preserveAspectRatio="none" role="img" aria-label="Tanker transits per day fell from about 38 to 29 over the last 14 days"><path d="M0 14L25 12L50 16L75 13L100 18L125 17L150 22L175 26L200 24L225 33L250 38L275 41L300 40" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><circle cx="300" cy="40" r="3.5" fill="#FFD600"/></svg></div></section></div><div class="dp-f"><a class="btn pri" href="RM-Scenarios.dc.html"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="4.5" r="2"/><circle cx="5" cy="15.5" r="2"/><circle cx="15" cy="7" r="2"/><path d="M5 6.5v7M15 9c0 3.5-4 3.2-8.6 5.4"/></svg>Run what-if</a><button type="button" class="btn">Acknowledge</button></div></section><aside class="fl rcard" aria-label="Where it hits"><h2>Gulf Polymer Industries</h2><p>Jebel Ali, UAE. Ships plastic housings through the Strait of Hormuz.</p><div class="kv"><span>Spend</span><b class="num">$700K a year</b></div><div class="kv"><span>Share of spend</span><b class="num">3.4%</b></div></aside><div class="fl mctl" style="right:16px" role="group" aria-label="Map controls"><div class="cap"><div class="seg" role="group" aria-label="Map shape"><button type="button" aria-pressed="false">Globe</button><button type="button" aria-pressed="true">Flat</button></div></div><div class="cap"><button type="button" class="ib" aria-label="Zoom out" title="Zoom out"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10h11"/></svg></button><button type="button" class="ib" aria-label="Zoom in" title="Zoom in"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg></button><span class="sepv" aria-hidden="true"></span><button type="button" class="ib" aria-label="Fit this risk" title="Fit this risk"><svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7V4.5a1 1 0 011-1H7M13 3.5h2.5a1 1 0 011 1V7M16.5 13v2.5a1 1 0 01-1 1H13M7 16.5H4.5a1 1 0 01-1-1V13"/><circle cx="10" cy="10" r="2.2"/></svg></button></div></div></main></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

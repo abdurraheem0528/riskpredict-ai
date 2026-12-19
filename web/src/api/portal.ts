@@ -258,6 +258,7 @@ export type MfaSetupResponse = {
 export type MfaStatusResponse = {
   enabled: boolean;
   mfa_enabled?: boolean;
+  recovery_codes?: string[];
 };
 
 type RawPortalProfile = {
@@ -317,7 +318,7 @@ export function setupMfa(): Promise<MfaSetupResponse> {
 export function verifyMfa(code: string): Promise<MfaStatusResponse> {
   return portalFetch<MfaStatusResponse>('/v1/auth/mfa/verify', {
     method: 'POST',
-    body: { code },
+    body: { code, issue_recovery_codes: true },
   });
 }
 

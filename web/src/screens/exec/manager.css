@@ -1,0 +1,66 @@
+/* The Risk manager in the shared shell (Frame.tsx, mode "manager"; boards RM-Home and RM-Map).
+   The window is the same sidebar and toolbar as the Executive view, but the page is the map's
+   stage: the map (MapRoot, under everything) shows through it, and only a screen's own panels
+   take the pointer, so dragging the empty stage still moves the map. */
+.hx.rm { background:transparent; pointer-events:none }
+.hx.rm .hside, .hx.rm .htb, .hx.rm .tabbar, .hx.rm .shade { pointer-events:auto }
+.hx.rm .hside, .hx.rm .htb { position:relative; z-index:6 }
+.hx.rm .htb { background:#111214 }
+.hx.rm .hmain { background:transparent }
+.hx.rm .ed-view { position:relative; padding:0; overflow:hidden; pointer-events:none; isolation:isolate }
+.hx.rm .ed-view > * { pointer-events:auto }
+.hx.rm .tt { font-size:15px; font-weight:600; line-height:1.2; margin:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+
+/* The data-feeds capsule: green dot when every feed reported, orange when one is late. */
+.hx .feedc { display:inline-flex; align-items:center; gap:8px; height:32px; padding:0 12px; border-radius:16px; background:#2A2B2F; color:#fff;
+  font-size:13px; font-weight:500; white-space:nowrap; text-decoration:none }
+.hx .feedc:hover { background:#3A3B40 }
+.hx .fd { width:8px; height:8px; border-radius:50%; background:#FF9230; flex:none }
+.hx .fd.ok { background:#30D158 }
+
+/* Map screens (Risks, a risk, Scenarios, Sources) keep their panels floating on the stage, as on
+   the boards: the dark sidebar surface, 16px from the stage's edges, rounded, with a hairline. */
+@media (min-width:761px) {
+  .hx.rm .ed-view>.sheet { position:absolute; top:16px; bottom:16px; left:16px; max-height:none; margin:0;
+    background:#17181B; backdrop-filter:none; border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .ed-view>.sheet.right { left:auto; right:16px; width:400px }
+  .hx.rm .ed-view>.side { position:absolute; right:16px; bottom:16px; margin:0; background:#17181B; backdrop-filter:none;
+    border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .ed-view>.side.above { bottom:16px }
+}
+
+/* Page screens (Compliance, Admin): an opaque page over the map, as on their boards. */
+.hx.rm .ed-view>:is(.apage,.cpage) { position:absolute; inset:0; display:block; overflow:auto; overscroll-behavior:contain;
+  height:auto; background:#111214; padding:24px 32px 40px }
+
+@media (max-width:1366px) {
+  .hx.rm .srch { width:32px; padding:0; justify-content:center; gap:0 }
+  .hx.rm .srch span, .hx.rm .srch kbd { display:none }
+}
+@media (max-width:1180px) {
+  .hx .feedc .ft { display:none }
+  .hx .feedc { padding:0 12px }
+}
+@media (max-width:760px) {
+  /* The phone: the stage runs under the tab bar, the toolbar stays on top. */
+  .hx.rm .hmain { grid-template-rows:52px minmax(0,1fr) }
+  .hx.rm .ed-view { padding:0; overflow:hidden }
+  /* The phone's page is a block, so the stage needs its own box or its panels are clipped to nothing. */
+  .hx.rm .ed-view { position:absolute; top:52px; left:0; right:0; bottom:0 }
+  /* RM-Home-phone: the AI panel is a sheet from a third of the way down to the tab bar. */
+  .hx.rm .chat { top:36%; bottom:83px; left:0; right:0; width:auto; height:auto; max-height:none; padding-top:8px;
+    border-radius:20px 20px 0 0; background:#17181B; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+  .hx.rm .chat.full { top:8px }
+  .hx.rm .chat.min { top:auto; height:132px }
+  .hx.rm .chat.start { top:auto; height:auto; max-height:60% }
+  .hx.rm .htb .segc, .hx.rm .htb .exp, .hx.rm .htb .srch, .hx.rm .htb .hib[aria-label^="Copy"] { display:none }
+  .hx .feedc { background:none; padding:0 10px; height:44px }
+  .hx.rm .ed-view>:is(.apage,.cpage) { padding:16px 16px 96px }
+}
+
+/* The panel's app mark is a grey tile with a white glyph on the board, not a white tile. */
+.hx.rm .cglyph { background:#2A2B2F; color:#fff }
+
+/* A side panel's content keeps its inset (workspace.css trims .sbody to 3px for the Executive view). */
+.ed.hx.rm .ed-view>.sheet.right .sbody { padding:20px }
+@media (max-width:760px) { .ed.hx.rm .ed-view>.sheet.right .sbody { padding:8px 16px 20px } }

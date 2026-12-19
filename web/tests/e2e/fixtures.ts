@@ -105,6 +105,10 @@ export { expect };
 
 /** The assistant card opens small; "Brief me on today's risks" opens the briefing (its headline). */
 export async function openBriefing(page: Page) {
-  await page.getByRole('button', { name: 'Brief me on today’s risks' }).click();
-  await expect(page.getByRole('heading', { name: '18 risks touch Kestrel Components.' })).toBeVisible();
+  // The panel opens on the briefing at rest; after a new chat, "Brief me" brings it back.
+  const heading = page.getByRole('heading', { name: '18 risks touch Kestrel Components.' });
+  const brief = page.getByRole('button', { name: 'Brief me on today’s risks' });
+  await expect(heading.or(brief).first()).toBeVisible();
+  if (await brief.isVisible()) await brief.click();
+  await expect(heading).toBeVisible();
 }

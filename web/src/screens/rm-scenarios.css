@@ -1,0 +1,52 @@
+/* Scenarios in the Risk manager (Scenario.tsx, not the Executive view): boards RM-Scenarios,
+   RM-Scenario-result, RM-Scenario-states and RM-Scenarios-phone. The panel floats at the
+   stage's right (manager.css places .sheet.right); the parts come from rm-kit.css. */
+
+/* the risk index: before → after on the left, the level and change on the right */
+.hx.rm .sc-idx { padding:14px 16px; border-radius:14px; background:#1C1D20; display:flex; align-items:center; gap:14px }
+.hx.rm .sc-big { font-size:36px; line-height:1.1; font-weight:700; letter-spacing:-.02em; display:flex; align-items:baseline; gap:10px; margin-top:4px }
+.hx.rm .sc-big .sc-was { color:rgba(235,235,245,.54); font-weight:500; font-size:28px }
+.hx.rm .sc-big i { font-style:normal; color:rgba(235,235,245,.54); font-weight:500; font-size:24px }
+.hx.rm .sc-lv { display:flex; flex-direction:column; gap:3px; font-size:13px; color:rgba(235,235,245,.70); margin-left:auto; align-items:flex-end; white-space:nowrap }
+.hx.rm .sc-lv b { display:flex; align-items:center; gap:6px; color:#fff; font-size:14px; font-weight:600 }
+/* the level name is plain text here, beside its dot */
+.hx.rm .sc-lv .lvl { height:auto; padding:0; background:none !important; color:#fff !important; font-size:14px; line-height:1.2; border-radius:0 }
+
+/* the two headline counts */
+.hx.rm .sc-stat { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.hx.rm .sc-stat>div { padding:12px 14px; border-radius:12px; background:#1C1D20; display:flex; flex-direction:column; gap:2px; min-width:0 }
+.hx.rm .sc-stat b { font-size:20px; line-height:1.2; font-weight:700 }
+.hx.rm .sc-stat small { font-size:12px; color:rgba(235,235,245,.70); line-height:1.35 }
+
+/* before → after on a row */
+.hx.rm .sc-ba { display:flex; align-items:center; gap:6px; font-size:15px; font-weight:700; flex:none }
+.hx.rm .sc-ba>span:first-child { color:rgba(235,235,245,.70); font-weight:500 }
+.hx.rm .sc-ba i { font-style:normal; color:rgba(235,235,245,.54); font-weight:500 }
+.hx.rm .sc-ba .tx-crit { color:#FF4245 } .hx.rm .sc-ba .tx-high { color:#FF9230 } .hx.rm .sc-ba .tx-med { color:#FFD600 } .hx.rm .sc-ba .tx-low { color:#fff }
+
+/* the result and the running state come in gently */
+.hx.rm .sc-pnl .k-b>* { animation:sc-up .22s ease-out both }
+@keyframes sc-up { from { opacity:0; transform:translateY(4px) } to { opacity:1; transform:none } }
+@media (prefers-reduced-motion:reduce) { .hx.rm .sc-pnl .k-b>* { animation:none } }
+
+/* desktop: the board's 400px panel, full height */
+@media (min-width:761px) {
+  .hx.rm .ed-view>.sc-pnl .grab { display:none }
+}
+
+/* phone (RM-Scenarios-phone): a bottom sheet over the map with a grab handle */
+@media (max-width:760px) {
+  /* the stage runs under the 83px tab bar, so the sheet stops at it */
+  .hx.rm .ed-view>.sc-pnl { background:#17181B; backdrop-filter:none; border-radius:20px 20px 0 0; top:auto; left:0; right:0; bottom:83px; width:auto;
+    max-height:62%; box-shadow:0 0 0 1px rgba(84,84,88,.55); padding-top:6px }
+  .hx.rm .sc-pnl .k-h { min-height:48px; padding:4px 8px 8px 16px }
+  .hx.rm .sc-pnl .k-app { display:none }
+  .hx.rm .sc-pnl .k-b { padding:14px 16px 12px; gap:12px }
+  .hx.rm .sc-pnl .k-b h1.k-h2 { font-size:20px }
+  .hx.rm .sc-big { font-size:32px }
+  .hx.rm .sc-big .sc-was { font-size:24px }
+  .hx.rm .sc-pnl .k-btns.one { flex-wrap:wrap }
+  .hx.rm .sc-pnl .k-btns.one .k-btn.pri { flex:1 }
+  .hx.rm .sc-pnl .k-opts { gap:6px }
+  .hx.rm .sc-pnl .k-opt { min-height:50px; padding:8px 10px }
+}

@@ -2,7 +2,7 @@ import type { AnchorHTMLAttributes } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { prefetchRiskDetail, type Entity, type Risk } from '../api/queries';
 import { useSession } from '../app/Session';
-import { levelOf, scoreText } from '../lib/format';
+import { LEVELS, levelOf, scoreText } from '../lib/format';
 import { Link } from '../lib/router';
 import { countryName } from '../map/geo';
 import { money, reachWords, riskStatement, shortAgo, spendOf, storySpend } from './exec/model';
@@ -41,12 +41,16 @@ export function RiskFeedContent({ r, now, spendBy, transitionTitle }: ContentPro
   const statement = riskStatement(r, countryName);
   const spend = storySpend(r, spendBy);
   const reach = `Reaches ${reachWords(r)}${spend ? `, ${money(spend.total, spend.currency)} a year` : ''}`;
+  const lvl = levelOf(r.score);
   return (
     <>
-      <Ring score={r.score} />
+      <Ring score={r.score} size={38} />
       <span className="xf-t">
         <span className="xf-h" title={statement} data-vt-title={transitionTitle ? r.id : undefined}>{statement}</span>
-        <span className="xf-s" title={reach}>{reach}</span>
+        <span className="xf-s" title={`${LEVELS[lvl].name} · ${reach}`}>
+          <i className={`xf-sev lv-${lvl}`} aria-hidden="true" />
+          <span className="xf-lv">{LEVELS[lvl].name} · </span>{reach}
+        </span>
       </span>
       <span className="xf-w tnum">{shortAgo(r.last_seen_at, now)}</span>
     </>

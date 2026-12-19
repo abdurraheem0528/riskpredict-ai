@@ -1,0 +1,20 @@
+/* RM-Empty keeps workspace permissions, provider names and feed health live. */
+.hx.rm .rm-empty-setup {
+  width:min(520px,calc(100% - 32px)); max-height:calc(100% - 48px); overflow:auto;
+  padding:28px; gap:16px; background:#1c1d20; color:#fff; border-radius:14px;
+  border:1px solid #3a3b40; box-shadow:0 16px 36px rgba(0,0,0,.35);
+}
+.hx.rm .rm-empty-setup .h1 { font-size:28px; line-height:1.15; letter-spacing:-.01em }
+.hx.rm .rm-empty-setup :is(.lbl,.body15,.rm-empty-footnote,.t13) { color:rgba(235,235,245,.74) }
+.hx.rm .rm-empty-steps { list-style:none; display:grid; gap:4px; margin:0; padding:0 }
+.hx.rm .rm-empty-steps .st { padding:10px 12px; border-radius:12px; border:0; gap:12px }
+.hx.rm .rm-empty-steps .st[aria-current="step"] { background:#3a3b40 }
+.hx.rm .rm-empty-steps .stn { flex:none; height:24px; width:24px; border-radius:50%; background:#2a2b2f }
+.hx.rm .rm-empty-steps .stn.on { background:#fff; color:#17181b }
+.hx.rm .rm-empty-action { align-self:flex-start; min-height:44px; border-radius:22px; padding-inline:24px }
+.hx.rm .rm-empty-signals { border-radius:12px; background:#1c1d20 }
+@media (max-width:760px) {
+  .hx.rm .rm-empty-setup { padding:20px; max-height:calc(100% - 28px) }
+  .hx.rm .rm-empty-setup .h1 { font-size:24px }
+  .hx.rm .rm-empty-signals { max-width:calc(100% - 24px); left:12px; right:12px }
+}

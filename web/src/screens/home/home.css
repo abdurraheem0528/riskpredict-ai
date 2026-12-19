@@ -1,0 +1,118 @@
+/* The map home in the Risk manager (board RM-Home): marks around the map, all on the stage
+   (.hx.rm .ed-view), which starts right of the sidebar and under the toolbar. Quiet Instrument
+   colours: group #1C1D20, panel #17181B, control #2A2B2F, separator rgba(84,84,88,.55). */
+.mnote {
+  position:absolute; left:16px; top:16px; z-index:3; margin:0; height:36px; display:inline-flex; align-items:center;
+  padding:0 14px; border-radius:18px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55);
+  font-size:13px; font-weight:500; color:#fff; white-space:nowrap; font-variant-numeric:tabular-nums;
+}
+
+.leg {
+  position:absolute; left:16px; bottom:16px; z-index:3; width:316px; box-sizing:border-box; padding:14px 16px 12px;
+  border-radius:14px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55); color:#fff;
+}
+.leg .lgh { margin:0 0 8px; font-size:13px; font-weight:600; line-height:18px }
+.leg .lgbar { display:flex; gap:2px; height:6px }
+.leg .lgbar i { border-radius:1px }
+.leg .lgbar .low { flex:40; background:#8E8E93 }
+.leg .lgbar .med { flex:20; background:#FFD600 }
+.leg .lgbar .high { flex:20; background:#FF9230 }
+.leg .lgbar .crit { flex:20; background:#FF4245 }
+.leg .lgtk { position:relative; display:block; height:16px; margin-top:4px; font-size:11px; color:rgba(235,235,245,.54) }
+.leg .lgtk span { position:absolute; transform:translateX(-50%) }
+.leg .lgtk span:nth-child(1) { left:0; transform:none }
+.leg .lgtk span:nth-child(2) { left:40% }
+.leg .lgtk span:nth-child(3) { left:60% }
+.leg .lgtk span:nth-child(4) { left:80% }
+.leg .lgtk span:nth-child(5) { right:0; transform:none }
+.leg .lgk { list-style:none; margin:10px 0 0; padding:10px 0 0; border-top:.5px solid rgba(84,84,88,.55);
+  display:grid; grid-template-columns:1fr 1fr; gap:8px 12px; font-size:13px; line-height:18px; color:rgba(235,235,245,.7) }
+.leg .lgk li { display:flex; align-items:center; gap:8px }
+.leg .sw { flex:none; display:inline-block; width:12px; height:12px; border-radius:50% }
+.leg .sw.lane { height:2px; width:16px; border-radius:1px; background:rgba(235,235,245,.34) }
+.leg .sw.choke { box-sizing:border-box; border:1.5px dashed #fff; background:transparent }
+.leg .sw.sup { width:10px; height:10px; background:#fff; box-shadow:0 0 0 2px #0E0F11 }
+.leg .sw.risk { width:10px; height:10px; background:#FFD600; box-shadow:0 0 0 3px rgba(255,214,0,.25) }
+.leg .lgf { margin:10px 0 0; padding-top:10px; border-top:.5px solid rgba(84,84,88,.55); font-size:12px; line-height:16px; color:rgba(235,235,245,.54) }
+.leg .lgf a { color:#fff; font-weight:500; text-decoration:none }
+.leg .lgf a:hover { text-decoration:underline }
+
+.hctl { position:absolute; right:432px; bottom:16px; z-index:3; display:flex; gap:8px }
+.hctl .cap { display:flex; align-items:center; height:36px; padding:2px; box-sizing:border-box; border-radius:18px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55) }
+.hctl button { height:32px; min-width:32px; padding:0 12px; border:0; border-radius:16px; background:transparent; color:rgba(235,235,245,.7);
+  font-size:13px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; justify-content:center }
+.hctl button.ic { padding:0; width:32px; color:#fff }
+.hctl button:hover { background:#2A2B2F; color:#fff }
+.hctl .seg button[aria-pressed='true'] { background:#5B5C62; color:#fff }
+.hctl .cvr { width:.5px; height:18px; background:rgba(84,84,88,.55); margin:0 2px }
+.hctl button:focus-visible, .leg a:focus-visible { outline:2px solid #fff; outline-offset:2px }
+
+/* Strait rings by the severity of the open risk there (map/StraitCircles.tsx); red is kept for
+   a strait a what-if closes. */
+.mstrait.lv-low .disc { background:rgba(142,142,147,.22); box-shadow:inset 0 0 0 1.5px #8E8E93 }
+.mstrait.lv-med .disc { background:rgba(255,214,0,.16); box-shadow:inset 0 0 0 1.5px #FFD600 }
+.mstrait.lv-high .disc { background:rgba(255,146,48,.18); box-shadow:inset 0 0 0 1.5px #FF9230 }
+.mstrait.lv-crit .disc { background:rgba(255,66,69,.2); box-shadow:inset 0 0 0 1.5px #FF4245 }
+
+/* The RiskPredict AI panel on the stage: 400 wide (380 at 1500 and under), 16 from each edge. */
+@media (min-width:761px) {
+  .hx.rm .chat { top:16px; right:16px; bottom:16px; width:400px; background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55);
+    -webkit-backdrop-filter:none; backdrop-filter:none }
+  .hx.rm .chat.start { bottom:auto; width:400px; max-height:calc(100% - 32px) }
+  .hx.rm .chat .chl { font-size:24px; line-height:30px }
+  .hx.rm .map-point-details { top:64px; left:16px; background:#1C1D20; box-shadow:0 0 0 .5px rgba(84,84,88,.55); -webkit-backdrop-filter:none; backdrop-filter:none }
+}
+.hx.rm { --primary:#fff; --primary-hover:#fff; --on-primary:#111214; --accent:#fff; --accent-press:#fff }
+@media (max-width:1500px) {
+  .hx.rm .chat, .hx.rm .chat.start { width:380px }
+  .hctl { right:412px }
+}
+@media (max-width:1180px) { .leg { display:none } }
+@media (max-width:760px) {
+  .mnote, .leg { display:none }
+  .hctl { right:12px; bottom:auto; top:12px; flex-direction:column }
+  .hctl .seg { display:none }
+  .hctl .cap { flex-direction:column; height:auto; border-radius:22px }
+  .hctl button.ic { width:44px; height:44px; border-radius:22px }
+  .hctl .cvr { width:18px; height:.5px; margin:2px 0 }
+}
+
+/* Strait chips (board RM-Map): group fill, with the severity dot before the name. */
+.mstrait .schip { background:#1C1D20; -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:0 0 0 .5px rgba(84,84,88,.55); color:#fff; gap:6px }
+.mstrait[class*=' lv-'] .schip::before { content:''; width:8px; height:8px; border-radius:50%; flex:none; background:#8E8E93 }
+.mstrait.lv-med .schip::before { background:#FFD600 }
+.mstrait.lv-high .schip::before { background:#FF9230 }
+.mstrait.lv-crit .schip::before { background:#FF4245 }
+
+/* RiskPredict AI panel, as on the RM-Home boards: a 56px header with the grey app mark, the
+   briefing (headline, lede, body), the risks in one grouped list, "Based on" chips, then the
+   suggestions as one row of chips above the box. Desktop and phone. */
+.hx.rm .chat .chead:not(.mini) { gap:10px; padding:10px 10px 10px 16px; min-height:56px; margin:0; border:0;
+  box-shadow:inset 0 -1px 0 rgba(84,84,88,.55); justify-content:flex-start }
+.hx.rm .chat .cglyph { width:30px; height:30px; border-radius:8px; margin-right:0 }
+.hx.rm .chat .cname { font-size:15px; line-height:19px; font-weight:600 }
+.hx.rm .chat .rp-live.line { font-size:12px; line-height:16px; color:rgba(235,235,245,.70); white-space:nowrap; min-width:0 }
+.hx.rm .chat .rp-live.line span { overflow:hidden; text-overflow:ellipsis }
+.hx.rm .chat .chead .cib { width:32px; height:32px; border-radius:8px; color:rgba(235,235,245,.70) }
+.hx.rm .chat .chead .cib:hover { background:rgba(235,235,245,.08); color:#fff }
+.hx.rm .chat .clog { padding:20px 16px 16px }
+.hx.rm .chat .cbrief { gap:14px }
+.hx.rm .chat .cbrief .chl { font-size:24px; line-height:1.15; letter-spacing:-.01em; padding:0 4px }
+.hx.rm .chat .cbrief .chl2 { margin-top:-6px; font-size:15px; line-height:20px; font-weight:400; color:rgba(235,235,245,.70); padding:0 4px }
+.hx.rm .chat .cbrief > .cbody { font-size:14px; line-height:1.5; color:rgba(235,235,245,.70); padding:0 4px }
+.hx.rm .chat .chint { flex-wrap:wrap; gap:4px 6px; padding:0 4px; font-size:13px; color:rgba(235,235,245,.70) }
+.hx.rm .chat .chint .clink { font-weight:500; color:#fff; text-align:left }
+/* admin.css gives every .acard a card frame; in the panel the group is the only frame */
+.hx.rm .chat .acard { padding:0; margin:0; border:0; background:none; box-shadow:none; gap:8px }
+.hx.rm .chat .agroup { background:#1C1D20; border-radius:14px; padding:4px }
+.hx.rm .chat .agroup > * + * { box-shadow:none; position:relative }
+.hx.rm .chat .agroup > * + *::before { content:''; position:absolute; top:0; right:12px; left:62px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.rm .chat .agroup > * + *:has(.amorerow)::before { left:12px }
+.hx.rm .chat .arow { min-height:58px; padding:8px 12px; gap:12px; border-radius:10px }
+.hx.rm .chat .arow:hover { background:rgba(235,235,245,.07) }
+.hx.rm .chat .ap { font-weight:500 }
+.hx.rm .chat .ctok { padding:0 4px }
+.hx.rm .chat .csugg:not(.rows) { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding:10px 16px 2px; gap:8px }
+.hx.rm .chat .csugg:not(.rows) .csug { flex:none; height:28px; padding:0 11px; border-radius:14px; background:#2A2B2F; color:#fff;
+  font-size:12px; font-weight:500; white-space:nowrap }
+.hx.rm .chat .csugg:not(.rows) .csug:hover { background:#3A3B40 }
