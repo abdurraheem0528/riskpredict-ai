@@ -92,22 +92,7 @@ Read this first if you are picking this work up cold (any person or AI tool). It
 
 Known gaps: the board shows the AI briefing open at rest, the app shows a start card. Light mode in the new shell is not designed. No "$ a year" figure on AI panel risk rows (no data).
 
-### Scenarios and Sources (branch `design/rm-scenarios-sources`)
-
-Shared parts for this area are in `web/src/screens/rm-kit.css` (every class starts `k-`, scoped to `.hx.rm`); each screen adds its own file.
-
-| Board | Status | Notes |
-|---|---|---|
-| RM-Scenarios | Done | `Scenario.tsx` (manager mode only; `?view=executive` untouched), `rm-scenarios.css`. Header with saved what-ifs (clock), 2×2 event cards, choke points as a radio list (suppliers and yearly spend from `sizeStraits`, sea routes from `useLanes`, status from the feed; ones your routes miss sit behind "N more"), severity slider, map note chip top left |
-| RM-Scenario-result | Done | Index before → after with level and change, two count tiles, "Risks that get worse", "Who feels it first" (one row per entity), Run again / Ask RiskPredict AI (opens the AI with a question) / Clear |
-| RM-Scenario-states | Done | Running (bar and skeleton), Run failed (Try again / Pick another), view only, Saved what-ifs list |
-| RM-Scenarios-phone | Done | Same panel as a bottom sheet above the tab bar |
-| RM-Sources, RM-Connection, RM-Upload, RM-Confirm, RM-Sources-phone | Not started | |
-
-Gaps: the choke point rows show the feed's status (Disrupted, On watch, Open), not a risk score; "Who feels it first" shows the risk kind or count, not the route text (the result has no route names); no "Ships go around the Cape" line (the result does not say how ships reroute).
-
-
-Stopped Dec 19 (usage limit). Next: check CI on PR #66 (e2e locators for QuickBooks tile and upload zones were updated), compare Sources/Upload screenshots with design/rm/RM-Sources.dc.html and RM-Upload.dc.html, then start **RM-Confirm** (Confirm.tsx: wide left panel plus a 400px "When you confirm" panel, new rm-confirm.css).
+Layout notes (c5ca543): map labels and strait chips avoid everything listed in `web/src/map/labels.ts` `safeArea` (sidebar `.hside`, top bar `.htb`, AI panel `.chat`, sheets, legend). A new floating panel over the map must use one of those classes or be added there (helper 1 owns that file). Strait chips hide site names they cover (`.slab.uchip`). Executive-view `.chead` rules are scoped to `.cpage`; manager side panels (`.sheet.right .sbody`) get 20px padding from manager.css.
 
 ## Checks
 
@@ -117,7 +102,7 @@ From `web/`:
 npm ci
 npx tsc -b --noEmit      # typecheck
 npx eslint src --quiet   # lint
-npx vitest run           # unit tests (tests/unit/**), 283 passing at 3b05deb
+npx vitest run           # unit tests (tests/unit/**), 283 passing at c5ca543
 npx playwright test      # e2e and screenshots (needs a browser; CI runs it)
 ```
 
@@ -137,3 +122,29 @@ Each helper works on its own branch off `design/rm-shell` and opens a PR into `d
 - New unit tests go in a new file `tests/unit/rm-<area>.test.tsx`; new e2e tests in `tests/e2e/rm-<area>.spec.ts`. In the shared `screens.test.tsx` and `screens.spec.ts`, only change expectations for your own screens.
 - New fixtures go in `tests/fixtures/<area>.ts`; only append to `data.ts`, never reorder or change existing entries.
 - Rebase on `design/rm-shell` before opening or updating a PR. Merging into `design/rm-shell` still needs the owner's yes.
+
+## Where helper 1 stopped (Dec 18, 22:30 UTC)
+
+Done and pushed on `design/rm-shell`:
+- Panel padding and strait labels (c5ca543): `web/src/map/StraitCircles.tsx`, `web/src/map/labels.ts`, `web/src/map/map.css`, `web/src/screens/exec/workspace.css`, `web/src/screens/exec/manager.css`.
+- AI panel opens on the briefing at rest (5aee2c8, 3191feb): `web/src/assistant/ChatPanel.tsx`, tests in `web/tests/unit/assistant.test.tsx`, `web/tests/unit/screens.test.tsx`, `web/tests/e2e/fixtures.ts`.
+- Briefing styled as on RM-Home (a539ab5): rm block at the end of `web/src/screens/home/home.css`. Unit tests pass (283). Not yet checked in a screenshot.
+
+Half-done: nothing uncommitted.
+
+Next, in order:
+1. Look at the screenshot of the styled briefing (desktop and phone) and compare with `design/rm/RM-Home.dc.html` and `RM-Home-phone.dc.html`.
+2. Helper 4: `web/src/screens/admin.css` has a global `.acard` and `web/src/screens/compliance.css` a global `.chead`; scope them to `.apage` and `.cpage` so they stop leaking into the AI panel.
+3. Next boards for helper 1: `RM-Assistant-states`, `RM-Assistant-chat`, `RM-Assistant-history`, then `RM-Map-details`, `RM-Empty`, `RM-Jump`, `RM-Menus`, `RM-Export-share`.
+
+Screenshots: branch `ci/shots-rm` (never merge it) commits PNGs to `shots/`. It could not be deleted from here; delete it on GitHub when done.
+
+## Known e2e failures (CI "screenshots" job at 2eab138: 29 failed, 96 passed)
+
+Unit tests pass; these Playwright tests in `web/tests/e2e/` fail after the redesign and must be fixed (update the test to the new screen, or fix the screen; never skip):
+- `screens.spec.ts` "risk", "risk at a chokepoint", "risk at the limits", "risk near the limits: Hormuz / Cape of Good Hope" (risk detail restyle, 3b05deb)
+- `screens.spec.ts` "executive navigation keeps context and returns to the manager map"
+- `screens.spec.ts` "connect: an accounting tool, then what to read from it" (times out at 2 min)
+- `globe.spec.ts` "the imagery layer is added and its three textures load"
+- the same on tablet and phone. Full list: the job log of the CI "screenshots" check on PR 65.
+Check the latest head first: commits after 2eab138 changed the AI panel (briefing open at rest).

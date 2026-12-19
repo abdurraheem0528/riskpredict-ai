@@ -1,0 +1,53 @@
+/* RM-Confirm: manager-only mapping and preview panels; Executive keeps the existing layout. */
+.hx.rm .ed-view > .rm-confirm-stage { position:absolute; inset:0; overflow:auto; overscroll-behavior:contain; padding:20px 24px 40px; background:#111214 }
+.hx.rm .rm-confirm-grid { max-width:1180px; margin:0 auto; display:grid; grid-template-columns:minmax(0,1fr) 400px; align-items:start; gap:16px }
+.hx.rm .rm-confirm-pane { min-width:0; overflow:hidden; color:#fff; background:#17181B; border-radius:14px; box-shadow:0 0 0 1px rgba(84,84,88,.55) }
+.hx.rm .rm-confirm-head { min-height:52px; display:flex; align-items:center; padding:8px 16px; box-shadow:inset 0 -1px 0 rgba(84,84,88,.55) }
+.hx.rm .rm-confirm-head .sheethead { width:100%; margin:0; padding:0; display:flex; align-items:center }
+.hx.rm .rm-confirm-head .back { min-height:32px; height:32px; padding:0 12px; border-radius:16px; font-size:13px; background:#2A2B2F }
+.hx.rm .rm-confirm-head .back:hover { background:#3A3B40 }
+.hx.rm .rm-confirm-pane .sbody { padding:20px 16px 16px; gap:16px; overflow:visible }
+.hx.rm .rm-confirm-title { padding-inline:4px }
+.hx.rm .rm-confirm-title h1 { margin:0; font-size:24px; line-height:1.15; font-weight:700; letter-spacing:-.01em }
+.hx.rm .rm-confirm-title :is(.body15,.t13) { color:rgba(235,235,245,.70); line-height:1.5 }
+.hx.rm .rm-confirm-pane .sfoot { padding:12px 16px 16px; background:#17181B; backdrop-filter:none; box-shadow:inset 0 1px 0 rgba(84,84,88,.55) }
+.hx.rm .rm-confirm-pane .sfoot::before { display:none }
+.hx.rm .rm-confirm-pane .sfoot .b.plain { background:#2A2B2F; border-radius:22px }
+.hx.rm .rm-confirm-cols { padding:8px; background:#1C1D20; border-radius:14px }
+.hx.rm .rm-confirm-pane .mr { margin:0; padding:10px 12px; grid-template-columns:minmax(0,1fr) minmax(0,196px); min-height:56px }
+.hx.rm .rm-confirm-cols .mr + .mr { box-shadow:none }
+.hx.rm .rm-confirm-cols .mr.need { background:rgba(235,235,245,.06); box-shadow:inset 0 0 0 1.5px rgba(235,235,245,.40) }
+.hx.rm .rm-confirm-pane .mr .sel { min-height:34px; border:0; background:#2A2B2F; color:#fff; border-radius:9px; font-size:13px; width:100%; color-scheme:dark }
+.hx.rm .rm-confirm-pane .mr .sel:focus-visible { outline:2px solid #bbb; outline-offset:2px }
+.hx.rm .rm-confirm-pane .mr .cn { font-size:15px; font-weight:600; overflow-wrap:anywhere }
+.hx.rm .rm-confirm-pane .mr :is(.sm,.cf) { color:rgba(235,235,245,.70); font-size:12px }
+.hx.rm .rm-confirm-pane .mr .cf.need { color:#FF9230; font-weight:600 }
+.hx.rm .rm-confirm-pane .mr .sm { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.hx.rm .rm-confirm-preview-head { flex-direction:column; align-items:flex-start; justify-content:center; gap:2px }
+.hx.rm .rm-confirm-preview-head strong { font-size:15px; font-weight:600 }
+.hx.rm .rm-confirm-preview-head small { font-size:12px; color:rgba(235,235,245,.70) }
+.hx.rm .rm-confirm-preview .k-b { overflow:visible }
+.hx.rm .rm-confirm-preview .k-b .h3 { font-size:22px; line-height:1.2 }
+.hx.rm .rm-confirm-preview .k-b .t13 { color:rgba(235,235,245,.70) }
+.hx.rm .rm-confirm-map { height:190px; overflow:hidden; border-radius:12px; background:#11161c }
+.hx.rm .rm-confirm-map svg { width:100%; height:100%; display:block }
+.hx.rm .rm-confirm-map .rm-confirm-land { fill:#242930; stroke:#373e48; stroke-width:.7 }
+.hx.rm .rm-confirm-map .rm-confirm-pin { fill:#b7d4ff; stroke:#77a9f7; stroke-width:1.4 }
+.hx.rm .rm-confirm-map .rm-confirm-pin circle:first-child { fill:#5376a5; fill-opacity:.32 }
+.hx.rm .rm-confirm-rows .k-row { min-height:52px }
+.hx.rm .rm-confirm-more { width:calc(100% - 16px); margin:0 8px 8px; min-height:36px }
+.hx.rm .rm-confirm-preview .fr { gap:6px; padding:8px; border-radius:8px; background:#1C1D20; align-items:flex-start }
+.hx.rm .rm-confirm-preview .fr > :last-child { white-space:normal !important; overflow-wrap:anywhere }
+
+@media (max-width:1050px) {
+  .hx.rm .rm-confirm-grid { grid-template-columns:minmax(0,1fr) }
+}
+@media (max-width:760px) {
+  .hx.rm .ed-view > .rm-confirm-stage { bottom:83px; padding:12px 12px 20px }
+  .hx.rm .rm-confirm-pane .sbody { padding:16px 12px }
+  .hx.rm .rm-confirm-pane .mr { padding-inline:8px; grid-template-columns:minmax(0,1fr) minmax(116px,45%); gap:8px }
+  .hx.rm .rm-confirm-pane .mr .sel { min-height:42px }
+}
+@media (max-width:359px) {
+  .hx.rm .rm-confirm-pane .mr { grid-template-columns:minmax(0,1fr) }
+}
