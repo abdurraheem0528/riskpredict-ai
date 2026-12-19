@@ -125,7 +125,7 @@ describe('cards: drawn from the card data', () => {
     );
     boot();
     await userEvent.type(await screen.findByRole('textbox', { name: 'Your question' }), 'Why is Bab el-Mandeb at 61?{Enter}');
-    const card = (await within(log()).findAllByRole('list', { name: 'Risks' })).at(-1)!.closest('.acard') as HTMLElement;
+    const card = await within(log()).findByRole('article', { name: 'Risk answer' });
     expect(within(card).getByRole('img', { name: 'Score 61 of 100, High' })).toBeInTheDocument();
     expect(card.textContent).not.toMatch(/99|90|12 routes/);
   });
@@ -138,7 +138,7 @@ describe('the chat panel', () => {
     expect(sourceTokens(briefing().sources)).toEqual(['3 news reports', 'Suppliers sheet']);
   });
 
-  it('shows the question at once, then "Checking your data…", then the answer and its suggestions', async () => {
+  it('shows the question at once, then "Checking your data", then the answer and its suggestions', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     server.use(
@@ -153,13 +153,13 @@ describe('the chat panel', () => {
     boot();
     await userEvent.click(await screen.findByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }));
     expect(within(log()).getByText('Why is Bab el-Mandeb at 61?')).toBeInTheDocument();
-    expect(screen.getByText('Checking your data…')).toBeInTheDocument();
+    expect(screen.getByText('Checking your data')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled();
     expect(composer()).toHaveFocus();
     release();
     expect(await screen.findByText(/two recent reports describe attacks/)).toBeInTheDocument();
-    expect(screen.queryByText('Checking your data…')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('group', { name: 'Suggestions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
+    expect(screen.queryByText('Checking your data')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Follow-up questions' })).getByRole('button', { name: 'What if Bab el-Mandeb closes for a month?' })).toBeInTheDocument();
   });
 
   it('Shift+Enter makes a new line; a counter shows after 900 characters', async () => {
