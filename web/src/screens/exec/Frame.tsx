@@ -243,7 +243,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
         </div>
         <div className="tg3">
           {manager && <FeedChip broken={broken} />}
-          <button type="button" className="srch" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
+          <button type="button" className="srch" aria-label="Ask or search" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">
             <Glyph name="search" size={15} /><span>Ask or search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <button type="button" className="hib srch-ic" aria-label="Ask or search" onClick={onJump}><Glyph name="search" /></button>

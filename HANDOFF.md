@@ -167,3 +167,7 @@ hit targets, two ambiguous phone Assistant menus, and one missing globe imagery 
 ## Manager menus, export and share
 
 The manager sidebar displays live unread-alert counts and preserves workspace/role behavior. Its toolbar supports local CSV and HTML slides and a browser print/save-to-PDF action. No external exports or unsupported native deck formats are promised. Clipboard success uses the existing toast, with selectable text when clipboard permission is unavailable. Executive actions are unchanged. This draft is based on the passing browser stabilization and does not alter or merge other drafts.
+
+## Map details, empty workspace, and Jump to
+
+The manager map shows one detail at a time. Jump results use known workspace risks/entities and live feed chokepoints; the Places and Pages actions open that actual detail or a properly seeded what-if without running it. The Ask result deliberately sends only on activation. The toolbar control has an explicit name on compact layouts. New-workspace steps preserve source permissions, actual provider availability, and the existing mapping review. Desktop and phone fixture flows exercised real navigation; no new route data or sample values are shipped.
