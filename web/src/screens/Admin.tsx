@@ -822,7 +822,7 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
         channel,
         subject: tplSubject.trim(),
         body: tplBody,
-        active: tplActive,
+        ...(manager ? {} : { active: tplActive }),
       }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: [ws, 'admin', 'templates'] });
@@ -963,10 +963,10 @@ function AlertsSection({ ws, userName, manager = false }: { ws: string; userName
               {[['Risk title', '{{risk_name}}'], ['Score', '{{score}}'], ['Recipient', '{{user_name}}']].map(([label, token]) =>
                 <button key={token} type="button" className="p-chip" onClick={() => setTplBody((body) => body + (body && !body.endsWith(' ') ? ' ' : '') + token)}>{label}</button>)}
             </div>}
-            <label className="acheck">
+            {!manager && <label className="acheck">
               <input type="checkbox" checked={tplActive} onChange={(e) => setTplActive(e.target.checked)} />
               <span>Template active</span>
-            </label>
+            </label>}
             <div className="aactions">
               <button
                 type="button"
@@ -1343,6 +1343,10 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
             onChange={(e) => setActionFilter(e.target.value)}
           >
             <option value="">All actions</option>
+            {manager ? Array.from(new Set([
+              'admin.role_changed', 'admin.user_status', 'admin.thresholds_updated', 'admin.template_saved', 'admin.security_updated',
+              ...logs.map((entry) => entry.action), ...(actionFilter ? [actionFilter] : []),
+            ])).sort().map((action) => <option key={action} value={action}>{action}</option>) : <>
             <option value="user.role_updated">user.role_updated</option>
             <option value="user.status_updated">user.status_updated</option>
             <option value="thresholds.updated">thresholds.updated</option>
@@ -1350,6 +1354,7 @@ function AuditSection({ ws, manager = false }: { ws: string; manager?: boolean }
             <option value="security.policy_updated">security.policy_updated</option>
             <option value="mfa.enabled">mfa.enabled</option>
             <option value="mfa.disabled">mfa.disabled</option>
+            </>}
           </select>
         </div>
 

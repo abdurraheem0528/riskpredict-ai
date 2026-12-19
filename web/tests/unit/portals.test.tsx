@@ -201,6 +201,12 @@ describe('portals', () => {
     expect(await screen.findByRole('heading', { name: 'Roles and permissions' })).toBeInTheDocument();
     expect(screen.getByText(/Executive is view only everywhere/)).toBeInTheDocument();
 
+    await userEvent.click(nav.getByRole('button', { name: 'Alerts' }));
+    expect(await screen.findByRole('heading', { name: 'Alert thresholds and templates' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: 'SMS' }));
+    expect(screen.getByRole('tab', { name: 'SMS' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('checkbox', { name: 'Template active' })).not.toBeInTheDocument();
+
     await userEvent.click(nav.getByRole('button', { name: 'Security' }));
     expect(await screen.findByRole('heading', { name: 'Security' })).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Set up 2FA Authenticator' }));
@@ -210,6 +216,7 @@ describe('portals', () => {
     await userEvent.click(nav.getByRole('button', { name: 'Audit' }));
     expect(await screen.findByRole('heading', { name: 'Audit trail' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export CSV' })).toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Filter by action' })).getByRole('option', { name: 'admin.security_updated' })).toBeInTheDocument();
     expect((await screen.findAllByText('security.policy_updated')).length).toBeGreaterThan(0);
   });
 
