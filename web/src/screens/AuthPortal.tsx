@@ -92,6 +92,7 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
   // MFA challenge state
   const [mfaRequired, setMfaRequired] = useState(false);
   const [mfaCode, setMfaCode] = useState('');
+  const [useRecovery, setUseRecovery] = useState(false);
   const mfaInputRef = useRef<HTMLInputElement>(null);
 
   // Forgot-password 2-step state
@@ -321,21 +322,26 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
               {mfaRequired && (
                 <div className="ap-mfa-box">
                   <div className="field">
-                    <label htmlFor="mfa-code">Authentication code</label>
+                    <label htmlFor="mfa-code">{useRecovery ? 'Recovery code' : 'Authentication code'}</label>
                     <input
                       ref={mfaInputRef}
                       id="mfa-code"
                       className="inp"
                       type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={8}
-                      placeholder="000000"
+                      inputMode={useRecovery ? 'text' : 'numeric'}
+                      autoComplete={useRecovery ? 'off' : 'one-time-code'}
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={useRecovery ? 32 : 8}
+                      placeholder={useRecovery ? 'Paste a saved recovery code' : '000000'}
                       value={mfaCode}
                       onChange={(e) => setMfaCode(e.target.value)}
                     />
-                    <span className="t12">Enter the six digits from your authenticator app.</span>
+                    <span className="t12">{useRecovery ? 'Each saved recovery code can be used once.' : 'Enter the six digits from your authenticator app.'}</span>
                   </div>
+                  <button className="b plain" type="button" onClick={() => { setMfaCode(''); setUseRecovery(!useRecovery); mfaInputRef.current?.focus(); }}>
+                    {useRecovery ? 'Use authenticator instead' : 'Use a recovery code instead'}
+                  </button>
                 </div>
               )}
 
@@ -349,7 +355,7 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
               <button
                 type="submit"
                 className="b pri ap-submit"
-                disabled={busy || !email || !password || (mfaRequired && mfaCode.trim().length < 6)}
+                disabled={busy || !email || !password || (mfaRequired && !(useRecovery ? /^[A-Za-z0-9_-]{24}$/ : /^\d{6}$/).test(mfaCode.trim()))}
               >
                 {busy && <span className="spin" />}
                 Sign in

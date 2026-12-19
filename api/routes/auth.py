@@ -67,7 +67,7 @@ class SignUp(BaseModel):
 class SignIn(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
-    mfa_code: str | None = Field(default=None, max_length=16)
+    mfa_code: str | None = Field(default=None, max_length=32)
 
 
 class RefreshBody(BaseModel):
@@ -102,6 +102,7 @@ class ResetPasswordBody(BaseModel):
 
 class MfaCodeBody(BaseModel):
     code: str = Field(min_length=1, max_length=16)
+    issue_recovery_codes: bool = False
 
 
 class MfaDisableBody(BaseModel):
@@ -255,15 +256,6 @@ def sign_in(body: SignIn, request: Request, st: StateDep) -> dict:
         raise unauthenticated("too many failed sign-ins; try again in 15 minutes", code="account_locked")
     ok = auth.verify_password(found["password_hash"], body.password) and not found["disabled"]
     uid = found["user_id"]
-    if ok:
-        with st.db.tx() as conn:
-            mfa = conn.execute("SELECT secret_enc, enabled FROM biz.auth_mfa_for_user(%s)", (uid,)).fetchone()
-        if mfa is not None and mfa["enabled"]:
-            if not (body.mfa_code and body.mfa_code.strip()):
-                raise unauthenticated("multi-factor authentication code required", code="mfa_required")
-            secret = _decrypt_mfa_secret(st, uid, mfa["secret_enc"])
-            if not auth.verify_totp(secret, body.mfa_code):
-                raise unauthenticated("invalid multi-factor authentication code", code="invalid_mfa_code")
     with st.db.tx() as conn:
         set_user(conn, uid)
         if not ok:
@@ -275,6 +267,26 @@ def sign_in(body: SignIn, request: Request, st: StateDep) -> dict:
                 {"n": LOCK_AFTER, "lock": LOCK_FOR, "uid": uid},
             )
         else:
+            # The primary credential has already been verified. Recovery consumption and
+            # session creation share a transaction, so a code can authorize at most one session.
+            conn.execute("SELECT id FROM biz.users WHERE id = %s FOR UPDATE", (uid,))
+            mfa = conn.execute(
+                "SELECT secret_enc, enabled FROM biz.mfa_settings WHERE user_id = %s FOR UPDATE", (uid,)
+            ).fetchone()
+            if mfa is not None and mfa["enabled"]:
+                if not (body.mfa_code and body.mfa_code.strip()):
+                    raise unauthenticated("multi-factor authentication code required", code="mfa_required")
+                secret = _decrypt_mfa_secret(st, uid, mfa["secret_enc"])
+                if not auth.verify_totp(secret, body.mfa_code):
+                    digest = auth.recovery_digest(body.mfa_code)
+                    used = None if digest is None else conn.execute(
+                        "UPDATE biz.mfa_settings SET recovery_hashes = array_remove(recovery_hashes, %s::bytea),"
+                        " updated_at = now() WHERE user_id = %s AND enabled"
+                        " AND %s::bytea = ANY(recovery_hashes) RETURNING user_id",
+                        (digest, uid, digest),
+                    ).fetchone()
+                    if used is None:
+                        raise unauthenticated("invalid multi-factor authentication code", code="invalid_mfa_code")
             new_hash = auth.hash_password(body.password) if auth.needs_rehash(found["password_hash"]) else None
             urow = conn.execute(
                 "UPDATE biz.users SET failed_sign_in_count = 0, locked_until = NULL, last_sign_in_at = now(),"
@@ -486,18 +498,22 @@ def reset_password(body: ResetPasswordBody, request: Request, st: StateDep) -> d
 
 
 @router.post("/v1/auth/mfa/setup")
-def mfa_setup(ctx: UserCtx) -> dict:
+def mfa_setup(ctx: UserCtx, response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
     secret = auth.generate_totp_secret()
     secret_enc = _encrypt_mfa_secret(ctx.state, ctx.user_id, secret)
     with ctx.user_tx() as conn:
-        urow = conn.execute("SELECT email FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
-        conn.execute(
+        urow = conn.execute("SELECT email FROM biz.users WHERE id = %s FOR UPDATE", (ctx.user_id,)).fetchone()
+        pending = conn.execute(
             "INSERT INTO biz.mfa_settings (user_id, secret_enc, enabled, verified_at, updated_at)"
             " VALUES (%s, %s, false, NULL, now())"
             " ON CONFLICT (user_id) DO UPDATE"
-            " SET secret_enc = EXCLUDED.secret_enc, enabled = false, verified_at = NULL, updated_at = now()",
+            " SET secret_enc = EXCLUDED.secret_enc, verified_at = NULL, recovery_hashes = '{}', updated_at = now()"
+            " WHERE NOT mfa_settings.enabled RETURNING user_id",
             (ctx.user_id, secret_enc),
-        )
+        ).fetchone()
+        if pending is None:
+            raise conflict("Two-factor authentication is already enabled", code="mfa_already_enabled")
     return {
         "secret": secret,
         "otpauth_uri": auth.totp_uri(secret, urow["email"]),
@@ -506,24 +522,33 @@ def mfa_setup(ctx: UserCtx) -> dict:
 
 
 @router.post("/v1/auth/mfa/verify")
-def mfa_verify(body: MfaCodeBody, ctx: UserCtx) -> dict:
+def mfa_verify(body: MfaCodeBody, ctx: UserCtx, response: Response) -> dict:
+    response.headers["Cache-Control"] = "no-store"
     with ctx.user_tx() as conn:
-        row = conn.execute("SELECT secret_enc FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,)).fetchone()
+        conn.execute("SELECT id FROM biz.users WHERE id = %s FOR UPDATE", (ctx.user_id,))
+        row = conn.execute("SELECT secret_enc, enabled FROM biz.mfa_settings WHERE user_id = %s FOR UPDATE", (ctx.user_id,)).fetchone()
         if row is None:
             raise bad_request("MFA setup has not been started", code="mfa_not_configured")
+        if row["enabled"]:
+            raise conflict("Two-factor authentication is already enabled", code="mfa_already_enabled")
         secret = _decrypt_mfa_secret(ctx.state, ctx.user_id, row["secret_enc"])
         if not auth.verify_totp(secret, body.code):
             raise bad_request("invalid authenticator code", code="invalid_mfa_code")
+        codes, hashes = auth.new_mfa_recovery_codes() if body.issue_recovery_codes else ([], [])
         conn.execute(
-            "UPDATE biz.mfa_settings SET enabled = true, verified_at = now(), updated_at = now() WHERE user_id = %s",
-            (ctx.user_id,),
+            "UPDATE biz.mfa_settings SET enabled = true, recovery_hashes = %s::bytea[],"
+            " verified_at = now(), updated_at = now() WHERE user_id = %s",
+            (hashes, ctx.user_id),
         )
-    return {"enabled": True}
+    return {"enabled": True, **({"recovery_codes": codes} if codes else {})}
 
 
 @router.post("/v1/auth/mfa/disable")
 def mfa_disable(ctx: UserCtx, body: MfaDisableBody | None = None) -> dict:
+    if body is None or not (body.password or body.code):
+        raise unauthenticated("Confirm your password or authenticator code", code="mfa_confirmation_required")
     with ctx.user_tx() as conn:
+        conn.execute("SELECT id FROM biz.users WHERE id = %s FOR UPDATE", (ctx.user_id,))
         if body is not None and body.code:
             row = conn.execute("SELECT secret_enc FROM biz.mfa_settings WHERE user_id = %s", (ctx.user_id,)).fetchone()
             if row is not None:

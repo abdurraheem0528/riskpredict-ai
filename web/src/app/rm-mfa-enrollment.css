@@ -1,0 +1,14 @@
+.rm-mfa-scrim { position:fixed; z-index:32; pointer-events:auto }
+.rm-mfa-dialog.card { z-index:33; pointer-events:auto; padding:20px 24px; gap:12px; width:min(440px,calc(100% - 24px)); max-height:calc(100dvh - 32px); overflow:auto; border-radius:16px }
+.rm-mfa-dialog header { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.rm-mfa-dialog h2 { margin:0; font-size:20px; line-height:1.25 }
+.rm-mfa-dialog p { margin:0; font-size:14px; line-height:1.45 }
+.rm-mfa-dialog .rm-mfa-step { color:var(--tx2); font-size:13px }
+.rm-mfa-dialog form { display:flex; flex-direction:column; gap:12px }
+.rm-mfa-dialog .rm-mfa-qr { align-self:center; background:#fff; border-radius:10px }
+.rm-mfa-dialog .rm-mfa-key, .rm-mfa-dialog .rm-mfa-codes { font-family:ui-monospace,monospace; letter-spacing:.015em }
+.rm-mfa-dialog .rm-mfa-codes { list-style:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding:0; margin:0 }
+.rm-mfa-dialog .rm-mfa-codes li { padding:6px; overflow-wrap:anywhere; border-radius:6px; background:var(--fill); font-size:12px }
+.rm-mfa-dialog .rm-mfa-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px }
+.rm-mfa-dialog :is(button,input):focus-visible { outline:2px solid var(--ink); outline-offset:2px }
+@media(max-width:480px) { .rm-mfa-dialog.card { padding:18px; } .rm-mfa-dialog .b { min-height:44px } }

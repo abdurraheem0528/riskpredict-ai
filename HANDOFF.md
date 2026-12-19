@@ -163,3 +163,7 @@ hit targets, two ambiguous phone Assistant menus, and one missing globe imagery 
   actual imagery layer, not the zoom-filtered country-label source.
 - Verification: use the full ci-web screenshot matrix on this stabilization draft, not a green
   unit check or an earlier #65 result. No board or production deployment is included here.
+
+## Two-factor enrollment and recovery
+
+This isolated auth draft shows the local QR/manual key, verifies the authenticator, then shows only real recovery codes issued at enrollment. Existing clients do not request codes. Recovery stays a second factor with the password, is consumed once, and is stored only as digests. Apply migration 092 first before any eventual API rollout, then update the web app. No live auth changes, migration or deployment were made here.
