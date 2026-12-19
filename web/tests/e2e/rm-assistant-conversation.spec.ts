@@ -84,3 +84,15 @@ test('opening the phone Ask tab does not send the navigation marker', async ({ p
   await expect(panel.getByRole('log')).not.toContainText('These are the risks that touch you most.');
   expect(sends).toEqual([]);
 });
+
+test('an explicit question from another screen is sent once and keeps its reply when the URL clears', async ({ page }) => {
+  const question = 'Which data is this from?';
+  const sends: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url() === `${API}/v1/assistant/messages`) sends.push(r.postDataJSON().text); });
+  await page.goto(`/dashboard?ask=${encodeURIComponent(question)}`);
+  const log = page.getByRole('log', { name: 'Conversation' });
+  await expect(log.getByText(question, { exact: true })).toBeVisible();
+  await expect(log.getByText('9 of 10 feeds live')).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(sends).toEqual([question]);
+});

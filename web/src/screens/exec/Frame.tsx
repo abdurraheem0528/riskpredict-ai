@@ -250,7 +250,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
           <ExportAction label={manager ? 'Export brief' : 'Export…'} />
         </div>
       </header>
-      <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + active + workspace.id}>{children}</div>
+      <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + navActive + workspace.id}>{children}</div>
     </div>
     <nav className="tabbar" aria-label="Sections">
       {TABS[mode].map((key) => {
