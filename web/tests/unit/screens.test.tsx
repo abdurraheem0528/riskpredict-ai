@@ -80,11 +80,13 @@ describe('screens', () => {
   it('opens the feed status list without starting source setup', async () => {
     server.use(...handlers('new'));
     boot('/dashboard');
-    await userEvent.click(await screen.findByRole('link', { name: /Open data feeds$/ }));
-    const panel = await screen.findByRole('complementary', { name: 'Data feeds' });
+    await userEvent.click(await screen.findByRole('button', { name: /^Data feeds:/ }));
+    const panel = await screen.findByRole('dialog', { name: 'Data feeds' });
+    expect(window.location.pathname).toBe('/dashboard');
     expect(await within(panel).findByText('NewsData')).toBeInTheDocument();
     expect(within(panel).getByText(/Rate limited/)).toBeInTheDocument();
-    await userEvent.click(within(panel).getByRole('button', { name: 'Workspace sources' }));
+    await userEvent.click(within(panel).getByRole('link', { name: 'Workspace sources' }));
+    expect(window.location.pathname).toBe('/connect');
     expect(await screen.findByRole('heading', { name: 'Connect a source' })).toBeInTheDocument();
   });
 

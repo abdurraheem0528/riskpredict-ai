@@ -55,6 +55,8 @@ test.describe('a new workspace', () => {
     await shot(page, 'rm-new-workspace', info.project.name);
     await setup.getByRole('button', { name: 'Connect a source' }).click();
     await expect(page).toHaveURL(/\/connect$/);
-    await expect(page.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+    const content = page.locator('#hx-main');
+    await expect(content.getByRole('heading', { name: 'Sources', exact: true })).toBeVisible();
+    await expect(content.getByRole('heading', { name: 'Connect a source', exact: true })).toBeVisible();
   });
 });
