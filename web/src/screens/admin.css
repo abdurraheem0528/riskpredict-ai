@@ -173,7 +173,7 @@
   color: var(--tx2);
 }
 
-.acard {
+.apage .acard {
   background: var(--solid);
   border-radius: var(--r-sheet);
   box-shadow: 0 0 0 1px var(--rule);
@@ -183,7 +183,7 @@
   gap: 14px;
 }
 
-.acard-head {
+.apage .acard-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -191,7 +191,7 @@
   gap: 10px;
 }
 
-.acard-head h3 {
+.apage .acard-head h3 {
   margin: 0;
   font-size: 15px;
   line-height: 20px;

@@ -1,0 +1,30 @@
+/* RM-Jump is rendered beside, rather than inside, the Risk Manager frame. */
+.palette.rm-jump {
+  width:640px; max-width:calc(100% - 32px); max-height:calc(100dvh - 130px);
+  border:1px solid #45464a; border-radius:16px; background:#1c1d20; color:#fff;
+  box-shadow:0 20px 48px rgba(0,0,0,.5);
+}
+.palette .jump-dismiss { display:inline-flex; align-items:center; gap:4px; min-height:36px; border:0; color:inherit; background:transparent; cursor:pointer }
+.palette .jump-dismiss:focus-visible { outline:2px solid currentColor; outline-offset:1px; border-radius:6px }
+.rm-jump .ph, .rm-jump .mh { color:rgba(235,235,245,.74) }
+.rm-jump .ph input { color:#fff }
+.rm-jump .ph input::placeholder { color:rgba(235,235,245,.62) }
+.rm-jump .pl { padding:4px 6px; overscroll-behavior:contain }
+.rm-jump .mi { min-height:48px; padding:6px 10px; gap:12px; border-radius:10px; color:#fff }
+.rm-jump .mi[aria-selected='true'] { background:#2a2b2f; color:#fff }
+.rm-jump .mi > svg { color:rgba(235,235,245,.74); flex:none }
+.rm-jump .mt > span { font-weight:500 }
+.rm-jump .mt > small { color:rgba(235,235,245,.72) }
+.rm-jump mark { color:inherit; background:none; font-weight:700; text-decoration:underline; text-underline-offset:2px }
+.rm-jump .pill { white-space:nowrap }
+.rm-jump .jump-keys { display:flex; align-items:center; gap:16px; min-height:44px; padding:6px 16px; border-top:1px solid #3a3b40; font-size:12px; color:rgba(235,235,245,.72) }
+.rm-jump .jump-keys span { display:inline-flex; align-items:center; gap:5px }
+.rm-jump .jump-keys kbd { padding:2px 5px; border:1px solid #45464a; border-radius:4px; color:#fff }
+@media (max-width:760px) {
+  .palette.rm-jump { top:12px; max-height:min(72dvh,calc(100dvh - 48px)); max-width:calc(100% - 24px) }
+  .rm-jump .jump-keys, .palette .jump-dismiss .kbd { display:none }
+  .palette .jump-dismiss { min-width:44px; min-height:44px; justify-content:center }
+}
+@media (max-width:760px) {
+  .hx.rm .htb .tg3 .srch-ic { display:grid; min-width:44px; min-height:44px; place-items:center }
+}

@@ -17,15 +17,20 @@ test('the imagery layer is added and its three textures load', async ({ page }) 
     if (m) loaded.set(m[1], r.status());
   });
   await page.goto('/dashboard');
-  await openBriefing(page);
-  // 'on' once the custom layer is on the map and the day texture is drawn
+  // Wait first for the slow software-rendered layer: the map and briefing load
+  // concurrently. Both assertions still run at the initial overview zoom.
   await expect(page.locator('.mapbox[data-imagery="on"]')).toBeAttached({ timeout: 60_000 });
+  await openBriefing(page);
   await expect.poll(() => [...loaded.entries()].sort(), { timeout: 30_000 }).toEqual([
     ['day.jpg', 200],
     ['night.jpg', 200],
     ['water.png', 200],
   ]);
-  await expect(page.locator('.maplibregl-ctrl-attrib')).toContainText('Imagery: NASA Earth Observatory (Blue Marble, Black Marble)');
+  // Text in the DOM is not enough: a user must actually be able to read the
+  // credit at the initial overview zoom, even before country labels appear.
+  const credit = page.locator('.maplibregl-ctrl-attrib[open] .maplibregl-ctrl-attrib-inner');
+  await expect(credit).toBeVisible();
+  await expect(credit).toContainText('Imagery: NASA Earth Observatory (Blue Marble, Black Marble)');
 });
 
 test('with the imagery off, the vector globe stays and nothing is fetched', async ({ page }) => {
