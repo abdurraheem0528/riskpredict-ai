@@ -41,9 +41,8 @@ function style(proj: Projection): StyleSpecification {
       oceans: { type: 'geojson', data: OCEANS },
       borders: { type: 'geojson', data: EMPTY },
       coast: { type: 'geojson', data: EMPTY },
-      // Country names over the satellite imagery. The imagery's credit rides on this source, so
-      // the attribution shows it exactly while the imagery (and so this layer) is shown.
-      clabels: { type: 'geojson', data: EMPTY, attribution: IMAGERY_CREDIT },
+      // Country labels start at zoom 1.6; the imagery credit is independent of label visibility.
+      clabels: { type: 'geojson', data: EMPTY },
     },
     layers: [
       { id: 'sea', type: 'background', paint: { 'background-color': seaPaint(P) as never } },
@@ -186,7 +185,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
             ...(start ? { center: start.center, zoom: start.zoom } : { bounds: WORLD, fitBoundsOptions: { padding: 0 } }),
             minZoom: 0.4,
             maxZoom: 17, // street level: the OpenFreeMap tiles (./tiles) carry the detail
-            attributionControl: { compact: false },
+            attributionControl: false,
             dragRotate: false,
             pitchWithRotate: false,
             touchPitch: false,
@@ -203,6 +202,18 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
         map.touchZoomRotate.disableRotation();
         map.keyboard.disableRotation();
         const m = map;
+        // Imagery is a custom WebGL layer, not a MapLibre source. Tie its credit
+        // to the layer state, even below the zoom where country labels appear.
+        let credit = new lib.AttributionControl({ compact: false });
+        let creditedImagery = false;
+        m.addControl(credit);
+        const updateImageryCredit = (on: boolean) => {
+          if (creditedImagery === on || cancelled) return;
+          creditedImagery = on;
+          m.removeControl(credit);
+          credit = new lib.AttributionControl({ compact: false, customAttribution: on ? IMAGERY_CREDIT : undefined });
+          m.addControl(credit);
+        };
 
         // Base geometry: land, and borders and coastlines split out of the same polygons.
         const countries = fetch('/map/countries.geojson').then((r) => (r.ok ? (r.json() as Promise<FeatureCollection<Polygon | MultiPolygon>>) : null)).catch(() => null);
@@ -251,6 +262,7 @@ export function MapRoot({ children, veil = false }: { children?: ReactNode; veil
               if (cancelled) return;
               const im = createImagery(m, (s) => {
                 imagery = s;
+                updateImageryCredit(s === 'on');
                 el.setAttribute('data-imagery', s);
                 if (s !== 'on') return;
                 const c = allCentroids();

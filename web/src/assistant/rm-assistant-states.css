@@ -1,0 +1,68 @@
+/* RM-Assistant-states: the live manager conversation, not a gallery of sample answers. */
+.hx.rm .chat .cuser { max-width:92% }
+.hx.rm .chat .cuser p {
+  padding:9px 14px; border-radius:16px 16px 4px 16px;
+  background:#3a3b40; color:#fff; font-size:14px; line-height:1.4;
+}
+.hx.rm .chat .pending { gap:6px; padding-inline:4px }
+.hx.rm .chat .pending .cbody { align-items:center; gap:8px; font-size:14px; color:rgba(235,235,245,.70) }
+.hx.rm .chat .pending .csec { margin:0; color:rgba(235,235,245,.70) }
+.hx.rm .chat .dots { gap:3px }
+.hx.rm .chat .dots i { width:5px; height:5px }
+.hx.rm .chat .cerror-note {
+  display:flex; align-items:flex-start; gap:10px; padding:12px;
+  border-radius:12px; background:#1c1d20; color:#fff;
+}
+.hx.rm .chat .cerror-note > svg { flex:none; margin-top:1px }
+.hx.rm .chat .cerror-note .cbody { font-size:14px; line-height:1.4 }
+.hx.rm .chat .cretry {
+  margin-top:8px; min-height:32px; padding:0 16px; border:0; border-radius:16px;
+  background:#2a2b2f; color:#fff; font-family:inherit; font-size:13px; font-weight:600; cursor:pointer;
+}
+.hx.rm .chat .cretry:hover:not(:disabled) { background:#3a3b40 }
+.hx.rm .chat .cretry:disabled { opacity:.55; cursor:default }
+.hx.rm .chat .ccomp {
+  gap:8px; align-items:center; min-height:44px; margin:12px 16px 16px;
+  padding:4px 6px 4px 4px; border-radius:12px; background:#2a2b2f; box-shadow:none;
+}
+.hx.rm .chat .ccomp:focus-within { box-shadow:0 0 0 2px rgba(235,235,245,.6) }
+.hx.rm .chat .cinput textarea { font-size:14px; line-height:20px }
+.hx.rm .chat .csend { width:32px; height:32px; border-radius:50%; background:#3a3b40; color:rgba(235,235,245,.54) }
+.hx.rm .chat .csend.on { color:#000; background:#fff }
+.hx.rm .chat .csend.countdown { width:auto; min-width:32px; padding:0 10px; border-radius:16px; color:rgba(235,235,245,.7) }
+.hx.rm .chat.start .ccomp { padding-left:14px; margin:0 12px 6px }
+.hx.rm .chat.start .csugg { overflow:auto }
+.hx.rm .chat.start .csug { min-height:40px; height:auto; white-space:normal }
+.hx.rm .chat.start .chead.mini { flex-flow:row; justify-content:space-between; gap:8px; padding:12px 12px 10px 16px }
+.hx.rm .copen { top:16px; right:16px; border-radius:22px; background:#17181b; color:#fff }
+.hx.rm .chat .cbot .aanswer { gap:10px; padding:0; background:transparent }
+.hx.rm .chat .aanswer h3 { margin:0; font-size:15px; font-weight:600 }
+.hx.rm .chat .aanswer .acard-sub { font-size:13px; color:rgba(235,235,245,.7) }
+.hx.rm .chat .aanswer .arow { min-height:48px; padding:4px; gap:10px }
+.hx.rm .chat .aanswer .arow .ap, .hx.rm .chat .aanswer .arow .ar { white-space:normal }
+.hx.rm .chat .aanswer .akv { flex-direction:row; flex-wrap:wrap; gap:4px 10px }
+.hx.rm .chat .aanswer .akv > div { gap:4px; padding:0; box-shadow:none }
+.hx.rm .chat .aanswer .akv dt::after { content:':' }
+.hx.rm .chat .aanswer .akv dd { font-size:14px }
+.hx.rm .chat .asteps { padding:0; list-style:none; counter-reset:rm-step; gap:6px }
+.hx.rm .chat .asteps li { display:flex; align-items:baseline; gap:10px; counter-increment:rm-step }
+.hx.rm .chat .asteps li::before {
+  content:counter(rm-step); display:grid; place-items:center; width:20px; height:20px;
+  flex:none; border-radius:50%; background:#2a2b2f; font-size:12px; font-weight:600;
+}
+.hx.rm .chat .aanswer .aev { gap:0 }
+.hx.rm .chat .aanswer .aevl, .hx.rm .chat .aanswer .asrc {
+  min-height:44px; flex-direction:row; align-items:center; gap:10px; padding:4px;
+  border-top:1px solid rgba(84,84,88,.55); color:inherit; text-decoration:none;
+}
+.hx.rm .chat .aanswer .aevl > svg { flex:none; color:rgba(235,235,245,.54) }
+.hx.rm .chat .aanswer .agroup { padding:0; background:transparent }
+.hx.rm .chat .aanswer .agroup > *::before { display:none }
+.hx.rm .chat .aanswer .asrc { min-height:52px }
+.hx.rm .chat .aanswer .aevl .at { overflow-wrap:anywhere }
+.hx.rm .chat .aanswer a:hover { background:#2a2b2f; border-radius:8px }
+.hx.rm .chat :is(.cretry,.aanswer a):focus-visible { outline:2px solid #fff; outline-offset:-2px }
+@media (max-width:760px) {
+  .hx.rm .copen { top:auto; bottom:12px; right:12px }
+  .hx.rm .chat .cretry { min-height:44px }
+}
