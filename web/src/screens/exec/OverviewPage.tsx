@@ -142,7 +142,7 @@ export function Overview() {
           <Metric label="Money at risk" to="/executive?panel=brief" na={noMoney} value={noMoney ? 'Not estimated yet' : money(x.atRisk, x.spend.currency)} unit={noMoney ? '' : 'a year'}
             delta={<span className="md">{noMoney ? (x.spend.live ? 'No risk touches a supplier with spend yet' : 'Add annual spend to your suppliers')
               : !x.spend.live ? 'Estimated, add annual spend to your suppliers'
-                : `${pctOfSpend}% of ${money(x.spend.total, x.spend.currency)} spend${x.atRiskBasis === 'suppliers' ? ', estimated from supplier spend' : ''}`}</span>} />
+                : `${pctOfSpend}% of ${money(x.spend.total, x.spend.currency)} spend${x.atRiskBasis === 'suppliers' ? ', estimated' : ''}`}</span>} />
           <Metric label="Operations at risk" to="/executive?panel=brief" value={`${x.ops}%`} unit="of operations"
             delta={<span className="md">{fmtInt(x.exposed)} of {fmtInt(x.suppliers.length)} suppliers exposed</span>} />
           <Metric label="Reputation risk" to="/executive?panel=brief" value={String(x.rep)} unit="of 100" tag={{ level: levelOf(x.rep), word: SEV[levelOf(x.rep)].word }} />
