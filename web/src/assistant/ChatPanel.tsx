@@ -327,7 +327,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   }
 
   return (
-    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}`} aria-label="Assistant"
+    <aside className={`chat mat${full ? ' full' : ''}${start ? ' start' : ''}${view === 'history' ? ' history-view' : entries.length ? ' conversation-view' : ''}`} aria-label="Assistant"
       onBlur={(e) => {
         // On phones, collapsing on textarea blur moves a tapped action before its click fires.
         if (!e.currentTarget.contains(e.relatedTarget)) setFull(false);

@@ -42,10 +42,16 @@ test('opens and continues a real what-if chat; its actions do not cover other ch
   await expect(result.getByRole('img', { name: 'Now: 36' })).toBeVisible();
   await expect(result.getByRole('img', { name: 'If Bab el-Mandeb closes: 45' })).toBeVisible();
   await expect(result.getByText(/weighted by how critical each one is/)).toBeVisible();
+  for (const score of await result.locator('.asc-value').all()) {
+    expect(await score.evaluate((el) => el.scrollHeight <= el.clientHeight && getComputedStyle(el).whiteSpace === 'nowrap')).toBe(true);
+  }
   await expect(result.getByRole('link', { name: 'Open what-if' })).toHaveAttribute('href', `/scenarios?id=${scenarioCard.scenario_id}`);
   await panel.getByRole('textbox', { name: 'Your question' }).fill(saved.title);
   await panel.getByRole('textbox', { name: 'Your question' }).press('Enter');
-  const follow = conversation.getByRole('group', { name: 'Follow-up questions' }).getByRole('button', { name: 'Which data is this from?' });
+  const followups = conversation.getByRole('group', { name: 'Follow-up questions' });
+  const follow = followups.getByRole('button', { name: 'Which data is this from?' });
+  await expect(follow).toBeVisible();
+  expect(await followups.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
   await shot(page, 'rm-assistant-chat', info.project.name);
   await follow.click();
   await expect(conversation.getByText('9 of 10 feeds live')).toBeVisible();

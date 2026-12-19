@@ -12,6 +12,7 @@
 .hx.rm .chat .asc-note { margin:0; font-size:12px; line-height:1.45 }
 .hx.rm .chat .asc-result .achg { margin:0; padding:0; list-style:none }
 .hx.rm .chat .asc-result .achg li { gap:8px; padding-block:8px }
+.asc-result .asc-value { flex:none; white-space:nowrap; font-size:14px; line-height:20px; font-weight:600 }
 .hx.rm .chat .asc-result .achg :is(.ap,.ar) { white-space:normal; overflow-wrap:anywhere }
 .hx.rm .chat .asc-result .abtn { align-self:flex-start; height:32px; border-radius:16px; padding-inline:14px; background:#fff; color:#141414 }
 

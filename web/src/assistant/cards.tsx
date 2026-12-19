@@ -193,7 +193,7 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
                 <span className="ap">{t.entity_name}</span>
                 <span className="ar">{t.before == null || t.after == null ? t.title : `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`}</span>
               </span>
-              <span className="tnum av">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
+              <span className="tnum asc-value">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
             </li>
           ))}
         </ul>
