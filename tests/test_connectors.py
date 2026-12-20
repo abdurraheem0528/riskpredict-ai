@@ -105,6 +105,32 @@ def test_portwatch_trade_skips_aggregates():
     assert all(p.ts == datetime(2026, 11, 13, tzinfo=timezone.utc) for p in points)
 
 
+def test_gdacs_latest_fallback_is_partial_and_respects_throttling(monkeypatch):
+    from jobs.connectors.base import RunContext
+    from jobs.models import Status
+
+    seen = []
+
+    def fetch(client, url, **kwargs):
+        seen.append(url)
+        if url == gdacs.URL:
+            raise SourceError("HTTP 400 from www.gdacs.org")
+        return fixture_json("gdacs_events4app_trimmed.json")
+
+    monkeypatch.setattr(gdacs, "get_json", fetch)
+    result = gdacs.GdacsConnector().run(None, RunContext())
+    assert seen == [gdacs.URL, gdacs.LATEST] and result.status == Status.PARTIAL and len(result.events) == 4
+    seen.clear()
+
+    def throttled(client, url, **kwargs):
+        seen.append(url)
+        raise Throttled("HTTP 429 from www.gdacs.org")
+
+    monkeypatch.setattr(gdacs, "get_json", throttled)
+    assert gdacs.GdacsConnector().run(None, RunContext()).status == Status.THROTTLED
+    assert seen == [gdacs.URL]
+
+
 def test_gdacs():
     events = gdacs.parse(fixture_json("gdacs_events4app_trimmed.json"))
     assert len(events) == 4

@@ -231,6 +231,20 @@ describe('the chat panel', () => {
     expect(screen.getByRole('button', { name: 'RiskPredict AI' })).toBeInTheDocument();
   });
 
+  it('restores a sent conversation on reload without writing its text to history', async () => {
+    const first = boot();
+    await openBriefing();
+    await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
+    const list = await screen.findByRole('list', { name: 'Your chats' });
+    await userEvent.click(within(list).getByRole('button', { name: /^What if Bab el-Mandeb/ }));
+    await screen.findByRole('link', { name: 'Open what-if' });
+    expect(JSON.stringify(window.history.state)).not.toContain('Mandeb');
+    first.unmount();
+    __resetAuth();
+    render(<App client={makeQueryClient()} />);
+    expect(await screen.findByRole('link', { name: 'Open what-if' })).toBeVisible();
+  });
+
   it('history: lists chats, opens one and continues it', async () => {
     const bodies: { chat_id?: string; text: string }[] = [];
     server.events.on('request:start', async ({ request }) => {

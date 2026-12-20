@@ -86,6 +86,14 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const key = useMemo(() => ['assistant-view', user.id, ws], [user.id, ws]);
   type Saved = { entries: Entry[]; chatId: string | null; drafts: Map<string | null, string>; closed: boolean; brief: boolean };
   const [saved] = useState(() => qc.getQueryData<Saved>(key));
+  // Reload just the saved thread on a dashboard refresh. Keep message text
+  // and drafts out of browser history and avoid resuming across accounts.
+  const [restore] = useState<string | null>(() => {
+    const state = window.history.state?.assistant;
+    return !saved && state?.ws === ws && state.user === user.id && typeof state.id === 'string' &&
+      !new URLSearchParams(location.search).has('ask') ? state.id : null;
+  });
+  const [restoring, setRestoring] = useState(!!restore);
   const [entries, setEntries] = useState<Entry[]>(saved?.entries ?? []);
   const [chatId, setChatId] = useState<string | null>(saved?.chatId ?? null);
   const drafts = useRef(new Map(saved?.drafts));
@@ -117,7 +125,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
 
   // Live: when risks change, a fresh briefing, but only while nothing has been asked yet
   // (an active conversation never contains a stale briefing).
-  const onBriefing = brief && entries.length === 0 && view === 'chat';
+  const onBriefing = !restoring && brief && entries.length === 0 && view === 'chat';
   const onBriefingRef = useRef(onBriefing);
   useEffect(() => {
     onBriefingRef.current = onBriefing;
@@ -148,6 +156,12 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   useEffect(() => {
     if (until && wait === 0) setUntil(null);
   }, [until, wait]);
+
+  useEffect(() => {
+    if (restoring) return;
+    const assistant = chatId ? { ws, user: user.id, id: chatId } : null;
+    window.history.replaceState({ ...window.history.state, assistant }, '');
+  }, [restoring, ws, user.id, chatId]);
 
   // The log follows the conversation; the top fades once it scrolls.
   useEffect(() => {
@@ -227,6 +241,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
 
   const reset = useCallback(() => {
     chatLoad.current?.abort();
+    setRestoring(false);
     pending?.ctrl.abort();
     setPending(null);
     setEntries([]);
@@ -244,7 +259,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     applyRef.current(null);
   }, []);
 
-  const open = async (id: string) => {
+  const open = useCallback(async (id: string, resume = false) => {
     chatLoad.current?.abort();
     const ctrl = new AbortController();
     chatLoad.current = ctrl;
@@ -261,17 +276,23 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
       setView('chat');
       const last = [...replies].reverse().find((m) => messageApplied(m));
       applyRef.current(last ? messageApplied(last) : null);
-      requestAnimationFrame(() => input.current?.focus());
+      if (!resume) requestAnimationFrame(() => input.current?.focus());
     } catch (e) {
-      if (ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted || resume) return;
       setView('chat');
       setEntries([{ k: 'note', id: nextId(), text: e instanceof ApiError && e.code === 'not_found' ? 'That chat is no longer there.' : errorText(e) }]);
+    } finally {
+      if (!ctrl.signal.aborted) setRestoring(false);
     }
-  };
+  }, [ws, pending]);
+
+  useEffect(() => {
+    if (restore && restoring) void open(restore, true);
+  }, [restore, restoring, open]);
 
   const b = briefing.data;
   const suggestions = (follow ?? (entries.length === 0 ? (b?.suggestions ?? []) : [])).slice(0, 3);
-  const disabled = !!pending || !!until;
+  const disabled = restoring || !!pending || !!until;
   const canSend = !!draft.trim() && !disabled;
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -314,6 +335,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           <textarea
             ref={input}
             rows={1}
+            readOnly={restoring}
             value={draft}
             maxLength={MAX_TEXT}
             placeholder="Ask about a risk or what to do"

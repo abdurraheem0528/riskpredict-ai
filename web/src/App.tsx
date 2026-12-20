@@ -190,7 +190,7 @@ function Screen() {
     if (sources.isPending || connections.isPending) {
       return path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
     }
-    if (sources.isError || connections.isError)
+    if ((sources.isError && !sources.data) || (connections.isError && !connections.data))
       return (
         <Card title="Your sources did not load">
           <ErrorState error={sources.error ?? connections.error} retry={() => { void sources.refetch(); void connections.refetch(); }} title="" />
