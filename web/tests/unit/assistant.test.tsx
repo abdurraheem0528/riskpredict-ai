@@ -227,7 +227,17 @@ describe('the chat panel', () => {
     expect(composer()).toHaveValue('Draft to keep');
     await history();
     expect(composer()).toHaveValue('Draft to keep');
-    await userEvent.keyboard('{Escape}');
+    const picker = document.createElement('div');
+    picker.setAttribute('role', 'dialog');
+    document.body.append(picker);
+    try {
+      await userEvent.keyboard('{Escape}');
+      expect(composer()).toHaveValue('Draft to keep');
+      picker.style.display = 'none';
+      await userEvent.keyboard('{Escape}');
+    } finally {
+      picker.remove();
+    }
     expect(screen.getByRole('button', { name: 'RiskPredict AI' })).toBeInTheDocument();
   });
 

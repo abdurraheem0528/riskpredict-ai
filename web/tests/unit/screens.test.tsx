@@ -489,6 +489,18 @@ describe('screens', () => {
     expect(within(side).queryByText(/we cannot place/)).not.toBeInTheDocument();
   });
 
+  it('Scenario: shows supplier Via entries even without separate route rows', async () => {
+    server.use(
+      http.get(`${API}/v1/entities`, () => HttpResponse.json({
+        items: [{ ...entities[0], kind: 'supplier', attrs: { chokepoints: ['bab_el_mandeb', 'bab_el_mandeb'] } }],
+        next_cursor: null,
+      })),
+      http.get(`${API}/v1/map/entities`, () => HttpResponse.json({ type: 'FeatureCollection', features: [], truncated: false })),
+    );
+    boot('/scenarios');
+    expect(await screen.findByRole('radio', { name: /Bab el-Mandeb 1 supplier mapped here/ })).toBeInTheDocument();
+  });
+
   it('Scenario: runs the what-if and shows who feels it first', async () => {
     type Sent = { name: string; inputs: { shocks: { type: string; chokepoints?: string[] }[] } };
     const box: { sent?: Sent } = {};

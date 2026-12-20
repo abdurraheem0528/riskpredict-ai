@@ -6,7 +6,13 @@ export function usePanelEscape(enabled: boolean, close: () => void) {
     if (!enabled) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.repeat) return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"], [aria-haspopup][aria-expanded="true"]')) return;
+      // Google Picker keeps its dialog in the document with display:none after selection.
+      const overlays = document.querySelectorAll('[role="dialog"], [role="alertdialog"], [role="menu"], [aria-haspopup][aria-expanded="true"]');
+      for (const overlay of overlays) {
+        if (overlay.closest('[hidden], [aria-hidden="true"]')) continue;
+        const style = getComputedStyle(overlay);
+        if (style.display !== 'none' && style.visibility !== 'hidden' && overlay.checkVisibility?.() !== false) return;
+      }
       event.preventDefault();
       close();
     };
