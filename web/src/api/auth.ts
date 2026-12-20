@@ -16,7 +16,7 @@ export type AuthResult = components['schemas']['AuthResult'] & {
 };
 
 const RT_KEY = 'rp.refresh';
-export type AuthStatus = 'unknown' | 'signed-in' | 'signed-out';
+export type AuthStatus = 'unknown' | 'signed-in' | 'signed-out' | 'unavailable';
 
 let access: { token: string; exp: number } | null = null;
 let expired = false;
@@ -124,16 +124,19 @@ async function doRefresh(): Promise<string | null> {
   }
   try {
     const t = await post<Tokens>('/v1/auth/refresh', { refresh_token: rt });
+    // A slow refresh must never restore an account after sign-out or a switch.
+    if (readRefresh() !== rt) return null;
     store(t);
     return t.access_token;
   } catch (e) {
+    if (readRefresh() !== rt) return null;
     // 401 (expired, revoked or reused): the session is over. Anything else (offline, 5xx)
     // keeps the refresh token so the next attempt can succeed.
     if (e instanceof ApiError && e.status === 401) {
       setExpired(true);
       forgetCredentials();
     }
-    else if (status === 'unknown') setStatus('signed-out');
+    else if (status === 'unknown') setStatus('unavailable');
     return null;
   }
 }
@@ -141,6 +144,7 @@ async function doRefresh(): Promise<string | null> {
 /** Rotate the refresh token; concurrent callers in this tab share one request. */
 export function refresh(): Promise<string | null> {
   if (!inflight) {
+    if (status === 'unavailable') setStatus('unknown');
     const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
     const run = locks ? locks.request('rp-refresh', doRefresh) : doRefresh();
     inflight = Promise.resolve(run).finally(() => {
@@ -154,6 +158,14 @@ export function refresh(): Promise<string | null> {
 export async function accessToken(): Promise<string | null> {
   if (access && access.exp - Date.now() > 30_000) return access.token;
   return refresh();
+}
+
+// Never submit an authenticated read or mutation without an access token.
+export async function requireAccessToken(rejected?: string): Promise<string> {
+  const token = await (rejected && access?.token === rejected ? refresh() : accessToken());
+  if (token) return token;
+  if (status === 'signed-out') throw new ApiError(401, { code: 'unauthenticated', detail: 'Sign in again.' });
+  throw new ApiError(503, { code: 'internal', detail: 'Could not refresh your session. Try again shortly.' });
 }
 
 /** For tests only. */

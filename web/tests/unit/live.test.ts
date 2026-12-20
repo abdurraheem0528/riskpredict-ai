@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { QueryClient } from '@tanstack/react-query';
+import { applyStreamEvent } from '../../src/api/queries';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { MAX_FRESH_DOTS, MAX_SEQUENCES, SEQUENCE_GAP_MS, freshDots, planBatch, recency, scoreRose, scoredText, type LiveEvent } from '../../src/live/plan';
 import { LivePlayer, captionText, signalPoint } from '../../src/live/player';
 import { __resetLive, liveRecent, takeFlashes } from '../../src/live/bus';
@@ -90,6 +91,30 @@ describe('live player', () => {
     });
     return { player, applied };
   }
+
+  it('refetches shared lists once per import while keeping individual risk updates', async () => {
+    const qc = new QueryClient();
+    const summary = vi.fn(async () => 70);
+    const alerts = vi.fn(async () => []);
+    const watch = (key: string, queryFn: () => Promise<unknown>) =>
+      new QueryObserver(qc, { queryKey: [WS, key], queryFn }).subscribe(() => {});
+    const stop = [watch('riskSummary', summary), watch('alerts', alerts)];
+    await vi.waitFor(() => expect(qc.isFetching()).toBe(0));
+    const invalidate = vi.spyOn(qc, 'invalidateQueries');
+    const player = new LivePlayer({ qc, ws: WS, getMap: () => null,
+      apply: (name, data, refreshed) => applyStreamEvent(qc, WS, name, data, refreshed) });
+    const events = Array.from({ length: 159 }, (_, i) => created(i, 40));
+    player.handle(batch([...events, { name: 'alert.created', data: {} }], { initial: true }));
+    expect(summary).toHaveBeenCalledTimes(2); // initial load and one update
+    expect(alerts).toHaveBeenCalledTimes(2);
+    expect(invalidate.mock.calls.filter(([f]) => f?.queryKey?.[1] === 'risk')).toHaveLength(159);
+    player.handle(batch(events, { catchUp: true }));
+    expect(summary).toHaveBeenCalledTimes(3);
+    expect(alerts).toHaveBeenCalledTimes(3);
+    stop.forEach((unsubscribe) => unsubscribe());
+    player.stop();
+    qc.clear();
+  });
 
   it('applies everything at once on the first poll, on the catch-up after a hidden tab, for a poll cut short, and on resync', () => {
     for (const flags of [{ initial: true }, { catchUp: true }, { partial: true }]) {

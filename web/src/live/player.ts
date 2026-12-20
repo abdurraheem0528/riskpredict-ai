@@ -28,7 +28,7 @@ export type PlayerDeps = {
   /** The map, once it is ready (null before, or when WebGL failed). */
   getMap: () => FxMap | null;
   /** applyStreamEvent for this workspace. */
-  apply: <K extends StreamEventName>(name: K, data: StreamEvents[K]) => void;
+  apply: <K extends StreamEventName>(name: K, data: StreamEvents[K], refreshed?: Set<string>) => void;
 };
 
 const DETAIL_WAIT_MS = 1500;
@@ -63,11 +63,15 @@ export class LivePlayer {
     // A partial poll (a later page failed) is applied at once, like a catch-up.
     const animate = !batch.initial && !batch.catchUp && !batch.partial && !motionOff();
     const { sequences, instant } = planBatch(batch.events as LiveEvent[], animate);
+    // A poll can span multiple pages and animation callbacks. They share a
+    // refresh set, but a later poll must always see newly committed changes.
+    const refreshed = new Set<string>();
+    const applyEvent = (e: LiveEvent) => this.deps.apply(e.name, e.data as never, refreshed);
     const riskInstant = instant.filter((e) => e.name.startsWith('risk.'));
     const otherInstant = instant.filter((e) => !e.name.startsWith('risk.'));
-    for (const e of otherInstant) this.applyEvent(e);
+    for (const e of otherInstant) applyEvent(e);
     if (!sequences.length) {
-      for (const e of riskInstant) this.applyEvent(e);
+      for (const e of riskInstant) applyEvent(e);
       if (riskInstant.length && animate) noteLiveApply('count');
       return;
     }
@@ -77,21 +81,17 @@ export class LivePlayer {
     for (const s of sequences) {
       const extra = carry;
       carry = [];
-      void this.play(s, extra);
+      void this.play(s, extra, applyEvent);
     }
   }
 
-  private applyEvent(e: LiveEvent) {
-    this.deps.apply(e.name, e.data as never);
-  }
-
-  private async play(s: Sequence, extra: LiveEvent[]) {
+  private async play(s: Sequence, extra: LiveEvent[], applyEvent: (e: LiveEvent) => void) {
     let applied = false;
     const apply = () => {
       if (applied) return;
       applied = true;
       this.pending.delete(apply);
-      for (const e of [...extra, ...s.events]) this.applyEvent(e);
+      for (const e of [...extra, ...s.events]) applyEvent(e);
       noteLiveApply('full', [s.risk.id, s.risk.story?.key ?? '']);
       if (extra.length) noteLiveApply('count');
     };

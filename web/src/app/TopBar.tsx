@@ -585,7 +585,7 @@ export function AccountMenu({
           <button type="button" role="menuitem" className="mi" onClick={() => { onClose(); openInterests(); }}>
             What I watch
           </button>
-          <button type="button" role="menuitem" className="mi" onClick={() => void signOut().then(() => { qc.clear(); navigate('/sign-in'); })}>
+          <button type="button" role="menuitem" className="mi" onClick={() => { void signOut(); qc.clear(); navigate('/sign-in'); }}>
             Sign out
           </button>
         </div>

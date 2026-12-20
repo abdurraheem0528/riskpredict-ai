@@ -58,6 +58,24 @@ describe('auth', () => {
     expect(localStorage.getItem(RT)).toBe('kept');
   });
 
+  it('recovers from an unavailable refresh without sending a tokenless workspace request', async () => {
+    localStorage.setItem(RT, 'kept');
+    __resetAuth();
+    let sent = 0;
+    server.use(
+      http.post(`${API}/v1/auth/refresh`, () => HttpResponse.json({}, { status: 503 }), { once: true }),
+      http.get(`${API}/v1/me`, () => { sent++; return HttpResponse.json({}); }),
+    );
+    await expect(unwrap(api.GET('/v1/me'))).rejects.toMatchObject({ status: 503 });
+    expect(sent).toBe(0);
+    expect(getAuthStatus()).toBe('unavailable');
+    expect(localStorage.getItem(RT)).toBe('kept');
+    server.use(http.post(`${API}/v1/auth/refresh`, () => HttpResponse.json(tokens())));
+    await unwrap(api.GET('/v1/me'));
+    expect(sent).toBe(1);
+    expect(getAuthStatus()).toBe('signed-in');
+  });
+
   it('sends the bearer token and X-Workspace-Id, and retries once after a 401', async () => {
     await signIn('mira.okafor@kestrel.test', 'correct horse battery');
     let n = 0;

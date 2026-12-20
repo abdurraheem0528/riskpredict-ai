@@ -50,6 +50,7 @@ def story_row(row: dict) -> dict:
         "chokepoint": chokepoint_of(r),
         "entity": {"id": r["entity"]["id"], "name": r["entity"]["name"], "kind": r["entity"]["kind"]},
         "entity_count": st["entity_count"],
+        "supplier_count": st["kind_counts"].get("supplier", 0),
         "signal_count": r["evidence_count"],
         "first_seen_at": r["first_seen_at"],
         "last_seen_at": r["last_seen_at"],
@@ -111,7 +112,8 @@ def snapshot(conn, workspace_id: UUID, *, now: datetime | None = None) -> dict:
         "open_stories_not_followed": {names.CATEGORY_NAMES[c]: n for c, n in not_followed(scores, follows).items()},
         "top_stories": [
             {"id": s["id"], "title": s["title"], "category": s["category_name"], "score": s["score"],
-             "level": s["level"], "place": s["place"], "entity": s["entity"]["name"]}
+             "level": s["level"], "place": s["place"], "entity": s["entity"]["name"],
+             "entities_reached": s["entity_count"], "suppliers_reached": s["supplier_count"]}
             for s in tops
         ],  # fmt: skip
         "sources": [{"name": s["name"], "entities": s["entity_count"], "status": s["status"], "last_sync": s["last_synced_at"]}

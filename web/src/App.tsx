@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from './api/errors';
-import { clearSession, getSessionExpired, subscribeAuth } from './api/auth';
+import { clearSession, refresh, getSessionExpired, subscribeAuth } from './api/auth';
 import { AdminDenied, PageNotFound, SessionExpired } from './app/RiskManagerStates';
 import { API_CONFIGURED } from './api/config';
 import { portalHome } from './api/portal';
@@ -17,11 +17,11 @@ import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
 import { ExecutiveFrame } from './screens/exec/Frame';
-import { Overview, Register, SetUp } from './screens/exec/Overview';
+import { Overview, Register, SetUp } from './screens/exec/Overview.tsx';
 import { Brief } from './screens/exec/Brief';
 import { Compliance } from './screens/Compliance';
 import { Admin } from './screens/Admin';
-import { InterestsSheet } from './assistant/Interests';
+import { InterestsSheet } from './assistant/Interests.tsx';
 import { RiskView } from './screens/RiskView';
 import { Scenario, ScenarioLoading } from './screens/Scenario';
 import { Connect } from './screens/Connect';
@@ -33,7 +33,8 @@ export function makeQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 2,
+        retry: (n, e) => !(e instanceof ApiError && e.status >= 400 && e.status < 500) && n < 1,
+        retryDelay: (_, e) => (e instanceof ApiError && e.retryAfter ? e.retryAfter * 1000 : 1000) + Math.random() * 500,
         refetchOnWindowFocus: false,
         staleTime: 30_000,
       },
@@ -88,6 +89,13 @@ function Root() {
       </MapRoot>
     );
   if (expired) return <SessionExpired onContinue={() => { clearSession(); navigate('/sign-in', { replace: true }); }} />;
+  if (status === 'unavailable') return (
+    <MapRoot>
+      <Card title="Your session could not be restored">
+        <button type="button" className="b" onClick={() => void refresh()}>Try again</button>
+      </Card>
+    </MapRoot>
+  );
   if (status === 'unknown') return authPath ? null : <MapRoot>{loading}</MapRoot>;
   if (status === 'signed-out') {
     const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
@@ -182,7 +190,7 @@ function Screen() {
     if (sources.isPending || connections.isPending) {
       return path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
     }
-    if (sources.isError || connections.isError)
+    if ((sources.isError && !sources.data) || (connections.isError && !connections.data))
       return (
         <Card title="Your sources did not load">
           <ErrorState error={sources.error ?? connections.error} retry={() => { void sources.refetch(); void connections.refetch(); }} title="" />

@@ -74,6 +74,7 @@ export function Confirm({ id }: { id: string }) {
     return k != null && k < SURE;
   };
   const needCount = columns.filter((c) => needs(c.name)).length;
+  const ignored = columns.filter((c) => choices[c.name]?.field === 'ignore').length;
   const nameCols = columns.filter((c) => choices[c.name]?.field === 'name').length;
   const kindByColumn = columns.some((c) => choices[c.name]?.field === 'kind');
 
@@ -159,6 +160,8 @@ export function Confirm({ id }: { id: string }) {
     ? 'Reading your column headers and a few sample values.'
     : missingSpend
       ? 'Some amounts have no currency and will be left out. Choose Spend currency for the column with codes like USD or EUR.'
+    : ignored && !needCount
+      ? `${ignored} of ${columns.length} columns will be ignored. Review the selections before starting monitoring.`
     : needCount
       ? `${columns.length - needCount} of ${columns.length} columns matched. ${needCount === 1 ? 'One needs' : `${needCount} need`} your choice.`
       : `All ${columns.length} columns are matched. Check anything that looks off, then start monitoring.`;

@@ -3057,6 +3057,8 @@ export interface operations {
                     /** Format: email */
                     email: string;
                     role: components["schemas"]["Role"];
+                    /** @enum {string} */
+                    portal_role?: "risk_manager" | "compliance_officer" | "executive" | "system_admin" | "analyst";
                 };
             };
         };

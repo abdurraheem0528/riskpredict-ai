@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FeatureCollection, Point } from 'geojson';
 import { useDisruptions, useEntities, useMapEntities, useMapEvents, useRiskSummary, useRisks, useFeedHealth, type Risk, type RiskSort } from '../api/queries';
+import { useQueryClient } from '@tanstack/react-query';
+import { usePanelEscape } from '../app/usePanelEscape';
 import { useSession } from '../app/Session';
 import { RisksUnavailable } from '../app/RiskManagerStates';
 import { useDismiss, useWorkspaceState } from '../app/TopBar';
@@ -32,7 +34,7 @@ import { countryName } from '../map/geo';
 import './rm-risks-phone.css';
 
 export function Main() {
-  const { workspace } = useSession();
+  const { workspace, user } = useSession();
   const ws = workspace.id;
   const { query } = useLocation();
   const entityFilter = query.get('entity');
@@ -41,14 +43,23 @@ export function Main() {
   const category = categoryParam && Object.hasOwn(CATEGORIES, categoryParam) ? categoryParam as RiskCategory : null;
   const [menu, setMenu] = useState<null | 'cat' | 'sort' | 'filters'>(null);
   const menuRef = useDismiss(!!menu, () => setMenu(null));
-  const [sort, setSort] = useState<RiskSort>('-score');
-  const [q, setQ] = useState('');
+  const qc = useQueryClient();
+  const filterKey = useMemo(() => ['register-filters', user.id, ws], [ws, user.id]);
+  const [saved] = useState(() => qc.getQueryData<{
+    q: string; sort: RiskSort; levels: Level[]; statuses: ListStatus[];
+  }>(filterKey));
+  const [sort, setSort] = useState<RiskSort>(saved?.sort ?? '-score');
+  const [q, setQ] = useState(saved?.q ?? '');
   // Filters: severity narrows the rows loaded; status asks the server for other kinds.
-  const [levels, setLevels] = useState<ReadonlySet<Level>>(new Set());
-  const [statuses, setStatuses] = useState<ListStatus[]>(DEFAULT_STATUSES);
+  const [levels, setLevels] = useState<ReadonlySet<Level>>(new Set(saved?.levels));
+  const [statuses, setStatuses] = useState<ListStatus[]>(saved?.statuses ?? DEFAULT_STATUSES);
+  useEffect(() => {
+    qc.setQueryData(filterKey, { q, sort, levels: [...levels], statuses });
+  }, [qc, filterKey, q, sort, levels, statuses]);
   const usualStatus = filterCount(new Set(), statuses) === 0;
   // Select mode: a checkbox in each row, and a bar that acts on the chosen risks.
   const [selecting, setSelecting] = useState(false);
+  usePanelEscape(!menu, () => selecting ? stopSelecting() : navigate('/', { replace: true }));
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   useGazetteer(); // country names in the place phrases
 

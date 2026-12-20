@@ -222,8 +222,17 @@ export function useEntities(ws: string, q = '', enabled = true, kind?: S['Entity
 }
 
 /** What each live event makes stale. */
-export function applyStreamEvent<K extends StreamEventName>(qc: QueryClient, ws: string, name: K, data: StreamEvents[K]) {
-  const inv = (...key: unknown[]) => void qc.invalidateQueries({ queryKey: key });
+export function applyStreamEvent<K extends StreamEventName>(
+  qc: QueryClient, ws: string, name: K, data: StreamEvents[K], refreshed = new Set<string>(),
+) {
+  // All events in one poll describe changes already committed. Refetch each
+  // shared list once, while still refreshing every distinct detail panel.
+  const inv = (...key: unknown[]) => {
+    const id = JSON.stringify(key);
+    if (refreshed.has(id)) return;
+    refreshed.add(id);
+    void qc.invalidateQueries({ queryKey: key });
+  };
   switch (name) {
     case 'risk.created':
     case 'risk.updated':

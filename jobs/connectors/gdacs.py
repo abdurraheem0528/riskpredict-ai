@@ -13,10 +13,11 @@ import httpx
 
 from jobs import codes
 from jobs.connectors.base import Batch, Connector, RunContext, parse_iso, safe_build
-from jobs.http import get_json
-from jobs.models import Event
+from jobs.http import SourceError, Throttled, get_json
+from jobs.models import Event, Status
 
 URL = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP"
+LATEST = "https://www.gdacs.org/gdacsapi/api/events/geteventlist/latest"
 HAZARDS = {
     "EQ": "earthquake",
     "TC": "tropical_cyclone",
@@ -90,5 +91,22 @@ class GdacsConnector(Connector):
 
     def fetch(self, client: httpx.Client, ctx: RunContext) -> Batch:
         batch = Batch()
-        batch.events = parse(get_json(client, URL, sleep=ctx.sleep), batch.notes)
+        try:
+            payload = get_json(client, URL, sleep=ctx.sleep, attempts=2)
+        except Throttled:
+            raise
+        except SourceError as exc:
+            # The smaller official feed covers fewer events. Keep the primary
+            # failure visible, and never retry an access or rate-limit denial.
+            if not str(exc).startswith(("HTTP 400 ", "HTTP 5", "timeout ", "ConnectError ")):
+                raise
+            payload = get_json(client, LATEST, sleep=ctx.sleep, attempts=1)
+            batch.status = Status.PARTIAL
+            batch.error = f"{exc}. Using latest alerts only."
+            batch.notes["latest_only"] = 1
+        if not isinstance(payload, dict) or not isinstance(payload.get("features"), list):
+            raise SourceError("invalid GDACS event list")
+        batch.events = parse(payload, batch.notes)
+        if batch.status == Status.PARTIAL and not batch.events:
+            raise SourceError("GDACS fallback returned no usable alerts")
         return batch

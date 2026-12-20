@@ -2,7 +2,7 @@
 // and Risk Collaboration endpoints. Uses the same in-memory bearer token + single 401 refresh
 // retry pattern as api/client.ts without modifying the generated OpenAPI schema.
 import { API_URL } from './config';
-import { accessToken, refresh } from './auth';
+import { requireAccessToken } from './auth';
 import { ApiError, problemFrom } from './errors';
 import { getWorkspaceId, wsh } from './workspace';
 
@@ -198,10 +198,10 @@ export async function portalFetch<T>(path: string, opts: PortalFetchOptions = {}
     }
   };
 
-  let res = await send(auth ? await accessToken() : null);
-  if (res.status === 401 && auth) {
-    const nextToken = await refresh();
-    if (nextToken) res = await send(nextToken);
+  const token = auth ? await requireAccessToken() : null;
+  let res = await send(token);
+  if (res.status === 401 && token) {
+    res = await send(await requireAccessToken(token));
   }
   if (!res.ok) throw await problemFrom(res);
   if (res.status === 204) return undefined as T;

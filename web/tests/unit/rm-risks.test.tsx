@@ -25,6 +25,21 @@ async function panel() {
 }
 
 describe('Risk manager: Risks filters, sort and select (RM-Risks-filters)', () => {
+  it('keeps search text on return and closes with Escape from the search field', async () => {
+    boot('/risks');
+    const p = await panel();
+    await userEvent.type(within(p).getByRole('searchbox'), 'Mandeb');
+    await userEvent.click(within(p).getByText('Shipments through Bab el-Mandeb may be delayed or rerouted.'));
+    await waitFor(() => expect(location.pathname).toMatch(/^\/risks\//));
+    const { navigate } = await import('../../src/lib/router');
+    navigate('/register');
+    const box = within(await panel()).getByRole('searchbox');
+    expect(box).toHaveValue('Mandeb');
+    await userEvent.click(box);
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(location.pathname).toBe('/dashboard'));
+  });
+
   it('the Category menu lists kinds of risk with counts and closes on Esc', async () => {
     boot('/risks');
     const p = await panel();

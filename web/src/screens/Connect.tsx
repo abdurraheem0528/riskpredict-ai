@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useFeedHealth, useBrowse, useConnection, useConnections, useMapEntities, useProviders, useSources, type Connection, type S } from '../api/queries';
+import { usePanelEscape } from '../app/usePanelEscape';
 import { api, unwrap } from '../api/client';
 import { wsh } from '../api/workspace';
 import { errorText } from '../api/errors';
@@ -115,6 +116,8 @@ function WorkspaceSources() {
   const [q, setQ] = useState('');
   const [selected, setSelected] = useState<string | null>(returned);
 
+  usePanelEscape(!!selected && selected !== UPLOAD, () => setSelected(null));
+
   // Back from Composio's hosted sign-in: wait for the connection to turn active.
   const polled = useConnection(ws, returned, true);
   const announced = useRef(false);
@@ -198,7 +201,7 @@ function WorkspaceSources() {
               <header className="src-top">
                 <div>
                   <h1 className="src-h1">Sources</h1>
-                  <p className="src-sub">Pick wherever you already keep suppliers, shipments or invoices. Access is view only, and changes sync on their own.</p>
+                  <p className="src-sub">Pick wherever you already keep suppliers, shipments or invoices. RiskPredict reads your selected data and syncs changes automatically.</p>
                 </div>
                 {firstRun && <span className="k-chip">Step 1 of 3</span>}
               </header>
@@ -244,7 +247,7 @@ function WorkspaceSources() {
                             ) : c.status === 'pending' ? (
                               <span className="k-stt">Waiting for sign-in</span>
                             ) : (
-                              <span className="k-stt"><i className="k-dot ok" />Connected · live</span>
+                              <span className="k-stt">{c.source_count ? <><i className="k-dot ok" />Connected · live</> : 'Connected · no source selected'}</span>
                             )}
                             <Icon name="chev" />
                           </button>
@@ -318,7 +321,7 @@ function WorkspaceSources() {
         <SheetHead back={{ to: '/', label: 'Overview', onClick: () => navigate('/') }} right={firstRun ? <span className="t12" style={{ paddingRight: 12 }}>Step 1 of 3</span> : undefined} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: -6 }}>
           <h1 className="h1">{executive ? 'Sources' : 'Connect a source'}</h1>
-          <span className="body15">Pick wherever you already keep suppliers, shipments or invoices. Access is read-only, and changes sync on their own.</span>
+          <span className="body15">Pick wherever you already keep suppliers, shipments or invoices. RiskPredict reads your selected data and syncs changes automatically.</span>
         </div>
         {executive && <>
           <h2>Connected sources</h2>
@@ -359,7 +362,7 @@ function WorkspaceSources() {
               let sub: { text: string; tone?: 'tx-live' | 'tx-danger' } = { text: p.kind === 'direct' ? 'Spreadsheets' : p.kind === 'upload' ? 'CSV, Excel, invoices' : SUBTITLES[appOf(p.id)] ?? 'Tables' };
               if (!p.available) sub = { text: 'Needs setup' };
               else if (p.kind === 'upload') sub = c?.source_count ? { text: plural(c.source_count, 'file') } : sub;
-              else if (c?.status === 'active') sub = { text: 'Connected · live', tone: 'tx-live' };
+              else if (c?.status === 'active') sub = c.source_count ? { text: 'Connected · live', tone: 'tx-live' } : { text: 'Connected · no source selected' };
               else if (c?.status === 'needs_reauth' || c?.status === 'error') sub = { text: 'Needs reconnecting', tone: 'tx-danger' };
               else if (c?.status === 'pending') sub = { text: 'Waiting for sign-in' };
               return (
@@ -483,7 +486,7 @@ function ConnectionPanel({ conn, sources, compact = false, board = false, onClos
   if (board) {
     const admin = canAdmin(role, portalRole);
     const tone = live ? (failing ? 'warn' : 'ok') : conn.status === 'pending' ? '' : 'warn';
-    const stateText = live ? (failing ? 'Sync failed' : 'Live') : conn.status === 'pending' ? 'Waiting for sign-in' : 'Needs reconnecting';
+    const stateText = live ? (failing ? 'Sync failed' : conn.source_count ? 'Live' : 'Connected · no source selected') : conn.status === 'pending' ? 'Waiting for sign-in' : 'Needs reconnecting';
     const logo = LOGOS[conn.provider];
     return (
       <>
@@ -494,7 +497,7 @@ function ConnectionPanel({ conn, sources, compact = false, board = false, onClos
         </div>
         <div className="k-b" style={{ gap: 16 }}>
           <p className="k-small" style={{ margin: 0, fontSize: 13 }}>
-            {[conn.account_label, plural(conn.source_count, google ? 'sheet' : 'table'), google && conn.watch ? 'syncs on every edit' : 'syncs on a schedule', 'view only'].filter(Boolean).join(' · ')}
+            {[conn.account_label, plural(conn.source_count, google ? 'sheet' : 'table'), conn.source_count ? (google && conn.watch ? 'syncs on every edit' : 'syncs on a schedule') : null].filter(Boolean).join(' · ')}
           </p>
           {!live && conn.status !== 'pending' && (
             <div className="k-note warn" role="alert">
@@ -586,11 +589,11 @@ function ConnectionPanel({ conn, sources, compact = false, board = false, onClos
         <span style={{ fontSize: 15, lineHeight: '20px', fontWeight: 600 }}>{conn.display_name}</span>
         <span className="t12" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <span className={`sdot${live && !failing ? ' live' : conn.status === 'pending' ? '' : ' bad'}`} aria-hidden="true" />
-          {live ? (failing ? 'Sync failed' : 'Live') : conn.status === 'pending' ? 'Waiting' : 'Needs reconnecting'}
+          {live ? (failing ? 'Sync failed' : conn.source_count ? 'Live' : 'Connected · no source selected') : conn.status === 'pending' ? 'Waiting' : 'Needs reconnecting'}
         </span>
       </div>
       <span className="t12" style={{ marginTop: -8 }}>
-        {[conn.account_label, plural(conn.source_count, google ? 'sheet' : 'table'), google && conn.watch ? 'syncs on every edit' : 'syncs on a schedule', 'read-only'].filter(Boolean).join(' · ')}
+        {[conn.account_label, plural(conn.source_count, google ? 'sheet' : 'table'), conn.source_count ? (google && conn.watch ? 'syncs on every edit' : 'syncs on a schedule') : null].filter(Boolean).join(' · ')}
       </span>
       {conn.status_reason && !live && <span className="t12 tx-danger">{conn.status_reason}</span>}
 

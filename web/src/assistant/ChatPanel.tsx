@@ -4,6 +4,7 @@
 // never from the reply's text. No streaming, no typing effect, no avatars.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { usePanelEscape } from '../app/usePanelEscape';
 import { useSession } from '../app/Session';
 import { useDismiss } from '../app/TopBar';
 import { ApiError, errorText } from '../api/errors';
@@ -75,14 +76,28 @@ export function suggestionIcon(s: string): 'info' | 'scenarios' | 'sources' | 's
 }
 
 export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | null) => void; hasEntities: boolean }) {
-  const { workspace, stream } = useSession();
+  const { workspace, stream, user } = useSession();
   const ws = workspace.id;
   const online = useSyncExternalStore(subscribeNetwork, networkOnline);
   const briefing = useBriefing(ws);
   const [view, setView] = useState<'chat' | 'history'>('chat');
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const [chatId, setChatId] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  // Only keep drafts in memory. The query client is cleared at sign-out.
+  const qc = useQueryClient();
+  const key = useMemo(() => ['assistant-view', user.id, ws], [user.id, ws]);
+  type Saved = { entries: Entry[]; chatId: string | null; drafts: Map<string | null, string>; closed: boolean; brief: boolean };
+  const [saved] = useState(() => qc.getQueryData<Saved>(key));
+  // Reload just the saved thread on a dashboard refresh. Keep message text
+  // and drafts out of browser history and avoid resuming across accounts.
+  const [restore] = useState<string | null>(() => {
+    const state = window.history.state?.assistant;
+    return !saved && state?.ws === ws && state.user === user.id && typeof state.id === 'string' &&
+      !new URLSearchParams(location.search).has('ask') ? state.id : null;
+  });
+  const [restoring, setRestoring] = useState(!!restore);
+  const [entries, setEntries] = useState<Entry[]>(saved?.entries ?? []);
+  const [chatId, setChatId] = useState<string | null>(saved?.chatId ?? null);
+  const drafts = useRef(new Map(saved?.drafts));
+  const [draft, setDraft] = useState(() => saved?.drafts.get(saved.chatId) ?? '');
   const [pending, setPending] = useState<{ ctrl: AbortController; at: number } | null>(null);
   const [slow, setSlow] = useState(false);
   const [until, setUntil] = useState<number | null>(null);
@@ -91,8 +106,15 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   const input = useRef<HTMLTextAreaElement>(null);
   const refocus = useRef(false);
   // The briefing is open at rest, as on the boards (RM-Home); a new chat starts from the suggestions.
-  const [brief, setBrief] = useState(true);
-  const [closed, setClosed] = useState(false);
+  const [brief, setBrief] = useState(saved?.brief ?? true);
+  const [closed, setClosed] = useState(saved?.closed ?? false);
+  const minimize = () => { setFull(false); setClosed(true); };
+  usePanelEscape(!closed, minimize);
+  useEffect(() => {
+    if (draft) drafts.current.set(chatId, draft);
+    else drafts.current.delete(chatId);
+    if (!pending) qc.setQueryData<Saved>(key, { entries, chatId, drafts: new Map(drafts.current), closed, brief });
+  }, [qc, key, entries, chatId, draft, pending, closed, brief]);
   const log = useRef<HTMLDivElement>(null);
   const chatLoad = useRef<AbortController | null>(null);
   const [faded, setFaded] = useState(false);
@@ -103,8 +125,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
 
   // Live: when risks change, a fresh briefing, but only while nothing has been asked yet
   // (an active conversation never contains a stale briefing).
-  const qc = useQueryClient();
-  const onBriefing = brief && entries.length === 0 && view === 'chat';
+  const onBriefing = !restoring && brief && entries.length === 0 && view === 'chat';
   const onBriefingRef = useRef(onBriefing);
   useEffect(() => {
     onBriefingRef.current = onBriefing;
@@ -136,11 +157,17 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     if (until && wait === 0) setUntil(null);
   }, [until, wait]);
 
+  useEffect(() => {
+    if (restoring) return;
+    const assistant = chatId ? { ws, user: user.id, id: chatId } : null;
+    window.history.replaceState({ ...window.history.state, assistant }, '');
+  }, [restoring, ws, user.id, chatId]);
+
   // The log follows the conversation; the top fades once it scrolls.
   useEffect(() => {
     const el = log.current;
     if (el && entries.length) el.scrollTop = el.scrollHeight;
-  }, [entries.length, pending]);
+  }, [entries.length, pending, closed, view]);
 
   const send = useCallback(
     (raw: string, retry = false) => {
@@ -163,6 +190,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
         (turn) => {
           if (ctrl.signal.aborted) return;
           setPending(null);
+          if (!chatId) drafts.current.delete(null);
           setChatId(turn.chat_id);
           setEntries((es) => [...es, { k: 'bot', id: turn.assistant_message.id, msg: turn.assistant_message }]);
           setFollow(turn.assistant_message.suggestions.slice(0, 3));
@@ -199,8 +227,8 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     if (!incoming) { asked.current = null; return; }
     if (asked.current === incoming) return;
     asked.current = incoming;
+    setClosed(false);
     if (incoming === '1') {
-      setClosed(false);
       setView('chat');
       requestAnimationFrame(() => input.current?.focus());
       return;
@@ -213,11 +241,12 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
 
   const reset = useCallback(() => {
     chatLoad.current?.abort();
+    setRestoring(false);
     pending?.ctrl.abort();
     setPending(null);
     setEntries([]);
     setChatId(null);
-    setDraft('');
+    setDraft(drafts.current.get(null) ?? '');
     setFollow(null);
     setView('chat');
     setBrief(false);
@@ -230,7 +259,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
     applyRef.current(null);
   }, []);
 
-  const open = async (id: string) => {
+  const open = useCallback(async (id: string, resume = false) => {
     chatLoad.current?.abort();
     const ctrl = new AbortController();
     chatLoad.current = ctrl;
@@ -240,24 +269,30 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
       const chat = await getChat(ws, id, ctrl.signal);
       if (ctrl.signal.aborted) return;
       setChatId(chat.id);
-      setDraft('');
+      setDraft(drafts.current.get(chat.id) ?? '');
       setEntries(chat.messages.map((m): Entry => (m.role === 'user' ? { k: 'user', id: m.id, text: m.text } : { k: 'bot', id: m.id, msg: m })));
       const replies = chat.messages.filter((m) => m.role === 'assistant');
       setFollow(null); // the history endpoint does not return follow-up suggestions
       setView('chat');
       const last = [...replies].reverse().find((m) => messageApplied(m));
       applyRef.current(last ? messageApplied(last) : null);
-      requestAnimationFrame(() => input.current?.focus());
+      if (!resume) requestAnimationFrame(() => input.current?.focus());
     } catch (e) {
-      if (ctrl.signal.aborted) return;
+      if (ctrl.signal.aborted || resume) return;
       setView('chat');
       setEntries([{ k: 'note', id: nextId(), text: e instanceof ApiError && e.code === 'not_found' ? 'That chat is no longer there.' : errorText(e) }]);
+    } finally {
+      if (!ctrl.signal.aborted) setRestoring(false);
     }
-  };
+  }, [ws, pending]);
+
+  useEffect(() => {
+    if (restore && restoring) void open(restore, true);
+  }, [restore, restoring, open]);
 
   const b = briefing.data;
   const suggestions = (follow ?? (entries.length === 0 ? (b?.suggestions ?? []) : [])).slice(0, 3);
-  const disabled = !!pending || !!until;
+  const disabled = restoring || !!pending || !!until;
   const canSend = !!draft.trim() && !disabled;
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -300,6 +335,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           <textarea
             ref={input}
             rows={1}
+            readOnly={restoring}
             value={draft}
             maxLength={MAX_TEXT}
             placeholder="Ask about a risk or what to do"
@@ -319,7 +355,7 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
   // Closed: a small button where the card was, to open it again.
   if (closed) {
     return (
-      <button type="button" className="copen mat" onClick={() => setClosed(false)}>
+      <button type="button" className="copen mat" onClick={() => { setClosed(false); requestAnimationFrame(() => input.current?.focus()); }}>
         <Icon name="signals" size={18} stroke={1.75} />
         RiskPredict AI
       </button>
@@ -344,14 +380,14 @@ export function ChatPanel({ onApply, hasEntities }: { onApply: (a: Applied | nul
           live={stream === 'live'}
           online={online}
           onHistory={() => setView('history')}
-          onNew={reset}
+          onMinimize={minimize}
         />
       )}
       {start && composer}
       {start && sugg}
       {start ? null : view === 'history' ? (
         <History ws={ws} current={chatId} onOpen={(id) => void open(id)} onBack={() => { reset(); setBrief(true); }}
-          onAsk={() => { reset(); requestAnimationFrame(() => input.current?.focus()); }} onDeleted={(id) => id === chatId && reset()} />
+          onAsk={() => { reset(); requestAnimationFrame(() => input.current?.focus()); }} onMinimize={minimize} onDeleted={(id) => { drafts.current.delete(id); if (id === chatId) reset(); }} />
       ) : (
         <div
           className={`clog${faded ? ' fade' : ''}`}
@@ -418,7 +454,7 @@ function useTicker(until: number | null) {
   return now;
 }
 
-function Header({ generatedAt, live, online, onHistory, onNew }: { generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onNew: () => void }) {
+function Header({ generatedAt, live, online, onHistory, onMinimize }: { generatedAt: string | null; live: boolean; online: boolean; onHistory: () => void; onMinimize: () => void }) {
   const now = useNow(generatedAt);
   const [menu, setMenu] = useState(false);
   const ref = useDismiss(menu, () => setMenu(false));
@@ -438,7 +474,7 @@ function Header({ generatedAt, live, online, onHistory, onNew }: { generatedAt: 
       <button type="button" className="cib" aria-label="Chat history" onClick={onHistory}>
         <Icon name="clock" size={18} stroke={1.75} />
       </button>
-      <button type="button" className="cib" aria-label="New chat" onClick={onNew}><Icon name="compose" size={18} stroke={1.75} /></button>
+      <button type="button" className="cib" aria-label="Minimize RiskPredict AI" title="Minimize" onClick={onMinimize}><Icon name="minus" size={18} stroke={1.75} /></button>
       <div ref={ref} style={{ position: 'relative' }}>
         <button type="button" className="cib" aria-label="More" aria-haspopup="true" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
           <Icon name="more" size={18} stroke={1.75} />
@@ -501,7 +537,7 @@ function BriefingView({ b, ws, hint }: { b: Briefing; ws: string; hint: boolean 
   );
 }
 
-function History({ ws, current, onOpen, onBack, onAsk, onDeleted }: { ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onAsk: () => void; onDeleted: (id: string) => void }) {
+function History({ ws, current, onOpen, onBack, onAsk, onDeleted, onMinimize }: { onMinimize: () => void; ws: string; current: string | null; onOpen: (id: string) => void; onBack: () => void; onAsk: () => void; onDeleted: (id: string) => void }) {
   const chats = useChats(ws, true);
   const qc = useQueryClient();
   const [gone, setGone] = useState<string[]>([]);
@@ -610,6 +646,7 @@ function History({ ws, current, onOpen, onBack, onAsk, onDeleted }: { ws: string
     <>
       <div className="chead history-head">
         <button type="button" className="b plain cback" onClick={onBack}><Icon name="back" size={14} stroke={2} />Back to briefing</button>
+        <button type="button" className="cib" aria-label="Minimize RiskPredict AI" title="Minimize" onClick={onMinimize}><Icon name="minus" size={18} stroke={1.75} /></button>
         <button type="button" className="cib" aria-label="New chat" onClick={onAsk}><Icon name="compose" size={18} stroke={1.75} /></button>
       </div>
       <div className="clog hist" ref={history}>

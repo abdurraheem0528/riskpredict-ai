@@ -24,6 +24,7 @@ import {
   type PortalRole,
   type WorkspaceRole,
 } from '../api/portal';
+import { api, unwrap } from '../api/client';
 import { errorText } from '../api/errors';
 import { useFeedHealth } from '../api/queries';
 import { canAdmin, useSession } from '../app/Session';
@@ -351,6 +352,54 @@ function OverviewSection({ ws }: { ws: string }) {
   );
 }
 
+function AddMember({ ws }: { ws: string }) {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [adding, setAdding] = useState(false);
+  const [email, setEmail] = useState('');
+  const [portal, setPortal] = useState<PortalRole>('analyst');
+  const tier = portal === 'executive' ? 'viewer' : portal === 'system_admin' ? 'admin' : 'editor';
+  const add = useMutation({
+    mutationFn: () => unwrap(api.POST('/v1/workspaces/{workspace_id}/members', {
+      params: { path: { workspace_id: ws } },
+      body: { email: email.trim(), role: tier, portal_role: portal },
+    })),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [ws, 'admin'] });
+      setAdding(false);
+      setEmail('');
+      setPortal('analyst');
+      toast({ text: 'Member added to this workspace.' });
+    },
+  });
+  const cancel = () => { if (!add.isPending) setAdding(false); };
+  return <>
+    <button className="p-btn pri" type="button" onClick={() => { add.reset(); setAdding(true); }}>Add member</button>
+    {adding && <Layer label="Add workspace member" onClose={cancel}>
+      <form className="rm-admin-editor" onSubmit={(e) => { e.preventDefault(); if (!add.isPending) add.mutate(); }}>
+        <h2>Add member</h2>
+        <p>Use the email of an existing RiskPredict account. Access starts immediately.</p>
+        <div className="p-fgrid">
+          <label className="p-field full"><span>Account email</span>
+            <input type="email" required maxLength={254} value={email} onChange={(e) => setEmail(e.target.value)} disabled={add.isPending} />
+          </label>
+          <label className="p-field full"><span>Portal role</span>
+            <select value={portal} onChange={(e) => setPortal(e.target.value as PortalRole)} disabled={add.isPending}>
+              {ALL_PORTAL_ROLES.map((role) => <option key={role} value={role}>{portalRoleLabel(role)}</option>)}
+            </select>
+            <small>Workspace access will be {tier}.</small>
+          </label>
+        </div>
+        {add.isError && <p role="alert" className="err">{errorText(add.error)}</p>}
+        <div className="p-dact">
+          <button type="button" className="p-btn" disabled={add.isPending} onClick={cancel}>Cancel</button>
+          <button type="submit" className="p-btn pri" disabled={!email.trim() || add.isPending}>{add.isPending ? 'Adding…' : 'Add to workspace'}</button>
+        </div>
+      </form>
+    </Layer>}
+  </>;
+}
+
 function UsersSection({ ws, currentUserId, manager = false }: { ws: string; currentUserId: string; manager?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -429,7 +478,7 @@ function UsersSection({ ws, currentUserId, manager = false }: { ws: string; curr
       <header className="p-phead"><div>
         <h1>Users and roles</h1>
         <p>Assign workspace tiers and portal roles with an audit reason. You cannot change your own role.</p>
-      </div><span className="p-ctr">{users.length} accounts · {active} active</span></header>
+      </div><span className="p-ctr">{users.length} accounts · {active} active</span><AddMember ws={ws} /></header>
       <section className="p-grp" aria-label="Workspace users">
         {!users.length ? <p className="p-empty">No workspace users.</p> :
         <div className="p-tblw rm-admin-users"><table className="p-tbl" aria-label="Users and roles">
@@ -491,6 +540,7 @@ function UsersSection({ ws, currentUserId, manager = false }: { ws: string; curr
             Assign workspace tiers and portal roles with mandatory audit justification. Self-role modification is blocked.
           </span>
         </div>
+        <AddMember ws={ws} />
       </div>
 
       {editingUser && (

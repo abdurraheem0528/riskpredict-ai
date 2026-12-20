@@ -162,7 +162,7 @@ def fit(result: dict) -> dict:
 def _model_story(s: dict) -> dict:
     return {"id": s["id"], "title": s["title"], "category": s["category_name"], "score": s["score"],
             "level": s["level"], "place": s["place"], "entity": s["entity"]["name"], "entity_kind": s["entity"]["kind"],
-            "entities_reached": s["entity_count"], "signals": s["signal_count"],
+            "entities_reached": s["entity_count"], "suppliers_reached": s["supplier_count"], "signals": s["signal_count"],
             "last_seen": (s["last_seen_at"] or "")[:10] or None}  # fmt: skip
 
 
@@ -227,6 +227,7 @@ def get_risk(ctx, args: GetRiskArgs) -> tuple[dict, dict]:
     result = {k: risk[k] for k in ("id", "title", "score", "level", "likelihood", "impact", "status", "place",
                                    "explanation", "advice")}  # fmt: skip
     result.update(category=risk["category_name"], entity=entity,
+                  entities_reached=story["entity_count"], suppliers_reached=story["supplier_count"],
                   evidence=[{k: v for k, v in e.items() if k != "url"} for e in evidence])  # fmt: skip
     return fit(result), {"kind": "risk", "risk": risk}
 

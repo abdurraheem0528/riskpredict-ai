@@ -1,9 +1,14 @@
 import '@testing-library/jest-dom/vitest';
+import { transferableAbortController } from 'node:util';
 import { afterAll, afterEach, beforeAll, vi } from 'vitest';
 import { cleanup } from '@testing-library/react';
 import { setupServer } from 'msw/node';
 import { handlers } from './fixtures/handlers';
 import { __setGazetteer } from '../src/map/geo';
+
+// jsdom supplies DOM abort signals, but the test fetch and Request are Node's.
+// Use Node signals for network calls, including on versions with strict brand checks.
+vi.stubGlobal('AbortController', transferableAbortController);
 
 export const server = setupServer(...handlers('active'));
 
