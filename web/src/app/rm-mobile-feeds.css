@@ -32,7 +32,14 @@
   .hx.rm .rm-more-head { display:flex; justify-content:space-between; align-items:center; min-height:44px }
   .hx.rm .rm-more-head h2 { margin:0; font-size:18px }
   .hx.rm .rm-more-head .hib { min-width:44px; min-height:44px; font-size:24px }
-  .hx.rm .rm-more-sheet .wsm .menu.l { top:auto; bottom:100% }
+  /* The More sheet scrolls. Keep every menu row inside its scroll area. */
+  .hx.rm .rm-more-sheet .wsm .menu.l {
+    position:relative; top:auto; width:100%; margin-top:6px; max-height:calc(100dvh - 200px);
+  }
+  .hx.rm .rm-more-sheet .uacct .menu.r {
+    position:fixed; left:16px; bottom:calc(120px + env(safe-area-inset-bottom));
+    max-height:calc(100dvh - 200px - env(safe-area-inset-bottom));
+  }
   .hx.rm .rm-more-sheet .hat { display:flex; flex:1 }
   .hx.rm .rm-more-sheet .uacct { margin-top:0; min-height:56px }
   .hx.rm .rm-more-sheet nav { margin:0; min-height:0; overflow:visible }

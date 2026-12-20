@@ -421,6 +421,16 @@
 
 /* sidebar */
 .hx .hside { z-index:7; overflow:hidden }
+/* Both popovers are wider than the compact rail. Let the open menu paint
+   over the adjacent pane while the navigation keeps its own scroll area. */
+.hx.win .hside:not(.rm-more-sheet):has(.rm-workspace-menu, .rm-account-menu) {
+  overflow:visible;
+  z-index:31;
+}
+.hx .wsm .rm-workspace-menu .mi > small { flex:none; white-space:nowrap }
+@media (min-width:1181px) {
+  .hx.win .hside .wsm .menu.l { width:100% }
+}
 .hx .hside nav { overflow:auto; min-height:0 }
 .hx .si.off { opacity:.45; cursor:default }
 .hx .si>span:first-of-type { flex:1 }
