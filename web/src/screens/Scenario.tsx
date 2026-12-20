@@ -274,8 +274,10 @@ function ScenarioEditor({ executive, initialGate, fromRisk, savedScenario, openS
       .map((c) => {
         const st = sizing.straits.find((x) => x.id === c.id);
         const n = lanes?.counts[c.id] ?? 0;
+        // A supplier's Via column can reference a crossing without a separate route row.
+        const via = items.filter((e) => e.kind === 'supplier' && Array.isArray(e.attrs?.chokepoints) && e.attrs.chokepoints.includes(c.id)).length;
         const money = st && sizing.mode === 'spend' && sizing.currency && st.suppliers.length ? `${plural(st.suppliers.length, 'supplier')} · ${straitValueText(sizing, st).replace('/yr', ' a year')}` : null;
-        return { ...c, routes: n, money, value: st?.value ?? 0 };
+        return { ...c, routes: n, via, money, value: st?.value ?? 0 };
       })
       .sort((a, b) => Number(b.routes > 0) - Number(a.routes > 0) || b.value - a.value || b.routes - a.routes);
   }, [mapEntities.data, lanes, items, chokepoints]);
@@ -351,7 +353,7 @@ function ScenarioEditor({ executive, initialGate, fromRisk, savedScenario, openS
                   <span className="k-rt">
                     <b>{g.name}</b>
                     {g.money && <small>{g.money}</small>}
-                    <small>{g.routes ? plural(g.routes, 'sea route') : 'None of your sea routes'}</small>
+                    <small>{g.routes ? plural(g.routes, 'sea route') : g.via ? `${entities.data?.next_cursor ? 'At least ' : ''}${plural(g.via, 'supplier')} mapped here` : 'No mapped sea routes'}</small>
                   </span>
                   <span className="k-rs"><small><i className={`k-dot ${g.status === 'disrupted' ? 'crit' : g.status === 'watch' ? 'high' : 'ok'}`} />{g.status === 'disrupted' ? 'Disrupted' : g.status === 'watch' ? 'On watch' : 'Open'}</small></span>
                 </button>
