@@ -37,6 +37,26 @@ def test_the_heuristics_map_the_new_columns():
     assert got["Via"] == "via_chokepoints"
 
 
+def test_via_padding_is_not_a_word_separator(monkeypatch):
+    headers = ["Supplier", "Via", "Key material"]
+    cols = [{"name": h, "samples": []} for h in headers]
+    suggestion = {"entity_kind": "supplier", "columns": [
+        {"column": "Supplier", "field": "name"},
+        {"column": "Via", "field": "via_chokepoints", "split": "; "},
+        {"column": "Key material", "field": "ignore"},
+    ]}
+    monkeypatch.setattr(mapping, "chat_json", lambda *_: suggestion)
+    spec, _ = mapping.suggest(SimpleNamespace(groq_mapping_model="test"), cols)
+    assert spec["columns"][1]["split"] == ";"
+    assert spec["columns"][2]["field"] == "commodity"
+    spec["columns"][1]["split"] = "; "  # already saved by an earlier client
+    row = mapping.RawRow(2, None, {"Supplier": "Example", "Via": "Strait of Hormuz; Bab el-Mandeb"})
+    known = {"Strait of Hormuz": "hormuz", "Bab el-Mandeb": "bab"}
+    result = mapping.apply(spec, [row], chokepoints=known.get)
+    assert not result.problems
+    assert result.entities[0].attrs["chokepoints"] == ["hormuz", "bab"]
+
+
 def test_apply_stores_them_on_the_supplier():
     spec = mapping.heuristic_suggest([{"name": h, "samples": []} for h in HEADER.split(",")])
     res = mapping.apply(spec, rows(), chokepoints=lambda v: "bab_el_mandeb" if "mandeb" in v.lower() else None)

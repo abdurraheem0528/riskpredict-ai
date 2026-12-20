@@ -210,6 +210,27 @@ describe('the chat panel', () => {
     expect(await within(await screen.findByRole('log')).findByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
+  it('minimizes in one click and keeps the active thread draft through history and Escape', async () => {
+    boot();
+    await openBriefing();
+    const history = async () => {
+      await userEvent.click(screen.getByRole('button', { name: 'Chat history' }));
+      const list = await screen.findByRole('list', { name: 'Your chats' });
+      await userEvent.click(within(list).getByRole('button', { name: /^What if Bab el-Mandeb/ }));
+      await screen.findByRole('link', { name: 'Open what-if' });
+    };
+    await history();
+    await userEvent.type(composer(), 'Draft to keep');
+    await userEvent.click(screen.getByRole('button', { name: 'Minimize RiskPredict AI' }));
+    expect(screen.queryByRole('log')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'RiskPredict AI' }));
+    expect(composer()).toHaveValue('Draft to keep');
+    await history();
+    expect(composer()).toHaveValue('Draft to keep');
+    await userEvent.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'RiskPredict AI' })).toBeInTheDocument();
+  });
+
   it('history: lists chats, opens one and continues it', async () => {
     const bodies: { chat_id?: string; text: string }[] = [];
     server.events.on('request:start', async ({ request }) => {

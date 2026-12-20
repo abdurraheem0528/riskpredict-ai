@@ -210,6 +210,9 @@ def test_why_is_taiwan_explains_one_risk_from_its_tool_result(client, atlas, fak
 
     def answer(body):
         [risk] = tool_results(body)
+        [top] = [s for s in snapshot(body)["top_stories"] if s["id"] == risk["id"]]
+        assert risk["suppliers_reached"] == top["suppliers_reached"] > 0
+        assert risk["entities_reached"] == top["entities_reached"] >= risk["suppliers_reached"]
         return (f"{risk['place']} is at {fmt(risk['score'])} ({risk['level'].title()}): {risk['entity']['name']} is a "
                 f"{risk['entity']['criticality']}-criticality supplier there, and {len(risk['evidence'])} recent "
                 f"reports point to tighter chip export controls. {risk['advice'].splitlines()[0]}")  # fmt: skip

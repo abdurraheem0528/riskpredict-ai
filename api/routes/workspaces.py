@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response
@@ -49,6 +50,7 @@ class NewWorkspace(WorkspaceInput):
 
 class MemberAdd(BaseModel):
     email: str = Field(max_length=254)
+    portal_role: Literal["risk_manager", "compliance_officer", "executive", "system_admin", "analyst"] = "risk_manager"
     role: str = Field(pattern="^(owner|admin|editor|viewer)$")
 
 
@@ -152,13 +154,14 @@ def add_member(body: MemberAdd, ctx: PathWsCtx) -> dict:
             raise not_found("no account with this email; they need to sign up first")
         uid = found["user_id"]
         done = conn.execute(
-            "INSERT INTO biz.memberships (workspace_id, user_id, role) VALUES (%s, %s, %s)"
+            "INSERT INTO biz.memberships (workspace_id, user_id, role, portal_role) VALUES (%s, %s, %s, %s)"
             " ON CONFLICT DO NOTHING RETURNING user_id",
-            (ctx.workspace_id, uid, body.role),
+            (ctx.workspace_id, uid, body.role, body.portal_role),
         ).fetchone()
         if done is None:
             raise conflict("already a member")
-        audit(conn, ctx.workspace_id, ctx.user_id, "member.added", "user", str(uid), {"role": body.role})
+        audit(conn, ctx.workspace_id, ctx.user_id, "member.added", "user", str(uid),
+              {"role": body.role, "portal_role": body.portal_role})
         row = conn.execute(ser.MEMBER_SELECT + " WHERE m.workspace_id = %s AND m.user_id = %s",
                            (ctx.workspace_id, uid)).fetchone()  # fmt: skip
     return ser.member(row)

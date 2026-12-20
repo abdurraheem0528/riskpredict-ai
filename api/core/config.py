@@ -212,7 +212,10 @@ class Settings:
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
             groq_vision_model=chat_model(_env("GROQ_VISION_MODEL") or DEFAULT_GROQ_VISION_MODEL),
             expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "091_signup_verification"),
-            db_max_connections=_int("DB_MAX_CONNECTIONS", 5),
+            # Each serverless instance owns its own pool. Keep room for sign-in,
+            # background jobs and other viewers during an import.
+            db_max_connections=_int("DB_MAX_CONNECTIONS", 2 if _env("VERCEL") else 5),
+            db_max_idle_seconds=_int("DB_MAX_IDLE_SECONDS", 10 if _env("VERCEL") else 60),
             inline_budget_seconds=_int("INLINE_BUDGET_SECONDS", 240),
             webhook_budget_seconds=_int("WEBHOOK_BUDGET_SECONDS", 20),
             worker_db_interval_seconds=_int("WORKER_DB_INTERVAL_SECONDS", 1800),

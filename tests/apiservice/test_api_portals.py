@@ -359,6 +359,19 @@ def test_compliance_regulations_tasks_documents_and_summary(client):
     assert all(entry["actor_email"] == me["email"] for entry in logs.json()["items"])
 
 
+def test_add_member_sets_portal_and_tier_together(client):
+    owner = sign_up(client, "workspace-owner@example.test", workspace="Shared Org")
+    member = sign_up(client, "new-viewer@example.test", workspace="Individual")
+    path = f"/v1/workspaces/{owner['workspace_id']}/members"
+    body = {"email": member["email"], "role": "viewer", "portal_role": "executive"}
+    assert client.post(path, headers=hdr(owner), json=body).status_code == 201
+    assert client.post(path, headers=hdr(owner), json=body).status_code == 409
+    users = client.get("/v1/admin/users", headers=hdr(owner)).json()["items"]
+    added = next(u for u in users if u["email"] == member["email"])
+    assert (added["portal_role"], added["role"]) == ("executive", "viewer")
+    assert client.post(path, headers=hdr(member, workspace=owner["workspace_id"]), json=body).status_code == 403
+
+
 def test_admin_portal_rbac_thresholds_templates_security_and_audit(client, owner_db):
     owner = sign_up(client, "admin-owner@example.test", workspace="Admin Org")
     member = sign_up(client, "editor-member@example.test", workspace="Member Org")

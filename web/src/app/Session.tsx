@@ -104,7 +104,8 @@ export function SessionProvider({
     if (!activeId) return;
     // Polls GET /v1/events while the tab is visible; a resync refetches everything. Each
     // poll's events go to the player, which applies them at once or after their sequence.
-    const apply = <K extends StreamEventName>(name: K, data: StreamEvents[K]) => applyStreamEvent(qc, activeId, name, data);
+    const apply = <K extends StreamEventName>(name: K, data: StreamEvents[K], refreshed?: Set<string>) =>
+      applyStreamEvent(qc, activeId, name, data, refreshed);
     const player = new LivePlayer({ qc, ws: activeId, getMap: () => fx.current, apply });
     const s = new LiveStream(activeId, apply, setStream, document, (b) => player.handle(b));
     s.start();

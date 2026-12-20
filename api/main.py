@@ -24,6 +24,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg_pool import PoolTimeout
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from api import __version__
@@ -125,6 +126,12 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
         access.info("%s %s %s %.0fms", request.method, getattr(route, "path", "-"), response.status_code,
                     (time.perf_counter() - start) * 1000)  # fmt: skip
         return response
+
+    @app.exception_handler(PoolTimeout)
+    async def on_pool_timeout(request: Request, exc: PoolTimeout):
+        log.warning("PoolTimeout on %s", getattr(request.scope.get("route"), "path", "-"))
+        return _problem_response(Problem(503, "internal", "The workspace is busy. Try again in a few seconds.",
+                                         headers={"Retry-After": "3"}), request)
 
     @app.exception_handler(Problem)
     async def on_problem(request: Request, exc: Problem):

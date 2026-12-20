@@ -71,6 +71,14 @@ DEFAULT_SPLIT = ",;|"
 MAX_PROBLEMS = 500
 
 
+def _separators(field: str, value: str) -> str:
+    # A suggested "; " means a semicolon with optional padding, not a
+    # delimiter between the words in "Strait of Hormuz". Keep tabs/newlines.
+    if field == "via_chokepoints":
+        return value.replace(" ", "") or DEFAULT_SPLIT
+    return value
+
+
 def field_infos() -> list[dict]:
     return [{"field": f, "label": lbl, "kinds": list(kinds), "multi": multi} for f, (lbl, kinds, multi) in FIELDS.items()]
 
@@ -130,7 +138,7 @@ def validate_spec(spec: Any, column_names: Iterable[str], *, suggestion: bool = 
             if not isinstance(split, str) or not 1 <= len(split) <= 5:
                 errors.append({"field": f"{p}/split", "message": "1 to 5 separator characters"})
             else:
-                item["split"] = split
+                item["split"] = _separators(fld, split)
         if suggestion:
             conf = c.get("confidence")
             if isinstance(conf, (int, float)) and not isinstance(conf, bool):
@@ -302,6 +310,7 @@ spend_currency, revenue_share, criticality, makes, sole_source, next_delivery_du
 Suppliers only: "makes" is what the supplier makes for the business (a part or product name), "sole_source" is a
 yes/no column saying it is the only supplier of that, "next_delivery_due" is a date, "next_delivery_value" an amount;
 "via_chokepoints" also fits a supplier's column naming the straits or canals its goods pass.
+Use "commodity" for key materials. For multiword names, use punctuation alone as the separator.
 Exactly one column is "name". Map every column; use "ignore" for columns that fit no field.
 When an annual_spend or next_delivery_value header names its currency (for example "Annual spend (USD)", "Spend in EUR", "Spend €")
 and no column holds the spend currency, add "currency": "<ISO 4217 code>" to that column.
@@ -337,6 +346,8 @@ def suggest(settings: Settings, columns: list[dict]) -> tuple[dict, str]:
     has_name = False
     for h in heur["columns"]:
         c = by_col.get(h["column"], h)
+        if c["field"] == "ignore" and _header_key(h["column"]).strip() in ("key material", "key materials"):
+            c = h
         if c["field"] == "name":
             if has_name:
                 c = {**c, "field": "ignore"}
@@ -521,7 +532,7 @@ def apply(
             if fld == "ignore" or not raw:
                 continue
             multi = FIELDS[fld][2]
-            values = _split(raw, c.get("split") or DEFAULT_SPLIT) if multi else [raw]
+            values = _split(raw, _separators(fld, c.get("split") or DEFAULT_SPLIT)) if multi else [raw]
             for v in values:
                 if fld == "name":
                     e.name = _clean_text(v)[:300]

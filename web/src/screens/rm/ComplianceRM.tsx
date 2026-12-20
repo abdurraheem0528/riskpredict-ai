@@ -868,8 +868,14 @@ function AddRegulation({ ws, onClose }: { ws: string; onClose: () => void }) {
       linked_risk_ids: [],
     });
   };
+  const dismiss = () => {
+    if (mut.isPending) return;
+    const dirty = code || title || notes || effective || jur !== 'European Union' ||
+      cat !== 'trade' || status !== 'review' || sev !== 'medium';
+    if (!dirty || window.confirm('Discard the unsaved regulation?')) onClose();
+  };
   return (
-    <Layer wide labelledBy="c-addreg-h" describedBy="c-addreg-p" onClose={onClose}>
+    <Layer wide labelledBy="c-addreg-h" describedBy="c-addreg-p" onClose={dismiss}>
       <form onSubmit={submit}>
         <h2 id="c-addreg-h">Add a regulation</h2>
         <p id="c-addreg-p">Track a new obligation and set where you stand against it.</p>
@@ -931,7 +937,7 @@ function AddRegulation({ ws, onClose }: { ws: string; onClose: () => void }) {
           </label>
         </div>
         <div className="p-dact">
-          <button type="button" className="p-btn" onClick={onClose}>
+          <button type="button" className="p-btn" onClick={dismiss}>
             Cancel
           </button>
           <button type="submit" className="p-btn pri" disabled={mut.isPending}>

@@ -230,7 +230,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
       </footer>
       {manager && drawer && <>
         <div className="rm-more-appearance"><span>Appearance</span><b>Dark</b></div>
-        <button type="button" className="rm-more-signout b plain" onClick={() => void signOut().then(() => { qc.clear(); navigate('/sign-in'); })}>Sign out</button>
+        <button type="button" className="rm-more-signout b plain" onClick={() => { void signOut(); qc.clear(); navigate('/sign-in'); }}>Sign out</button>
       </>}
     </aside>
     <div className="hmain" inert={drawer}>

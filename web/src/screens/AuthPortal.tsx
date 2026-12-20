@@ -20,13 +20,6 @@ import './auth-rm.css';
 
 export type AuthPortalMode = 'sign-in' | 'sign-up' | 'forgot-password';
 
-const SELECTABLE_PORTALS: readonly PortalRole[] = [
-  'risk_manager',
-  'compliance_officer',
-  'executive',
-  'system_admin',
-] as const;
-
 const SIGNUP_ROLES: readonly PortalRole[] = [
   'risk_manager',
   'compliance_officer',
@@ -552,7 +545,7 @@ export function AuthPortal({ mode }: { mode: AuthPortalMode }) {
           </ul>
           {!isSignUp && (
             <div className="au-roles" role="group" aria-label="Select portal">
-              {SELECTABLE_PORTALS.map((role) => (
+              {SIGNUP_ROLES.map((role) => (
                 <button key={role} type="button" aria-pressed={selectedPortal === role} onClick={() => setSelectedPortal(role)}>
                   {PORTAL_META[role].shortLabel}
                 </button>
