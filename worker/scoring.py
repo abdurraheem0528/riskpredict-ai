@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -40,6 +41,8 @@ NUM_RE = re.compile(r"\d+(?:[.,]\d+)*")
 # three of at most 20 words on the risk page (risk-engine.md §8). The prompt asks for 16.
 BULLET_RE = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 MAX_STEPS, MAX_STEP_WORDS, MAX_WORDS = 3, 20, 60
+ADVICE_BATCH = 250
+INLINE_WORDING_SECONDS = 10.0
 
 
 @dataclass
@@ -241,13 +244,18 @@ def run_workspace(ctx: Ctx, ws: UUID, *, now: datetime | None = None, reword_adv
     ctx.flush()
 
     groq_n = tmpl_n = reworded = kept = 0
+    # A user is waiting on inline scoring. Leave rate-limit waits to scheduled
+    # runs, and keep the engine's checked template when the time runs out.
+    deadline = None if reword_advice else time.monotonic() + INLINE_WORDING_SECONDS
+    updates = []
     for i, (rid, a, entity) in enumerate(todo):
         text, source, model = None, "template", None
-        if i < per_run and groq_on:
+        remaining = 30.0 if deadline is None else deadline - time.monotonic()
+        if i < per_run and groq_on and remaining >= 1:
             messages = eng.advice_messages(a, entity)
             try:
                 reply = chat(ctx.settings, ctx.settings.groq_advice_model, messages, purpose="advice",
-                             may_wait=True).strip()  # fmt: skip
+                             may_wait=deadline is None, timeout=remaining).strip()  # fmt: skip
                 if valid_advice(reply, messages):
                     text, source, model = reply, "groq", f"groq:{ctx.settings.groq_advice_model}"
                 else:
@@ -265,11 +273,16 @@ def run_workspace(ctx: Ctx, ws: UUID, *, now: datetime | None = None, reword_adv
             reworded += int(rid in reword)
         else:
             tmpl_n += 1
-        with ctx.db.workspace_tx(ws) as conn:
-            conn.execute(
+        updates.append((text, source, model, version, rid, now))
+
+    # Pipeline bounded batches in workspace-scoped transactions. Collect text
+    # outside the pool, and leave any more recent scoring pass alone.
+    for start in range(0, len(updates), ADVICE_BATCH):
+        with ctx.db.workspace_tx(ws) as conn, conn.cursor() as cur:
+            cur.executemany(
                 "UPDATE biz.risks SET advice = %s, advice_source = %s, advice_model = %s, advice_version = %s,"
-                " advice_generated_at = now() WHERE id = %s",
-                (text, source, model, version, rid),
+                " advice_generated_at = now() WHERE id = %s AND last_scored_at <= %s",
+                updates[start : start + ADVICE_BATCH],
             )
     counts = dict(getattr(result, "counts", {}) or {})
     log.info("engine run: %s; %d alerts; advice %d groq (%d worded again) / %d template; %d older wordings kept",

@@ -202,6 +202,30 @@ def test_a_request_does_not_word_older_advice_again(arranged, owner_db, settings
         db.close()
 
 
+def test_inline_advice_writes_one_batch_when_the_wording_budget_runs_out(
+    arranged, owner_db, settings, fake_http, monkeypatch
+):
+    from api.core.db import Database
+    from worker import scoring, sync
+
+    ws, _ = arranged
+    g = Groq(fake_http)
+    monkeypatch.setattr(scoring, "INLINE_WORDING_SECONDS", 0)
+    db = Database(settings.database_url, max_size=1)
+    try:
+        result = scoring.run_workspace(sync.Ctx(settings, db), uuid.UUID(ws))
+    finally:
+        db.close()
+    assert g.asked == []
+    assert result.advice_template == 4
+    rows = owner_db.execute(
+        "SELECT advice, advice_source, advice_generated_at FROM biz.risks WHERE workspace_id = %s", (ws,)
+    ).fetchall()
+    assert len(rows) == 4 and all(r["advice"] and r["advice_source"] == "template" for r in rows)
+    # now() is the transaction start time. All four writes share one checkout.
+    assert len({r["advice_generated_at"] for r in rows}) == 1
+
+
 def test_valid_advice_holds_a_reply_to_three_short_steps():
     from worker.scoring import valid_advice
 
