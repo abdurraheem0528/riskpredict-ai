@@ -16,6 +16,7 @@ import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
+import { Agent } from './screens/agent/Agent';
 import { ExecutiveFrame } from './screens/exec/Frame';
 import { Overview, Register, SetUp } from './screens/exec/Overview.tsx';
 import { Brief } from './screens/exec/Brief';
@@ -73,7 +74,8 @@ function Root() {
   const client = useQueryClient();
   const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
-  const loading = path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
+  const loading = path === '/agent' ? <div className="ag-loading" role="status">Opening Agent…</div>
+    : path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
 
   useEffect(() => {
     if (expired) client.clear();
@@ -96,26 +98,26 @@ function Root() {
       </Card>
     </MapRoot>
   );
-  if (status === 'unknown') return authPath ? null : <MapRoot>{loading}</MapRoot>;
+  if (status === 'unknown') return authPath || path === '/agent' ? loading : <MapRoot>{loading}</MapRoot>;
   if (status === 'signed-out') {
     const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
     return <AuthPortal mode={mode} />;
   }
-  return (
-    <MapRoot>
-      <SessionProvider
-        loading={loading}
-        error={(retry, err) => (
-          <Card title="Your workspace did not load">
-            <ErrorState error={err} retry={retry} title="" />
-          </Card>
-        )}
-        noWorkspace={<NoWorkspace />}
-      >
-        <Shell />
-      </SessionProvider>
-    </MapRoot>
+  const app = (
+    <SessionProvider
+      loading={loading}
+      error={(retry, err) => (
+        <Card title="Your workspace did not load">
+          <ErrorState error={err} retry={retry} title="" />
+        </Card>
+      )}
+      noWorkspace={<NoWorkspace />}
+    >
+      <Shell />
+    </SessionProvider>
   );
+  // The full-screen assistant has no map or map keyboard controls.
+  return path === '/agent' ? app : <MapRoot>{app}</MapRoot>;
 }
 
 /** How long <html> keeps .rp-arrive: long enough for a slow first map load (live.css). */
@@ -137,7 +139,7 @@ function useArrival() {
 
 function Shell() {
   const [jump, setJump] = useState(false);
-  const { portalRole, profileReady } = useSession();
+  const { portalRole, profileReady, workspace, user } = useSession();
   const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
 
@@ -149,6 +151,7 @@ function Shell() {
   }, [authPath, profileReady, portalRole]);
 
   useEffect(() => {
+    if (path === '/agent') return;
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('.rm-key-scrim')) {
         e.preventDefault();
@@ -157,9 +160,10 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [path]);
 
   if (authPath) return null;
+  if (path === '/agent') return <Agent key={user.id + ':' + workspace.id} />;
 
   return (
     <>

@@ -222,6 +222,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
         })}
         {switcher && !manager && <button type="button" className="si swr" onClick={() => navigate(DASHBOARD_PATH)}><Glyph name="globe" /><span>Open Risk manager</span></button>}
         {switcher && manager && ready && <button type="button" className="si swr" onClick={() => navigate('/executive')}><Glyph name="overview" /><span>{drawer ? 'Switch to Executive view' : 'Open Executive view'}</span></button>}
+        <button type="button" className="si swr" onClick={() => navigate('/agent')}><Glyph name="ask" /><span>Open Agent</span></button>
       </nav>
       <footer className="uacct">
         <AccountMenu open={open === 'acct'} onToggle={() => setOpen(open === 'acct' ? null : 'acct')} onClose={close}
@@ -243,10 +244,11 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
           {manager ? <h1 className="tt">{title}</h1> : <span className="tws">{workspace.name}</span>}
         </div>
         <div className="tg2">
-          {switcher && <div className="segc" role="group" aria-label="View">
+          {switcher ? <div className="segc" role="group" aria-label="View">
             <button type="button" aria-pressed={manager} onClick={() => !manager && navigate(DASHBOARD_PATH)}>Risk manager</button>
             <button type="button" aria-pressed={!manager} onClick={() => manager && navigate('/executive')}>Executive</button>
-          </div>}
+            <button type="button" aria-pressed={false} onClick={() => navigate('/agent')}>Agent</button>
+          </div> : <button type="button" className="btn" onClick={() => navigate('/agent')}>Agent</button>}
         </div>
         <div className="tg3">
           {manager && <ManagerFeeds broken={broken} />}

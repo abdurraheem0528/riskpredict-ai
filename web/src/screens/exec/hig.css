@@ -452,6 +452,11 @@
 
 /* toolbar */
 .hx .hmain { grid-template-rows:56px minmax(0,1fr) }
+@media (min-width:761px) {
+  .hx .htb { column-gap:10px }
+  .hx .tg1 { min-width:0 }
+  .hx .segc button { white-space:nowrap }
+}
 .hx .tws { font-size:13px; color:rgba(235,235,245,.7); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:28vw }
 .hx:not(.collapsed) .tws { display:none }
 .hx .tg2 { display:flex; justify-content:center }
