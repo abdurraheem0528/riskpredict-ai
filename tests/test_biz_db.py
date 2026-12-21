@@ -228,6 +228,33 @@ def make_workspace(app_dsn: str, label: str) -> dict:
             " VALUES (%s, 'email', 'High risk', 'Alert', 'Risk threshold reached')",
             (ws,),
         )
+        # 093: the Agent. Private rows need the person's own id in the session as well as the workspace.
+        doc = c.execute("INSERT INTO biz.agent_documents (workspace_id, user_id, kind, title, origin, as_of)"
+                        " VALUES (%s, %s, 'executive_brief', 'Brief', 'form', now()) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
+        c.execute("INSERT INTO biz.agent_document_versions (workspace_id, user_id, document_id, version, snapshot, as_of)"
+                  " VALUES (%s, %s, %s, 1, '{}', now())", (ws, user, doc))  # fmt: skip
+        task = c.execute("INSERT INTO biz.agent_tasks (workspace_id, user_id, title, kind, target, threshold)"
+                         " VALUES (%s, %s, 'Any risk', 'watch', 'any_risk', 60) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
+        c.execute("INSERT INTO biz.agent_results (workspace_id, user_id, task_id, due_at, status, headline)"
+                  " VALUES (%s, %s, %s, now(), 'done', 'A risk reached 60.')", (ws, user, task))  # fmt: skip
+        c.execute("INSERT INTO biz.agent_files (workspace_id, user_id, chat_id, name, kind, size_bytes, parts, chars)"
+                  " VALUES (%s, %s, %s, 'a.txt', 'txt', 2, '[]', 0)", (ws, user, ids["chat"]))  # fmt: skip
+        c.execute("INSERT INTO biz.agent_notes (workspace_id, user_id, text) VALUES (%s, %s, 'Short answers')", (ws, user))
+        c.execute("INSERT INTO biz.agent_prefs (workspace_id, user_id) VALUES (%s, %s)", (ws, user))
+        channel = c.execute("INSERT INTO biz.agent_channels (workspace_id, name, visibility, created_by)"
+                            " VALUES (%s, 'supply-chain', 'workspace', %s) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
+        post = c.execute("INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body)"
+                         " VALUES (%s, %s, %s, 'Owner', 'Hello') RETURNING id", (ws, channel, user)).fetchone()[0]  # fmt: skip
+        c.execute("INSERT INTO biz.agent_channel_reads (workspace_id, channel_id, user_id) VALUES (%s, %s, %s)", (ws, channel, user))
+        ids["channel"], ids["post"], ids["document"] = channel, post, doc
+    # An approval needs someone else to give it, so it is asked of a second member.
+    ids["approver"] = uuid.uuid4()
+    with tx(app_dsn, user=ids["approver"]) as c:
+        c.execute("INSERT INTO biz.users (id, email, password_hash) VALUES (%s, %s, %s)",
+                  (ids["approver"], f"{label}-approver@example.test", "$argon2id$v=19$m=19456,t=2,p=1$c2FsdA$aGFzaA"))  # fmt: skip
+    with tx(app_dsn, workspace=ws, user=user) as c:
+        c.execute("INSERT INTO biz.agent_approvals (post_id, workspace_id, channel_id, requested_by, approver_id, approver_name)"
+                  " VALUES (%s, %s, %s, %s, %s, 'Approver')", (ids["post"], ws, ids["channel"], user, ids["approver"]))  # fmt: skip
     return ids
 
 
@@ -575,7 +602,7 @@ def test_score_is_100_l_i_and_workspace_delete_cascades(two):
             ws_col = "id" if t == "workspaces" else "workspace_id"
             left = {r[0] for r in conn.execute(sql.SQL("SELECT {} FROM biz.{}").format(sql.Identifier(ws_col), sql.Identifier(t)))}
             assert left == {b["ws"]}, t
-        assert count(conn, "users") == 2  # people are not deleted with a workspace
+        assert count(conn, "users") == 4  # people are not deleted with a workspace
 
 
 def test_connection_and_key_constraints(two):
