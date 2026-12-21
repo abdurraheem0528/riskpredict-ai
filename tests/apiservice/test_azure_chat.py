@@ -97,7 +97,7 @@ def test_azure_request_shape(fake, settings):
     body = json.loads(req.content)
     assert "temperature" not in body and "include_reasoning" not in body and "reasoning_effort" not in body
     assert body["model"] == "gpt-6.2-sol" and body["reasoning"] == {"effort": "low"} and body["store"] is False
-    assert "max_output_tokens" not in body  # no cap for the demo
+    assert body["max_output_tokens"] == groq.CHAT_MAX_TOKENS
     assert body["tools"] == [{"type": "function", "name": "list_risks", "description": "",
                               "parameters": {"type": "object", "properties": {}}, "strict": False}]  # fmt: skip
     assert body["input"] == [{"role": "user", "content": "hi"}]

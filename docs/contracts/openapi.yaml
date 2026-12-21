@@ -1498,6 +1498,75 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/AssistantUnavailable"}
 
+  /v1/assistant/investigations:
+    post:
+      tags: [assistant]
+      operationId: investigateWorkspaceEvidence
+      summary: Investigate followed workspace risks using their stored feed evidence
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: {type: string, minLength: 1, maxLength: 800}
+                specialties:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items: {type: string, enum: [supply_chain, geopolitical, financial, compliance, cyber, research]}
+      responses:
+        "200":
+          description: Workspace evidence result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/InvestigationReport"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/AssistantUnavailable"}
+
+  /v1/assistant/investigations/messages:
+    post:
+      tags: [assistant]
+      operationId: saveInvestigationMessage
+      summary: Investigate followed workspace risks using their stored feed evidence
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: {type: string, minLength: 1, maxLength: 800}
+                specialties:
+                  type: array
+                  minItems: 1
+                  maxItems: 3
+                  items: {type: string, enum: [supply_chain, geopolitical, financial, compliance, cyber, research]}
+                chat_id: {type: [string, "null"], format: uuid}
+      responses:
+        "201":
+          description: Workspace evidence result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantTurn"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/AssistantUnavailable"}
+
   /v1/assistant/chats:
     get:
       tags: [assistant]
@@ -3201,6 +3270,55 @@ components:
               url: {type: string, format: uri}
               site: {type: string, description: "The page's host, without www."}
               date: {type: [string, "null"], format: date}
+    InvestigationReport:
+      type: object
+      required: [status, scope, summary, specialists, findings, timeline, distinct_reports, limitations]
+      properties:
+        status: {type: string, enum: [completed, partial, insufficient_evidence]}
+        scope: {type: string}
+        summary: {type: string}
+        distinct_reports: {type: integer}
+        limitations: {type: array, items: {type: string}}
+        specialists:
+          type: array
+          items:
+            type: object
+            required: [specialty, status, refs]
+            properties:
+              specialty: {type: string}
+              status: {type: string, enum: [completed, unavailable, no_evidence, no_match]}
+              refs: {type: array, items: {type: string}}
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [ref, published_at]
+            properties:
+              ref: {type: string}
+              published_at: {type: string}
+        findings:
+          type: array
+          items:
+            type: object
+            required: [ref, risk_id, category, risk, entity, score, headline, source, published_at, event_at, url]
+            properties:
+              ref: {type: string}
+              risk_id: {type: string, format: uuid}
+              category: {type: string}
+              risk: {type: string}
+              entity: {type: string}
+              score: {type: [number, "null"]}
+              headline: {type: string}
+              source: {type: string}
+              published_at: {type: [string, "null"]}
+              event_at: {type: [string, "null"]}
+              url: {type: [string, "null"], format: uri}
+    AssistantInvestigationCard:
+      type: object
+      required: [kind, report]
+      properties:
+        kind: {type: string, enum: [investigation]}
+        report: {$ref: "#/components/schemas/InvestigationReport"}
     AssistantCard:
       description: Built by the server from tool results. The dashboard draws its numbers from these, never from the text.
       oneOf:
@@ -3209,6 +3327,7 @@ components:
         - {$ref: "#/components/schemas/AssistantScenarioCard"}
         - {$ref: "#/components/schemas/AssistantSourcesCard"}
         - {$ref: "#/components/schemas/AssistantWebCard"}
+        - {$ref: "#/components/schemas/AssistantInvestigationCard"}
       discriminator:
         propertyName: kind
         mapping:
@@ -3217,6 +3336,7 @@ components:
           scenario: "#/components/schemas/AssistantScenarioCard"
           sources: "#/components/schemas/AssistantSourcesCard"
           web: "#/components/schemas/AssistantWebCard"
+          investigation: "#/components/schemas/AssistantInvestigationCard"
     AssistantFocus:
       type: object
       description: What the globe should ring, derived from the cards (each list at most 25)

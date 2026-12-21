@@ -102,7 +102,7 @@ with "- "."""
 class TurnResult:
     text: str
     cards: list[dict]
-    focus: dict
+    focus: dict | None
     suggestions: list[str]
     source: str  # groq | template
     model: str

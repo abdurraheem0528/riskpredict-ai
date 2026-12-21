@@ -14,10 +14,11 @@ transport: httpx.BaseTransport | None = None
 USER_AGENT = "riskpredict-api/0.1 (+https://github.com/abdurraheem0528/riskpredict-ai)"
 
 
-def client(timeout: float = 20.0) -> httpx.Client:
+def client(timeout: float = 20.0, *, trust_env: bool = True) -> httpx.Client:
     return httpx.Client(
-        timeout=httpx.Timeout(timeout, connect=10.0),
+        timeout=httpx.Timeout(timeout, connect=10.0 if trust_env else min(4.0, timeout)),
         headers={"User-Agent": USER_AGENT},
         transport=transport,
         follow_redirects=False,
+        trust_env=trust_env,
     )

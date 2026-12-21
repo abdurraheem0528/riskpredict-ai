@@ -259,3 +259,16 @@
   .ag-actions { position: absolute; z-index: 1; bottom: -23px; right: 0; }
   .ag-mine .ag-actions { right: auto; left: 0; }
 }
+
+/* Existing assistant cards inside the current conversation flow. */
+.rp-agent .ag-evidence-card { width: min(100%, 38rem); overflow-wrap: anywhere; }
+.rp-agent .ag-evidence-card details { margin-top: .6rem; }
+
+.rp-agent .ag-feature { align-self: stretch; padding: 14px 0; border-block: 1px solid var(--line, #7775); overflow-wrap: anywhere; }
+.rp-agent .ag-feature h3, .rp-agent .ag-feature h4 { font-size: inherit; margin: 0 0 8px; }
+.rp-agent .ag-feature p, .rp-agent .ag-feature ul { margin: 6px 0 12px; }
+.rp-agent .ag-feature button { text-decoration: underline; text-underline-offset: 3px; }
+.rp-agent .ag-feature form { display: grid; gap: 8px; margin-block: 12px; }
+.rp-agent .ag-feature label { display: grid; gap: 4px; }
+.rp-agent .ag-feature input, .rp-agent .ag-feature select, .rp-agent .ag-feature textarea { color: inherit; background: var(--surface,#252527); border: 1px solid var(--line,#8887); padding: 6px; border-radius: 6px; max-width: 100%; }
+.rp-agent .ag-feature-actions { display: flex; flex-wrap: wrap; gap: 12px; }

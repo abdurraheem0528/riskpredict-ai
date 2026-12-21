@@ -261,6 +261,21 @@ export function CardView({ card, limit, more }: { card: Card; limit?: number; mo
       return <ScenarioView c={card} />;
     case 'sources':
       return <SourcesView c={card} />;
+    case 'investigation': {
+      const r = card.report;
+      return <article className="acard aanswer" aria-label="Workspace investigation">
+        <h3>Workspace evidence</h3>
+        {r.status === 'partial' && <p>Some specialists could not finish.</p>}
+        <ul className="aev">{r.findings.map(f => <li key={f.ref}>
+          <Link to={'/risks/' + encodeURIComponent(f.risk_id)}>{f.entity}: {f.risk}</Link>
+          <ReportRow title={f.headline} url={f.url} meta={[f.source, f.published_at?.slice(0, 10)].filter(Boolean).join(' · ')} />
+        </li>)}</ul>
+        <details><summary>What was checked</summary>
+          <ul>{r.specialists.map(s => <li key={s.specialty}>{s.specialty.replaceAll('_',' ')}: {s.status.replaceAll('_',' ')}</li>)}</ul>
+          {r.limitations.map(line => <p key={line}>{line}</p>)}
+        </details>
+      </article>;
+    }
     case 'web':
       return <WebView c={card} />;
     default:

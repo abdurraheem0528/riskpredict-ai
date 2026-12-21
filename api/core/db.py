@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import threading
 from contextlib import contextmanager
-from typing import Iterator
+from typing import Callable, Iterator
 from uuid import UUID
 
 import psycopg
@@ -29,26 +29,35 @@ log = logging.getLogger("riskpredict.db")
 
 
 class Database:
-    def __init__(self, dsn: str, *, max_size: int = 5, max_idle: float = 60.0, application_name: str = "riskpredict-api"):
-        if not dsn:
+    def __init__(
+        self, dsn: str, *, max_size: int = 5, max_idle: float = 60.0, application_name: str = "riskpredict-api",
+        connection_class: type[psycopg.Connection] | None = None, close_credential: Callable[[], None] | None = None,
+    ):
+        if connection_class is not None and dsn:
+            raise ValueError("A custom connection must not receive a static DSN")
+        if connection_class is None and not dsn:
             raise ValueError("DATABASE_URL_APP is not set")
+        args = {
+            "autocommit": True,  # each with conn.transaction() is a real BEGIN/COMMIT
+            "row_factory": dict_row,
+            "prepare_threshold": None,  # safe on pooled hosts
+            "connect_timeout": 6 if connection_class is not None else 20,
+        }
+        if connection_class is None:
+            args["application_name"] = application_name
         self._pool = ConnectionPool(
             dsn,
             min_size=0,
             max_size=max_size,
             max_idle=max_idle,
             open=False,
-            timeout=20,
+            timeout=8 if connection_class is not None else 20,
             check=ConnectionPool.check_connection,
-            kwargs={
-                "autocommit": True,  # each `with conn.transaction()` is a real BEGIN/COMMIT
-                "row_factory": dict_row,
-                "prepare_threshold": None,  # safe behind PgBouncer (Neon pooled host)
-                "application_name": application_name,
-                "connect_timeout": 20,
-            },
+            connection_class=connection_class or psycopg.Connection,
+            kwargs=args,
             name=application_name,
         )
+        self._close_credential = close_credential
         self._lock = threading.Lock()
         self._opened = False
         self._closed = False
@@ -64,8 +73,12 @@ class Database:
     def close(self) -> None:
         with self._lock:
             self._closed = True
-            if self._opened:
-                self._pool.close()
+            try:
+                if self._opened:
+                    self._pool.close()
+            finally:
+                if self._close_credential is not None:
+                    self._close_credential()
 
     @contextmanager
     def tx(self) -> Iterator[psycopg.Connection]:

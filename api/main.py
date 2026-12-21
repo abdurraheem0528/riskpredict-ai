@@ -82,9 +82,12 @@ def schema_hook(st: State):
     return hook
 
 
-def create_app(settings: Settings | None = None, *, check_db: bool = True) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, check_db: bool = True, database: Database | None = None,
+    agent_preview: bool = False,
+) -> FastAPI:
     settings = settings or Settings.from_env()
-    database = Database(settings.database_url, max_size=settings.db_max_connections,
+    database = database or Database(settings.database_url, max_size=settings.db_max_connections,
                         max_idle=settings.db_max_idle_seconds)  # fmt: skip
     st = State(settings, database, RateLimiter(database, settings.jwt_signing_key))
     if check_db:
@@ -112,7 +115,7 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
             CORSMiddleware,
             allow_origins=[settings.web_origin],
             allow_credentials=False,  # no cookies: tokens travel in headers
-            allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"] + (["PUT"] if agent_preview else []),
             allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
             expose_headers=["Retry-After"],
             max_age=600,
@@ -179,6 +182,15 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
         collaboration,
     ):
         app.include_router(r.router)
+    if agent_preview:
+        # The existing deployment factory never opts in. Do not enable preview APIs
+        # based on branch name, a host header or optional provider environment variables.
+        from api.routes import (
+            agent_brief, agent_channels, agent_documents, agent_investigations, agent_jobs, agent_private, agent_voice,
+        )
+
+        for r in (agent_brief, agent_channels, agent_documents, agent_investigations, agent_jobs, agent_private, agent_voice):
+            app.include_router(r.router)
     return app
 
 

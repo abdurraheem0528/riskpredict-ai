@@ -137,18 +137,22 @@ def post_message(body: NewMessage, ctx: WsCtx) -> dict:
         raise unavailable(exc) from None
     log.info("assistant turn: %d tool calls, %d cards, source %s%s", result.tool_calls, len(result.cards),
              result.source, f" ({'; '.join(result.notes)})" if result.notes else "")  # fmt: skip
+    return save_turn(ctx, body.text, body.chat_id, result)
+
+
+def save_turn(ctx, text, chat_id, result) -> dict:
+    """Atomically append an actual completed assistant or investigation turn to the user's own chat."""
     with ctx.tx() as conn:
-        chat_id = body.chat_id
         if chat_id is None:
             chat_id = conn.execute(
                 "INSERT INTO biz.chats (workspace_id, user_id, title) VALUES (%s, %s, %s) RETURNING id",
-                (ctx.workspace_id, ctx.user_id, title_of(body.text)),
+                (ctx.workspace_id, ctx.user_id, title_of(text)),
             ).fetchone()["id"]
         elif conn.execute("UPDATE biz.chats SET updated_at = now() WHERE id = %s RETURNING id", (chat_id,)).fetchone() is None:
             raise not_found("chat not found")  # deleted while the turn ran
         insert = ("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text, cards, focus, model, source)"
                   " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *")  # fmt: skip
-        mine = conn.execute(insert, (ctx.workspace_id, chat_id, "user", body.text, Jsonb([]), None, None, None)).fetchone()
+        mine = conn.execute(insert, (ctx.workspace_id, chat_id, "user", text, Jsonb([]), None, None, None)).fetchone()
         reply = conn.execute(insert, (ctx.workspace_id, chat_id, "assistant", result.text, Jsonb(result.cards),
                                       Jsonb(result.focus), result.model, result.source)).fetchone()  # fmt: skip
     return {"chat_id": str(chat_id), "user_message": message(mine),

@@ -972,6 +972,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/investigations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Investigate followed workspace risks using their stored feed evidence */
+        post: operations["investigateWorkspaceEvidence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/investigations/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Investigate followed workspace risks using their stored feed evidence */
+        post: operations["saveInvestigationMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/chats": {
         parameters: {
             query?: never;
@@ -2367,8 +2401,49 @@ export interface components {
                 date: string | null;
             }[];
         };
+        InvestigationReport: {
+            /** @enum {string} */
+            status: "completed" | "partial" | "insufficient_evidence";
+            scope: string;
+            summary: string;
+            distinct_reports: number;
+            limitations: string[];
+            specialists: {
+                specialty: string;
+                /** @enum {string} */
+                status: "completed" | "unavailable" | "no_evidence" | "no_match";
+                refs: string[];
+            }[];
+            timeline: {
+                ref: string;
+                published_at: string;
+            }[];
+            findings: {
+                ref: string;
+                /** Format: uuid */
+                risk_id: string;
+                category: string;
+                risk: string;
+                entity: string;
+                score: number | null;
+                headline: string;
+                source: string;
+                published_at: string | null;
+                event_at: string | null;
+                /** Format: uri */
+                url: string | null;
+            }[];
+        };
+        AssistantInvestigationCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "investigation";
+            report: components["schemas"]["InvestigationReport"];
+        };
         /** @description Built by the server from tool results. The dashboard draws its numbers from these, never from the text. */
-        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"];
+        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"] | components["schemas"]["AssistantInvestigationCard"];
         /** @description What the globe should ring, derived from the cards (each list at most 25) */
         AssistantFocus: {
             countries: components["schemas"]["Country"][];
@@ -4445,6 +4520,78 @@ export interface operations {
         };
         responses: {
             /** @description The saved question and the reply */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantTurn"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["AssistantUnavailable"];
+        };
+    };
+    investigateWorkspaceEvidence: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    question: string;
+                    specialties?: ("supply_chain" | "geopolitical" | "financial" | "compliance" | "cyber" | "research")[];
+                };
+            };
+        };
+        responses: {
+            /** @description Workspace evidence result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvestigationReport"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["AssistantUnavailable"];
+        };
+    };
+    saveInvestigationMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    question: string;
+                    specialties?: ("supply_chain" | "geopolitical" | "financial" | "compliance" | "cyber" | "research")[];
+                    /** Format: uuid */
+                    chat_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Workspace evidence result */
             201: {
                 headers: {
                     [name: string]: unknown;

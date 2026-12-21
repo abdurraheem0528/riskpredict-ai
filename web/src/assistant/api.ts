@@ -42,6 +42,12 @@ export function ask(ws: string, text: string, chatId: string | null, signal?: Ab
   );
 }
 
+export function askResearch(ws: string, question: string, chatId: string | null, signal?: AbortSignal): Promise<Turn> {
+  return unwrap(api.POST('/v1/assistant/investigations/messages', {
+    params: {header: wsh(ws)}, body: {question, ...(chatId ? {chat_id: chatId} : {})}, signal,
+  }));
+}
+
 export function useChats(ws: string, enabled: boolean) {
   return useInfiniteQuery({
     queryKey: [ws, 'chats'],

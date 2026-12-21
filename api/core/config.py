@@ -12,6 +12,10 @@ import os
 import re
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from api.core.preview_openai import PreviewOpenAI
 
 
 class ConfigError(Exception):
@@ -159,6 +163,10 @@ class Settings:
     azure_openai_base_url: str = ""
     azure_openai_api_key: str = ""
     azure_openai_chat_model: str = ""
+    azure_openai_reasoning_effort: str = "low"
+    azure_openai_max_output_tokens: int = 1600
+    assistant_azure_only: bool = False
+    preview_openai: PreviewOpenAI | None = field(default=None, repr=False, compare=False)
     # Live web search for the assistant (api/core/websearch.py): off unless PARALLEL_API_KEY is set.
     parallel_api_key: str = ""
     parallel_base_url: str = "https://api.parallel.ai"
@@ -185,7 +193,19 @@ class Settings:
                 raise ConfigError("JWT_SIGNING_KEY must be base64") from None
             if len(jwt_key) < 32:
                 raise ConfigError("JWT_SIGNING_KEY must decode to at least 32 bytes")
+        effort = _env("AZURE_OPENAI_REASONING_EFFORT", "low").lower()
+        if effort not in {"off", "low", "medium", "high"}:
+            raise ConfigError("AZURE_OPENAI_REASONING_EFFORT must be off, low, medium or high")
+        maximum = _int("AZURE_OPENAI_MAX_OUTPUT_TOKENS", 1600)
+        if not 1 <= maximum <= 4096:
+            raise ConfigError("AZURE_OPENAI_MAX_OUTPUT_TOKENS must be between 1 and 4096")
+        only = _env("ASSISTANT_AZURE_ONLY", "false").lower()
+        if only not in {"true", "false", "1", "0"}:
+            raise ConfigError("ASSISTANT_AZURE_ONLY must be true or false")
         return cls(
+            azure_openai_reasoning_effort=effort,
+            azure_openai_max_output_tokens=maximum,
+            assistant_azure_only=only in {"true", "1"},
             database_url=_env("DATABASE_URL_APP"),
             jwt_signing_key=jwt_key,
             token_keys=parse_key_ring(_env("TOKEN_ENCRYPTION_KEYS")),
@@ -257,8 +277,8 @@ class Settings:
 
     @property
     def azure_chat_enabled(self) -> bool:
-        return bool(self.azure_openai_base_url and self.azure_openai_api_key and self.azure_openai_chat_model)
+        return bool(self.azure_openai_base_url and self.azure_openai_chat_model and (self.preview_openai or self.azure_openai_api_key))
 
     @property
     def assistant_enabled(self) -> bool:
-        return self.azure_chat_enabled or bool(self.groq_api_key and self.groq_chat_model)
+        return self.azure_chat_enabled or (not self.assistant_azure_only and bool(self.groq_api_key and self.groq_chat_model))

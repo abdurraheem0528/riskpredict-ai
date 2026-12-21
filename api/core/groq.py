@@ -38,7 +38,7 @@ minute's tokens (it answers a person who is waiting).
 Azure OpenAI instead (``AZURE_OPENAI_*``; ``chat_provider``): the same OpenAI-style request to
 the deployment's v1 endpoint, with the key in an ``api-key`` header, no ``temperature`` and no
 ``include_reasoning`` (newer OpenAI reasoning models reject both), ``reasoning_effort`` low, and
-a completion budget of ``AZURE_CHAT_MAX_TOKENS``. Azure's rate-limit headers count per minute,
+a completion budget bounded by the caller and ``AZURE_OPENAI_MAX_OUTPUT_TOKENS``. Azure's rate-limit headers count per minute,
 not per day, so they are not remembered for the day's reserve. ``GroqUnavailable`` stands for
 "the model could not answer" whichever provider was asked.
 
@@ -50,6 +50,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 import time
 from typing import Any
@@ -58,6 +59,7 @@ import httpx
 
 from api.core import http
 from api.core.config import Settings
+from api.core.preview_openai import PreviewModelUnavailable
 
 log = logging.getLogger("riskpredict.groq")
 
@@ -68,8 +70,6 @@ ADVICE_DAY_RESERVE = 100
 # The assistant (purpose "chat"): one call's completion budget leaves room for low reasoning
 # and a reply of a few short paragraphs; it waits at most 20 s for the minute's tokens.
 CHAT_MAX_TOKENS = 900
-# Azure's GPT-6.2 Sol: room for its reasoning and a fuller answer (billed per token used).
-AZURE_CHAT_MAX_TOKENS = None  # no cap for the demo (the model's own limit applies); set a number to cap each Azure call again
 GROQ, AZURE = "groq", "azure"
 CHAT_MAX_WAIT_SECONDS = 20.0
 ASSISTANT_DAY_RESERVE = 100
@@ -170,23 +170,24 @@ def reset_limits() -> None:
 
 def chat_provider(settings: Settings) -> tuple[str, str]:
     """``(provider, model)`` for the assistant: Azure when it is set up, otherwise Groq."""
-    if settings.azure_chat_enabled:
+    if settings.azure_chat_enabled or settings.assistant_azure_only:
         return AZURE, settings.azure_openai_chat_model
     return GROQ, settings.groq_chat_model
 
 
 def fallback_provider(settings: Settings, provider: str) -> tuple[str, str] | None:
     """Groq's chat model when ``provider`` is Azure and Groq is set up: it answers when Azure cannot."""
-    if provider == AZURE and settings.groq_api_key and settings.groq_chat_model:
+    if not settings.assistant_azure_only and provider == AZURE and settings.groq_api_key and settings.groq_chat_model:
         return GROQ, settings.groq_chat_model
     return None
 
 
-def _body(model: str, messages: list[dict], max_tokens: int, provider: str = GROQ) -> dict[str, Any]:
+def _body(model: str, messages: list[dict], max_tokens: int, provider: str = GROQ, *, settings: Settings) -> dict[str, Any]:
     if provider == AZURE:
-        body = {"model": model, "messages": messages, "reasoning_effort": "low"}
-        if AZURE_CHAT_MAX_TOKENS:
-            body["max_completion_tokens"] = AZURE_CHAT_MAX_TOKENS
+        body = {"model": model, "messages": messages,
+                "max_completion_tokens": min(max_tokens, settings.azure_openai_max_output_tokens)}
+        if settings.azure_openai_reasoning_effort != "off":
+            body["reasoning_effort"] = settings.azure_openai_reasoning_effort
         return body
     body: dict[str, Any] = {"model": model, "messages": messages, "temperature": 0, "max_completion_tokens": max_tokens}
     if is_reasoning_model(model):
@@ -200,20 +201,43 @@ def _post(settings: Settings, model: str, body: dict, timeout: float, provider: 
     """One chat completion: ``(message, finish_reason)``. Raises ``GroqUnavailable``. With
     ``responses`` (Azure only) the body goes to the Responses API and its output is read back
     into the same chat-style message."""
+    if settings.preview_openai is not None and (provider != AZURE or len(json.dumps(body).encode()) > 192_000):
+        raise GroqUnavailable("preview request is outside the model's scope")
     if provider == AZURE:
         path = "responses" if responses else "chat/completions"
-        url, headers = f"{settings.azure_openai_base_url}/{path}", {"api-key": settings.azure_openai_api_key}
+        url = f"{settings.azure_openai_base_url}/{path}"
+        if settings.preview_openai is not None:
+            try:
+                headers = settings.preview_openai.headers(url, model)
+            except PreviewModelUnavailable:
+                raise GroqUnavailable("preview model authentication is unavailable") from None
+        else:
+            headers = {"api-key": settings.azure_openai_api_key}
     else:
         url, headers = f"{settings.groq_base_url}/chat/completions", {"Authorization": f"Bearer {settings.groq_api_key}"}
     try:
-        with http.client(timeout=timeout) as c:
+        if settings.preview_openai is not None:
+            transport = http.client(timeout=min(timeout, 25), trust_env=False)
+        else:
+            transport = http.client(timeout=timeout)
+        with transport as c:
             resp = c.post(url, headers=headers, json=body)
     except httpx.HTTPError:
         raise GroqUnavailable("unreachable") from None
+    if settings.preview_openai is not None and 300 <= resp.status_code < 400:
+        raise GroqUnavailable("preview model redirects are not permitted")
     if provider == GROQ:
         _note_limits(model, resp)
     if resp.status_code == 429:
-        retry = _seconds(resp.headers.get("retry-after") + "s") if resp.headers.get("retry-after") else None
+        retry = None
+        for header, scale in (("retry-after-ms", 0.001), ("retry-after", 1.0)):
+            try:
+                seconds = float(resp.headers[header]) * scale
+            except (KeyError, ValueError, OverflowError):
+                continue
+            if math.isfinite(seconds) and seconds > 0:
+                retry = min(seconds, 86400.0)
+                break
         left = _limits(model)["requests_left"] if provider == GROQ else None
         raise GroqUnavailable("rate limited or out of quota", retry_after=retry, day_budget=left is not None and left <= 0)
     if resp.status_code >= 400:
@@ -240,10 +264,13 @@ def _post(settings: Settings, model: str, body: dict, timeout: float, provider: 
             raise TypeError
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
         raise GroqUnavailable("unexpected response") from None
+    if provider == AZURE and finish not in ("stop", "tool_calls", "function_call"):
+        raise _empty(finish)
     return message, finish
 
 
-def _to_responses(model: str, messages: list[dict], tools: list[dict], tool_choice: str) -> dict:
+def _to_responses(model: str, messages: list[dict], tools: list[dict], tool_choice: str, *, settings: Settings,
+                  max_tokens: int) -> dict:
     """The Responses API body for a chat-style turn. GPT-6.2 Sol (and GPT-6 Astra, 6.1 Sol,
     6.2 Astra) take function tools only here: on Chat Completions any request with ``tools``
     is a 400, whatever ``reasoning_effort`` says (Microsoft Learn, "Tool calling with reasoning
@@ -264,9 +291,9 @@ def _to_responses(model: str, messages: list[dict], tools: list[dict], tool_choi
              "parameters": t["function"].get("parameters") or {"type": "object", "properties": {}},
              "strict": False} for t in tools]  # fmt: skip
     body = {"model": model, "input": items, "tools": flat, "tool_choice": tool_choice, "store": False,
-            "reasoning": {"effort": "low"}}  # fmt: skip
-    if AZURE_CHAT_MAX_TOKENS:
-        body["max_output_tokens"] = AZURE_CHAT_MAX_TOKENS
+            "max_output_tokens": min(max_tokens, settings.azure_openai_max_output_tokens)}
+    if settings.azure_openai_reasoning_effort != "off":
+        body["reasoning"] = {"effort": settings.azure_openai_reasoning_effort}
     return body
 
 
@@ -274,22 +301,32 @@ def _from_responses(resp: httpx.Response) -> tuple[dict, Any]:
     """A Responses API reply as a chat-style ``(message, finish_reason)``."""
     try:
         data = resp.json()
+        if data.get("status") != "completed":
+            if data.get("status") == "incomplete" and (data.get("incomplete_details") or {}).get("reason") == "max_output_tokens":
+                raise _empty("length")
+            raise GroqUnavailable("Azure did not complete the response")
         output = data["output"]
         if not isinstance(output, list):
             raise TypeError
         texts, calls = [], []
         for item in output:
-            kind = item.get("type") if isinstance(item, dict) else None
+            if not isinstance(item, dict) or item.get("status") not in (None, "completed"):
+                raise GroqUnavailable("Azure did not complete an output item")
+            kind = item.get("type")
             if kind == "message":
-                texts += [c.get("text") or "" for c in item.get("content") or []
-                          if isinstance(c, dict) and c.get("type") == "output_text"]  # fmt: skip
+                for part in item.get("content") or []:
+                    if not isinstance(part, dict) or part.get("type") == "refusal":
+                        raise GroqUnavailable("Azure did not return a usable response")
+                    if part.get("type") == "output_text":
+                        if not isinstance(part.get("text"), str):
+                            raise TypeError
+                        texts.append(part["text"])
             elif kind == "function_call":
                 calls.append({"id": item.get("call_id"), "type": "function",
                               "function": {"name": item.get("name"), "arguments": item.get("arguments")}})  # fmt: skip
     except (ValueError, KeyError, TypeError, AttributeError):
         raise GroqUnavailable("unexpected response") from None
-    incomplete = (data.get("incomplete_details") or {}).get("reason") if data.get("status") == "incomplete" else None
-    finish = "length" if incomplete == "max_output_tokens" else incomplete or ("tool_calls" if calls else "stop")
+    finish = "tool_calls" if calls else "stop"
     return {"role": "assistant", "content": "".join(texts) or None, "tool_calls": calls}, finish
 
 
@@ -309,9 +346,7 @@ def chat(settings: Settings, model: str, messages: list[dict], *, json_mode: boo
         raise GroqUnavailable("not configured")
     if provider == GROQ:
         _pace(model, _estimate(messages, max_tokens), may_wait=may_wait, purpose=purpose, max_wait=max_wait)
-    else:
-        pass  # Azure: no completion cap is sent (AZURE_CHAT_MAX_TOKENS)
-    body = _body(model, messages, max_tokens, provider)
+    body = _body(model, messages, max_tokens, provider, settings=settings)
     if json_mode:
         body["response_format"] = {"type": "json_object"}
     message, finish = _post(settings, model, body, timeout, provider)
@@ -340,13 +375,11 @@ def chat_tools(settings: Settings, model: str, messages: list[dict], tools: list
     if provider == GROQ:
         _pace(model, len(json.dumps(messages)) // 3 + len(json.dumps(tools)) // 3 + max_tokens, may_wait=may_wait,
               purpose="chat", max_wait=max_wait)  # fmt: skip
-    else:
-        pass  # Azure: no completion cap is sent (AZURE_CHAT_MAX_TOKENS)
-    if provider == AZURE and tools:
-        body = _to_responses(model, messages, tools, tool_choice)
+    if provider == AZURE and tools and settings.preview_openai is None:
+        body = _to_responses(model, messages, tools, tool_choice, settings=settings, max_tokens=max_tokens)
         message, finish = _post(settings, model, body, timeout, provider, responses=True)
     else:
-        body = _body(model, messages, max_tokens, provider)
+        body = _body(model, messages, max_tokens, provider, settings=settings)
         if tools:
             body["tools"] = tools
             body["tool_choice"] = tool_choice
@@ -387,7 +420,7 @@ def vision_json(settings: Settings, model: str, prompt: str, text: str, images: 
           may_wait=True, purpose="mapping", max_wait=15)  # fmt: skip
     content: list[dict] = [{"type": "text", "text": text}]
     content += [{"type": "image_url", "image_url": {"url": url}} for url in images]
-    body = _body(model, [{"role": "system", "content": prompt}, {"role": "user", "content": content}], VISION_MAX_TOKENS)
+    body = _body(model, [{"role": "system", "content": prompt}, {"role": "user", "content": content}], VISION_MAX_TOKENS, settings=settings)
     body["response_format"] = {"type": "json_object"}
     message, finish = _post(settings, model, body, timeout)
     reply = message.get("content")

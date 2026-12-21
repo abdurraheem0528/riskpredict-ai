@@ -1,0 +1,2 @@
+# Keep the managed identity version aligned with api/agent_documents/requirements.txt.
+azure-identity==1.25.1

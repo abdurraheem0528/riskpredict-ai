@@ -1,0 +1,92 @@
+# Test only. No deployment, Azure credentials, production secrets, or OIDC.
+name: ci-agent-preview
+on:
+  push:
+    branches: [codex/agent-preview]
+permissions:
+  contents: read
+concurrency:
+  group: ci-agent-preview
+  cancel-in-progress: true
+
+jobs:
+  fixture-api:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/agent-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: synthetic
+          POSTGRES_PASSWORD: local-fixture-only
+          POSTGRES_DB: risk_agent_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U synthetic -d risk_agent_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      TEST_DATABASE_URL: postgresql://synthetic:local-fixture-only@127.0.0.1:5432/risk_agent_test
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - run: pip install -r api/requirements-dev.txt -r api/agent_documents/requirements.txt
+      - name: Verify offline preview access boundaries
+        run: PYTHONPATH=. python tests/preview/agent_demo_route_smoke.py
+      - name: PostgreSQL 17, authenticated App API and bootstrap guards
+        run: >-
+          python -m pytest -p no:cacheprovider
+          tests/apiservice tests/test_preview_openai.py
+          tests/test_preview_postgres.py tests/test_preview_bootstrap.py tests/preview
+
+  fixture-browser:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/agent-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_API_URL: http://api.test
+      - run: npm run check:bundle
+      - run: npx playwright install --with-deps chromium
+      - name: Synthetic user journeys on desktop, tablet and phone
+        run: npx playwright test --project=desktop --project=tablet --project=phone 'agent-(research|preview).spec.ts'
+        env:
+          CI: "true"
+
+  private-container-build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/codex/agent-preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Build one CI-local image, no registry push
+        run: docker build -f infra/azure-preview/Dockerfile --target preview-api -t riskpredict-preview-api:ci .
+      - name: Import preview entry points and verify staged SQL with no network
+        run: |
+          docker run --network none --entrypoint python riskpredict-preview-api:ci -c 'from api.preview_app import create_preview_app; from pathlib import Path; assert Path("/app/preview-web/app.html").is_file()'
+          docker run --network none --entrypoint python riskpredict-preview-api:ci -m worker.agent_jobs --managed-identity-only --help
+          manifest=$(sha256sum infra/azure-preview/migrations.sha256 | cut -d ' ' -f 1)
+          docker run --network none --entrypoint python riskpredict-preview-api:ci -m api.preview_bootstrap --manifest-only --manifest-sha256 "$manifest"

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ask, getChat, MAX_TEXT, type ChatDetail, useChats } from '../../assistant/api';
+import { ask, askResearch, getChat, MAX_TEXT, type ChatDetail, useChats } from '../../assistant/api';
 import { errorText } from '../../api/errors';
 import { navigate, useLocation } from '../../lib/router';
 
@@ -57,15 +57,15 @@ export function useAgentChat(ws: string, user: string) {
     navigate(threadPath(next));
   }
 
-  async function send(landed?: Promise<void>) {
+  async function send(landed?: Promise<void>, research = false) {
     const text = draft.trim();
-    if (!text || text.length > MAX_TEXT || request.current || (id && !detail.data)) return;
+    if (!text || text.length > (research ? 800 : MAX_TEXT) || request.current || (id && !detail.data)) return;
     const controller = new AbortController();
     request.current = controller;
     setPending(text);
     setFailure(null);
     try {
-      const [turn] = await Promise.all([ask(ws, text, id, controller.signal), landed]);
+      const [turn] = await Promise.all([(research ? askResearch : ask)(ws, text, id, controller.signal), landed]);
       if (controller.signal.aborted) return;
       // Only discard the draft after RiskPredict has accepted the turn.
       setDraft('');

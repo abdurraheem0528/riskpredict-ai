@@ -1,17 +1,25 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSession } from '../../app/Session';
+import { isReadOnlyRole, useSession } from '../../app/Session';
 import { useDismiss } from '../../app/TopBar';
 import { useToast } from '../../app/Toast';
 import { signOut } from '../../api/auth';
 import { useFeedHealth } from '../../api/queries';
 import { errorText } from '../../api/errors';
 import { MAX_TEXT, type Message } from '../../assistant/api';
+import { CardView } from '../../assistant/cards';
 import { ReplyText } from '../../assistant/text';
 import { feedSummary, isLive } from '../../lib/feeds';
 import { feedName, initials } from '../../lib/format';
 import { DASHBOARD_PATH, navigate } from '../../lib/router';
+import { ChannelsPanel } from './ChannelsPanel';
+import { PlanPanel } from './PlanPanel';
+import { MakePanel } from './MakePanel';
+import { PrivatePanel } from './PrivatePanel';
+import { TaskPanel } from './TaskPanel';
 import { AgentIcon, AgentMark, type AgentGlyph } from './AgentIcon';
+import { PreviewDictationControl, PreviewReadAloudButton, PreviewVoiceNotice } from './PreviewVoice';
+import { usePreviewVoice } from './usePreviewVoice';
 import { useAgentChat } from './useAgentChat';
 import './agent.css';
 import { BubbleGroup, RequestIndicator } from './ChatMotion';
@@ -25,6 +33,7 @@ const starters = {
 type Section = keyof typeof starters;
 type Popup = 'views' | 'profile' | 'feeds' | 'prompts' | 'apps';
 const sections: [Section, AgentGlyph][] = [['Everything', 'all'], ['Tasks', 'tasks'], ['Make', 'make']];
+const privatePreview = import.meta.env.VITE_AGENT_PREVIEW === 'true';
 const phoneQuery = '(max-width: 760px)';
 const isPhone = () => window.matchMedia?.(phoneQuery).matches ?? false;
 
@@ -59,7 +68,7 @@ function FeedStatus() {
     {health.data.sources.filter(s => !isLive(s)).map(s => <span key={s.source}>{feedName(s.source)} · {s.status}</span>)}</>;
 }
 
-function MessageRow({ message, onReply }: { message: Message; onReply: () => void }) {
+function MessageRow({ message, onReply, extra }: { message: Message; onReply: () => void; extra?: ReactNode }) {
   const toast = useToast();
   const [liked, setLiked] = useState(false);
   const mine = message.role === 'user';
@@ -80,18 +89,23 @@ function MessageRow({ message, onReply }: { message: Message; onReply: () => voi
       <Tool size={15} icon="smile" label={liked ? 'Undo like' : 'Like message'} onClick={() => setLiked(!liked)} />
       <Tool size={15} icon="reply" label="Reply to message" onClick={onReply} />
       <Tool size={15} icon="copy" label="Copy message" onClick={() => void copy()} />
+      {extra}
     </div>
   </div>;
 }
 
 export function Agent() {
-  const { user, workspace, portalRole } = useSession();
+  const { user, workspace, role, portalRole } = useSession();
   const qc = useQueryClient();
   const chat = useAgentChat(workspace.id, user.id);
   const { id, sessions, history, messages, draft, pending, failure, detail } = chat;
+  const [attachOpen, setAttachOpen] = useState(false);
+  const [research, setResearch] = useState(false);
+  const [showPlan, setShowPlan] = useState(false);
   const [section, setSection] = useState<Section>('Everything');
   const [tasksSeen, setTasksSeen] = useState(false);
   const [channel, setChannel] = useState(false);
+  const [privateMode, setPrivateMode] = useState<'saved' | 'memory' | null>(null);
   const [popup, setPopup] = useState<Popup | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -102,7 +116,7 @@ export function Agent() {
   const scroll = useRef<HTMLDivElement>(null);
   const sidebar = useRef<HTMLElement>(null);
   const searchBox = useRef<HTMLInputElement>(null);
-  const title = channel ? 'riskpredict-ai' : section;
+  const title = channel ? 'Channels' : section;
   const matches = sessions.filter(s => s.title.toLowerCase().includes(search.trim().toLowerCase()));
   const index = sessions.findIndex(s => s.id === id);
   const close = () => setPopup(null);
@@ -120,18 +134,35 @@ export function Agent() {
   }
   function choose(next: Section, inChannel = false) {
     chat.open(null);
+    setResearch(false);
+    setShowPlan(false);
+    setAttachOpen(false);
     if (next === 'Tasks') setTasksSeen(true);
     setSection(next);
     setChannel(inChannel);
+    setPrivateMode(null);
     setSearching(false);
     setSearch('');
     focusChat();
   }
   function resume(next: string | null) {
+    setAttachOpen(false);
+    setResearch(false);
+    setShowPlan(false);
     setChannel(false);
+    setPrivateMode(null);
     setSection('Everything');
     chat.open(next);
     focusChat();
+  }
+  function openPrivate(mode: 'saved' | 'memory') {
+    setChannel(false);
+    setSection('Everything');
+    setAttachOpen(false);
+    setShowPlan(false);
+    setPrivateMode(p => p === mode ? null : mode);
+    setMobileOpen(false);
+    close();
   }
   function insert(value: string) {
     if (pending) return;
@@ -145,6 +176,12 @@ export function Agent() {
     el?.focus();
     requestAnimationFrame(() => el?.setSelectionRange(start + addition.length, start + addition.length));
   }
+  const voice = usePreviewVoice({
+    enabled: privatePreview && !channel && !privateMode && !showPlan,
+    workspaceId: workspace.id,
+    scopeKey: [user.id, workspace.id, id, section].join(':'),
+    onTranscript: insert,
+  });
   function openSearch() {
     setCollapsed(false);
     setMobileOpen(isPhone());
@@ -196,12 +233,13 @@ export function Agent() {
     choose('Everything');
     if (!id && !pending) chat.setDraft('');
   };
-  const valid = draft.trim().length > 0 && draft.length <= MAX_TEXT;
+  const limit = research ? 800 : MAX_TEXT;
+  const valid = draft.trim().length > 0 && draft.length <= limit;
   const loading = !!id && detail.isPending;
   const unavailable = !!id && !detail.data && detail.isError;
   const submit = () => {
     if (!valid || loading || unavailable || pending) return;
-    void chat.send(input.current ? motion.prepareSend(input.current) : undefined);
+    void chat.send(input.current ? motion.prepareSend(input.current) : undefined, research);
     input.current?.focus();
   };
 
@@ -218,10 +256,15 @@ export function Agent() {
   }
   function renderMessage(msg: Message) {
     const row = (text: string, index: number) => <MessageRow key={msg.id + '-' + index} message={{ ...msg, text }}
+      extra={privatePreview && msg.role === 'assistant' && index === 0
+        ? <PreviewReadAloudButton voice={voice} chatId={id} messageId={msg.id} text={msg.text} /> : undefined}
       onReply={() => insert('“' + text.slice(0, 180) + (text.length > 180 ? '…' : '') + '”\n')} />;
     if (msg.role === 'user') return row(msg.text, 0);
     // Keep lists together and pace separate paragraphs as one reply.
     const parts = msg.text.trim().split(/\n\s*\n/).map((text, i) => ({ text, node: row(text, i) }));
+    for (const [i, card] of (msg.cards ?? []).entries()) {
+      parts.push({text: card.kind, node: <div className="ag-evidence-card" key={msg.id + '-card-' + i}><CardView card={card} /></div>});
+    }
     return <BubbleGroup key={msg.id} parts={parts} live={!pending && chat.liveReply === msg.id} onArrival={motion.onArrival} />;
   }
 
@@ -244,9 +287,12 @@ export function Agent() {
         </nav>
         <h2>Channels</h2>
         <button className="ag-item ag-channel" aria-pressed={channel} onClick={() => choose('Everything', true)}>
-          <AgentIcon name="channel" />riskpredict-ai
+          <AgentIcon name="channel" />Channels
         </button>
         <h2>Sessions</h2>
+        <button className="ag-item ag-session" aria-pressed={privateMode === 'saved'} onClick={() => openPrivate('saved')}>
+          <AgentIcon name="session" size={17} />Saved sessions
+        </button>
         {searching && <div className="ag-search"><AgentIcon name="search" size={15} />
           <input ref={searchBox} type="search" placeholder="Search sessions" aria-label="Search sessions" value={search} onChange={e => setSearch(e.target.value)} />
           <Tool icon="close" size={14} label="Close search" onClick={() => { setSearch(''); setSearching(false); }} />
@@ -269,6 +315,7 @@ export function Agent() {
             <span>{initials(user.display_name, user.email)}</span><b>{user.display_name || user.email}</b>
           </button>}>
           <strong>{user.display_name || user.email}</strong><span>{workspace.name}</span>
+          <button onClick={() => openPrivate('memory')}>Personal memory</button>
           <button onClick={() => { void signOut(); qc.clear(); navigate('/sign-in'); }}>Sign out</button>
         </Popover>
         <Popover open={popup === 'apps'} close={close} position="ag-up ag-end" trigger={
@@ -293,35 +340,49 @@ export function Agent() {
             event.target.classList.remove('ag-enter');
             event.target.style.removeProperty('--ag-delay');
           }}>
-          {(!id || chat.showWelcome) && <BubbleGroup key={section} parts={welcome} live={!id && !pending && section === 'Everything'}
+          {showPlan && <PlanPanel key={user.id + ':' + workspace.id} ws={workspace.id} user={user.id} />}
+          {privateMode && <PrivatePanel key={user.id + ':' + workspace.id + ':' + (id || '') + ':' + privateMode}
+            ws={workspace.id} user={user.id} mode={privateMode} readOnly={isReadOnlyRole(role, portalRole)} messages={messages} />}
+          {channel && <ChannelsPanel key={user.id + ':' + workspace.id} ws={workspace.id} user={user.id} readOnly={isReadOnlyRole(role, portalRole)} />}
+          {!channel && !privateMode && (!id || chat.showWelcome) && <BubbleGroup key={section} parts={welcome} live={!id && !pending && section === 'Everything'}
             onArrival={motion.onArrival} />}
           {loading && <div role="status" className="ag-bubble">Opening session…</div>}
           {unavailable && <div role="alert" className="ag-bubble">{errorText(detail.error)} <button onClick={() => void detail.refetch()}>Try again</button></div>}
-          {messages.map(renderMessage)}
-          {pending && <>
+          {section === 'Tasks' && !id && <TaskPanel key={user.id + ':' + workspace.id} ws={workspace.id} user={user.id} readOnly={isReadOnlyRole(role, portalRole)} />}
+          {(section === 'Make' || attachOpen) && <MakePanel key={user.id + ':' + workspace.id + ':' + (id || '')} ws={workspace.id} user={user.id} chat={id} attachOpen={attachOpen} />}
+          {!channel && messages.map(renderMessage)}
+          {pending && !channel && <>
             <div className="ag-row ag-mine"><div className="ag-bubble" ref={motion.outgoing}>{pending}</div></div>
             <RequestIndicator />
           </>}
-          {failure && <div className="ag-bubble" role="alert">{failure} <button onClick={() => { if (valid) submit(); }}>Try again</button></div>}
+          {failure && !channel && <div className="ag-bubble" role="alert">{failure} <button onClick={() => { if (valid) submit(); }}>Try again</button></div>}
         </div>
       </div>
-      <div className="ag-bottom">
+      {!channel && <div className="ag-bottom">
         <form className="ag-input" onSubmit={e => { e.preventDefault(); submit(); }}>
           <Popover open={popup === 'prompts'} close={close} position="ag-up ag-wide" trigger={
-            <Tool icon="plus" size={21} label="Suggested questions" disabled={!!pending} onClick={() => toggle('prompts')} />}>{prompts}</Popover>
+            <Tool icon="plus" size={21} label="Suggested questions" disabled={!!pending} onClick={() => toggle('prompts')} />}>
+            <button type="button" onClick={() => {setAttachOpen(v=>!v);close();}}>Attach a file</button>
+            <button type="button" aria-pressed={showPlan} onClick={() => { setShowPlan(v => !v); setPrivateMode(null); close(); }}>Plan a workspace review</button>
+            <button type="button" aria-pressed={research} onClick={() => { setResearch(v => !v); close(); input.current?.focus(); }}>
+              Investigate workspace evidence {research && <AgentIcon name="check" size={15} />}
+            </button>{prompts}</Popover>
           <textarea rows={1} ref={input} value={pending ? '' : draft} onChange={e => chat.setDraft(e.target.value)} readOnly={!!pending}
-            placeholder="Message RiskPredict" aria-label="Message RiskPredict" onKeyDown={e => {
+            placeholder={research ? 'Ask about your workspace evidence' : 'Message RiskPredict'} aria-label="Message RiskPredict" onKeyDown={e => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
             }} />
+          {!pending && voice.available.dictation && <PreviewDictationControl voice={voice} />}
           {pending ? <Tool icon="stop" label="Stop waiting" className="ag-primary" onClick={chat.stop} />
             : draft.trim() ? <button type="submit" aria-label="Send" disabled={!valid || loading || unavailable} className="ag-tool ag-primary"><AgentIcon name="send" /></button>
             : <>
-              <Tool icon="mic" label="Dictation · preview only" size={18} disabled />
-              <Tool icon="wave" label="Voice mode · preview only" size={18} className="ag-primary" disabled />
+              {!voice.available.dictation && <Tool icon="mic" label={privatePreview ? 'Dictation unavailable' : 'Dictation · preview only'} size={18} disabled />}
+              <Tool icon="wave" label={privatePreview ? "Continuous voice unavailable" : "Voice mode · preview only"} size={18} className="ag-primary" disabled />
             </>}
         </form>
-        {draft.length > MAX_TEXT && <small role="alert">Shorten your message by {draft.length - MAX_TEXT} characters to send.</small>}
-      </div>
+        {privatePreview && voice.notice && <PreviewVoiceNotice voice={voice} />}
+        {research && <small>Research mode · stored workspace evidence <button type="button" disabled={!!pending} onClick={() => setResearch(false)}>Exit</button></small>}
+        {draft.length > limit && <small role="alert">Shorten your message by {draft.length - limit} characters to send.</small>}
+      </div>}
     </main>
   </div>;
 }
