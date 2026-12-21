@@ -30,12 +30,15 @@ USER preview
 ENTRYPOINT ["python", "-m", "worker.agent_jobs", "--managed-identity-only"]
 
 FROM isolated-base AS preview-api
-COPY api/requirements.txt /opt/requirements/api.txt
-COPY api/agent_documents/requirements.txt /opt/requirements/preview-documents.txt
-COPY engine/requirements.txt /opt/requirements/engine.txt
+# Preserve the source paths: engine/requirements.txt includes ../jobs/requirements-analyse.txt,
+# which in turn includes jobs/requirements.txt.
+COPY api/requirements.txt api/requirements.txt
+COPY api/agent_documents/requirements.txt api/agent_documents/requirements.txt
+COPY engine/requirements.txt engine/requirements.txt
+COPY jobs/requirements-analyse.txt jobs/requirements.txt jobs/
 RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng && \
     rm -rf /var/lib/apt/lists/* && \
-    pip install -r /opt/requirements/api.txt -r /opt/requirements/preview-documents.txt -r /opt/requirements/engine.txt
+    pip install -r api/requirements.txt -r api/agent_documents/requirements.txt -r engine/requirements.txt
 COPY api/ api/
 COPY engine/ engine/
 COPY jobs/ jobs/
