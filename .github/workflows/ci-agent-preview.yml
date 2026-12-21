@@ -76,13 +76,46 @@ jobs:
 
   private-container-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/codex/agent-preview'
+    name: private-container-build (${{ matrix.mode }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: legacy
+            buildkit: "0"
+          - mode: buildkit
+            buildkit: "1"
+    env:
+      DOCKER_BUILDKIT: ${{ matrix.buildkit }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-      - name: Build one CI-local image, no registry push
+      - name: Audit actual root Docker context without a registry or container execution
+        run: |
+          set -euo pipefail
+          python3 infra/azure-preview/context_policy.py check-tree --commit "$GITHUB_SHA"
+          for path in .env.sentinel web/src/.env.sentinel api/core/unreviewed-input.txt web/public/customer-uploads/unreviewed.txt; do
+            test ! -e "$path"
+            mkdir -p "$(dirname "$path")"
+            printf '%s\n' 'harmless test marker; must not reach the image' > "$path"
+          done
+          output=$(mktemp -d)
+          progress=()
+          if [ "$DOCKER_BUILDKIT" = 1 ]; then progress=(--progress=plain); fi
+          docker build --network none "${progress[@]}" -f infra/azure-preview/ContextAudit.Dockerfile -t riskpredict-context-audit:ci . 2>&1 | tee "$output/build.log"
+          if [ "$DOCKER_BUILDKIT" = 0 ]; then
+            grep -q 'Sending build context to Docker daemon' "$output/build.log"
+            grep -q '^Step 1/' "$output/build.log"
+          fi
+          inspected=$(docker create riskpredict-context-audit:ci)
+          trap 'docker rm "$inspected" >/dev/null' EXIT
+          mkdir "$output/context"
+          docker cp "$inspected:/context/." "$output/context/"
+          python3 infra/azure-preview/context_policy.py check-copy --commit "$GITHUB_SHA" --copy "$output/context"
+      - name: Build CI-local preview image with the same root context, no registry push
         run: docker build -f infra/azure-preview/Dockerfile --target preview-api -t riskpredict-preview-api:ci .
       - name: Import preview entry points and verify staged SQL with no network
         run: |

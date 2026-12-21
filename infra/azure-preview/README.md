@@ -5,6 +5,24 @@ Preview only. This build path changes neither the production image definitions n
 - `docker build -f infra/azure-preview/Dockerfile --target preview-api -t riskpredict-agent-preview-api:<commit> .`
 - `docker build -f infra/azure-preview/Dockerfile --target preview-worker -t riskpredict-agent-preview-worker:<commit> .`
 
+### Portable quick builds
+
+Use the **exact verified public preview Git commit** as the source, repository root as the build
+context, and `infra/azure-preview/Dockerfile` as the Dockerfile. The root `.dockerignore` admits
+only reviewed paths in `context-files.txt`; there is no Dockerfile-specific override to ignore.
+This is scoped to the preview branch and deliberately compatible with ACR legacy Docker and
+BuildKit. Do not build from main, a dirty checkout, or add production credential files.
+A portal display of the correct source revision is necessary before a paid build; a new build
+attempt after a failure is separate from code/CI work.
+
+Offline source audit: `python3 infra/azure-preview/context_policy.py check-tree --commit <full SHA>`.
+CI inspects what the actual builders can COPY from the root and checks its paths and bytes
+against that Git revision before building the real preview target. It also verifies that
+non-reviewed sentinels stay out of both contexts. If legacy Docker is unavailable or its
+gate fails, that is not a successful ACR compatibility check. Neither CI builder deploys
+or pushes an image. Add legitimate new inputs through the reviewed path list and regenerate
+the root policy rather than widening any directory or adding another ignore file.
+
 The API target serves React and API on the same HTTPS frontend origin. Its Node build never embeds an API URL or key. Preserve the Azure ingress identity check for the one approved account; do not add an anonymous route to the application or database. The application still requires its own preview account/session, with a disposable preview workspace and synthetic records. There is no production account synchronization or shared JWT signing material. The worker target has no HTTP listener and runs only `python -m worker.agent_jobs --managed-identity-only --workspace <preview workspace UUID>`. Do not run the production Feeds/Worker GitHub actions against this environment.
 
 ## Internal database bootstrap, then runtime
