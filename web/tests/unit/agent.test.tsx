@@ -62,11 +62,13 @@ describe('RiskPredict Agent', () => {
     expect(input).toHaveValue(question + '\n');
     await user.keyboard('{Enter}');
     expect(await conversation().findByText(answer(question).text)).toBeVisible();
+    expect(conversation().getByText(answer(question).text).closest('.ag-bubble')).toHaveClass('ag-enter');
     expect(conversation().getByText(question)).toBeVisible();
     expect(window.location.search).toMatch(/^\?chat=/);
     expect(input).toHaveValue('');
     await user.type(input, 'Which data sources?{Enter}');
     expect(await conversation().findByText(answer('sources').text)).toBeVisible();
+    expect(conversation().getByText(answer('sources').text).closest('.ag-bubble')).toHaveClass('ag-enter');
     expect(conversation().getByText(question)).toBeVisible();
   });
 
@@ -78,6 +80,7 @@ describe('RiskPredict Agent', () => {
     await user.type(screen.getByRole('searchbox'), 'why');
     await user.click(await screen.findByRole('button', { name: chats[0].title }));
     expect(await conversation().findByText(answer('why').text)).toBeVisible();
+    expect(conversation().getByText(answer('why').text).closest('.ag-bubble')).not.toHaveClass('ag-enter');
     expect(input).toHaveValue('');
     await user.type(input, 'Follow up');
     await user.click(button('New session'));

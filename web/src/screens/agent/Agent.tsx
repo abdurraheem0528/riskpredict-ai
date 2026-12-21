@@ -14,6 +14,8 @@ import { DASHBOARD_PATH, navigate } from '../../lib/router';
 import { AgentIcon, AgentMark, type AgentGlyph } from './AgentIcon';
 import { useAgentChat } from './useAgentChat';
 import './agent.css';
+import { BubbleGroup, RequestIndicator } from './ChatMotion';
+import { useChatMotion } from './useChatMotion';
 
 const starters = {
   Everything: ['What are our biggest risks today?', 'Which suppliers are most exposed?', 'What changed this week?'],
@@ -180,10 +182,7 @@ export function Agent() {
     window.addEventListener('resize', resize);
     return () => window.removeEventListener('resize', resize);
   }, []);
-  useLayoutEffect(() => {
-    const el = scroll.current;
-    if (el) el.scrollTop = el.scrollHeight;
-  }, [id, messages.length, pending, failure, section]);
+  const motion = useChatMotion(scroll, pending, detail.data && !chat.liveReply ? id : null, failure);
   useEffect(() => { if (!isPhone()) input.current?.focus(); }, [id]);
 
   const views = <>
@@ -202,9 +201,29 @@ export function Agent() {
   const unavailable = !!id && !detail.data && detail.isError;
   const submit = () => {
     if (!valid || loading || unavailable || pending) return;
-    void chat.send();
+    void chat.send(input.current ? motion.prepareSend(input.current) : undefined);
     input.current?.focus();
   };
+
+  const greeting = section === 'Everything' ? [
+    'Hey! I’m your personal RiskPredict assistant.',
+    'I can help you spot risks across ' + workspace.name + ', see which suppliers are affected, and explore what happens if a shipping route closes.',
+  ] : [section === 'Tasks' ? 'What would you like to tackle first?' : 'What would you like to make for ' + workspace.name + '?'];
+  const welcome = greeting.map(text => ({ text, node: <div key={text} className="ag-bubble">{text}</div> }));
+  if (!id && !pending) {
+    const question = starters.Everything[0];
+    welcome.push(section === 'Everything'
+      ? { text: 'Try asking ' + question, node: <div key="suggest" className="ag-bubble">Try asking <button onClick={() => insert(question)}>{question}</button></div> }
+      : { text: starters[section].join(' '), node: <div key="suggest" className="ag-bubble ag-choices">{prompts}</div> });
+  }
+  function renderMessage(msg: Message) {
+    const row = (text: string, index: number) => <MessageRow key={msg.id + '-' + index} message={{ ...msg, text }}
+      onReply={() => insert('“' + text.slice(0, 180) + (text.length > 180 ? '…' : '') + '”\n')} />;
+    if (msg.role === 'user') return row(msg.text, 0);
+    // Keep lists together and pace separate paragraphs as one reply.
+    const parts = msg.text.trim().split(/\n\s*\n/).map((text, i) => ({ text, node: row(text, i) }));
+    return <BubbleGroup key={msg.id} parts={parts} live={!pending && chat.liveReply === msg.id} onArrival={motion.onArrival} />;
+  }
 
   return <div className={'rp-agent' + (collapsed ? ' ag-collapsed' : '') + (mobileOpen ? ' ag-drawer' : '')}>
     {mobileOpen && <button className="ag-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
@@ -267,25 +286,21 @@ export function Agent() {
           </button>}>{views}</Popover>
         <Tool icon="new" label="Start new session" className="ag-reveal ag-compose" onClick={newSession} />
       </header>
-      <div className="ag-scroll" ref={scroll}>
-        <div className="ag-thread" role="log" aria-label="Agent conversation" aria-live="polite">
-          {(!id || chat.showWelcome) && <div className="ag-welcome">
-            {section === 'Everything' ? <>
-              <div className="ag-bubble">Hey! I’m your personal RiskPredict assistant.</div>
-              <div className="ag-bubble">I can help you spot risks across {workspace.name}, see which suppliers are affected, and explore what happens if a shipping route closes.</div>
-              {!id && !pending && <div className="ag-bubble">Try asking <button onClick={() => insert(starters.Everything[0])}>{starters.Everything[0]}</button></div>}
-            </> : <>
-              <div className="ag-bubble">{section === 'Tasks' ? 'What would you like to tackle first?' : 'What would you like to make for ' + workspace.name + '?'}</div>
-              {!id && !pending && <div className="ag-bubble ag-choices">{prompts}</div>}
-            </>}
-          </div>}
+      <div className="ag-scroll" ref={scroll} onScroll={motion.onScroll}>
+        <div className="ag-thread" role="log" aria-label="Agent conversation" aria-live="polite"
+          onAnimationEnd={event => {
+            if (event.animationName !== 'ag-grow' || !(event.target instanceof HTMLElement)) return;
+            event.target.classList.remove('ag-enter');
+            event.target.style.removeProperty('--ag-delay');
+          }}>
+          {(!id || chat.showWelcome) && <BubbleGroup key={section} parts={welcome} live={!id && !pending && section === 'Everything'}
+            onArrival={motion.onArrival} />}
           {loading && <div role="status" className="ag-bubble">Opening session…</div>}
           {unavailable && <div role="alert" className="ag-bubble">{errorText(detail.error)} <button onClick={() => void detail.refetch()}>Try again</button></div>}
-          {messages.map(msg => <MessageRow key={msg.id} message={msg}
-            onReply={() => insert('“' + msg.text.slice(0, 180) + (msg.text.length > 180 ? '…' : '') + '”\n')} />)}
+          {messages.map(renderMessage)}
           {pending && <>
-            <div className="ag-row ag-mine"><div className="ag-bubble">{pending}</div></div>
-            <div className="ag-bubble ag-wait" role="status" aria-label="Checking your workspace"><i /><i /><i /></div>
+            <div className="ag-row ag-mine"><div className="ag-bubble" ref={motion.outgoing}>{pending}</div></div>
+            <RequestIndicator />
           </>}
           {failure && <div className="ag-bubble" role="alert">{failure} <button onClick={() => { if (valid) submit(); }}>Try again</button></div>}
         </div>

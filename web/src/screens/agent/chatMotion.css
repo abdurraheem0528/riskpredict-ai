@@ -1,0 +1,127 @@
+.rp-agent {
+  --ag-ease: cubic-bezier(.22, 1, .36, 1);
+  --ag-ink: #ddd;
+  --ag-fill: #303030;
+}
+.ag-scroll { overflow-anchor: none; }
+.ag-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ag-group > .ag-pill { margin-top: 4px; }
+.ag-group > .ag-bubble { align-self: flex-start; }
+
+@keyframes ag-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ag-grow {
+  from { clip-path: inset(max(0px, 100% - 34px) max(0px, 100% - 48px) 0 0 round 19px); }
+  to { clip-path: inset(-12px round 19px); }
+}
+@keyframes ag-fly {
+  from { transform: translate(var(--ag-x, 0px), var(--ag-y, 12px)); }
+  to { transform: none; }
+}
+.ag-bubble.ag-enter {
+  animation: ag-grow 360ms var(--ag-ease) both, ag-fade 240ms ease-out both;
+  animation-delay: var(--ag-delay, 0ms);
+}
+/* The composer is outside the scroller. Leave the row in flow as a placeholder
+   and let the bubble cross the edge of the scroll area during its flight. */
+.ag-row.ag-flying { height: var(--ag-height); flex: none; }
+.ag-flying .ag-bubble {
+  position: fixed;
+  pointer-events: none;
+  z-index: 3;
+  top: var(--ag-top);
+  left: var(--ag-left);
+  width: var(--ag-width);
+  max-width: none;
+  animation: ag-fly 460ms var(--ag-ease) both, ag-fade 140ms ease-out both;
+}
+
+@keyframes ag-open {
+  from { opacity: 0; clip-path: inset(0 calc(100% - 30px) 0 0 round 999px); }
+  to { opacity: 1; clip-path: inset(-2px round 999px); }
+}
+.ag-pill {
+  position: relative;
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  height: 34px;
+  flex: none;
+  padding: 0 14px;
+  border-radius: 19px;
+  border: 1px solid color-mix(in srgb, var(--ag-ink) 13%, transparent);
+  background: var(--ag-fill);
+  overflow: hidden;
+  animation: ag-open 320ms var(--ag-ease) both;
+}
+.ag-pill.ag-labeled {
+  height: 32px;
+  padding-left: 11px;
+  border-radius: 999px;
+  background: transparent;
+}
+.ag-pill-content { display: inline-flex; align-items: center; flex: none; gap: 8px; }
+.ag-pill-ghost { position: absolute; top: 0; bottom: 0; pointer-events: none; }
+.ag-status-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ag-ink);
+  opacity: .85;
+  animation: ag-status-pulse 1.6s ease-in-out infinite;
+}
+@keyframes ag-status-pulse {
+  0%, 100% { transform: scale(.7); opacity: .45; }
+  50% { transform: scale(1); opacity: .95; }
+}
+.ag-dots { display: inline-flex; align-items: center; gap: 4px; }
+.ag-dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b6b6b6;
+  animation: ag-dot-wave 1.3s ease-in-out infinite;
+}
+.ag-dots i:nth-child(2) { animation-delay: .16s; }
+.ag-dots i:nth-child(3) { animation-delay: .32s; }
+@keyframes ag-dot-wave {
+  0%, 60%, 100% { opacity: .35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+.ag-status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: transparent;
+  background-image: linear-gradient(90deg, #aaa 0%, #aaa 40%, #fff 50%, #aaa 60%, #aaa 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  background-size: 200%;
+  animation: ag-shimmer 2.4s linear infinite;
+}
+@keyframes ag-shimmer { from { background-position: 200%; } to { background-position: -200%; } }
+
+.ag-bubble.ag-streaming { padding-right: calc(1em + 2px); }
+.ag-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  margin-right: calc(-1em - 4px);
+  vertical-align: -.16em;
+  border-radius: 1px;
+  background: currentColor;
+  animation: ag-blink 1s steps(1, end) infinite;
+}
+@keyframes ag-blink { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+
+@keyframes ag-dot-fade { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .rp-agent :is(.ag-bubble, .ag-pill, .ag-status-dot, .ag-status-label, .ag-caret) { animation: none !important; }
+  .rp-agent .ag-dots i { animation: ag-dot-fade 2.4s ease-in-out infinite !important; }
+  .rp-agent .ag-status-label { background: none; color: #b6b6b6; }
+}
+@media (forced-colors: active) {
+  .ag-status-label { color: CanvasText; background: none; }
+}

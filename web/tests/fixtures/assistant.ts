@@ -129,7 +129,8 @@ export function assistantHandlers(opts: { chats?: boolean; role?: S['Role']; slo
     http.post(u('/v1/assistant/messages'), async ({ request }) => {
       const b = (await request.json()) as { chat_id?: string; text: string };
       const a = answer(b.text);
-      const chatId = b.chat_id ?? `7d1f3c2a-0000-4000-8000-0000000c${String(100 + ++n).padStart(4, '0')}`;
+      ++n; // Follow-up turns need unique message IDs too.
+      const chatId = b.chat_id ?? `7d1f3c2a-0000-4000-8000-0000000c${String(100 + n).padStart(4, '0')}`;
       const at = new Date().toISOString();
       const turn: S['AssistantTurn'] = {
         chat_id: chatId,

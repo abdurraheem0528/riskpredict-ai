@@ -31,11 +31,13 @@ export function useAgentChat(ws: string, user: string) {
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [startedHere, setStartedHere] = useState<string | null>(null);
+  const [delivered, setDelivered] = useState<{ chat: string; message: string } | null>(null);
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
     setPending(null);
     setFailure(null);
+    setDelivered(last => last?.chat === id ? last : null);
     return () => {
       request.current?.abort();
       request.current = null;
@@ -55,7 +57,7 @@ export function useAgentChat(ws: string, user: string) {
     navigate(threadPath(next));
   }
 
-  async function send() {
+  async function send(landed?: Promise<void>) {
     const text = draft.trim();
     if (!text || text.length > MAX_TEXT || request.current || (id && !detail.data)) return;
     const controller = new AbortController();
@@ -63,7 +65,7 @@ export function useAgentChat(ws: string, user: string) {
     setPending(text);
     setFailure(null);
     try {
-      const turn = await ask(ws, text, id, controller.signal);
+      const [turn] = await Promise.all([ask(ws, text, id, controller.signal), landed]);
       if (controller.signal.aborted) return;
       // Only discard the draft after RiskPredict has accepted the turn.
       setDraft('');
@@ -74,6 +76,7 @@ export function useAgentChat(ws: string, user: string) {
         updated_at: turn.assistant_message.created_at,
         messages: [...(saved?.messages ?? []), turn.user_message, turn.assistant_message],
       };
+      setDelivered({ chat: next.id, message: turn.assistant_message.id });
       qc.setQueryData([...key, 'thread', next.id], next);
       void qc.invalidateQueries({ queryKey: [ws, 'chats'] });
       if (!id) {
@@ -90,5 +93,6 @@ export function useAgentChat(ws: string, user: string) {
     }
   }
 
-  return { id, showWelcome: id === startedHere, draft, setDraft, messages: detail.data?.messages ?? [], sessions, history, detail, pending, failure, open, send, stop };
+  const liveReply = delivered?.chat === id ? delivered.message : null;
+  return { id, showWelcome: id === startedHere, liveReply, draft, setDraft, messages: detail.data?.messages ?? [], sessions, history, detail, pending, failure, open, send, stop };
 }
