@@ -101,14 +101,14 @@ const CHAT_WHY = '7d1f3c2a-0000-4000-8000-0000000c0001';
 const CHAT_IF = '7d1f3c2a-0000-4000-8000-0000000c0002';
 export const chats: S['AssistantChatDetail'][] = [
   {
-    id: CHAT_WHY, title: 'Why is Bab el-Mandeb at 61?', created_at: F.iso(H), updated_at: F.iso(H),
+    id: CHAT_WHY, title: 'Why is Bab el-Mandeb at 61?', pinned: false, created_at: F.iso(H), updated_at: F.iso(H),
     messages: [
       msg('user', '7d1f3c2a-0000-4000-8000-0000000d0001', 'Why is Bab el-Mandeb at 61?', F.iso(H)),
       msg('assistant', '7d1f3c2a-0000-4000-8000-0000000d0002', answer('why').text, F.iso(H), { cards: answer('why').cards, focus: answer('why').focus }),
     ],
   },
   {
-    id: CHAT_IF, title: 'What if Bab el-Mandeb closes for a month?', created_at: F.iso(26 * H), updated_at: F.iso(26 * H),
+    id: CHAT_IF, title: 'What if Bab el-Mandeb closes for a month?', pinned: false, created_at: F.iso(26 * H), updated_at: F.iso(26 * H),
     messages: [
       msg('user', '7d1f3c2a-0000-4000-8000-0000000d0003', 'What if Bab el-Mandeb closes for a month?', F.iso(26 * H)),
       msg('assistant', '7d1f3c2a-0000-4000-8000-0000000d0004', answer('what if').text, F.iso(26 * H), { cards: answer('what if').cards, focus: answer('what if').focus }),

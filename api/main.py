@@ -36,6 +36,10 @@ from api.core.errors import Problem
 from api.ratelimit import RateLimiter
 from api.routes import (
     admin,
+    agent_channels,
+    agent_chat,
+    agent_documents,
+    agent_tasks,
     assistant,
     auth,
     collaboration,
@@ -114,7 +118,7 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
             allow_credentials=False,  # no cookies: tokens travel in headers
             allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-Workspace-Id"],
-            expose_headers=["Retry-After"],
+            expose_headers=["Retry-After", "Content-Disposition"],
             max_age=600,
         )
 
@@ -177,6 +181,10 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
         compliance,
         admin,
         collaboration,
+        agent_documents,
+        agent_tasks,
+        agent_chat,
+        agent_channels,
     ):
         app.include_router(r.router)
     return app

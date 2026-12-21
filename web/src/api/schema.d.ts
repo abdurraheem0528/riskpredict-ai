@@ -981,7 +981,8 @@ export interface paths {
         };
         /**
          * The caller's chats in this workspace, most recently used first
-         * @description Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker.
+         * @description Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker,
+         *     except pinned ones.
          */
         get: operations["listAssistantChats"];
         put?: never;
@@ -1012,7 +1013,8 @@ export interface paths {
         delete: operations["deleteAssistantChat"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Rename or pin a chat */
+        patch: operations["updateAssistantChat"];
         trace?: never;
     };
     "/v1/alerts": {
@@ -1168,6 +1170,416 @@ export interface paths {
          *     Unknown accounts get 200, and the delivery is dropped.
          */
         post: operations["composioTrigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the Agent opens with: what changed since the person was last here, and unread results */
+        get: operations["getAgentHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's own documents, newest first */
+        get: operations["listAgentDocuments"];
+        put?: never;
+        /** Make a document from today's data */
+        post: operations["createAgentDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One document with its versions */
+        get: operations["getAgentDocument"];
+        put?: never;
+        post?: never;
+        /** Delete a document and its versions */
+        delete: operations["deleteAgentDocument"];
+        options?: never;
+        head?: never;
+        /** Change the title or note (adds a version with the same data) */
+        patch: operations["updateAgentDocument"];
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a version with today's data */
+        post: operations["refreshAgentDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a version (default: the latest) */
+        get: operations["downloadAgentDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's scheduled reports and watches (runs any that are due first) */
+        get: operations["listAgentTasks"];
+        put?: never;
+        /** Schedule a report or start a watch */
+        post: operations["createAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One task with its last 30 results */
+        get: operations["getAgentTask"];
+        put?: never;
+        post?: never;
+        /** Delete a task and its results */
+        delete: operations["deleteAgentTask"];
+        options?: never;
+        head?: never;
+        /** Pause, resume, rename or change a task */
+        patch: operations["updateAgentTask"];
+        trace?: never;
+    };
+    "/v1/agent/tasks/{task_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a task now, in this request */
+        post: operations["runAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/results/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark results read (all of them without `ids`) */
+        post: operations["readAgentResults"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach a file to the next message; only its text is kept
+         * @description PDF, Word, Excel, PowerPoint, CSV or text, at most 4 MB, as the raw request body. The text is
+         *     read out and stored with the chat; the file itself is not kept. Pass the id in
+         *     `file_ids` of the message it belongs to.
+         */
+        post: operations["uploadAgentFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove an attachment */
+        delete: operations["deleteAgentFile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the person asked the Agent to remember */
+        get: operations["getAgentMemory"];
+        put?: never;
+        /** Remember something */
+        post: operations["addAgentNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Turn memory on or off */
+        patch: operations["setAgentMemory"];
+        trace?: never;
+    };
+    "/v1/agent/memory/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forget something */
+        delete: operations["deleteAgentNote"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The channels the person can see */
+        get: operations["listAgentChannels"];
+        put?: never;
+        /** Start a channel */
+        post: operations["createAgentChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One channel with its people and pinned posts */
+        get: operations["getAgentChannel"];
+        put?: never;
+        post?: never;
+        /** Delete a channel and its posts (its creator) */
+        delete: operations["deleteAgentChannel"];
+        options?: never;
+        head?: never;
+        /** Rename a channel or change who is on it (its creator) */
+        patch: operations["updateAgentChannel"];
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a channel read */
+        post: operations["readAgentChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}/posts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Posts, oldest first within the page; `before` pages back, `thread` shows one thread */
+        get: operations["listAgentPosts"];
+        put?: never;
+        /**
+         * Post, share a document, or ask the Agent
+         * @description A body that mentions `@RiskPredict` asks the Agent: it answers in the channel within the same request, with
+         *     the asker's access to the workspace and read-only tools. It never uses the asker's private notes, files or
+         *     documents there. When its model is unavailable, `reply` says so and the post is still saved.
+         *
+         *     `document_id` shares a frozen copy of one of the person's documents. `approver_id` (with a document) asks that
+         *     person to approve it.
+         */
+        post: operations["addAgentPost"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}/posts/{post_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete your own post */
+        delete: operations["deleteAgentPost"];
+        options?: never;
+        head?: never;
+        /** Pin or unpin a post */
+        patch: operations["updateAgentPost"];
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}/posts/{post_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a shared document or send it back (its approver, once) */
+        post: operations["decideAgentApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/channels/{channel_id}/posts/{post_id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download a document shared in a channel */
+        get: operations["downloadAgentPostDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/messages/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask the assistant and watch what it does
+         * @description The same turn as `POST /v1/assistant/messages`, sent as it happens: one JSON object per line
+         *     (`application/x-ndjson`), each an `AssistantStreamLine`. `step` lines name what the assistant is
+         *     doing; the last line is `done` with the whole saved turn, or `error` with a problem. The text is
+         *     sent whole, after the grounding check: words that fail it are never shown.
+         */
+        post: operations["streamAssistantMessage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/messages/{message_id}/proposals/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm or dismiss a change the assistant proposed
+         * @description The assistant never changes risks, tasks or channels itself: it proposes, and this carries the change out
+         *     once the person confirms, with the person's own role and the same checks as the normal endpoints.
+         */
+        post: operations["decideAssistantProposal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2368,7 +2780,7 @@ export interface components {
             }[];
         };
         /** @description Built by the server from tool results. The dashboard draws its numbers from these, never from the text. */
-        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"];
+        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"] | components["schemas"]["AssistantDocumentCard"] | components["schemas"]["AssistantTaskCard"] | components["schemas"]["AssistantNoteCard"] | components["schemas"]["AssistantChangesCard"] | components["schemas"]["AssistantProposalCard"] | components["schemas"]["AssistantOpenCard"];
         /** @description What the globe should ring, derived from the cards (each list at most 25) */
         AssistantFocus: {
             countries: components["schemas"]["Country"][];
@@ -2445,6 +2857,12 @@ export interface components {
              */
             source?: "groq" | "template";
             model?: string | null;
+            /** @description On a user message: what was attached to it */
+            files?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+            }[];
             /** Format: date-time */
             created_at: string;
         };
@@ -2460,8 +2878,10 @@ export interface components {
         AssistantChat: {
             /** Format: uuid */
             id: string;
-            /** @description The first question, cut short */
+            /** @description The first question, cut short, or the name the person gave it */
             title: string;
+            /** @description Kept at the top, and past the 90-day clean-up */
+            pinned: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -2469,6 +2889,8 @@ export interface components {
         };
         AssistantChatDetail: components["schemas"]["AssistantChat"] & {
             messages: components["schemas"]["AssistantMessage"][];
+            /** @description Everything attached to this chat */
+            files?: components["schemas"]["AgentFile"][];
         };
         Alert: {
             /** Format: uuid */
@@ -2549,6 +2971,460 @@ export interface components {
             created_at: string;
             event: components["schemas"]["StreamEventName"];
             data: components["schemas"]["RiskEvent"] | components["schemas"]["Alert"] | components["schemas"]["SourceEvent"] | components["schemas"]["MappingEvent"] | components["schemas"]["ConnectionEvent"] | components["schemas"]["FeedsUpdatedEvent"] | Record<string, never>;
+        };
+        AssistantAsk: {
+            /** Format: uuid */
+            chat_id?: string | null;
+            text: string;
+            /**
+             * @description Default `chat`; `research` reads more sources and takes longer
+             * @enum {string}
+             */
+            mode?: "chat" | "research";
+            /** @description Attachments (`POST /v1/agent/files`) that belong to this message */
+            file_ids?: string[];
+            /**
+             * @description The person's IANA time zone, so "Monday at 9" means their 9
+             * @example Asia/Karachi
+             */
+            timezone?: string;
+        };
+        AssistantStreamLine: {
+            /** @enum {string} */
+            type: "step" | "done" | "error";
+            /** @description `step`: the tool being used, or `thinking` / `writing` */
+            step?: string;
+            /** @description `step`: what to show, e.g. "Checking your open risks" */
+            label?: string;
+            turn?: components["schemas"]["AssistantTurn"];
+            problem?: components["schemas"]["Problem"];
+        };
+        AssistantProposalInput: {
+            /** @enum {string} */
+            decision: "confirm" | "dismiss";
+        };
+        AssistantDocumentCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "document";
+            document: components["schemas"]["AgentDocument"];
+        };
+        AssistantTaskCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "task";
+            task: components["schemas"]["AgentTask"];
+        };
+        AssistantNoteCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "note";
+            note: components["schemas"]["AgentNote"];
+            /** @description The assistant forgot this note rather than saved it */
+            removed: boolean;
+        };
+        AssistantChangesCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "changes";
+            changes: components["schemas"]["AgentChanges"];
+        };
+        /** @description A change the assistant proposes. Nothing happens until the person confirms it (`POST /v1/assistant/messages/{message_id}/proposals/{index}`). */
+        AssistantProposalCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "proposal";
+            /** @enum {string} */
+            action: "risk_status" | "risk_task" | "channel_post";
+            /** @enum {string} */
+            state: "proposed" | "done" | "dismissed";
+            /** @description The change in words, e.g. "Acknowledge Shipping through the Taiwan Strait" */
+            title: string;
+            /** @description Exactly what will be saved or posted */
+            detail: string | null;
+            /**
+             * @example Acknowledge
+             * @example Add task
+             * @example Post to #supply-chain
+             */
+            confirm_label: string;
+            /**
+             * @example Acknowledged
+             * @example Task added
+             * @example Posted
+             */
+            done_label: string;
+            /** @description Where to see it once done */
+            link: components["schemas"]["AgentLink"] | null;
+            /** @description What the server will carry out (shown for transparency; the stored copy is what counts) */
+            payload?: {
+                [key: string]: unknown;
+            };
+        };
+        AssistantOpenCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "open";
+            link: components["schemas"]["AgentLink"];
+        };
+        AgentLink: {
+            label: string;
+            /** @description A path in the dashboard */
+            to: string;
+        };
+        /** @enum {string} */
+        AgentFormat: "pdf" | "docx" | "pptx" | "xlsx" | "csv";
+        /** @enum {string} */
+        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report";
+        AgentDocument: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["AgentDocumentKind"];
+            title: string;
+            note: string;
+            /** @description One line from its data, e.g. "17 open risks, highest 37 (Low)" */
+            summary: string;
+            version: number;
+            /** @enum {string} */
+            origin: "chat" | "form" | "task";
+            /** @description What it can be downloaded as, the usual one first */
+            formats: components["schemas"]["AgentFormat"][];
+            /** Format: date-time */
+            as_of: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AgentDocumentDetail: components["schemas"]["AgentDocument"] & {
+            /** @description Newest first */
+            versions: {
+                version: number;
+                /** Format: date-time */
+                as_of: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+        };
+        AgentDocumentList: {
+            items: components["schemas"]["AgentDocument"][];
+        };
+        AgentDocumentInput: {
+            kind: components["schemas"]["AgentDocumentKind"];
+            title?: string | null;
+            note?: string;
+            timezone?: string;
+        };
+        AgentDocumentPatch: {
+            title?: string;
+            note?: string;
+        };
+        /** @description A document made on a schedule, at a wall-clock time in the person's time zone */
+        AgentReport: {
+            document: components["schemas"]["AgentDocumentKind"];
+            /** @enum {string} */
+            cadence: "once" | "daily" | "weekdays" | "weekly" | "monthly";
+            /** @example 09:00 */
+            time: string;
+            timezone: string;
+            /** @description weekly: 0 is Monday */
+            weekday?: number | null;
+            /** @description monthly: a shorter month uses its last day */
+            month_day?: number | null;
+            /**
+             * Format: date
+             * @description once
+             */
+            date?: string | null;
+        };
+        /** @description Checked every time the data updates; a result is recorded when the limit is crossed */
+        AgentWatch: {
+            /** @enum {string} */
+            target: "any_risk" | "risk" | "supplier" | "route" | "source";
+            /** Format: uuid */
+            target_id?: string | null;
+            readonly target_name?: string | null;
+            /** @description A score (not for `source`) */
+            threshold?: number | null;
+            /** @description `source`: hours without an update */
+            stale_hours?: number | null;
+            /** @description The score now, or the hours since the source last updated */
+            readonly current?: number | null;
+            /** @description Over the limit now; null before the first check */
+            readonly above?: boolean | null;
+            /** Format: date-time */
+            readonly checked_at?: string | null;
+        };
+        AgentTask: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            /** @enum {string} */
+            kind: "report" | "watch";
+            /** @enum {string} */
+            state: "active" | "paused" | "done";
+            /** @description In words: "Every Monday at 9:00 am", "When Formosa Microcircuits reaches 60" */
+            summary: string;
+            report: components["schemas"]["AgentReport"] | null;
+            watch: components["schemas"]["AgentWatch"] | null;
+            /** Format: date-time */
+            next_run_at: string | null;
+            unread: number;
+            last_result: components["schemas"]["AgentResult"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AgentTaskDetail: components["schemas"]["AgentTask"] & {
+            /** @description Newest first */
+            results: components["schemas"]["AgentResult"][];
+        };
+        AgentTaskList: {
+            items: components["schemas"]["AgentTask"][];
+            unread: number;
+        };
+        /** @description Exactly one of `report` and `watch` */
+        AgentTaskInput: {
+            /** @description Named from what it does when left out */
+            title?: string | null;
+            report?: components["schemas"]["AgentReport"];
+            watch?: components["schemas"]["AgentWatch"];
+        };
+        AgentTaskPatch: {
+            title?: string;
+            /** @enum {string} */
+            state?: "active" | "paused";
+            report?: components["schemas"]["AgentReport"];
+            watch?: components["schemas"]["AgentWatch"];
+        };
+        AgentResult: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            task_id: string;
+            task_title: string;
+            /** @enum {string} */
+            status: "done" | "failed";
+            /** @description What happened, in one sentence */
+            headline: string;
+            detail: string | null;
+            /** Format: uuid */
+            document_id: string | null;
+            document_version: number | null;
+            /** Format: uuid */
+            risk_id: string | null;
+            /** Format: date-time */
+            due_at: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            read_at: string | null;
+        };
+        AgentReadInput: {
+            ids?: string[];
+        };
+        AgentFile: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            kind: "pdf" | "docx" | "xlsx" | "pptx" | "csv" | "txt";
+            size_bytes: number;
+            /** @description Characters of text read from it */
+            chars: number;
+            /** @description Longer than what is kept: only the first part was read */
+            partial: boolean;
+            /** @description Something the person should know, e.g. that only the first 60 pages were read */
+            note: string | null;
+            /** Format: uuid */
+            chat_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentNote: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentNoteInput: {
+            text: string;
+        };
+        AgentMemory: {
+            /** @description The assistant reads these notes when it answers */
+            enabled: boolean;
+            /** @description Newest first */
+            items: components["schemas"]["AgentNote"][];
+        };
+        AgentMemoryPatch: {
+            enabled: boolean;
+        };
+        AgentChange: {
+            /** Format: uuid */
+            risk_id: string;
+            /** @description As the app names the risk, e.g. "Shipping through the Taiwan Strait" */
+            name: string;
+            entity: string;
+            /** @description The score then; null for a new risk */
+            before: number | null;
+            /** @description The score now; null for a closed risk */
+            after: number | null;
+            /**
+             * @description Of the score now (or of the last score, when closed)
+             * @enum {string}
+             */
+            level: "low" | "medium" | "high" | "critical";
+        };
+        /** @description What moved since a moment: from the recorded score history, never estimated */
+        AgentChanges: {
+            /** Format: date-time */
+            since: string;
+            /** @description In one sentence, e.g. "2 new risks and 1 went up since Friday" */
+            text: string;
+            new: components["schemas"]["AgentChange"][];
+            up: components["schemas"]["AgentChange"][];
+            down: components["schemas"]["AgentChange"][];
+            closed: components["schemas"]["AgentChange"][];
+            /** @description All changes, also those beyond the ones listed */
+            total: number;
+        };
+        AgentHome: {
+            /**
+             * Format: date-time
+             * @description The visit before this one; null on the first
+             */
+            last_seen_at: string | null;
+            /** @description Since then; null on the first visit */
+            changes: components["schemas"]["AgentChanges"] | null;
+            /** @description Unread, newest first */
+            results: components["schemas"]["AgentResult"][];
+            unread: number;
+            /** @description Shared documents waiting for this person's approval */
+            approvals: number;
+        };
+        AgentPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        AgentChannel: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            visibility: "workspace" | "private";
+            /** @description This person made the channel, so can change or delete it */
+            manage: boolean;
+            /** @description How many people can see it */
+            people: number;
+            unread: number;
+            /** Format: date-time */
+            last_post_at: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentChannelDetail: components["schemas"]["AgentChannel"] & {
+            members: components["schemas"]["AgentPerson"][];
+            /** @description Newest first */
+            pinned: components["schemas"]["AgentPost"][];
+        };
+        AgentChannelList: {
+            items: components["schemas"]["AgentChannel"][];
+        };
+        AgentChannelInput: {
+            name: string;
+            /** @enum {string} */
+            visibility: "workspace" | "private";
+            /** @description private: who else is on it */
+            member_ids?: string[];
+        };
+        AgentChannelPatch: {
+            name?: string;
+            /** @enum {string} */
+            visibility?: "workspace" | "private";
+            member_ids?: string[];
+        };
+        AgentSharedDocument: {
+            kind: components["schemas"]["AgentDocumentKind"];
+            title: string;
+            note: string;
+            summary: string;
+            version: number;
+            formats: components["schemas"]["AgentFormat"][];
+            /** Format: date-time */
+            as_of: string;
+        };
+        AgentApproval: {
+            approver: components["schemas"]["AgentPerson"];
+            /** @enum {string} */
+            status: "pending" | "approved" | "returned";
+            note: string | null;
+            /** Format: date-time */
+            decided_at: string | null;
+            /** @description This person is the approver and has not decided yet */
+            can_decide: boolean;
+        };
+        AgentPost: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            channel_id: string;
+            /** @description Who wrote it; for an Agent post, who asked */
+            author: components["schemas"]["AgentPerson"];
+            from_agent: boolean;
+            mine: boolean;
+            body: string;
+            /** Format: uuid */
+            reply_to: string | null;
+            replies: number;
+            cards: components["schemas"]["AssistantCard"][];
+            document: components["schemas"]["AgentSharedDocument"] | null;
+            approval: components["schemas"]["AgentApproval"] | null;
+            pinned: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AgentPostList: {
+            items: components["schemas"]["AgentPost"][];
+            /** @description There are older posts */
+            more: boolean;
+        };
+        /** @description `body` may be empty when a document is shared */
+        AgentPostInput: {
+            body?: string;
+            /** Format: uuid */
+            reply_to?: string | null;
+            /** Format: uuid */
+            document_id?: string | null;
+            /** Format: uuid */
+            approver_id?: string | null;
+        };
+        AgentPosted: {
+            post: components["schemas"]["AgentPost"];
+            /** @description The Agent's answer when the post mentions @RiskPredict */
+            reply: components["schemas"]["AgentPost"] | null;
+        };
+        AgentPostPatch: {
+            pinned: boolean;
+        };
+        AgentDecisionInput: {
+            /** @enum {string} */
+            decision: "approved" | "returned";
+            note?: string | null;
         };
     };
     responses: {
@@ -4433,14 +5309,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    /**
-                     * Format: uuid
-                     * @description Continue this chat (yours); omit to start one
-                     */
-                    chat_id?: string;
-                    text: string;
-                };
+                "application/json": components["schemas"]["AssistantAsk"];
             };
         };
         responses: {
@@ -4463,6 +5332,10 @@ export interface operations {
     listAssistantChats: {
         parameters: {
             query?: {
+                /** @description Only chats whose title or messages contain this */
+                q?: string;
+                /** @description Only pinned (true) or unpinned (false) chats */
+                pinned?: boolean;
                 limit?: components["parameters"]["Limit"];
                 /** @description Opaque; from the previous page's `next_cursor` */
                 cursor?: components["parameters"]["Cursor"];
@@ -4538,6 +5411,40 @@ export interface operations {
                 content?: never;
             };
             404: components["responses"]["NotFound"];
+        };
+    };
+    updateAssistantChat: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                chat_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    pinned?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantChat"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     listAlerts: {
@@ -4727,6 +5634,1025 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+        };
+    };
+    getAgentHome: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The opening facts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentHome"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentDocuments: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documents */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocumentList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDocumentInput"];
+            };
+        };
+        responses: {
+            /** @description The new document */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocumentDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDocumentPatch"];
+            };
+        };
+        responses: {
+            /** @description The document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    refreshAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    downloadAgentDocument: {
+        parameters: {
+            query: {
+                format: components["schemas"]["AgentFormat"];
+                version?: number;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, named for the person to keep */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    listAgentTasks: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tasks */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskInput"];
+            };
+        };
+        responses: {
+            /** @description The new task */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskPatch"];
+            };
+        };
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    runAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The result */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentResult"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    readAgentResults: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentReadInput"];
+            };
+        };
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    uploadAgentFile: {
+        parameters: {
+            query: {
+                file_name: string;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The attachment */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentFile"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    deleteAgentFile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAgentMemory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Memory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMemory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addAgentNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentNoteInput"];
+            };
+        };
+        responses: {
+            /** @description The note */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentNote"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    setAgentMemory: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMemoryPatch"];
+            };
+        };
+        responses: {
+            /** @description Memory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMemory"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    deleteAgentNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentChannels: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Channels */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChannelList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentChannelInput"];
+            };
+        };
+        responses: {
+            /** @description The new channel */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChannelDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    getAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChannelDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    deleteAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentChannelPatch"];
+            };
+        };
+        responses: {
+            /** @description The channel */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentChannelDetail"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    readAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Done */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentPosts: {
+        parameters: {
+            query?: {
+                /** @description Posts older than this post */
+                before?: string;
+                /** @description A post and its replies */
+                thread?: string;
+                limit?: number;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Posts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPostList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    addAgentPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPostInput"];
+            };
+        };
+        responses: {
+            /** @description The post, and the Agent's reply when it was asked */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPosted"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    deleteAgentPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentPost: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentPostPatch"];
+            };
+        };
+        responses: {
+            /** @description The post */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPost"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    decideAgentApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The post */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPost"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    downloadAgentPostDocument: {
+        parameters: {
+            query: {
+                format: components["schemas"]["AgentFormat"];
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, named for the person to keep */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    streamAssistantMessage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantAsk"];
+            };
+        };
+        responses: {
+            /** @description The steps, then the turn */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-ndjson": components["schemas"]["AssistantStreamLine"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+            503: components["responses"]["AssistantUnavailable"];
+        };
+    };
+    decideAssistantProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                message_id: string;
+                /** @description The card's position in `cards` */
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantProposalInput"];
+            };
+        };
+        responses: {
+            /** @description The message with its cards as they are now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantMessage"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
 }

@@ -147,7 +147,7 @@ expose to the browser.
 | `WORKER_ONCE_BUDGET_SECONDS` | | | optional | | Time budget of `python -m worker --once` (default 480; the job's timeout is 10 min) |
 | `INLINE_BUDGET_SECONDS` / `WEBHOOK_BUDGET_SECONDS` | | optional | | | Work done inside a request: sync and scoring (default 240, under Vercel's 300 s) and webhook processing (default 20) |
 | `ADVICE_PER_RUN` | | | optional | | Groq advice calls per engine run (default 20); on the worker's runs, advice of an older prompt version is worded again in the calls left |
-| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default `080_uploads`); pool size (default 5) |
+| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default `093_agent`); pool size (default 5) |
 | `VITE_API_URL` | | | | ✓ (public) | The API base URL baked into the dashboard build (the older name `VITE_API_BASE_URL` also works) |
 
 ## Public sources (step 1, no API keys)

@@ -82,6 +82,8 @@ tags:
     description: "In-app alerts"
   - name: assistant
     description: "The AI assistant: the opening briefing, chat messages and chat history. The engine decides; the assistant explains"
+  - name: agent
+    description: "The Agent (docs/agent.md): documents, scheduled reports and watches, chat attachments, memory and team channels"
   - name: events
     description: "Live updates, polled"
   - name: webhooks
@@ -1480,12 +1482,7 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [text]
-              properties:
-                chat_id: {type: string, format: uuid, description: "Continue this chat (yours); omit to start one"}
-                text: {type: string, minLength: 1, maxLength: 1000}
+            schema: {$ref: "#/components/schemas/AssistantAsk"}
       responses:
         "201":
           description: The saved question and the reply
@@ -1503,9 +1500,13 @@ paths:
       tags: [assistant]
       operationId: listAssistantChats
       summary: The caller's chats in this workspace, most recently used first
-      description: Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker.
+      description: |
+        Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker,
+        except pinned ones.
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: q, in: query, schema: {type: string, minLength: 1, maxLength: 100}, description: "Only chats whose title or messages contain this"}
+        - {name: pinned, in: query, schema: {type: boolean}, description: "Only pinned (true) or unpinned (false) chats"}
         - {$ref: "#/components/parameters/Limit"}
         - {$ref: "#/components/parameters/Cursor"}
       responses:
@@ -1539,6 +1540,28 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/AssistantChatDetail"}
         "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [assistant]
+      operationId: updateAssistantChat
+      summary: Rename or pin a chat
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                title: {type: string, minLength: 1, maxLength: 120}
+                pinned: {type: boolean}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantChat"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
     delete:
       tags: [assistant]
       operationId: deleteAssistantChat
@@ -1739,6 +1762,682 @@ paths:
       responses:
         "200": {description: Accepted}
         "401": {$ref: "#/components/responses/Unauthorized"}
+
+  # --- the Agent (docs/agent.md) ----------------------------------------------------------------
+  /v1/agent/home:
+    get:
+      tags: [agent]
+      operationId: getAgentHome
+      summary: "What the Agent opens with: what changed since the person was last here, and unread results"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: The opening facts
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentHome"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/documents:
+    get:
+      tags: [agent]
+      operationId: listAgentDocuments
+      summary: The person's own documents, newest first
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: Documents
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocumentList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: createAgentDocument
+      summary: Make a document from today's data
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentDocumentInput"}
+      responses:
+        "201":
+          description: The new document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocument"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/documents/{document_id}:
+    get:
+      tags: [agent]
+      operationId: getAgentDocument
+      summary: One document with its versions
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocumentDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [agent]
+      operationId: updateAgentDocument
+      summary: Change the title or note (adds a version with the same data)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentDocumentPatch"}
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocument"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentDocument
+      summary: Delete a document and its versions
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/documents/{document_id}/refresh:
+    post:
+      tags: [agent]
+      operationId: refreshAgentDocument
+      summary: Add a version with today's data
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocument"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/documents/{document_id}/download:
+    get:
+      tags: [agent]
+      operationId: downloadAgentDocument
+      summary: "Download a version (default: the latest)"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: format, in: query, required: true, schema: {$ref: "#/components/schemas/AgentFormat"}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: The file, named for the person to keep
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/tasks:
+    get:
+      tags: [agent]
+      operationId: listAgentTasks
+      summary: The person's scheduled reports and watches (runs any that are due first)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: Tasks
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTaskList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: createAgentTask
+      summary: Schedule a report or start a watch
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentTaskInput"}
+      responses:
+        "201":
+          description: The new task
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTask"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/tasks/{task_id}:
+    get:
+      tags: [agent]
+      operationId: getAgentTask
+      summary: One task with its last 30 results
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTaskDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [agent]
+      operationId: updateAgentTask
+      summary: Pause, resume, rename or change a task
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentTaskPatch"}
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTask"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentTask
+      summary: Delete a task and its results
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/tasks/{task_id}/run:
+    post:
+      tags: [agent]
+      operationId: runAgentTask
+      summary: Run a task now, in this request
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "201":
+          description: The result
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentResult"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/results/read:
+    post:
+      tags: [agent]
+      operationId: readAgentResults
+      summary: Mark results read (all of them without `ids`)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentReadInput"}
+      responses:
+        "204":
+          description: Done
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/files:
+    post:
+      tags: [agent]
+      operationId: uploadAgentFile
+      summary: Attach a file to the next message; only its text is kept
+      description: |
+        PDF, Word, Excel, PowerPoint, CSV or text, at most 4 MB, as the raw request body. The text is
+        read out and stored with the chat; the file itself is not kept. Pass the id in
+        `file_ids` of the message it belongs to.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: file_name, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 200}}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        "201":
+          description: The attachment
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentFile"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/files/{file_id}:
+    delete:
+      tags: [agent]
+      operationId: deleteAgentFile
+      summary: Remove an attachment
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: file_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/memory:
+    get:
+      tags: [agent]
+      operationId: getAgentMemory
+      summary: What the person asked the Agent to remember
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: Memory
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemory"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: addAgentNote
+      summary: Remember something
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentNoteInput"}
+      responses:
+        "201":
+          description: The note
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentNote"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    patch:
+      tags: [agent]
+      operationId: setAgentMemory
+      summary: Turn memory on or off
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentMemoryPatch"}
+      responses:
+        "200":
+          description: Memory
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemory"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/agent/memory/{note_id}:
+    delete:
+      tags: [agent]
+      operationId: deleteAgentNote
+      summary: Forget something
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: note_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/channels:
+    get:
+      tags: [agent]
+      operationId: listAgentChannels
+      summary: The channels the person can see
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: Channels
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentChannelList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: createAgentChannel
+      summary: Start a channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentChannelInput"}
+      responses:
+        "201":
+          description: The new channel
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentChannelDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/agent/channels/{channel_id}:
+    get:
+      tags: [agent]
+      operationId: getAgentChannel
+      summary: One channel with its people and pinned posts
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The channel
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentChannelDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [agent]
+      operationId: updateAgentChannel
+      summary: Rename a channel or change who is on it (its creator)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentChannelPatch"}
+      responses:
+        "200":
+          description: The channel
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentChannelDetail"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentChannel
+      summary: Delete a channel and its posts (its creator)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/channels/{channel_id}/read:
+    post:
+      tags: [agent]
+      operationId: readAgentChannel
+      summary: Mark a channel read
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Done
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/channels/{channel_id}/posts:
+    get:
+      tags: [agent]
+      operationId: listAgentPosts
+      summary: Posts, oldest first within the page; `before` pages back, `thread` shows one thread
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: before, in: query, schema: {type: string, format: uuid}, description: "Posts older than this post"}
+        - {name: thread, in: query, schema: {type: string, format: uuid}, description: "A post and its replies"}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 50}}
+      responses:
+        "200":
+          description: Posts
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPostList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: addAgentPost
+      summary: Post, share a document, or ask the Agent
+      description: |
+        A body that mentions `@RiskPredict` asks the Agent: it answers in the channel within the same request, with
+        the asker's access to the workspace and read-only tools. It never uses the asker's private notes, files or
+        documents there. When its model is unavailable, `reply` says so and the post is still saved.
+
+        `document_id` shares a frozen copy of one of the person's documents. `approver_id` (with a document) asks that
+        person to approve it.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentPostInput"}
+      responses:
+        "201":
+          description: The post, and the Agent's reply when it was asked
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPosted"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/channels/{channel_id}/posts/{post_id}:
+    patch:
+      tags: [agent]
+      operationId: updateAgentPost
+      summary: Pin or unpin a post
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentPostPatch"}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentPost
+      summary: Delete your own post
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/channels/{channel_id}/posts/{post_id}/decision:
+    post:
+      tags: [agent]
+      operationId: decideAgentApproval
+      summary: Approve a shared document or send it back (its approver, once)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentDecisionInput"}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/agent/channels/{channel_id}/posts/{post_id}/document:
+    get:
+      tags: [agent]
+      operationId: downloadAgentPostDocument
+      summary: Download a document shared in a channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: format, in: query, required: true, schema: {$ref: "#/components/schemas/AgentFormat"}}
+      responses:
+        "200":
+          description: The file, named for the person to keep
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/assistant/messages/stream:
+    post:
+      tags: [assistant]
+      operationId: streamAssistantMessage
+      summary: Ask the assistant and watch what it does
+      description: |
+        The same turn as `POST /v1/assistant/messages`, sent as it happens: one JSON object per line
+        (`application/x-ndjson`), each an `AssistantStreamLine`. `step` lines name what the assistant is
+        doing; the last line is `done` with the whole saved turn, or `error` with a problem. The text is
+        sent whole, after the grounding check: words that fail it are never shown.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AssistantAsk"}
+      responses:
+        "200":
+          description: The steps, then the turn
+          content:
+            application/x-ndjson:
+              schema: {$ref: "#/components/schemas/AssistantStreamLine"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+        "503": {$ref: "#/components/responses/AssistantUnavailable"}
+
+  /v1/assistant/messages/{message_id}/proposals/{index}:
+    post:
+      tags: [assistant]
+      operationId: decideAssistantProposal
+      summary: Confirm or dismiss a change the assistant proposed
+      description: |
+        The assistant never changes risks, tasks or channels itself: it proposes, and this carries the change out
+        once the person confirms, with the person's own role and the same checks as the normal endpoints.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: message_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: index, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 3}, description: "The card's position in `cards`"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AssistantProposalInput"}
+      responses:
+        "200":
+          description: The message with its cards as they are now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantMessage"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
 
 components:
   securitySchemes:
@@ -3209,6 +3908,12 @@ components:
         - {$ref: "#/components/schemas/AssistantScenarioCard"}
         - {$ref: "#/components/schemas/AssistantSourcesCard"}
         - {$ref: "#/components/schemas/AssistantWebCard"}
+        - {$ref: "#/components/schemas/AssistantDocumentCard"}
+        - {$ref: "#/components/schemas/AssistantTaskCard"}
+        - {$ref: "#/components/schemas/AssistantNoteCard"}
+        - {$ref: "#/components/schemas/AssistantChangesCard"}
+        - {$ref: "#/components/schemas/AssistantProposalCard"}
+        - {$ref: "#/components/schemas/AssistantOpenCard"}
       discriminator:
         propertyName: kind
         mapping:
@@ -3217,6 +3922,12 @@ components:
           scenario: "#/components/schemas/AssistantScenarioCard"
           sources: "#/components/schemas/AssistantSourcesCard"
           web: "#/components/schemas/AssistantWebCard"
+          document: "#/components/schemas/AssistantDocumentCard"
+          task: "#/components/schemas/AssistantTaskCard"
+          note: "#/components/schemas/AssistantNoteCard"
+          changes: "#/components/schemas/AssistantChangesCard"
+          proposal: "#/components/schemas/AssistantProposalCard"
+          open: "#/components/schemas/AssistantOpenCard"
     AssistantFocus:
       type: object
       description: What the globe should ring, derived from the cards (each list at most 25)
@@ -3295,6 +4006,15 @@ components:
           oneOf: [{$ref: "#/components/schemas/AssistantFocus"}, {type: "null"}]
         source: {type: string, enum: [groq, template], description: "`template`: the model's text failed the grounding check (or the turn ran out of time), so the text was built from the cards"}
         model: {type: [string, "null"]}
+        files:
+          type: array
+          description: "On a user message: what was attached to it"
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
         created_at: {type: string, format: date-time}
     AssistantTurn:
       type: object
@@ -3311,10 +4031,11 @@ components:
                 suggestions: {type: array, maxItems: 3, items: {type: string}, description: "Deterministic follow-ups (not stored)"}
     AssistantChat:
       type: object
-      required: [id, title, created_at, updated_at]
+      required: [id, title, pinned, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
-        title: {type: string, maxLength: 120, description: "The first question, cut short"}
+        title: {type: string, maxLength: 120, description: "The first question, cut short, or the name the person gave it"}
+        pinned: {type: boolean, description: "Kept at the top, and past the 90-day clean-up"}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     AssistantChatDetail:
@@ -3324,6 +4045,7 @@ components:
           required: [messages]
           properties:
             messages: {type: array, items: {$ref: "#/components/schemas/AssistantMessage"}}
+            files: {type: array, items: {$ref: "#/components/schemas/AgentFile"}, description: "Everything attached to this chat"}
 
     # --- alerts --------------------------------------------------------------------------------
     Alert:
@@ -3421,3 +4143,402 @@ components:
             - {$ref: "#/components/schemas/ConnectionEvent"}
             - {$ref: "#/components/schemas/FeedsUpdatedEvent"}
             - {type: object, maxProperties: 0, description: resync}
+
+    # --- the Agent (docs/agent.md) -----------------------------------------------------------------
+    AssistantAsk:
+      type: object
+      required: [text]
+      properties:
+        chat_id: {type: [string, "null"], format: uuid}
+        text: {type: string, minLength: 1, maxLength: 1000}
+        mode: {type: string, enum: [chat, research], description: "Default `chat`; `research` reads more sources and takes longer"}
+        file_ids: {type: array, maxItems: 5, items: {type: string, format: uuid}, description: "Attachments (`POST /v1/agent/files`) that belong to this message"}
+        timezone: {type: string, maxLength: 64, description: "The person's IANA time zone, so \"Monday at 9\" means their 9", examples: ["Asia/Karachi"]}
+    AssistantStreamLine:
+      type: object
+      required: [type]
+      properties:
+        type: {type: string, enum: [step, done, error]}
+        step: {type: string, description: "`step`: the tool being used, or `thinking` / `writing`"}
+        label: {type: string, description: "`step`: what to show, e.g. \"Checking your open risks\""}
+        turn: {$ref: "#/components/schemas/AssistantTurn"}
+        problem: {$ref: "#/components/schemas/Problem"}
+    AssistantProposalInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [confirm, dismiss]}
+    AssistantDocumentCard:
+      type: object
+      required: [kind, document]
+      properties:
+        kind: {type: string, enum: [document]}
+        document: {$ref: "#/components/schemas/AgentDocument"}
+    AssistantTaskCard:
+      type: object
+      required: [kind, task]
+      properties:
+        kind: {type: string, enum: [task]}
+        task: {$ref: "#/components/schemas/AgentTask"}
+    AssistantNoteCard:
+      type: object
+      required: [kind, note, removed]
+      properties:
+        kind: {type: string, enum: [note]}
+        note: {$ref: "#/components/schemas/AgentNote"}
+        removed: {type: boolean, description: "The assistant forgot this note rather than saved it"}
+    AssistantChangesCard:
+      type: object
+      required: [kind, changes]
+      properties:
+        kind: {type: string, enum: [changes]}
+        changes: {$ref: "#/components/schemas/AgentChanges"}
+    AssistantProposalCard:
+      type: object
+      description: "A change the assistant proposes. Nothing happens until the person confirms it (`POST /v1/assistant/messages/{message_id}/proposals/{index}`)."
+      required: [kind, action, state, title, detail, confirm_label, done_label, link]
+      properties:
+        kind: {type: string, enum: [proposal]}
+        action: {type: string, enum: [risk_status, risk_task, channel_post]}
+        state: {type: string, enum: [proposed, done, dismissed]}
+        title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
+        detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
+        confirm_label: {type: string, examples: ["Acknowledge", "Add task", "Post to #supply-chain"]}
+        done_label: {type: string, examples: ["Acknowledged", "Task added", "Posted"]}
+        link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}], description: "Where to see it once done"}
+        payload: {type: object, additionalProperties: true, description: "What the server will carry out (shown for transparency; the stored copy is what counts)"}
+    AssistantOpenCard:
+      type: object
+      required: [kind, link]
+      properties:
+        kind: {type: string, enum: [open]}
+        link: {$ref: "#/components/schemas/AgentLink"}
+    AgentLink:
+      type: object
+      required: [label, to]
+      properties:
+        label: {type: string}
+        to: {type: string, pattern: "^/", description: "A path in the dashboard"}
+    AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv]}
+    AgentDocumentKind:
+      type: string
+      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report]
+    AgentDocument:
+      type: object
+      required: [id, kind, title, note, summary, version, origin, formats, as_of, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {$ref: "#/components/schemas/AgentDocumentKind"}
+        title: {type: string, maxLength: 120}
+        note: {type: string, maxLength: 1000}
+        summary: {type: string, description: "One line from its data, e.g. \"17 open risks, highest 37 (Low)\""}
+        version: {type: integer, minimum: 1}
+        origin: {type: string, enum: [chat, form, task]}
+        formats: {type: array, items: {$ref: "#/components/schemas/AgentFormat"}, description: "What it can be downloaded as, the usual one first"}
+        as_of: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AgentDocumentDetail:
+      allOf:
+        - {$ref: "#/components/schemas/AgentDocument"}
+        - type: object
+          required: [versions]
+          properties:
+            versions:
+              type: array
+              description: Newest first
+              items:
+                type: object
+                required: [version, as_of, created_at]
+                properties:
+                  version: {type: integer}
+                  as_of: {type: string, format: date-time}
+                  created_at: {type: string, format: date-time}
+    AgentDocumentList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AgentDocument"}}
+    AgentDocumentInput:
+      type: object
+      required: [kind]
+      properties:
+        kind: {$ref: "#/components/schemas/AgentDocumentKind"}
+        title: {type: [string, "null"], minLength: 1, maxLength: 120}
+        note: {type: string, maxLength: 1000}
+        timezone: {type: string, maxLength: 64}
+    AgentDocumentPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: {type: string, minLength: 1, maxLength: 120}
+        note: {type: string, maxLength: 1000}
+    AgentReport:
+      type: object
+      description: "A document made on a schedule, at a wall-clock time in the person's time zone"
+      required: [document, cadence, time, timezone]
+      properties:
+        document: {$ref: "#/components/schemas/AgentDocumentKind"}
+        cadence: {type: string, enum: [once, daily, weekdays, weekly, monthly]}
+        time: {type: string, pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$", examples: ["09:00"]}
+        timezone: {type: string, maxLength: 64}
+        weekday: {type: [integer, "null"], minimum: 0, maximum: 6, description: "weekly: 0 is Monday"}
+        month_day: {type: [integer, "null"], minimum: 1, maximum: 31, description: "monthly: a shorter month uses its last day"}
+        date: {type: [string, "null"], format: date, description: "once"}
+    AgentWatch:
+      type: object
+      description: "Checked every time the data updates; a result is recorded when the limit is crossed"
+      required: [target]
+      properties:
+        target: {type: string, enum: [any_risk, risk, supplier, route, source]}
+        target_id: {type: [string, "null"], format: uuid}
+        target_name: {type: [string, "null"], readOnly: true}
+        threshold: {type: [integer, "null"], minimum: 1, maximum: 100, description: "A score (not for `source`)"}
+        stale_hours: {type: [integer, "null"], minimum: 1, maximum: 720, description: "`source`: hours without an update"}
+        current: {type: [number, "null"], readOnly: true, description: "The score now, or the hours since the source last updated"}
+        above: {type: [boolean, "null"], readOnly: true, description: "Over the limit now; null before the first check"}
+        checked_at: {type: [string, "null"], format: date-time, readOnly: true}
+    AgentTask:
+      type: object
+      required: [id, title, kind, state, summary, report, watch, next_run_at, unread, last_result, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        title: {type: string, maxLength: 120}
+        kind: {type: string, enum: [report, watch]}
+        state: {type: string, enum: [active, paused, done]}
+        summary: {type: string, description: "In words: \"Every Monday at 9:00 am\", \"When Formosa Microcircuits reaches 60\""}
+        report: {oneOf: [{$ref: "#/components/schemas/AgentReport"}, {type: "null"}]}
+        watch: {oneOf: [{$ref: "#/components/schemas/AgentWatch"}, {type: "null"}]}
+        next_run_at: {type: [string, "null"], format: date-time}
+        unread: {type: integer}
+        last_result: {oneOf: [{$ref: "#/components/schemas/AgentResult"}, {type: "null"}]}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AgentTaskDetail:
+      allOf:
+        - {$ref: "#/components/schemas/AgentTask"}
+        - type: object
+          required: [results]
+          properties:
+            results: {type: array, items: {$ref: "#/components/schemas/AgentResult"}, description: Newest first}
+    AgentTaskList:
+      type: object
+      required: [items, unread]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AgentTask"}}
+        unread: {type: integer}
+    AgentTaskInput:
+      type: object
+      description: "Exactly one of `report` and `watch`"
+      properties:
+        title: {type: [string, "null"], minLength: 1, maxLength: 120, description: "Named from what it does when left out"}
+        report: {$ref: "#/components/schemas/AgentReport"}
+        watch: {$ref: "#/components/schemas/AgentWatch"}
+    AgentTaskPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: {type: string, minLength: 1, maxLength: 120}
+        state: {type: string, enum: [active, paused]}
+        report: {$ref: "#/components/schemas/AgentReport"}
+        watch: {$ref: "#/components/schemas/AgentWatch"}
+    AgentResult:
+      type: object
+      required: [id, task_id, task_title, status, headline, detail, document_id, document_version, risk_id, due_at, created_at, read_at]
+      properties:
+        id: {type: string, format: uuid}
+        task_id: {type: string, format: uuid}
+        task_title: {type: string}
+        status: {type: string, enum: [done, failed]}
+        headline: {type: string, description: "What happened, in one sentence"}
+        detail: {type: [string, "null"]}
+        document_id: {type: [string, "null"], format: uuid}
+        document_version: {type: [integer, "null"]}
+        risk_id: {type: [string, "null"], format: uuid}
+        due_at: {type: string, format: date-time}
+        created_at: {type: string, format: date-time}
+        read_at: {type: [string, "null"], format: date-time}
+    AgentReadInput:
+      type: object
+      properties:
+        ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
+    AgentFile:
+      type: object
+      required: [id, name, kind, size_bytes, chars, partial, note, chat_id, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [pdf, docx, xlsx, pptx, csv, txt]}
+        size_bytes: {type: integer}
+        chars: {type: integer, description: "Characters of text read from it"}
+        partial: {type: boolean, description: "Longer than what is kept: only the first part was read"}
+        note: {type: [string, "null"], description: "Something the person should know, e.g. that only the first 60 pages were read"}
+        chat_id: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+    AgentNote:
+      type: object
+      required: [id, text, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string, maxLength: 400}
+        created_at: {type: string, format: date-time}
+    AgentNoteInput:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 400}
+    AgentMemory:
+      type: object
+      required: [enabled, items]
+      properties:
+        enabled: {type: boolean, description: "The assistant reads these notes when it answers"}
+        items: {type: array, items: {$ref: "#/components/schemas/AgentNote"}, description: Newest first}
+    AgentMemoryPatch:
+      type: object
+      required: [enabled]
+      properties:
+        enabled: {type: boolean}
+    AgentChange:
+      type: object
+      required: [risk_id, name, entity, before, after, level]
+      properties:
+        risk_id: {type: string, format: uuid}
+        name: {type: string, description: "As the app names the risk, e.g. \"Shipping through the Taiwan Strait\""}
+        entity: {type: string}
+        before: {type: [number, "null"], description: "The score then; null for a new risk"}
+        after: {type: [number, "null"], description: "The score now; null for a closed risk"}
+        level: {type: string, enum: [low, medium, high, critical], description: "Of the score now (or of the last score, when closed)"}
+    AgentChanges:
+      type: object
+      description: "What moved since a moment: from the recorded score history, never estimated"
+      required: [since, text, new, up, down, closed, total]
+      properties:
+        since: {type: string, format: date-time}
+        text: {type: string, description: "In one sentence, e.g. \"2 new risks and 1 went up since Friday\""}
+        new: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
+        up: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
+        down: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
+        closed: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
+        total: {type: integer, description: "All changes, also those beyond the ones listed"}
+    AgentHome:
+      type: object
+      required: [last_seen_at, changes, results, unread, approvals]
+      properties:
+        last_seen_at: {type: [string, "null"], format: date-time, description: "The visit before this one; null on the first"}
+        changes: {oneOf: [{$ref: "#/components/schemas/AgentChanges"}, {type: "null"}], description: "Since then; null on the first visit"}
+        results: {type: array, maxItems: 3, items: {$ref: "#/components/schemas/AgentResult"}, description: "Unread, newest first"}
+        unread: {type: integer}
+        approvals: {type: integer, description: "Shared documents waiting for this person's approval"}
+    AgentPerson:
+      type: object
+      required: [id, name]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string}
+    AgentChannel:
+      type: object
+      required: [id, name, visibility, manage, people, unread, last_post_at, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
+        visibility: {type: string, enum: [workspace, private]}
+        manage: {type: boolean, description: "This person made the channel, so can change or delete it"}
+        people: {type: integer, description: "How many people can see it"}
+        unread: {type: integer}
+        last_post_at: {type: [string, "null"], format: date-time}
+        created_at: {type: string, format: date-time}
+    AgentChannelDetail:
+      allOf:
+        - {$ref: "#/components/schemas/AgentChannel"}
+        - type: object
+          required: [members, pinned]
+          properties:
+            members: {type: array, items: {$ref: "#/components/schemas/AgentPerson"}}
+            pinned: {type: array, items: {$ref: "#/components/schemas/AgentPost"}, description: Newest first}
+    AgentChannelList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AgentChannel"}}
+    AgentChannelInput:
+      type: object
+      required: [name, visibility]
+      properties:
+        name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
+        visibility: {type: string, enum: [workspace, private]}
+        member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}, description: "private: who else is on it"}
+    AgentChannelPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
+        visibility: {type: string, enum: [workspace, private]}
+        member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
+    AgentSharedDocument:
+      type: object
+      required: [kind, title, note, summary, version, formats, as_of]
+      properties:
+        kind: {$ref: "#/components/schemas/AgentDocumentKind"}
+        title: {type: string}
+        note: {type: string}
+        summary: {type: string}
+        version: {type: integer}
+        formats: {type: array, items: {$ref: "#/components/schemas/AgentFormat"}}
+        as_of: {type: string, format: date-time}
+    AgentApproval:
+      type: object
+      required: [approver, status, note, decided_at, can_decide]
+      properties:
+        approver: {$ref: "#/components/schemas/AgentPerson"}
+        status: {type: string, enum: [pending, approved, returned]}
+        note: {type: [string, "null"]}
+        decided_at: {type: [string, "null"], format: date-time}
+        can_decide: {type: boolean, description: "This person is the approver and has not decided yet"}
+    AgentPost:
+      type: object
+      required: [id, channel_id, author, from_agent, mine, body, reply_to, replies, cards, document, approval, pinned, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        channel_id: {type: string, format: uuid}
+        author: {$ref: "#/components/schemas/AgentPerson", description: "Who wrote it; for an Agent post, who asked"}
+        from_agent: {type: boolean}
+        mine: {type: boolean}
+        body: {type: string, maxLength: 4000}
+        reply_to: {type: [string, "null"], format: uuid}
+        replies: {type: integer}
+        cards: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantCard"}}
+        document: {oneOf: [{$ref: "#/components/schemas/AgentSharedDocument"}, {type: "null"}]}
+        approval: {oneOf: [{$ref: "#/components/schemas/AgentApproval"}, {type: "null"}]}
+        pinned: {type: boolean}
+        created_at: {type: string, format: date-time}
+    AgentPostList:
+      type: object
+      required: [items, more]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AgentPost"}}
+        more: {type: boolean, description: "There are older posts"}
+    AgentPostInput:
+      type: object
+      description: "`body` may be empty when a document is shared"
+      properties:
+        body: {type: string, maxLength: 4000}
+        reply_to: {type: [string, "null"], format: uuid}
+        document_id: {type: [string, "null"], format: uuid}
+        approver_id: {type: [string, "null"], format: uuid}
+    AgentPosted:
+      type: object
+      required: [post, reply]
+      properties:
+        post: {$ref: "#/components/schemas/AgentPost"}
+        reply: {oneOf: [{$ref: "#/components/schemas/AgentPost"}, {type: "null"}], description: "The Agent's answer when the post mentions @RiskPredict"}
+    AgentPostPatch:
+      type: object
+      required: [pinned]
+      properties:
+        pinned: {type: boolean}
+    AgentDecisionInput:
+      type: object
+      required: [decision]
+      properties:
+        decision: {type: string, enum: [approved, returned]}
+        note: {type: [string, "null"], maxLength: 500}

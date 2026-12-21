@@ -1,0 +1,193 @@
+// The Agent's API (docs/agent.md; docs/contracts/openapi.yaml, tag `agent`): react-query hooks and calls, all typed
+// from the contract. Both the chat and the screens use these, so a change made in one shows in the other.
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { api, authedFetch, unwrap } from '../../api/client';
+import { API_URL } from '../../api/config';
+import { problemFrom } from '../../api/errors';
+import type { S } from '../../api/queries';
+import { wsh } from '../../api/workspace';
+
+export type Doc = S['AgentDocument'];
+export type DocDetail = S['AgentDocumentDetail'];
+export type DocKind = S['AgentDocumentKind'];
+export type Format = S['AgentFormat'];
+export type Task = S['AgentTask'];
+export type TaskDetail = S['AgentTaskDetail'];
+export type TaskInput = S['AgentTaskInput'];
+export type TaskPatch = S['AgentTaskPatch'];
+export type Report = S['AgentReport'];
+export type Watch = S['AgentWatch'];
+export type Result = S['AgentResult'];
+export type Home = S['AgentHome'];
+export type Changes = S['AgentChanges'];
+export type Change = S['AgentChange'];
+export type AttachedFile = S['AgentFile'];
+export type Note = S['AgentNote'];
+export type Memory = S['AgentMemory'];
+export type Channel = S['AgentChannel'];
+export type ChannelDetail = S['AgentChannelDetail'];
+export type ChannelInput = S['AgentChannelInput'];
+export type ChannelPatch = S['AgentChannelPatch'];
+export type Post = S['AgentPost'];
+export type PostInput = S['AgentPostInput'];
+export type Person = S['AgentPerson'];
+
+/** The person's time zone, so "Monday at 9" means their 9. */
+export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+const keys = {
+  all: (ws: string) => [ws, 'agent'] as const,
+  home: (ws: string) => [ws, 'agent', 'home'] as const,
+  docs: (ws: string) => [ws, 'agent', 'documents'] as const,
+  doc: (ws: string, id: string) => [ws, 'agent', 'documents', id] as const,
+  tasks: (ws: string) => [ws, 'agent', 'tasks'] as const,
+  task: (ws: string, id: string) => [ws, 'agent', 'tasks', id] as const,
+  memory: (ws: string) => [ws, 'agent', 'memory'] as const,
+  channels: (ws: string) => [ws, 'agent', 'channels'] as const,
+  channel: (ws: string, id: string) => [ws, 'agent', 'channels', id] as const,
+  posts: (ws: string, id: string, thread: string | null = null) => [ws, 'agent', 'channels', id, 'posts', thread] as const,
+};
+export const agentKeys = keys;
+
+/** After a chat turn: whatever it may have made or changed is fetched again. */
+export function refreshAgent(qc: QueryClient, ws: string) {
+  return qc.invalidateQueries({ queryKey: keys.all(ws) });
+}
+
+const header = (ws: string) => ({ header: wsh(ws) });
+
+// --- home ----------------------------------------------------------------------------------------
+export const useAgentHome = (ws: string) => useQuery({
+  queryKey: keys.home(ws), staleTime: 5 * 60_000,
+  queryFn: () => unwrap(api.GET('/v1/agent/home', { params: header(ws) })),
+});
+
+// --- documents -----------------------------------------------------------------------------------
+export const useDocuments = (ws: string) => useQuery({
+  queryKey: keys.docs(ws),
+  queryFn: () => unwrap(api.GET('/v1/agent/documents', { params: header(ws) })),
+});
+export const useDocument = (ws: string, id: string | null) => useQuery({
+  queryKey: keys.doc(ws, id ?? ''), enabled: !!id,
+  queryFn: () => unwrap(api.GET('/v1/agent/documents/{document_id}', { params: { ...header(ws), path: { document_id: id! } } })),
+});
+export function useDocumentActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => qc.invalidateQueries({ queryKey: keys.docs(ws) });
+  return {
+    create: useMutation({ onSuccess, mutationFn: (body: S['AgentDocumentInput']) => unwrap(api.POST('/v1/agent/documents', { params: header(ws), body: { timezone: timeZone(), ...body } })) }),
+    refresh: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/documents/{document_id}/refresh', { params: { ...header(ws), path: { document_id: id } } })) }),
+    update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & S['AgentDocumentPatch']) => unwrap(api.PATCH('/v1/agent/documents/{document_id}', { params: { ...header(ws), path: { document_id: id } }, body })) }),
+    remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/documents/{document_id}', { params: { ...header(ws), path: { document_id: id } } })) }),
+  };
+}
+
+/** A file from the API, as a blob and the name the server gave it. */
+export async function fetchFile(ws: string, path: string, signal?: AbortSignal): Promise<{ blob: Blob; name: string }> {
+  const res = await authedFetch(new Request(new URL(API_URL + path, window.location.origin), { headers: wsh(ws), signal }));
+  if (!res.ok) throw await problemFrom(res);
+  const name = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'RiskPredict';
+  return { blob: await res.blob(), name };
+}
+export const documentPath = (id: string, format: Format, version?: number) => `/v1/agent/documents/${id}/download?format=${format}${version ? `&version=${version}` : ''}`;
+export const postDocumentPath = (channel: string, post: string, format: Format) => `/v1/agent/channels/${channel}/posts/${post}/document?format=${format}`;
+
+/** Fetch a file and hand it to the browser to save. */
+export async function saveFile(ws: string, path: string) {
+  const { blob, name } = await fetchFile(ws, path);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+// --- tasks ---------------------------------------------------------------------------------------
+export const useTasks = (ws: string) => useQuery({
+  queryKey: keys.tasks(ws), refetchInterval: 5 * 60_000,
+  queryFn: () => unwrap(api.GET('/v1/agent/tasks', { params: header(ws) })),
+});
+export const useTask = (ws: string, id: string | null) => useQuery({
+  queryKey: keys.task(ws, id ?? ''), enabled: !!id,
+  queryFn: () => unwrap(api.GET('/v1/agent/tasks/{task_id}', { params: { ...header(ws), path: { task_id: id! } } })),
+});
+export function useTaskActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => refreshAgent(qc, ws);
+  const at = (id: string) => ({ ...header(ws), path: { task_id: id } });
+  return {
+    create: useMutation({ onSuccess, mutationFn: (body: TaskInput) => unwrap(api.POST('/v1/agent/tasks', { params: header(ws), body })) }),
+    update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & TaskPatch) => unwrap(api.PATCH('/v1/agent/tasks/{task_id}', { params: at(id), body })) }),
+    remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/tasks/{task_id}', { params: at(id) })) }),
+    run: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/tasks/{task_id}/run', { params: at(id) })) }),
+    read: useMutation({ onSuccess, mutationFn: (ids?: string[]) => unwrap(api.POST('/v1/agent/results/read', { params: header(ws), body: ids ? { ids } : {} })) }),
+  };
+}
+
+// --- memory --------------------------------------------------------------------------------------
+export const useMemory = (ws: string) => useQuery({
+  queryKey: keys.memory(ws),
+  queryFn: () => unwrap(api.GET('/v1/agent/memory', { params: header(ws) })),
+});
+export function useMemoryActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => qc.invalidateQueries({ queryKey: keys.memory(ws) });
+  return {
+    add: useMutation({ onSuccess, mutationFn: (text: string) => unwrap(api.POST('/v1/agent/memory', { params: header(ws), body: { text } })) }),
+    remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/memory/{note_id}', { params: { ...header(ws), path: { note_id: id } } })) }),
+    enable: useMutation({ onSuccess, mutationFn: (enabled: boolean) => unwrap(api.PATCH('/v1/agent/memory', { params: header(ws), body: { enabled } })) }),
+  };
+}
+
+// --- files attached to a chat --------------------------------------------------------------------
+export const FILE_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt'] as const;
+export const MAX_FILE_BYTES = 4 * 1024 * 1024;
+export async function attachFile(ws: string, file: File, signal?: AbortSignal): Promise<AttachedFile> {
+  const headers = new Headers(wsh(ws));
+  headers.set('Content-Type', 'application/octet-stream');
+  const url = new URL(`${API_URL}/v1/agent/files?file_name=${encodeURIComponent(file.name.slice(-200))}`, window.location.origin);
+  const res = await authedFetch(new Request(url, { method: 'POST', headers, body: file, signal }));
+  if (!res.ok) throw await problemFrom(res);
+  return res.json() as Promise<AttachedFile>;
+}
+export const detachFile = (ws: string, id: string) => unwrap(api.DELETE('/v1/agent/files/{file_id}', { params: { ...header(ws), path: { file_id: id } } }));
+
+// --- channels ------------------------------------------------------------------------------------
+export const useChannels = (ws: string) => useQuery({
+  queryKey: keys.channels(ws), refetchInterval: 60_000,
+  queryFn: () => unwrap(api.GET('/v1/agent/channels', { params: header(ws) })),
+});
+export const useChannel = (ws: string, id: string) => useQuery({
+  queryKey: keys.channel(ws, id),
+  queryFn: () => unwrap(api.GET('/v1/agent/channels/{channel_id}', { params: { ...header(ws), path: { channel_id: id } } })),
+});
+export const usePosts = (ws: string, id: string, thread: string | null = null) => useQuery({
+  queryKey: keys.posts(ws, id, thread), refetchInterval: 20_000,
+  queryFn: () => unwrap(api.GET('/v1/agent/channels/{channel_id}/posts', { params: { ...header(ws), path: { channel_id: id }, query: { limit: 100, ...(thread ? { thread } : {}) } } })),
+});
+export function useChannelActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => qc.invalidateQueries({ queryKey: keys.channels(ws) });
+  const at = (id: string) => ({ ...header(ws), path: { channel_id: id } });
+  const post = (id: string, postId: string) => ({ ...header(ws), path: { channel_id: id, post_id: postId } });
+  return {
+    create: useMutation({ onSuccess, mutationFn: (body: ChannelInput) => unwrap(api.POST('/v1/agent/channels', { params: header(ws), body })) }),
+    update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & ChannelPatch) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}', { params: at(id), body })) }),
+    remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}', { params: at(id) })) }),
+    read: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/channels/{channel_id}/read', { params: at(id) })) }),
+    send: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & PostInput) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts', { params: at(id), body })) }),
+    pin: useMutation({ onSuccess, mutationFn: ({ id, postId, pinned }: { id: string; postId: string; pinned: boolean }) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId), body: { pinned } })) }),
+    unsend: useMutation({ onSuccess, mutationFn: ({ id, postId }: { id: string; postId: string }) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId) })) }),
+    decide: useMutation({ onSuccess: () => refreshAgent(qc, ws), mutationFn: ({ id, postId, ...body }: { id: string; postId: string } & S['AgentDecisionInput']) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts/{post_id}/decision', { params: post(id, postId), body })) }),
+  };
+}
+
+/** The people in the workspace, for pickers. */
+export const usePeople = (ws: string) => useQuery({
+  queryKey: [ws, 'members'], staleTime: 5 * 60_000,
+  queryFn: () => unwrap(api.GET('/v1/workspaces/{workspace_id}/members', { params: { path: { workspace_id: ws } } })),
+  select: (d) => d.items.map((m): Person => ({ id: m.user.id, name: m.user.display_name || m.user.email })),
+});

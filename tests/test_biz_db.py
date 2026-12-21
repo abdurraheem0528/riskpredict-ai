@@ -43,6 +43,8 @@ WORKSPACE_TABLES = [
     "chats", "chat_messages", "briefings", "uploads",
     "security_policies", "compliance_regulations", "compliance_tasks", "compliance_documents",
     "mitigation_tasks", "risk_comments", "notification_templates",
+    "agent_documents", "agent_document_versions", "agent_tasks", "agent_results", "agent_files", "agent_notes",
+    "agent_prefs", "agent_channels", "agent_posts", "agent_approvals", "agent_channel_reads",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
 DEFINER_ONLY = ["rate_limits", "password_reset_tokens", "signup_codes"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
