@@ -510,7 +510,8 @@
   .hx .hmain { display:block; min-height:100%; position:static }
   .hx .hside { display:none; position:fixed; z-index:30; inset:0 auto 0 0; width:min(300px,86vw); visibility:visible }
   .hx.drawer .hside { display:flex }
-  .hx.drawer .wsm .ed-name, .hx.drawer .wsm .chv, .hx.drawer .si>span, .hx.drawer .si .bdg, .hx.drawer .hsg, .hx.drawer .hat { display:revert }
+  .hx.drawer .wsm .ed-name { display:flex }
+  .hx.drawer .wsm .chv, .hx.drawer .si>span, .hx.drawer .si .bdg, .hx.drawer .hsg, .hx.drawer .hat { display:revert }
   .hx.drawer .si { justify-content:flex-start; height:44px }
   .hx .shade { display:block; position:fixed; inset:0; z-index:29; background:rgba(0,0,0,.55); border:0 }
   .hx .htb { position:sticky; top:0; z-index:5; background:#111214; grid-template-columns:auto 1fr auto; height:52px; padding:0 12px 0 8px }
