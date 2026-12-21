@@ -28,6 +28,8 @@ CONFIG = {
     ("AGENT_PREVIEW_BOOTSTRAP_IDENTITY_CLIENT_ID", JOB),
     ("AGENT_PREVIEW_APPROVED_JOBS_CLIENT_ID", API),
     ("DATABASE_URL_OWNER", "postgresql://fixture.invalid/db"),
+    ("JWT_SIGNING_KEY", ""),
+    ("AZURE_CLIENT_SECRET", ""),
     ("PGOPTIONS", "-c role=unexpected"),
     ("PGSERVICE", ""),
     ("PGSERVICEFILE", ""),

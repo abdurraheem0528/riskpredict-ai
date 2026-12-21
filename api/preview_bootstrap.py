@@ -62,10 +62,12 @@ def preflight_env(env):
         raise BootstrapError("Bootstrap requires this preview's exact private server, database and temporary SQL role.")
     forbidden = (
         "DATABASE_URL_APP", "DATABASE_URL_FEEDS", "DATABASE_URL_OWNER", "AGENT_PREVIEW_DATABASE_URL",
-        "AGENT_PREVIEW_DB_USER", "AGENT_PREVIEW_DB_IDENTITY_CLIENT_ID",
+        "AGENT_PREVIEW_DB_USER", "AGENT_PREVIEW_DB_IDENTITY_CLIENT_ID", "JWT_SIGNING_KEY", "TOKEN_ENCRYPTION_KEYS",
+        "SMTP_PASSWORD", "AZURE_OPENAI_API_KEY", "AZURE_CLIENT_SECRET", "AZURE_CLIENT_CERTIFICATE_PATH",
+        "AZURE_FEDERATED_TOKEN_FILE",
     )
-    if any(env.get(k) for k in forbidden):
-        raise BootstrapError("Remove runtime DSNs, libpq overrides and workload identity bindings from the admin job.")
+    if any(k in env for k in forbidden):
+        raise BootstrapError("Remove runtime credentials, DSNs and workload identity bindings from the admin job.")
     try:
         require_isolated_libpq_env(env)
     except PreviewDbConfigError:

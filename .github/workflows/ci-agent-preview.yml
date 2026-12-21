@@ -88,5 +88,7 @@ jobs:
         run: |
           docker run --network none --entrypoint python riskpredict-preview-api:ci -c 'from api.preview_app import create_preview_app; from pathlib import Path; assert Path("/app/preview-web/app.html").is_file()'
           docker run --network none --entrypoint python riskpredict-preview-api:ci -m worker.agent_jobs --managed-identity-only --help
+          docker run --network none --entrypoint python riskpredict-preview-api:ci -m api.preview_seed_demo --help
+          docker run --network none --entrypoint python riskpredict-preview-api:ci -m api.preview_initialize --help
           manifest=$(sha256sum infra/azure-preview/migrations.sha256 | cut -d ' ' -f 1)
           docker run --network none --entrypoint python riskpredict-preview-api:ci -m api.preview_bootstrap --manifest-only --manifest-sha256 "$manifest"

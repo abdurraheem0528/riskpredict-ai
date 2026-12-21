@@ -36,6 +36,7 @@ identity from this image, or bypass the guard if Azure does not confirm the role
 command only runs the immutable staged SQL. It does not install identities, approve a
 migration, grant runtime roles, seed the app, provision resources or create ingress.
 
+First follow the [separate initializer and durable role authority prerequisites](../../docs/agent-preview-initialize.md).
 Before the run, a preview Entra admin must independently provision the dedicated
 `riskpredict-preview-owner` NOLOGIN, no-CREATEROLE, non-superuser, non-BYPASSRLS role
 and baseline NOLOGIN roles `rp_app`, `rp_feeds`, `rp_definer`, all scoped to this
@@ -53,3 +54,27 @@ account again, and verify authentication fails with a **fresh** token of the now
 temporary identity before removing the validation execution. A failure to prove cleanup
 holds the release. Do not
 retry or expose PostgreSQL publicly if a gate fails.
+
+### One approved demo account, after DB administrator cleanup
+
+The Azure ingress must separately enforce Abdur's exact approved Entra identity;
+do not accept unsigned identity headers, forwarding from an alternate origin, or
+anonymous access to the application. RiskPredict then uses its standard app sign-in.
+The one-time demo job uses the *ordinary* preview API UAMI and no signing/mail/admin
+secrets. Set its existing preview managed database values plus
+`AGENT_PREVIEW_DEMO_SETUP=create-synthetic-demo-account-once-v1`. Confirm no network
+or credential use with `python -m api.preview_seed_demo --check-config`.
+
+An authorized operator can open a supported private non-echo terminal for Abdur
+and invoke `python -m api.preview_seed_demo --create-demo-once`. Abdur privately
+enters and confirms a new 16+ character password. Never enter credentials in chat,
+terminal commands, environment variables, logs or Git. Refuse a session that
+cannot mask the terminal input; do not substitute a default credential. The
+result is one reserved Risk Manager/owner account `risk-manager@riskpredict-demo.invalid`
+with workspace “RiskPredict demo (synthetic)” and ID
+`3a3e7147-760e-4590-a8a6-f5138e6bd4dc`. A repeat never changes the password.
+No message is sent, no session is issued, no external system is connected, and no
+business records are imported. The API app uses a separate preview-only signing
+secret and the normal browser sign-in must verify the account. Dispose of the
+interactive setup execution immediately; disable/remove the synthetic account
+and revoke its sessions during the authorized demo cleanup.
