@@ -242,6 +242,9 @@ def make_workspace(app_dsn: str, label: str) -> dict:
                   " VALUES (%s, %s, %s, 'a.txt', 'txt', 2, '[]', 0)", (ws, user, ids["chat"]))  # fmt: skip
         c.execute("INSERT INTO biz.agent_notes (workspace_id, user_id, text) VALUES (%s, %s, 'Short answers')", (ws, user))
         c.execute("INSERT INTO biz.agent_prefs (workspace_id, user_id) VALUES (%s, %s)", (ws, user))
+        # 096: the company look and templates.
+        c.execute("INSERT INTO biz.agent_looks (workspace_id, name, updated_by) VALUES (%s, 'Kestrel', %s)", (ws, user))
+        c.execute("INSERT INTO biz.agent_templates (workspace_id, user_id, name, kind, parts) VALUES (%s, %s, 'Pack', 'board_deck', '[]')", (ws, user))
         channel = c.execute("INSERT INTO biz.agent_channels (workspace_id, name, visibility, created_by)"
                             " VALUES (%s, 'supply-chain', 'workspace', %s) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
         post = c.execute("INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body)"
