@@ -45,7 +45,7 @@ def _inside(ctx: Ctx, conn) -> Ctx:
     check in ``Ctx.tx`` (session, membership, role, executives) runs again, as for the normal endpoint."""
     joined = _Joined(conn)
     state = replace(ctx.state, db=joined, limiter=RateLimiter(joined, ctx.settings.jwt_signing_key))
-    return Ctx(state, ctx.principal, ctx.workspace_id)
+    return replace(ctx, state=state)  # the same class too: a task's run has no session to check
 
 
 def _risk_status(ctx: Ctx, conn, p: dict) -> None:
@@ -140,9 +140,10 @@ def _ticked(card: dict, items: list[int] | None) -> list[int]:
     return sorted(set(items))
 
 
-def decide(ctx: Ctx, message_id: UUID, index: int, decision: str, items: list[int] | None = None) -> dict:
+def decide(ctx: Ctx, message_id: UUID, index: int, decision: str, items: list[int] | None = None, *, beforehand: bool = False) -> dict:
     """Confirm or dismiss the card at ``index``: the message row as it is now. ``items``: the ticked rows of a card that has
-    rows. Clicking again changes nothing; ``409`` only when a dismissed card is confirmed."""
+    rows. Clicking again changes nothing; ``409`` only when a dismissed card is confirmed. ``beforehand``: nobody clicked,
+    the person had allowed it on the task that proposes it."""
     with ctx.tx() as conn:
         row = conn.execute("SELECT * FROM biz.chat_messages WHERE id = %s AND role = 'assistant' FOR UPDATE",
                            (message_id,)).fetchone()  # fmt: skip
@@ -172,7 +173,7 @@ def decide(ctx: Ctx, message_id: UUID, index: int, decision: str, items: list[in
         outcome = "waiting" if "proposed" in proposals else "done" if "done" in proposals else "declined"
         me = conn.execute("SELECT coalesce(nullif(display_name, ''), email) AS name FROM biz.users WHERE id = %s",
                           (ctx.user_id,)).fetchone()  # fmt: skip
-        activity.decided(conn, message_id, changed=changed, by=me["name"], outcome=outcome)
+        activity.decided(conn, message_id, changed=changed, by=me["name"] + (", beforehand" if beforehand else ""), outcome=outcome)
         return conn.execute("UPDATE biz.chat_messages SET cards = %s WHERE id = %s RETURNING *",
                             (Jsonb(cards), message_id)).fetchone()  # fmt: skip
 

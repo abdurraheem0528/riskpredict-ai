@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import signal
 import threading
 import time
@@ -130,12 +131,12 @@ class Worker:
         return stats
 
     def agent_pass(self, budget: passes.Budget | None = None) -> int:
-        """Run the Agent's due reports and check its watches, workspace by workspace; how many ran.
-        Trouble here is logged by type and never stops the worker."""
+        """Run the Agent's due reports, check its watches, say what is new, and count the jobs waiting for their own step,
+        workspace by workspace; how many tasks ran. Trouble here is logged by type and never stops the worker."""
         budget = budget or passes.Budget(None)
-        ran = failed = 0
+        ran = failed = told = waiting = 0
         try:
-            from api.agent import tasks  # needs no web framework and nothing that draws a document
+            from api.agent import jobs, notices, tasks  # need no web framework and nothing that draws a document
 
             with self.db.tx() as conn:
                 workspaces = self._workspaces(conn)
@@ -147,10 +148,16 @@ class Worker:
                 break
             try:
                 ran += tasks.worker_pass(self.db, ws, budget)
+                told += notices.worker_pass(self.db, ws)
+                waiting += len(jobs.waiting(self.db, ws))
             except Exception as exc:  # one workspace must not stop the others
                 failed += 1
                 log.warning("agent tasks failed in a workspace (%s)", type(exc).__name__)
         log.info("agent tasks: %d workspaces, %d run, %d workspaces failed", len(workspaces), ran, failed)
+        log.info("agent: %d conversations begun, %d jobs waiting", told, waiting)
+        if path := os.environ.get("GITHUB_OUTPUT"):  # the next step installs and runs the jobs only when there are some
+            with open(path, "a", encoding="utf-8") as out:
+                out.write(f"agent_jobs={waiting}\n")
         return ran
 
     def recheck(self, budget: passes.Budget | None = None) -> int:

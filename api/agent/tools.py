@@ -44,7 +44,7 @@ OUTSIDE = frozenset({"search_web", "search_events", "get_risk"})
 WANTS = {
     "remember": re.compile(r"\b(remember|keep|note|from now on|always|never|prefer|don['’]?t forget|save)\b", re.I),
     "forget": re.compile(r"\b(forget|remove|delete|drop|clear|erase|stop)\b", re.I),
-    "change_task": re.compile(r"\b(pause|resume|restart|stop|cancel|delete|remove|drop|disable|enable|turn|switch|start|get rid)\b", re.I),
+    "change_task": re.compile(r"\b(run|pause|resume|restart|stop|cancel|delete|remove|drop|disable|enable|turn|switch|start|get rid)\b", re.I),
 }
 
 
@@ -89,7 +89,7 @@ class ListTasks(Args):
 
 class ChangeTask(Args):
     task: Name
-    action: Annotated[Literal["pause", "resume", "delete"], Lower]
+    action: Annotated[Literal["pause", "resume", "delete", "run", "stop"], Lower]
 
 
 class Remember(Args):
@@ -147,9 +147,9 @@ SCHEMAS: list[dict] = [
             name="which risk (id or name), supplier, route or source",
             limit={"type": "integer", "minimum": 1, "maximum": 100, "description": "the score; default 60, where High starts"},
             hours={"type": "integer", "minimum": 1, "maximum": 720, "description": "for a source: hours without an update"}),
-    schema("list_tasks", "The person's scheduled reports and watches, with when they run and their last result."),
-    schema("change_task", "Pause, resume or delete one of the person's scheduled reports or watches.", ("task", "action"),
-            task="its name or id", action={"type": "string", "enum": ["pause", "resume", "delete"]}),
+    schema("list_tasks", "The person's tasks (scheduled reports, watches, work they gave you), when they run and their last result."),
+    schema("change_task", "Run, stop, pause, resume or delete one of the person's tasks.", ("task", "action"),
+            task="its name or id", action={"type": "string", "enum": ["run", "stop", "pause", "resume", "delete"]}),
     schema("remember", "Save a note about how this person wants to work, when they ask you to remember something.", ("text",),
             text="the note, in their words"),
     schema("forget", "Remove one of the person's saved notes.", ("note",), note="words from the note"),
@@ -418,15 +418,16 @@ def list_tasks(ctx, args: ListTasks, asked: Asking) -> tuple[dict, dict]:
 
     with ctx.tx() as conn:
         out = tasks.listing(conn)
-    rows = [{"title": t["title"], "what": "scheduled report" if t["kind"] == "report" else "alert", "when": t["summary"],
-             "state": t["state"], "next": _next_words(t, asked),
+    kinds = {"report": "scheduled report", "watch": "alert", "job": "work you were given"}
+    rows = [{"title": t["title"], "what": kinds[t["kind"]], "when": t["summary"],
+             "state": t["state"], **({"now": t["run"]["state"]} if t["run"] else {}), "next": _next_words(t, asked),
              "last_result": t["last_result"]["headline"] if t["last_result"] else None} for t in out["items"]]  # fmt: skip
     result = {"tasks": rows, "total": len(rows), "unread_results": out["unread"]}
     return fit(result), {"kind": "open", "link": {"label": "Open Tasks", "to": "/agent?view=tasks"}}
 
 
 def change_task(ctx, args: ChangeTask, asked: Asking) -> tuple[dict, dict | None]:
-    from api.agent import tasks
+    from api.agent import jobs, tasks
 
     wanted(asked, WANTS["change_task"])
     with ctx.tx() as conn:
@@ -440,10 +441,23 @@ def change_task(ctx, args: ChangeTask, asked: Asking) -> tuple[dict, dict | None
         if args.action == "delete":
             tasks.delete(conn, UUID(found["id"]))
             return {"done": f"**{title}** and its results are deleted.", "title": title, "state": "deleted"}, None
-        state = "paused" if args.action == "pause" else "active"
-        if found["state"] == state:
-            raise ToolError(f"“{title}” is {state} already")
-        task = tasks.set_state(conn, UUID(found["id"]), state)
+        if args.action == "stop" and jobs.stop(conn, UUID(found["id"])):
+            return {"done": f"I'm stopping **{title}** and keep what is done so far.", "title": title}, {"kind": "task", "task": tasks.get(conn, UUID(found["id"]))}
+        if args.action == "run" and found["job"]:  # put in line; the page starts it
+            row = conn.execute("SELECT * FROM biz.agent_tasks WHERE id = %s", (found["id"],)).fetchone()
+            if jobs.queue(conn, row, trigger="hand") is None:
+                raise ToolError(f"“{title}” is running already")
+            return {"done": f"I've started **{title}**.", "title": title}, {"kind": "task", "task": tasks.get(conn, row["id"])}
+        if args.action != "run":
+            state = "paused" if args.action in ("pause", "stop") else "active"
+            if found["state"] == state:
+                raise ToolError(f"“{title}” is {state} already")
+            task = tasks.set_state(conn, UUID(found["id"]), state)
+    if args.action == "run":  # a report or a watch, outside the transaction above
+        ran = tasks.run_now(ctx.state.db, ctx, UUID(found["id"]))
+        with ctx.tx() as conn:
+            task = tasks.get(conn, UUID(found["id"]))
+        return {"done": f"**{title}** has run. {ran['headline']}", "title": title}, {"kind": "task", "task": task}
     after = _next_words(task, asked)
     done = f"**{title}** is paused." if state == "paused" else f"**{title}** is running again." + (f" Next: {after}." if after else "")
     return {"done": done, "title": title, "state": state, "next": after}, {"kind": "task", "task": task}

@@ -4,12 +4,15 @@
 A run is one short transaction that locks the task's row, so two passes can never run one occurrence twice, and a
 crash leaves it due for the next pass. After downtime the missed occurrence runs once.
 
+**A job** is work in the person's own words, and a watch may carry one for when it fires: ``api/agent/jobs.py``.
+
 **A watch** follows one number: the highest open score (of everything, or of one risk, supplier or route), or the hours
 since a source was updated. It records a result when the number reaches the limit, once per crossing; falling back
 under it is silent.
 
 Everything is private to its person (row-level security on the workspace and the user). Nothing here calls an outside
-service or draws a file: a run stores data, and a download draws it. The worker imports this module too.
+service or draws a file: a run stores data, and a download draws it. A job is only put in line here. The worker
+imports this module too.
 """
 
 from __future__ import annotations
@@ -20,7 +23,7 @@ from uuid import UUID
 
 import psycopg
 
-from api.agent import Who
+from api.agent import Who, jobs
 from api.agent.schedule import DAYS, MONTHS, Schedule, ScheduleError, describe, moment, next_run, zone
 from api.assistant.names import LEVEL_NAMES, join_words, level
 from api.core import serialize as ser
@@ -46,12 +49,16 @@ ABOUT_RISKS = ("executive_brief", "board_deck", "risk_register", "mitigation_pla
 
 _RESULT = ("id", "task_id", "status", "headline", "detail", "document_id", "document_version", "risk_id", "due_at",
            "created_at", "read_at")  # fmt: skip
+_RUN = ("id", "state", "trigger", "steps", "error", "stop_asked", "document_id", "message_id", "created_at", "started_at",
+        "finished_at", "waiting")  # fmt: skip
 TASK_SELECT = f"""
 SELECT t.*, (SELECT count(*) FROM biz.agent_results u WHERE u.task_id = t.id AND u.read_at IS NULL) AS unread,
-       {", ".join(f"r.{c} AS r_{c}" for c in _RESULT)}
+       (SELECT c.name FROM biz.agent_channels c WHERE c.id = t.post_channel_id) AS post_channel,
+       {", ".join(f"r.{c} AS r_{c}" for c in _RESULT)}, {", ".join(f"n.{c} AS n_{c}" for c in _RUN)}
 FROM biz.agent_tasks t
 LEFT JOIN LATERAL (SELECT * FROM biz.agent_results x WHERE x.task_id = t.id
                    ORDER BY x.created_at DESC, x.id DESC LIMIT 1) r ON true
+LEFT JOIN LATERAL ({jobs.RUN_SELECT} WHERE r.task_id = t.id ORDER BY r.created_at DESC, r.id DESC LIMIT 1) n ON true
 """
 RESULT_SELECT = "SELECT r.*, t.title FROM biz.agent_results r JOIN biz.agent_tasks t ON t.id = r.task_id"
 
@@ -96,15 +103,20 @@ def person_zone(conn) -> str:
 
 
 def _summary(t: dict) -> str:
-    if t["kind"] == "report":
+    if t["kind"] == "report" or (t["kind"] == "job" and t["cadence"]):
         return describe(_schedule(t))
+    if t["kind"] == "job":
+        return "Once, right away"
+    then = ", then does your task" if t.get("instruction") else ""
     if t["target"] == "source":
-        return f"When {t['target_name']} has no update for {_hours(t['stale_hours'])}"
-    return f"When {t['target_name'] or 'any risk'} reaches {t['threshold']}"
+        return f"When {t['target_name']} has no update for {_hours(t['stale_hours'])}{then}"
+    return f"When {t['target_name'] or 'any risk'} reaches {t['threshold']}{then}"
 
 
 def _own_title(t: dict) -> str:
     """The title a task gets when the person gives none."""
+    if t["kind"] == "job":
+        return jobs.title_from(t["instruction"])
     if t["kind"] == "watch":
         name = {"any_risk": "Watch all risks", "source": f"Watch for updates to {t['target_name']}"}
         return _clip(name.get(t["target"]) or f"Watch {t['target_name']}", 120)
@@ -141,7 +153,7 @@ def as_json(t: dict) -> dict:
         report = {"document": t["document_kind"], "cadence": t["cadence"], "time": f"{t['local_time']:%H:%M}",
                   "timezone": t["timezone"], "weekday": t["weekday"], "month_day": t["month_day"],
                   "date": t["on_date"].isoformat() if t["on_date"] else None}  # fmt: skip
-    else:
+    elif t["kind"] == "watch":
         watch = {"target": t["target"], "target_id": str(t["target_id"]) if t["target_id"] else None,
                  "target_name": t["target_name"], "threshold": t["threshold"], "stale_hours": t["stale_hours"],
                  "current": ser.r1(t["current_value"]), "above": t["above"], "checked_at": ser.ts(t["checked_at"])}  # fmt: skip
@@ -153,6 +165,9 @@ def as_json(t: dict) -> dict:
         "summary": _summary(t),
         "report": report,
         "watch": watch,
+        "job": jobs.as_json(t, t.get("post_channel")),
+        "run": jobs.run_json({c: t[f"n_{c}"] for c in _RUN}) if t["n_id"] else None,
+        "chat_id": str(t["chat_id"]) if t["chat_id"] else None,
         "next_run_at": ser.ts(t["next_run_at"]),
         "unread": int(t["unread"]),
         "last_result": result_json({c: t[f"r_{c}"] for c in _RESULT}, t["title"]) if t["r_id"] else None,
@@ -173,7 +188,7 @@ def detail(conn, task_id: UUID) -> dict:
     task = get(conn, task_id)
     rows = conn.execute(RESULT_SELECT + " WHERE r.task_id = %s ORDER BY r.created_at DESC, r.id DESC LIMIT %s",
                         (task_id, RESULTS_SHOWN)).fetchall()  # fmt: skip
-    return {**task, "results": [result_json(r, r["title"]) for r in rows]}
+    return {**task, "results": [result_json(r, r["title"]) for r in rows], "runs": jobs.history(conn, task_id)}
 
 
 def listing(conn) -> dict:
@@ -206,9 +221,16 @@ def _title(value) -> str:
     return title
 
 
-def _report_columns(report: dict) -> dict:
+def _report_columns(report: dict, conn=None) -> dict:
     from api.agent.snapshot import KINDS
 
+    kept = {}
+    if report.get("document_id") and conn is not None:  # keep this document up to date: every run adds a version to it
+        row = conn.execute("SELECT id, kind FROM biz.agent_documents WHERE id = %s", (_uuid(report["document_id"]),)).fetchone()
+        if row is None:
+            raise _bad("/report/document_id", "That document is no longer in your Documents.")
+        report = {**report, "document": row["kind"]}
+        kept = {"document_id": row["id"]}
     if not isinstance(report.get("document"), str) or report["document"] not in KINDS:
         raise _bad("/report/document", "Choose which document to make.")
     try:
@@ -216,7 +238,14 @@ def _report_columns(report: dict) -> dict:
     except ScheduleError as exc:
         raise _bad(f"/report/{exc.field}", str(exc)) from None
     return {"document_kind": report["document"], "cadence": s.cadence, "timezone": s.timezone, "local_time": s.time,
-            "weekday": s.weekday, "month_day": s.month_day, "on_date": s.date}  # fmt: skip
+            "weekday": s.weekday, "month_day": s.month_day, "on_date": s.date, **kept}  # fmt: skip
+
+
+def _uuid(value) -> UUID | None:
+    try:
+        return UUID(str(value))
+    except ValueError:
+        return None
 
 
 def _first_run(columns: dict, now: datetime) -> datetime:
@@ -254,34 +283,44 @@ def _watch_columns(conn, watch: dict) -> dict:
 
 
 def create(conn, who, *, title: str | None = None, report: dict | None = None, watch: dict | None = None,
-           now: datetime | None = None) -> dict:  # fmt: skip
-    """Schedule a report or start a watch: exactly one of the two, in the contract's shape. AgentTask JSON."""
+           job: dict | None = None, now: datetime | None = None) -> dict:  # fmt: skip
+    """Schedule a report, start a watch or take on a job, in the contract's shape: one of the three, or a watch with the
+    job to do when it fires. A job for now is put in line, and the caller starts it. AgentTask JSON."""
     now = now or utcnow()
-    if (report is None) == (watch is None):
+    if (report is None and watch is None and job is None) or (report is not None and (watch is not None or job is not None)):
         raise _bad("/report", "Choose either a report or something to watch.")
-    if conn.execute("SELECT count(*) AS n FROM biz.agent_tasks").fetchone()["n"] >= MAX_TASKS:
+    # A job that has been done is history, not something that is still going on.
+    if conn.execute("SELECT count(*) AS n FROM biz.agent_tasks WHERE NOT (kind = 'job' AND state = 'done')").fetchone()["n"] >= MAX_TASKS:
         raise Problem(422, "validation_failed",
                       f"You have {MAX_TASKS} tasks, the most one person can have. Delete one you no longer need first.")  # fmt: skip
     if report is not None:
-        cols = {"kind": "report", **_report_columns(report)}
+        cols = {"kind": "report", **_report_columns(report, conn)}
         cols["next_run_at"] = _first_run(cols, now)
-    else:
+    elif watch is not None:
         cols = {"kind": "watch", **_watch_columns(conn, watch)}
+        if job is not None:
+            cols |= jobs.columns(conn, who, job, scheduled=False) | {"timezone": job.get("timezone")}
+    else:
+        cols = {"kind": "job", **jobs.columns(conn, who, job)}
+        cols["next_run_at"] = jobs.first_run(cols, now)
     cols["title"] = _own_title(cols) if title is None else _title(title)
     cols |= {"workspace_id": who.workspace_id, "user_id": who.user_id, "created_at": now, "updated_at": now}
     t = conn.execute(f"INSERT INTO biz.agent_tasks ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))})"
                      " RETURNING *", list(cols.values())).fetchone()  # fmt: skip
     if watch is not None:
         _check(conn, t, now)  # where it stands today
+    elif job is not None and t["cadence"] is None:
+        jobs.queue(conn, t, trigger="hand", now=now)
     return get(conn, t["id"])
 
 
-def update(conn, task_id: UUID, patch: dict, now: datetime | None = None) -> dict:
+def update(conn, task_id: UUID, patch: dict, now: datetime | None = None, who=None) -> dict:
     """Rename, pause, resume or change a task (AgentTaskPatch). AgentTask JSON."""
     now = now or utcnow()
     t = conn.execute("SELECT * FROM biz.agent_tasks WHERE id = %s FOR UPDATE", (task_id,)).fetchone()
     if t is None:
         raise not_found("That task no longer exists.")
+    who = who or Who(t["workspace_id"], t["user_id"])
     new: dict = {}
     if "title" in patch:
         new["title"] = _title(patch["title"])
@@ -289,8 +328,8 @@ def update(conn, task_id: UUID, patch: dict, now: datetime | None = None) -> dic
         if patch.get(kind) is None:
             continue
         if t["kind"] != kind:
-            raise _bad(f"/{kind}", f"This task is a {other}. Make a new task for a {kind}.")
-        cols = _report_columns(patch[kind]) if kind == "report" else _watch_columns(conn, patch[kind])
+            raise _bad(f"/{kind}", f"This task is a {other if t['kind'] == other else 'job'}. Make a new task for a {kind}.")
+        cols = _report_columns(patch[kind], conn) if kind == "report" else _watch_columns(conn, patch[kind])
         if all(t[c] == v for c, v in cols.items() if c != "target_name"):
             continue  # sent along, but the same
         new |= cols
@@ -298,26 +337,29 @@ def update(conn, task_id: UUID, patch: dict, now: datetime | None = None) -> dic
             new |= {"above": None, "current_value": None, "checked_at": None}
         else:
             new["next_run_at"] = _first_run(cols, now)
-            if cols["document_kind"] != t["document_kind"]:
+            if cols["document_kind"] != t["document_kind"] and "document_id" not in cols:
                 new["document_id"] = None  # another kind of document: the one it made stays as it is
         if "title" not in patch and t["title"] == _own_title(t):
             new["title"] = _own_title({**t, **new})
-    changed = "cadence" in new or "target" in new
+    rescheduled = _job_change(conn, who, t, patch, new, now)
+    changed = "cadence" in new or "target" in new or rescheduled
     state = patch.get("state") or ("active" if t["state"] == "done" and changed else t["state"])
     if state not in ("active", "paused"):
         if patch.get("state"):
             raise _bad("/state", "Choose active or paused.")
     elif state == "paused":
         if t["state"] == "done":
-            raise conflict("This report has already run, so there is nothing to pause.")
+            raise conflict("This has already run, so there is nothing to pause.")
         new |= {"state": "paused", "next_run_at": None}
+        conn.execute("UPDATE biz.agent_runs SET state = 'stopped', finished_at = %s WHERE task_id = %s AND state = 'queued'",
+                     (now, task_id))  # fmt: skip
     elif t["state"] != "active":
         new["state"] = "active"
         if t["kind"] == "watch":
             if not changed and t["target_id"] and _target_name(conn, t["target"], t["target_id"]) is None:
                 raise conflict(f"{t['target_name']} is no longer {TARGETS[t['target']][1]}. Choose something else to watch.")
             new["above"] = None  # it starts again from where things stand now
-        elif not changed:
+        elif not changed and {**t, **new}["cadence"] is not None:
             new["next_run_at"] = next_run(_schedule(t), now)
             if new["next_run_at"] is None:
                 was = next_run(_schedule(t), datetime(1970, 1, 1, tzinfo=UTC))
@@ -330,6 +372,31 @@ def update(conn, task_id: UUID, patch: dict, now: datetime | None = None) -> dic
         if t["kind"] == "watch" and t["state"] == "active" and t["above"] is None:
             _check(conn, t, now)
     return get(conn, task_id)
+
+
+def _job_change(conn, who, t: dict, patch: dict, new: dict, now: datetime) -> bool:
+    """The ``job`` part of a patch, into ``new``. True when a job's times changed."""
+    if "job" not in patch:
+        return False
+    job = patch["job"]
+    if job is None:
+        if t["kind"] != "watch":
+            raise _bad("/job", "Say what to do.")
+        new |= {"instruction": None, "research": False, "only_new": False, "post_channel_id": None, "give_tasks": False}
+        return False
+    if t["kind"] == "report":
+        raise _bad("/job", "This task makes a document. Make a new task for other work.")
+    if t["kind"] == "watch":
+        new |= jobs.columns(conn, who, job, scheduled=False)
+        return False
+    cols = jobs.columns(conn, who, job)
+    moved = any(t[c] != cols[c] for c in ("cadence", "local_time", "timezone", "weekday", "month_day", "on_date"))
+    new |= cols
+    if moved:
+        new["next_run_at"] = jobs.first_run(cols, now)
+    if "title" not in patch and t["title"] == _own_title(t):
+        new["title"] = _own_title({**t, **cols})
+    return moved
 
 
 def set_state(conn, task_id: UUID, state: str, now: datetime | None = None) -> dict:
@@ -359,7 +426,13 @@ def _add_result(conn, t: dict, now: datetime, headline: str, *, detail: str | No
 
 
 def _perform(conn, who, t: dict, now: datetime, *, manual: bool = False) -> dict | None:
-    """Run a task whose row is locked. Returns its result; None when a watch has nothing to say."""
+    """Run a task whose row is locked. Returns its result; None when a watch has nothing to say, and for a job, which
+    is only put in line here (running it takes minutes)."""
+    if t["kind"] == "job":
+        if t["next_run_at"] is not None:
+            jobs.queue(conn, t, trigger="schedule", due_at=t["next_run_at"], now=now)
+            _move_on_job(conn, t, now)
+        return None
     return _make_report(conn, who, t, now, manual=manual) if t["kind"] == "report" else _check(conn, t, now, manual=manual)
 
 
@@ -392,6 +465,11 @@ def _move_on(conn, t: dict, now: datetime) -> datetime | None:
     conn.execute("UPDATE biz.agent_tasks SET next_run_at = %s, state = %s WHERE id = %s",
                  (later, "active" if later else "done", t["id"]))  # fmt: skip
     return later
+
+
+def _move_on_job(conn, t: dict, now: datetime) -> None:
+    """A job's next time. It stays active: a single one is done when its run is."""
+    conn.execute("UPDATE biz.agent_tasks SET next_run_at = %s WHERE id = %s", (next_run(_schedule(t), now), t["id"]))
 
 
 def run_now(db, who, task_id: UUID, now: datetime | None = None) -> dict:
@@ -581,14 +659,20 @@ def _check(conn, t: dict, now: datetime, *, manual: bool = False) -> dict | None
     above = value is not None and value >= limit
     conn.execute("UPDATE biz.agent_tasks SET current_value = %s, above = %s, checked_at = %s, target_name = %s WHERE id = %s",
                  (value, above, now, _clip(name, 300) if name else None, t["id"]))  # fmt: skip
+    fires = above and not t["above"] and not manual and t.get("instruction")
     if not manual and (not above or t["above"]):
         return None
     how = "now" if manual else "already" if t["above"] is None else "reached"
     if source:
-        return _add_result(conn, t, now, _source_words(name, value, limit, above, how), detail=_source_state(m), read=manual)
-    risk = _risk(conn, m["risk_id"]) if m["risk_id"] else None
-    headline, detail = _score_words(t["target"], name, risk, value, limit, above, how)
-    return _add_result(conn, t, now, headline, detail=detail, risk_id=m["risk_id"], read=manual)
+        headline, detail, risk_id = _source_words(name, value, limit, above, how), _source_state(m), None
+    else:
+        risk = _risk(conn, m["risk_id"]) if m["risk_id"] else None
+        headline, detail = _score_words(t["target"], name, risk, value, limit, above, how)
+        risk_id = m["risk_id"]
+    result = _add_result(conn, t, now, headline, detail=detail, risk_id=risk_id, read=manual)
+    if fires:  # "then do this": the run's own result comes later, so it gets a moment of its own
+        jobs.queue(conn, t, trigger="watch", due_at=now + timedelta(milliseconds=1), cause=headline, now=now)
+    return result
 
 
 def _score_words(target: str, name: str | None, risk: dict | None, score: float | None, limit: int, above: bool,

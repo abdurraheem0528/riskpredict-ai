@@ -359,3 +359,34 @@ def test_worker_run_skips_cleanly_before_the_first_deploy(d, fake, monkeypatch, 
     assert "Worker skipped" in capsys.readouterr().out
     monkeypatch.setenv("VERCEL_TOKEN", "")
     assert d.main(["worker-run"]) == 0
+
+
+def test_agent_run_gives_the_jobs_only_what_the_assistant_needs(d, fake, monkeypatch, capsys):
+    fv, _ = fake
+    up(d)
+    seen = {}
+
+    def run(cmd, cwd=None, env=None, timeout=None, **k):
+        seen.update(cmd=cmd, env=env, timeout=timeout)
+        return type("P", (), {"returncode": 1})()
+
+    monkeypatch.setattr(d.subprocess, "run", run)
+    capsys.readouterr()
+    assert d.main(["agent-run"]) == 0  # a failed pass never fails the worker's run
+    out = capsys.readouterr().out
+    stored, child = env_of(fv), seen["env"]
+    assert seen["cmd"][1:] == ["-m", "api.agent.jobs", "--once"] and seen["timeout"] == d.AGENT_SECONDS
+    assert child["DATABASE_URL_APP"] == stored["DATABASE_URL_APP"] and child["GROQ_API_KEY"] == stored["GROQ_API_KEY"]
+    assert not {"JWT_SIGNING_KEY", "TOKEN_ENCRYPTION_KEYS", "VERCEL_TOKEN", "DATABASE_URL_OWNER"} & set(child)
+    for v in (stored["DATABASE_URL_APP"], stored["GROQ_API_KEY"]):
+        assert f"::add-mask::{v}" in out and out.count(v) == 1
+    assert "::warning title=Agent jobs::" in out
+
+
+def test_agent_run_skips_when_something_is_missing(d, fake, monkeypatch, capsys):
+    monkeypatch.setattr(d.subprocess, "run", lambda *a, **k: pytest.fail("nothing to run"))
+    assert d.main(["agent-run"]) == 0  # before the first deploy
+    assert "Agent jobs skipped" in capsys.readouterr().out
+    monkeypatch.setenv("VERCEL_TOKEN", "")
+    assert d.main(["agent-run"]) == 0
+    assert "Agent jobs skipped" in capsys.readouterr().out

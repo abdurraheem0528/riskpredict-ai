@@ -319,11 +319,11 @@ describe('a new channel', () => {
 describe('Tasks', () => {
   const view = (opts: Options = {}) => show('/agent?view=tasks', opts);
 
-  it('lists new results, reports, watches and paused ones, and opens one to run, pause and delete it', async () => {
+  it('lists what is scheduled and what is watched, and opens one to run, pause and delete it', async () => {
     const data = await view();
-    expect(await screen.findByRole('region', { name: 'New results' })).toBeInTheDocument();
-    for (const name of ['Scheduled reports', 'Watches', 'Paused']) expect(screen.getByRole('region', { name })).toBeInTheDocument();
-    await user().click(within(screen.getByRole('region', { name: 'Scheduled reports' })).getByRole('link', { name: /Board deck before the monthly meeting/ }));
+    expect(await screen.findByRole('region', { name: 'Scheduled' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Monitoring' })).toBeInTheDocument();
+    await user().click(within(screen.getByRole('region', { name: 'Scheduled' })).getByRole('link', { name: /Board deck before the monthly meeting/ }));
     const panel = screen.getByRole('region', { name: 'Task' });
     const before = data.tasks[1].results.length;
     await user().click(await within(panel).findByRole('button', { name: 'Run now' }));

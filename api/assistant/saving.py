@@ -7,15 +7,18 @@ One place, because a turn can be asked in the chat (``api/routes/assistant.py``)
 from __future__ import annotations
 
 from collections.abc import Collection
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from api.agent import activity, files
+from api.agent import activity
 from api.assistant import cards as cardmod
-from api.assistant.turn import TurnResult
 from api.core import serialize as ser
 from api.core.errors import not_found
+
+if TYPE_CHECKING:  # the worker begins chats too, with no web framework and no model
+    from api.assistant.turn import TurnResult
 
 TITLE_CHARS = 120
 _INSERT = ("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text, cards, focus, model, source, links, trace)"
@@ -59,6 +62,8 @@ def save(conn, who, question: str, result: TurnResult, *, chat_id: UUID | None =
     """The turn in the person's chat, a new one when ``chat_id`` is None: ``AssistantTurn``. ``opening`` ({text, links}) is
     what the Agent said before the question, in a new chat that begins with it. The request is recorded (``activity``);
     ``source`` is "task" with its ``task_id`` when a task asked it and nobody was there."""
+    from api.agent import files
+
     if chat_id is None:
         chat_id = conn.execute("INSERT INTO biz.chats (workspace_id, user_id, title) VALUES (%s, %s, %s) RETURNING id",
                                (who.workspace_id, who.user_id, title_of(title or question))).fetchone()["id"]  # fmt: skip

@@ -106,8 +106,16 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
 
 /** What a task will do next, or where a watch stands now. */
 export function taskNow(t: Task): string | null {
+  switch (t.run?.state) {
+    case 'waiting': return 'Waiting to start';
+    case 'running': return t.run.steps[t.run.steps.length - 1] ?? 'Working';
+    case 'approval': return 'Waiting for your approval';
+    case 'failed': return t.run.error ?? 'It did not finish';
+    case 'stopped': return 'Stopped';
+  }
   if (t.state === 'done') return 'Finished';
   if (t.state === 'paused') return 'Paused';
+  if (t.kind === 'job') return t.next_run_at ? `Next: ${dayWords(t.next_run_at)}` : null;
   if (t.kind === 'report') return t.next_run_at ? `Next: ${dayWords(t.next_run_at)}` : null;
   const w = t.watch;
   if (w?.current == null) return null;
@@ -123,7 +131,9 @@ export function TaskCard({ c }: { c: S['AssistantTaskCard'] }) {
   const now = list.data?.items.find((t) => t.id === c.task.id);
   const gone = list.isSuccess && !list.isFetching && !now;
   const t = now ?? c.task;
-  const icon = t.kind === 'report' ? 'calendar' : 'watch';
+  const icon = t.kind === 'report' ? 'calendar' : t.kind === 'job' ? 'tasks' : 'watch';
+  const going = t.run?.state === 'running' || t.run?.state === 'waiting';
+  const failed = t.run?.state === 'failed';
   if (gone) return <Card quiet label={`Task: ${t.title}`} icon={icon} title={t.title} sub="This task was deleted." />;
   const run = () => act.run.mutate(t.id, {
     onSuccess: (r) => {
@@ -131,20 +141,23 @@ export function TaskCard({ c }: { c: S['AssistantTaskCard'] }) {
       act.read.mutate([r.id]); // it is on screen: not news any more
     },
   });
-  const error = act.run.error ?? act.update.error;
+  const error = act.run.error ?? act.update.error ?? act.stop.error;
   return (
     <Card label={`Task: ${t.title}`} icon={icon} title={t.title} sub={[t.summary, taskNow(t)].filter(Boolean).join(' · ')}
       actions={<>
-        {t.state !== 'done' && <>
+        {going && <button type="button" className="gc-btn" onClick={() => act.stop.mutate(t.id)} disabled={act.stop.isPending}>Stop</button>}
+        {!going && (t.state !== 'done' || failed) && (
           <button type="button" className="gc-btn" onClick={run} disabled={act.run.isPending} aria-busy={act.run.isPending}>
-            {act.run.isPending && <span className="gc-spin" />}{act.run.isPending ? 'Running' : t.kind === 'watch' ? 'Check now' : 'Run now'}
+            {act.run.isPending && <span className="gc-spin" />}{act.run.isPending ? 'Running' : t.kind === 'watch' ? 'Check now' : failed ? 'Retry' : 'Run now'}
           </button>
+        )}
+        {t.state !== 'done' && !(t.kind === 'job' && !t.job?.cadence) && (
           <button type="button" className="gc-btn" disabled={act.update.isPending}
             onClick={() => act.update.mutate({ id: t.id, state: t.state === 'paused' ? 'active' : 'paused' })}>{t.state === 'paused' ? 'Resume' : 'Pause'}</button>
-        </>}
+        )}
         <Link to={taskTo(t.id)} className="gc-btn">Open</Link>
       </>}>
-      {error && !act.run.isPending && <Problem>{errorText(error)}</Problem>}
+      {error && !act.run.isPending && !failed && <Problem>{errorText(error)}</Problem>}
       {result && !error && (
         <p className="gc-line" role="status">
           <AgentIcon name={result.status === 'done' ? 'check' : 'close'} size={15} />

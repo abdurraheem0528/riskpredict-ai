@@ -9,7 +9,7 @@ pytest.importorskip("engine")
 
 from agent_tasks_world import matches  # noqa: E402
 from agent_world import *  # noqa: E402,F403
-from agent_world import ask, calls, last_result, say, sol  # noqa: E402
+from agent_world import ask, calls, say, sol  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 

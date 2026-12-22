@@ -1344,12 +1344,64 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run a task now, in this request */
+        /** Run a task now, in this request (a job takes up to a few minutes and goes on if the browser leaves) */
         post: operations["runAgentTask"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/tasks/{task_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop a task's run (a waiting one at once, a running one at its next step) */
+        post: operations["stopAgentTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/board": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What waits for this person's click, and the team's own unfinished tasks */
+        get: operations["getAgentBoard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/updates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which new risks the Agent tells this person about by itself, and when */
+        get: operations["getAgentUpdates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change what the Agent tells this person about */
+        patch: operations["setAgentUpdates"];
         trace?: never;
     };
     "/v1/agent/results/read": {
@@ -3262,6 +3314,121 @@ export interface components {
              * @description once
              */
             date?: string | null;
+            /**
+             * Format: uuid
+             * @description Keep this document up to date: each run adds a version to it, and `document` is its kind
+             */
+            document_id?: string | null;
+        };
+        /** @description Work in the person's own words. With no `cadence` it runs once, right away; a watch carries one to do when it fires */
+        AgentJob: {
+            instruction: string;
+            /** @enum {string|null} */
+            cadence?: "once" | "daily" | "weekdays" | "weekly" | "monthly" | null;
+            time?: string | null;
+            timezone?: string | null;
+            weekday?: number | null;
+            month_day?: number | null;
+            /** Format: date */
+            date?: string | null;
+            /** @description Look at the web carefully */
+            research?: boolean;
+            /** @description Only tell me when there is something new */
+            only_new?: boolean;
+            /**
+             * Format: uuid
+             * @description Post the result here; by itself only on Auto, otherwise after a click
+             */
+            post_channel_id?: string | null;
+            readonly post_channel?: string | null;
+            /** @description Allow beforehand, on Auto: give the team the tasks it suggests */
+            give_tasks?: boolean;
+        };
+        AgentRun: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            state: "waiting" | "running" | "approval" | "done" | "failed" | "stopped";
+            /** @enum {string} */
+            trigger: "hand" | "schedule" | "watch";
+            /** @description What it has done */
+            steps: string[];
+            /** @description A plain reason */
+            error: string | null;
+            stopping?: boolean;
+            answer?: string | null;
+            /** Format: uuid */
+            document_id: string | null;
+            /** Format: uuid */
+            message_id: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            started_at: string | null;
+            /** Format: date-time */
+            finished_at: string | null;
+        };
+        AgentUpdates: {
+            /** @enum {string} */
+            critical: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            high: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            medium: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            low: "now" | "daily" | "weekly" | "never";
+        };
+        AgentUpdatesPatch: {
+            /** @enum {string} */
+            critical?: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            high?: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            medium?: "now" | "daily" | "weekly" | "never";
+            /** @enum {string} */
+            low?: "now" | "daily" | "weekly" | "never";
+        };
+        /** @description One of the app's own mitigation or compliance tasks that is not finished */
+        AgentTeamTask: {
+            /** @enum {string} */
+            kind: "risk" | "compliance";
+            /** Format: uuid */
+            id: string;
+            title: string;
+            about: string | null;
+            assignee: string | null;
+            /** Format: date */
+            due_date: string | null;
+            status: string;
+            overdue: boolean;
+            /** @description Its page in the app */
+            to: string;
+        };
+        AgentWaiting: {
+            proposals: {
+                /** Format: uuid */
+                message_id: string;
+                index: number;
+                card: components["schemas"]["AssistantProposalCard"];
+                /** Format: uuid */
+                chat_id: string;
+                /** Format: uuid */
+                task_id: string | null;
+                from: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
+            documents: {
+                /** Format: uuid */
+                post_id: string;
+                /** Format: uuid */
+                channel_id: string;
+                title: string;
+                from: string;
+                channel: string;
+                /** Format: date-time */
+                created_at: string;
+            }[];
         };
         /** @description Checked every time the data updates; a result is recorded when the limit is crossed */
         AgentWatch: {
@@ -3286,13 +3453,21 @@ export interface components {
             id: string;
             title: string;
             /** @enum {string} */
-            kind: "report" | "watch";
+            kind: "report" | "watch" | "job";
             /** @enum {string} */
             state: "active" | "paused" | "done";
             /** @description In words: "Every Monday at 9:00 am", "When Formosa Microcircuits reaches 60" */
             summary: string;
             report: components["schemas"]["AgentReport"] | null;
             watch: components["schemas"]["AgentWatch"] | null;
+            job?: components["schemas"]["AgentJob"] | null;
+            /** @description The latest run of its job */
+            run?: components["schemas"]["AgentRun"] | null;
+            /**
+             * Format: uuid
+             * @description The job's own conversation
+             */
+            chat_id?: string | null;
             /** Format: date-time */
             next_run_at: string | null;
             unread: number;
@@ -3305,17 +3480,31 @@ export interface components {
         AgentTaskDetail: components["schemas"]["AgentTask"] & {
             /** @description Newest first */
             results: components["schemas"]["AgentResult"][];
+            /** @description Its job's runs, newest first, with what each said */
+            runs?: components["schemas"]["AgentRun"][];
         };
         AgentTaskList: {
             items: components["schemas"]["AgentTask"][];
             unread: number;
         };
-        /** @description Exactly one of `report` and `watch` */
+        AgentBoard: {
+            approvals: components["schemas"]["AgentWaiting"];
+            team: {
+                /** @description Overdue first */
+                items: components["schemas"]["AgentTeamTask"][];
+                total: number;
+                overdue: number;
+            };
+            /** @enum {string} */
+            mode: "ask" | "assist" | "auto";
+        };
+        /** @description One of `report`, `watch` and `job`; or a `watch` with the `job` to do when it fires */
         AgentTaskInput: {
             /** @description Named from what it does when left out */
             title?: string | null;
             report?: components["schemas"]["AgentReport"];
             watch?: components["schemas"]["AgentWatch"];
+            job?: components["schemas"]["AgentJob"];
         };
         AgentTaskPatch: {
             title?: string;
@@ -3323,6 +3512,7 @@ export interface components {
             state?: "active" | "paused";
             report?: components["schemas"]["AgentReport"];
             watch?: components["schemas"]["AgentWatch"];
+            job?: components["schemas"]["AgentJob"] | null;
         };
         AgentResult: {
             /** Format: uuid */
@@ -6221,7 +6411,10 @@ export interface operations {
     };
     runAgentTask: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `work` does the job, `check` makes the report or measures the watch, `waiting` starts only a run already in line */
+                part?: "check" | "work" | "waiting";
+            };
             header: {
                 /** @description The workspace to act on; the caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
@@ -6246,6 +6439,114 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             429: components["responses"]["RateLimited"];
+        };
+    };
+    stopAgentTask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    getAgentBoard: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The board */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentBoard"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getAgentUpdates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUpdates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setAgentUpdates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentUpdatesPatch"];
+            };
+        };
+        responses: {
+            /** @description The choices */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentUpdates"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     readAgentResults: {

@@ -178,6 +178,9 @@ class Asked:
     chat_id: UUID | None = None
     file_ids: tuple[UUID, ...] = ()  # of this message: not attached to the chat until the turn is saved
     extra: str = ""  # more instructions from the server itself, e.g. that nobody is there to answer a question
+    without: frozenset[str] = frozenset()  # tools this turn is not offered
+    seconds: float = 0.0  # a longer budget than a chat turn's, for work nobody is waiting on
+    stopped: Callable[[], bool] = lambda: False  # the person asked it to stop: what is done is kept
 
 
 @dataclass
@@ -230,6 +233,8 @@ class Turn:
         self.max_calls = AZURE_MAX_CALLS_PER_ROUND if azure else MAX_CALLS_PER_ROUND
         self.max_actions = AZURE_MAX_ACTIONS if azure else MAX_ACTIONS
         self.mode = "assist"  # ask | assist | auto (api/agent/autonomy.py): read with the rest
+        if self.asked.seconds:
+            self.max_rounds, self.deadline = AZURE_RESEARCH_ROUNDS, clock() + self.asked.seconds
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
@@ -247,10 +252,10 @@ class Turn:
         self.tool_calls = 0
 
     def left(self) -> float:
-        return self.deadline - self.clock()
+        return 0.0 if self.asked.stopped() else self.deadline - self.clock()
 
     def _schemas(self) -> list[dict]:
-        out = tools.schemas(self.ctx.settings, self.allowed_tools)
+        out = [t for t in tools.schemas(self.ctx.settings, self.allowed_tools) if t["function"]["name"] not in self.asked.without]
         if self.mode == "ask":
             out = [t for t in out if t["function"]["name"] not in agent_tools.ACTIONS]
         return out
@@ -264,6 +269,10 @@ class Turn:
 
     def _refused(self, name: str, raw: str) -> str | None:
         """Why this call is not run, in words for the model."""
+        if name in self.asked.without:
+            return "this tool is not available here"
+        if self.asked.stopped():
+            return "the person stopped this"
         if self.tool_calls and self.left() < MIN_CALL_SECONDS:
             return "there is no time left for this; tell the person what is done and what they can ask for next"
         if name == "run_scenario" and self.scenario_runs >= 1:

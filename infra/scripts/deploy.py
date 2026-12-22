@@ -12,6 +12,7 @@ and no secret value is ever printed, written to $GITHUB_OUTPUT or to a file.
     python infra/scripts/deploy.py pages-destroy
     python infra/scripts/deploy.py drop-app-role
     python infra/scripts/deploy.py worker-run                   # python -m worker --once, env from Vercel
+    python infra/scripts/deploy.py agent-run                    # python -m api.agent.jobs --once, env from Vercel
 
 Environment (only what each command needs):
     VERCEL_TOKEN (and VERCEL_TEAM_ID only to use a team other than the token's default
@@ -636,6 +637,42 @@ def cmd_worker_run(args) -> None:
         raise DeployError(f"python -m worker --once exited with {proc.returncode}")
 
 
+# What a task's run needs: the database and the assistant's model and web search. No tokens, no sign-in key.
+AGENT_KEYS = (
+    "DATABASE_URL_APP", "GROQ_API_KEY", "GROQ_CHAT_MODEL", "PARALLEL_API_KEY", "AZURE_OPENAI_BASE_URL",
+    "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_CHAT_MODEL", "WEB_ORIGIN", "PUBLIC_API_URL",
+)  # fmt: skip
+AGENT_SECONDS = 540  # the pass itself stops at 480; this is for one that hangs
+
+
+def cmd_agent_run(args) -> None:
+    """Run the Agent's waiting jobs (``python -m api.agent.jobs --once``) with the assistant's settings from the Vercel
+    project, masked and in memory. Never fails the job it is a step of: what did not run is still waiting."""
+    if not env("VERCEL_TOKEN"):
+        info("::notice title=Agent jobs skipped::The VERCEL_TOKEN secret is not set, so the jobs did not run.")
+        return
+    try:
+        api = vercel()
+        proj = find_project(api)
+        if proj is None:
+            info(f"::notice title=Agent jobs skipped::The Vercel project {PROJECT_NAME} does not exist yet; run Deploy first.")
+            return
+        values = {k: v["value"] for k, v in env_vars(api, proj["id"], set(AGENT_KEYS)).items() if v["value"]}
+        has_model = ("AZURE_OPENAI_API_KEY" in values and "AZURE_OPENAI_BASE_URL" in values) or "GROQ_API_KEY" in values
+        if "DATABASE_URL_APP" not in values or not has_model:
+            info("::notice title=Agent jobs skipped::The database or the assistant is not set up on the Vercel project.")
+            return
+        info("agent settings from Vercel: " + ", ".join(sorted(values)))
+        drop = {*AGENT_KEYS, *SECRET_KEYS, "VERCEL_TOKEN", "DATABASE_URL_OWNER"}
+        child = {**{k: v for k, v in os.environ.items() if k not in drop}, **values}
+        code = subprocess.run([sys.executable, "-m", "api.agent.jobs", "--once"], cwd=ROOT, env=child,
+                              timeout=AGENT_SECONDS).returncode  # fmt: skip
+        if code != 0:
+            info(f"::warning title=Agent jobs::The jobs step ended with {code}; waiting jobs run next time.")
+    except Exception as exc:  # public repository: the type only
+        info(f"::warning title=Agent jobs::The jobs step did not run ({type(exc).__name__}).")
+
+
 # --- Cloudflare Pages -----------------------------------------------------------------------
 
 
@@ -721,12 +758,12 @@ def main(argv: list[str] | None = None) -> int:
     origin = sub.add_parser("vercel-origin")
     origin.add_argument("--web-origin", required=True)
     origin.add_argument("--region", default="")
-    for name in ("vercel-destroy", "pages-ensure", "pages-destroy", "drop-app-role", "worker-run"):
+    for name in ("vercel-destroy", "pages-ensure", "pages-destroy", "drop-app-role", "worker-run", "agent-run"):
         sub.add_parser(name)
     args = ap.parse_args(argv)
     fn = {"vercel-up": cmd_vercel_up, "vercel-origin": cmd_vercel_origin, "vercel-destroy": cmd_vercel_destroy,
           "pages-ensure": cmd_pages_ensure, "pages-destroy": cmd_pages_destroy, "drop-app-role": cmd_drop_app_role,
-          "worker-run": cmd_worker_run}  # fmt: skip
+          "worker-run": cmd_worker_run, "agent-run": cmd_agent_run}  # fmt: skip
     try:
         fn[args.cmd](args)
     except DeployError as exc:

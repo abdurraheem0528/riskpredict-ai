@@ -43,7 +43,7 @@ WORKSPACE_TABLES = [
     "chats", "chat_messages", "briefings", "uploads",
     "security_policies", "compliance_regulations", "compliance_tasks", "compliance_documents",
     "mitigation_tasks", "risk_comments", "notification_templates",
-    "agent_documents", "agent_document_versions", "agent_tasks", "agent_results", "agent_files", "agent_notes",
+    "agent_documents", "agent_document_versions", "agent_activity", "agent_runs", "agent_updates", "agent_told", "agent_tasks", "agent_results", "agent_files", "agent_notes",
     "agent_prefs", "agent_channels", "agent_posts", "agent_approvals", "agent_channel_reads",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
@@ -241,6 +241,11 @@ def make_workspace(app_dsn: str, label: str) -> dict:
                   " VALUES (%s, %s, %s, 'a.txt', 'txt', 2, '[]', 0)", (ws, user, ids["chat"]))  # fmt: skip
         c.execute("INSERT INTO biz.agent_notes (workspace_id, user_id, text) VALUES (%s, %s, 'Short answers')", (ws, user))
         c.execute("INSERT INTO biz.agent_prefs (workspace_id, user_id) VALUES (%s, %s)", (ws, user))
+        c.execute("INSERT INTO biz.agent_activity (workspace_id, user_id, source, request, outcome) VALUES (%s, %s, 'chat', 'Hi', 'done')", (ws, user))
+        # 095: a job's run, and what the person hears about
+        c.execute("INSERT INTO biz.agent_runs (workspace_id, user_id, task_id, trigger, due_at) VALUES (%s, %s, %s, 'hand', now())", (ws, user, task))
+        c.execute("INSERT INTO biz.agent_updates (workspace_id, user_id) VALUES (%s, %s)", (ws, user))
+        c.execute("INSERT INTO biz.agent_told (workspace_id, user_id, story, rank) VALUES (%s, %s, 'route:Suez', 1)", (ws, user))
         channel = c.execute("INSERT INTO biz.agent_channels (workspace_id, name, visibility, created_by)"
                             " VALUES (%s, 'supply-chain', 'workspace', %s) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
         post = c.execute("INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body)"
