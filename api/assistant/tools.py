@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -359,16 +359,21 @@ TOOLS = {**{k: v for k, v in TOOLS.items() if k != "search_web"}, **feedtools.TO
 assert [s["function"]["name"] for s in SCHEMAS] == list(TOOLS)
 
 
-def schemas(settings) -> list[dict]:
-    """The tools this deployment offers the model: ``search_web`` only when web search is set up."""
-    return [s for s in SCHEMAS if s["function"]["name"] != "search_web" or websearch.enabled(settings)]
+def offered(settings, name: str, allowed: Collection[str] | None = None) -> bool:
+    """Whether a tool can be used here: ``search_web`` only when web search is set up, and with an
+    ``allowed`` list only what is on it."""
+    return (name in TOOLS and (allowed is None or name in allowed)
+            and (name != "search_web" or websearch.enabled(settings)))  # fmt: skip
 
 
-def call(ctx, name: str, raw_args: str) -> tuple[dict, dict | None]:
+def schemas(settings, allowed: Collection[str] | None = None) -> list[dict]:
+    """The tools this deployment offers the model (with ``allowed``: only those)."""
+    return [s for s in SCHEMAS if offered(settings, s["function"]["name"], allowed)]
+
+
+def call(ctx, name: str, raw_args: str, allowed: Collection[str] | None = None) -> tuple[dict, dict | None]:
     """Run one tool call. Errors come back to the model as ``{"error": ...}``, never raised."""
-    spec = TOOLS.get(name)
-    if name == "search_web" and not websearch.enabled(ctx.settings):
-        spec = None
+    spec = TOOLS[name] if offered(ctx.settings, name, allowed) else None
     if spec is None:
         return {"error": f"unknown tool {name[:40]}"}, None
     model, fn = spec
