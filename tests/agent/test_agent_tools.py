@@ -58,7 +58,8 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
     on_azure(client)
     sol = ScriptedGroq(fake_http, say("Nothing to add."), prefix="riskpredict-test.openai.azure.com/openai/v1/responses")
     assistant.answer(ctx, history, "Why is Taiwan so high?")
-    assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"}
+    only_in_research = {"ask_specialists", "read_pages", "write_report"}
+    assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"} - only_in_research
 
 
 def test_groqs_prompt_still_fits_with_long_notes_and_a_file(client, atlas, fake_http):  # noqa: F811

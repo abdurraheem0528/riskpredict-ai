@@ -93,7 +93,7 @@ def test_a_task_is_proposed_and_confirmed_by_someone_who_may(client, people, fak
     sol(client, fake_http, calls(("channel_task", {"risk": risk["id"], "title": "Ask for a second source", "assignee": "Bilal Khan"})),
         say("The task is on the card."))  # fmt: skip
     _, reply = told(omar, channel, "@RiskPredict make a task of this: ask Bilal to find a second source")
-    assert proposals(reply)[0]["action"] == "risk_task" and count(owner_db, "mitigation_tasks") == 0
+    assert proposals(reply)[0]["action"] == "tasks" and count(owner_db, "mitigation_tasks") == 0
     assert decide(omar, channel, reply).status_code == 403
     assert decide(sana, channel, reply).json()["cards"][0]["by"] == "Sana Malik" and count(owner_db, "mitigation_tasks") == 1
 

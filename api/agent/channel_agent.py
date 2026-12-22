@@ -550,7 +550,7 @@ def decide(ctx: Ctx, channel_id: UUID, post_id: UUID, index: int, decision: str,
                     done = proposals.RUN[action](proposals._inside(ctx, conn), conn, payload)
                     for item, (state, note) in zip(card.get("items") or [], done or [], strict=False):
                         item.update(state=state, note=note)
-                    changed = [card["done_label"] + ": " + card["detail"].rstrip(".")]
+                    changed = [proposals._record_words(card)]
             except Problem as p:
                 if p.status == 403 and action in ("risk_status", "tasks"):
                     raise forbidden("Your account can look at risks but not change them.") from None
