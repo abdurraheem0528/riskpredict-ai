@@ -1,0 +1,185 @@
+/* A channel (Channel.tsx and its parts): the posts in a column that scrolls, the box under them,
+   and the thread beside them. Tokens are kit.css's. */
+.agv.chan { overflow:hidden }
+.agv.chan.threaded { grid-template-columns:minmax(0,1fr) 420px }
+.ch-col { min-width:0; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
+.ch-col>.ak-nothing { grid-row:1/-1; align-self:center; justify-self:center }
+.ch-thread { box-shadow:inset 1px 0 0 var(--hl) }
+.ch-thread:focus { outline:none }
+
+.ch-head { display:flex; align-items:center; gap:8px; width:100%; max-width:920px; margin:0 auto; padding:12px 20px 11px 28px; box-shadow:inset 0 -1px 0 var(--hl) }
+.ch-title { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:2px }
+.ch-title h1, .ch-title h2 { display:flex; align-items:center; gap:6px; max-width:100%; font-size:20px; font-weight:700; line-height:1.25 }
+.ch-title h1>span:not(.vh) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ch-title h1 svg { color:var(--t2) }
+.ch-title>p { font-size:13px; color:var(--t2) }
+.ch-title .ak-bone { height:13px; margin:5px 0 }
+.hxp .ch-people { display:inline-flex; align-items:center; gap:8px; height:24px; margin-left:-4px; padding:0 8px 0 4px; border:0; border-radius:12px; background:none; color:var(--t2); font-size:13px; cursor:pointer }
+.hxp .ch-people:hover, .hxp .ch-people[aria-expanded=true] { background:rgba(235,235,245,.08); color:#fff }
+.ch-faces { display:flex }
+.ch-faces .ak-face { width:20px; height:20px; font-size:8px; box-shadow:0 0 0 2px #111214 }
+.ch-faces .ak-face+.ak-face { margin-left:-5px }
+.hxp .ch-pins { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--t2); font-size:13px; font-variant-numeric:tabular-nums; cursor:pointer }
+.hxp .ch-pins:hover, .hxp .ch-pins[aria-expanded=true] { background:rgba(235,235,245,.10); color:#fff }
+.ch-who { padding:8px; display:flex; flex-direction:column; gap:8px; outline:none }
+.ch-who ul { list-style:none; margin:0; padding:0 }
+.ch-who li { display:flex; align-items:center; gap:10px; min-height:36px; padding:0 6px; font-size:14px }
+.ch-pinlist { padding:6px; display:flex; flex-direction:column; gap:2px }
+.ch-pinlist .mi-tx b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:400; overflow-wrap:anywhere }
+
+.ch-body { position:relative; min-height:0; min-width:0 }
+.ch-scroll { height:100%; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+.ch-scroll:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
+.ch-list { display:flex; flex-direction:column; justify-content:flex-end; min-height:100%; width:100%; max-width:920px; margin:0 auto; padding:8px 16px 12px }
+.ch-list>* { flex:none }
+.ch-list>:is(.ak-nothing,.ak-trouble) { margin:auto }
+.ch-end { position:absolute; left:50%; bottom:10px; z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--g3); color:#fff; box-shadow:0 0 0 1px var(--hl),0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ak-fade .18s ease-out }
+.ch-end:hover { background:var(--g4) }
+.ch-more { display:flex; flex-direction:column; align-items:center; gap:6px; padding:4px 0 8px }
+.ch-more p { font-size:13px; color:var(--t2) }
+.ch-day { display:flex; align-items:center; gap:12px; margin:14px 12px 4px; font-size:12px; font-weight:600; color:var(--t2) }
+.ch-day::before, .ch-day::after { content:""; flex:1; border-top:1px solid var(--hl) }
+.ch-count { display:flex; align-items:center; gap:10px; margin:8px 12px 2px; font-size:12px; color:var(--t2) }
+.ch-count::after { content:""; flex:1; border-top:1px solid var(--hl) }
+
+/* a post */
+.cm { position:relative; display:grid; grid-template-columns:32px minmax(0,1fr); gap:12px; padding:7px 12px; border-radius:12px }
+.cm.joined { padding-top:1px; padding-bottom:2px }
+.cm:hover, .cm:focus-within { background:rgba(235,235,245,.035) }
+.cm.flash { animation:ch-flash 1.8s ease-out }
+.cm-gutter>.ak-face { margin-top:2px }
+.cm-gutter time { display:block; width:40px; margin-left:-6px; font-size:10px; line-height:22px; text-align:center; white-space:nowrap; color:var(--t3); opacity:0 }
+.cm:hover>.cm-gutter time, .cm:focus-within>.cm-gutter time { opacity:1 }
+.cm-main { min-width:0; display:flex; flex-direction:column; align-items:flex-start }
+.cm-who { display:flex; align-items:baseline; flex-wrap:wrap; gap:0 8px; padding-right:72px; line-height:1.35 }
+.cm-who b { font-size:14px; font-weight:600 }
+.cm-who time { font-size:12px; color:var(--t3) }
+.cm-pinned { display:inline-flex; align-items:center; gap:3px; align-self:center; font-size:12px; color:var(--t2) }
+.cm-text { max-width:72ch; font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere }
+.cm.joined .cm-text { padding-right:72px }
+.cm-at { font-weight:600; background:rgba(235,235,245,.12); border-radius:5px; padding:0 3px }
+.cm-main>.ag-answer { width:100%; max-width:640px; gap:10px; padding-top:2px }
+.cm-tools { position:absolute; top:2px; right:6px; display:flex; gap:1px; border-radius:9px; background:var(--g3); box-shadow:0 0 0 1px var(--hl); opacity:0; pointer-events:none }
+.cm-tools .ak-ib { width:30px; height:28px }
+.cm:hover>.cm-tools, .cm-tools:focus-within, .cm-tools:has([aria-expanded=true]) { opacity:1; pointer-events:auto }
+/* the answer under its question: a reply, set in on a line of its own */
+.cm-answer { align-self:stretch; margin-top:8px; }
+.cm-answer>.cm { grid-template-columns:24px minmax(0,1fr); gap:10px; padding:2px 0 2px 2px; background:none }
+.cm-answer>.cm>.cm-gutter>.ak-face { width:24px; height:24px; border-radius:6px; margin-top:0 }
+.cm-answer>.cm>.cm-gutter>.ak-face svg { width:13px; height:13px }
+.cm-answer>.cm>.cm-tools { top:-2px; right:-4px }
+.hxp .cm-replies { display:inline-flex; align-items:center; gap:6px; height:28px; margin:4px 0 0 -8px; padding:0 10px 0 8px; border:0; border-radius:14px; background:none; color:#fff; font-size:13px; font-weight:600; cursor:pointer }
+.hxp .cm-replies:hover, .hxp .cm-replies[aria-expanded=true] { background:rgba(235,235,245,.10) }
+.cm-replies svg { color:var(--t2) }
+
+/* a shared document */
+.cm-doc { width:100%; max-width:520px; margin-top:6px; border-radius:14px; background:var(--g2) }
+.cd-head { display:flex; align-items:center; gap:12px; padding:14px 16px 0 }
+.cd-tile { flex:none; width:40px; height:40px; display:grid; place-items:center; border-radius:10px; background:var(--g3); color:rgba(235,235,245,.85) }
+.cd-tx { min-width:0; display:flex; flex-direction:column; line-height:1.35 }
+.cd-tx b { font-size:15px; font-weight:600; overflow-wrap:anywhere }
+.cd-tx small { font-size:13px; color:var(--t2) }
+.cd-note { margin:10px 16px 0 !important; font-size:14px; overflow-wrap:anywhere }
+.cd-when { margin:8px 16px 0 !important; font-size:12px; color:var(--t2) }
+.cm-doc>:last-child { padding-bottom:14px }
+.cm-doc>.cd-when:last-child { padding-bottom:0; margin-bottom:14px !important }
+.cd-acts { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:12px 16px 0 }
+.cd-state { margin:14px 16px 0; padding-top:12px; border-top:1px solid var(--hl); display:flex; flex-direction:column; gap:6px }
+.cm-doc>.cd-state:last-child { padding-bottom:14px }
+.cd-word { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; font-size:14px; font-weight:600 }
+.cd-word small { font-size:12px; font-weight:400; color:var(--t2) }
+.cd-said { font-size:14px; color:var(--t2); padding-left:24px; overflow-wrap:anywhere }
+.cd-decide { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; margin-top:4px }
+.cd-decide p { flex:1 1 160px; font-size:13px; color:var(--t2) }
+.ak-sheet.xl .ak-sb>.pv { flex:1 1 0; height:auto }
+.ak-sheet.xl .ak-sh .ak-dl { margin-top:-3px }
+
+/* on its way */
+.cm-sending, .cm-answering { display:flex; align-items:center; gap:7px; margin-top:4px; font-size:13px; color:var(--t2) }
+.cm-answering { gap:4px; margin-top:8px }
+.cm-answering>.ak-face { margin-right:6px }
+.cm-answering>i { width:4px; height:4px; border-radius:50%; background:currentColor; animation:ch-dot 1.2s ease-in-out infinite }
+.cm-answering>i:first-of-type { margin-left:3px }
+.cm-answering>i:nth-of-type(2) { animation-delay:.2s }
+.cm-answering>i:nth-of-type(3) { animation-delay:.4s }
+.ch-list>.cm-answering { margin-left:56px }
+.cm-failed { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin-top:6px }
+.ch-list>.cm-failed { margin-left:56px }
+
+.ch-bones { display:flex; flex-direction:column; gap:22px; padding:12px }
+.ch-bones>div { display:flex; gap:12px }
+.ch-bones>div>i { width:32px; height:32px; border-radius:50%; flex:none }
+.ch-bones span { flex:1; display:flex; flex-direction:column; gap:9px; padding-top:4px }
+.ch-bones i { display:block; height:11px; border-radius:6px; background:var(--g3); animation:hx-pulse 1.4s ease-in-out infinite }
+
+/* the box */
+.cc { position:relative; width:100%; max-width:920px; margin:0 auto; padding:4px 24px 18px }
+.cc-box { display:flex; align-items:flex-end; gap:4px; padding:6px; border-radius:24px; background:var(--g3); cursor:text }
+.cc-box:has(textarea:focus-visible) { box-shadow:0 0 0 2px rgba(235,235,245,.5) }
+.cc-box .ak-ib { width:36px; height:36px; border-radius:50% }
+.cc-box textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:inherit; font-size:15px; line-height:22px; scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
+.agv .cc-box textarea:focus-visible { outline:none }
+.cc-box textarea::placeholder { color:rgba(235,235,245,.6) }
+.cc-send { flex:none; width:36px; height:36px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:var(--g4); color:var(--t3); cursor:default; transition:background-color .15s ease-out,color .15s ease-out }
+.cc-send.on { background:#fff; color:#000; cursor:pointer }
+.cc-send.on:hover { background:#e5e5ea }
+.cc-at { position:absolute; left:24px; bottom:100%; z-index:4; width:min(340px,calc(100% - 48px)); max-height:264px; overflow:auto; padding:6px; border-radius:12px; background:var(--g3); box-shadow:0 0 0 1px var(--hl),0 12px 32px rgba(0,0,0,.45); animation:ak-in .14s var(--ease) }
+.cc-at .ak-mi { min-height:40px }
+
+/* sheets: the name, and who is in it */
+.ch-name { position:relative; display:block }
+.ch-name svg { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:var(--t2); pointer-events:none }
+.hxp .ch-name .ak-input { padding-left:34px }
+.ch-pick { list-style:none; margin:4px 0 0; padding:4px; border-radius:12px; background:var(--g3); max-height:240px; overflow:auto }
+.ch-pick button { display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:0 10px; border:0; border-radius:8px; background:none; color:#fff; font-size:14px; text-align:left; cursor:pointer }
+.ch-pick button:hover { background:var(--g4) }
+.ch-pick button span:not(.ak-face) { flex:1; min-width:0; overflow-wrap:anywhere }
+.ch-pick button i { flex:none; width:20px; height:20px; display:grid; place-items:center; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--t3) }
+.ch-pick button[aria-checked=true] i { background:#fff; color:#000; box-shadow:none }
+.ch-docpick .ak-choose { justify-content:space-between }
+
+@keyframes ch-flash { 0%, 40% { background:rgba(235,235,245,.14) } }
+@keyframes ch-dot { 0%, 80%, 100% { opacity:.25 } 40% { opacity:1 } }
+
+@media (max-width:980px) {
+  .agv.chan .ch-thread { box-shadow:none }
+}
+@media (max-width:760px) {
+  /* The posts scroll between the toolbar and the box, which stays above the tab bar. */
+  .hx.ag.win:has(.agv.chan) { display:flex; flex-direction:column; height:100dvh; overflow:hidden }
+  .hx.ag:has(.agv.chan) .hmain { flex:1 1 0; min-height:0; display:grid; grid-template-rows:52px minmax(0,1fr) }
+  .hx.ag:has(.agv.chan) .tabbar { position:static; flex:none }
+  .hx.ag .ed-view:has(>.agv.chan) { display:flex; flex-direction:column; min-height:0; overflow:hidden }
+  .agv.chan { display:grid; flex:1 1 0; height:auto }
+  .ch-head { padding:8px 8px 8px 12px; gap:4px }
+  .ch-back { margin-left:-6px }
+  .ch-title h1, .ch-title h2 { font-size:18px }
+  .hxp .ch-people { height:28px }
+  .hxp .ch-pins { height:44px; min-width:44px }
+  .ch-list { padding:8px 4px 10px }
+  .ch-day { margin-inline:12px }
+  .cm { gap:10px; padding-inline:12px }
+  .cm-who { padding-right:44px }
+  .cm.joined .cm-text { padding-right:44px }
+  /* no pointer to point with: the dots are always there, quietly */
+  .cm>.cm-tools { opacity:1; pointer-events:auto; background:none; box-shadow:none; top:-6px; right:0 }
+  .cm.joined>.cm-tools { top:-12px }
+  .cm-tools .cm-reply { display:none }
+  .cm-tools .ak-ib { width:44px; height:44px; color:var(--t3) }
+  .cm-answer>.cm>.cm-tools { top:-10px; right:-10px }
+  .hxp .cm-replies { height:44px; margin-top:0 }
+  .cc { padding:4px 12px 8px }
+  .cc-box { border-radius:28px }
+  .cc-box .ak-ib, .cc-send { width:44px; height:44px }
+  .cc-box textarea { min-height:44px; padding:11px 4px; font-size:16px }
+  .cc-at { left:12px; width:calc(100% - 24px) }
+  .cc-at .ak-mi { min-height:48px }
+  .ch-end { width:44px; height:44px; margin-left:-22px }
+  .ch-pick button { min-height:48px; font-size:16px }
+  .hxp .cd-decide .ak-btn { flex:1 1 0 }
+  .cd-decide p { flex-basis:100% }
+}
+@media (prefers-reduced-motion:reduce) {
+  .cm.flash, .ch-end, .cc-at, .ch-bones i, .cm-answering>i { animation:none }
+  .cm.flash { background:rgba(235,235,245,.08) }
+}

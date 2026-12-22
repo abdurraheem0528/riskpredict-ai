@@ -238,7 +238,8 @@ function WatchNow({ t }: { t: Task }) {
       <LimitScale value={now} limit={limit} hours={hours} name={name} />
       <p className="wn-say">
         {now == null ? 'No value yet.'
-          : hours ? (w.above ? 'It has been quiet for longer than your limit.' : 'It is updating as usual.')
+          // A source's last update and the limit are all that is known: not whether it will update again.
+          : hours ? `It last updated ${now < 1 ? 'within the hour' : `${hoursText(now)} ago`}. Your limit is ${hoursText(limit)}.`
             : w.above ? <><Level score={now} size={16} /><span>{levelWord(now)}, over your limit of {limit}.</span></>
               : `${Math.max(1, Math.round(limit - now))} below your limit.`}
       </p>

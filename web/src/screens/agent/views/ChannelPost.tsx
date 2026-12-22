@@ -1,0 +1,186 @@
+// What a channel is made of: a post with the person's name, the Agent's answer marked as RiskPredict with its
+// cards, a shared document with its approval, and a post that is still on its way.
+import { useRef, useState, type ReactNode } from 'react';
+import { useSession } from '../../../app/Session';
+import { useQueryClient } from '@tanstack/react-query';
+import { DownloadButton } from '../../../assistant/agent-cards';
+import { CardView } from '../../../assistant/cards';
+import { ReplyText } from '../../../assistant/text';
+import { agentKeys, postDocumentPath, useChannelActions, type Doc, type Person, type Post } from '../api';
+import { asksAgent, type Outgoing } from './channelData';
+import { AgentFace, Btn, Face, Field, FormError, MenuButton, Sheet, Spin, Sym, useGrow, type MenuItem } from './kit';
+import { Preview } from './Preview';
+import { clock, inSentence, theKind, when } from './words';
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** A person's words, with "@RiskPredict" and the names of the people here set apart. */
+function Said({ text, people }: { text: string; people: Person[] }) {
+  const names = ['RiskPredict', ...people.map((p) => p.name)].sort((a, b) => b.length - a.length).map(escape);
+  const parts = text.split(new RegExp(`(@(?:${names.join('|')})(?!\\w))`, 'i'));
+  return <p className="cm-text">{parts.map((part, i) => (i % 2 ? <b key={i} className="cm-at">{part}</b> : part))}</p>;
+}
+
+const Time = ({ iso }: { iso: string }) => <time dateTime={iso} title={when(iso)}>{clock(iso)}</time>;
+
+export type PostActions = { reply?: (p: Post) => void; pin: (p: Post) => void; remove: (p: Post) => void; copy: (p: Post) => void };
+
+function Tools({ p, can, who }: { p: Post; can: PostActions; who: string }) {
+  const { user } = useSession();
+  const items: MenuItem[] = [
+    ...(can.reply ? [{ label: 'Reply in thread', icon: 'reply' as const, run: () => can.reply!(p) }] : []),
+    { label: p.pinned ? 'Unpin from channel' : 'Pin to channel', icon: 'pin', run: () => can.pin(p) },
+    ...(p.body ? [{ label: 'Copy text', icon: 'copy' as const, run: () => can.copy(p) }] : []),
+    // Their own post, or the Agent's answer to it (the server's rule).
+    ...(p.author.id === user.id ? [{ label: 'Delete', icon: 'trash' as const, line: true, run: () => can.remove(p) }] : []),
+  ];
+  return (
+    <div className="cm-tools">
+      {can.reply && <button type="button" className="ak-ib cm-reply" aria-label={`Reply to ${who}`} title="Reply in thread" onClick={() => can.reply!(p)}><Sym name="reply" size={17} /></button>}
+      <MenuButton label={`More for ${who}’s post at ${clock(p.created_at)}`} items={items} />
+    </div>
+  );
+}
+
+/** One row: who and when, then what they said. `joined` follows the same person a moment later. */
+function Row({ id, face, name, time, joined, pinned, agent, label, children, tools }: {
+  id?: string; face: ReactNode; name: string; time: string; joined?: boolean; pinned?: boolean; agent?: boolean; label: string; children: ReactNode; tools?: ReactNode;
+}) {
+  return (
+    <article className={`cm${joined ? ' joined' : ''}${agent ? ' agent' : ''}`} data-post={id} aria-label={label}>
+      <div className="cm-gutter">{joined ? <Time iso={time} /> : face}</div>
+      <div className="cm-main">
+        {joined ? <span className="vh">{name}</span> : (
+          <p className="cm-who"><b>{name}</b><Time iso={time} />{pinned && <span className="cm-pinned"><Sym name="pin" size={12} />Pinned</span>}</p>
+        )}
+        {children}
+      </div>
+      {tools}
+    </article>
+  );
+}
+
+export function PostRow({ p, joined, people, can, channel, children }: {
+  p: Post; joined?: boolean; people: Person[]; can: PostActions; channel: string; children?: ReactNode;
+}) {
+  const name = p.from_agent ? 'RiskPredict' : p.author.name;
+  return (
+    <Row id={p.id} agent={p.from_agent} joined={joined} pinned={p.pinned} time={p.created_at} name={name} label={`${name}, ${clock(p.created_at)}`}
+      face={p.from_agent ? <AgentFace /> : <Face name={p.author.name} />} tools={<Tools p={p} can={can} who={name} />}>
+      {p.from_agent ? (
+        <div className="ag-answer">
+          <ReplyText text={p.body} />
+          {p.cards.map((c, i) => <CardView key={i} card={c} />)}
+        </div>
+      ) : p.body ? <Said text={p.body} people={people} /> : null}
+      {p.document && <DocCard p={p} channel={channel} />}
+      {children}
+    </Row>
+  );
+}
+
+// --- a shared document ---------------------------------------------------------------------------------------
+
+type Shown = Pick<Doc, 'kind' | 'title' | 'summary' | 'note' | 'as_of' | 'formats'>;
+function DocHead({ d }: { d: Shown }) {
+  return <>
+    <div className="cd-head">
+      <span className="cd-tile"><Sym name={d.kind} size={20} /></span>
+      <span className="cd-tx"><b>{d.title}</b><small>{d.summary}</small></span>
+    </div>
+    {d.note && <p className="cd-note">{d.note}</p>}
+    <p className="cd-when">Data from {inSentence(when(d.as_of))}</p>
+  </>;
+}
+
+function DocCard({ p, channel }: { p: Post; channel: string }) {
+  const { workspace } = useSession();
+  const ws = workspace.id;
+  const d = p.document!;
+  const a = p.approval;
+  const [open, setOpen] = useState(false);
+  const [back, setBack] = useState(false);
+  const [note, setNote] = useState('');
+  const area = useRef<HTMLTextAreaElement>(null);
+  useGrow(area, note);
+  const qc = useQueryClient();
+  const { decide } = useChannelActions(ws);
+  const send = (decision: 'approved' | 'returned') => decide.mutate(
+    { id: channel, postId: p.id, decision, ...(decision === 'returned' && note.trim() ? { note: note.trim() } : {}) },
+    { onSuccess: () => setBack(false), onError: () => void qc.invalidateQueries({ queryKey: agentKeys.channel(ws, channel) }) },
+  );
+  const path = d.formats.includes('pdf') ? postDocumentPath(channel, p.id, 'pdf') : null;
+  const download = <span className="ak-dl"><DownloadButton formats={d.formats} path={(f) => postDocumentPath(channel, p.id, f)} /></span>;
+  const state = !a ? null : a.status === 'approved' ? { icon: 'check' as const, text: `Approved by ${a.approver.name}` }
+    : a.status === 'returned' ? { icon: 'reply' as const, text: `Sent back by ${a.approver.name}` }
+      : { icon: 'history' as const, text: `Waiting for ${a.approver.name}` };
+  return (
+    <div className="cm-doc" role="group" aria-label={`Document: ${d.title}`}>
+      <DocHead d={d} />
+      <div className="cd-acts">
+        <Btn onClick={() => setOpen(true)}>Open preview</Btn>
+        {download}
+      </div>
+      {a && state && (
+        <div className="cd-state">
+          <p className="cd-word" role="status"><Sym name={state.icon} size={16} pen={2} />{state.text}
+            {a.decided_at && <small>{when(a.decided_at)}</small>}</p>
+          {a.note && <p className="cd-said">“{a.note}”</p>}
+          {a.can_decide && (
+            <div className="cd-decide">
+              <p>{p.mine ? 'You asked for your own approval.' : `${p.author.name} asks you to approve it.`}</p>
+              <Btn disabled={decide.isPending} onClick={() => setBack(true)}>Send back</Btn>
+              <Btn pri busy={decide.isPending && !back} onClick={() => send('approved')}>Approve</Btn>
+            </div>
+          )}
+          {decide.isError && !back && <FormError error={decide.error} />}
+        </div>
+      )}
+      {open && (
+        <Sheet size="xl" bare title={d.title} sub={`Data from ${inSentence(when(d.as_of))}`} onClose={() => setOpen(false)} tools={download}>
+          <Preview ws={ws} path={path} title={d.title} wait={`Opening ${theKind(d.kind)}`} off={download} />
+        </Sheet>
+      )}
+      {back && (
+        <Sheet size="s" title="Send it back?" sub={`${p.author.name} sees that you sent “${d.title}” back.`} busy={decide.isPending} onClose={() => setBack(false)}
+          foot={<><Btn onClick={() => setBack(false)} disabled={decide.isPending}>Cancel</Btn><Btn pri busy={decide.isPending} onClick={() => send('returned')}>Send back</Btn></>}>
+          <Field label="Note (optional)">{(f) => <textarea {...f} ref={area} data-first className="ak-input" rows={3} maxLength={500} placeholder="Say what should change" value={note} onChange={(e) => setNote(e.target.value)} />}</Field>
+          {decide.isError && !decide.isPending && <FormError error={decide.error} />}
+        </Sheet>
+      )}
+    </div>
+  );
+}
+
+// --- on its way ----------------------------------------------------------------------------------------------
+
+export const Answering = () => (
+  <div className="cm-answering" role="status">
+    <AgentFace small /><span>RiskPredict is answering</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
+  </div>
+);
+
+export function Failed({ o, onRetry, onDiscard }: { o: Outgoing; onRetry: () => void; onDiscard: () => void }) {
+  return (
+    <div className="cm-failed">
+      <FormError error={o.error} />
+      <div className="ak-acts"><Btn onClick={onRetry}>Try again</Btn><Btn className="txt" onClick={onDiscard}>Discard</Btn></div>
+    </div>
+  );
+}
+
+export function OutgoingRow({ o, me, people, onRetry, onDiscard }: { o: Outgoing; me: string; people: Person[]; onRetry: () => void; onDiscard: () => void }) {
+  const at = new Date(o.at).toISOString();
+  return (
+    <Row id={o.key} name={me} time={at} face={<Face name={me} />} label={`${me}, ${o.error ? 'not sent' : 'sending'}`}>
+      {o.body && <Said text={o.body.trim()} people={people} />}
+      {o.doc && (
+        <div className="cm-doc">
+          <DocHead d={o.doc} />
+          {o.approver && <div className="cd-state"><p className="cd-word"><Sym name="history" size={16} pen={2} />Waiting for {o.approver.name}</p></div>}
+        </div>
+      )}
+      {o.error ? <Failed o={o} onRetry={onRetry} onDiscard={onDiscard} />
+        : asksAgent(o.body) ? <Answering /> : <p className="cm-sending" role="status"><Spin size={11} />Sending</p>}
+    </Row>
+  );
+}
