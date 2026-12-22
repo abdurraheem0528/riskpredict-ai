@@ -117,6 +117,15 @@ describe('the conversation and its box', () => {
     vi.unstubAllGlobals();
   });
 
+  it('shows each step as it happens, then the answer and its card', async () => {
+    await boot('/agent', { pace: 400 });
+    await userEvent.type(box(), 'Make a board deck{Enter}');
+    expect(await screen.findByText('Checking your open risks')).toBeInTheDocument();
+    expect(await screen.findByText('Making the board deck')).toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: 'Document: Board risk update' })).toBeInTheDocument();
+    expect(screen.queryByText('Making the board deck')).toBeNull();
+  });
+
   it('stops without asking the question a second time', async () => {
     await boot('/agent', { pace: 3000 });
     const asked = watch('/assistant/messages/stream');
