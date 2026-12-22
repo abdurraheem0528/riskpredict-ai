@@ -56,7 +56,7 @@ def build(conn, ws: dict, snap: dict, about: dict | None, now: datetime, tz) -> 
         snap["more"]["evidence"] = base._evidence(conn, ws["id"], listed)
     elif kind == ABOUT_RISK:
         _playbook(conn, ws, snap, every, profiles, about)
-        snap["more"]["evidence"] = base._evidence(conn, ws["id"], [snap["risk"]["id"]])
+        snap["more"]["evidence"] = base._evidence(conn, ws["id"], [r["id"] for r in snap["risks"]])
     elif kind == ABOUT_SUPPLIERS:
         _comparison(snap, profiles, about)
 
@@ -254,8 +254,6 @@ def _story_of(conn, every: dict, ws: dict, about: dict | None) -> int:
     """Which of the open stories the playbook is for: the one it is about, else the highest."""
     rows = every["rows"]
     if not about:
-        if not rows:
-            raise _cannot("There is no open risk to write a playbook for.")
         return 0
     at = next((i for i, r in enumerate(rows) if r["place_key"] == about.get("key")), None)
     if at is not None:
@@ -277,6 +275,10 @@ def _story_of(conn, every: dict, ws: dict, about: dict | None) -> int:
 
 
 def _playbook(conn, ws: dict, snap: dict, every: dict, profiles: list[dict], about: dict | None) -> None:
+    if not about and not every["rows"]:  # nothing to respond to: the file says so
+        snap |= {"risk": None, "risks": [], "hit": [], "also_hit": [], "story_steps": [], "ai_worded": False,
+                 "alternatives": [], "people": people(conn, ws["id"])}
+        return
     at = _story_of(conn, every, ws, about)
     row, risk = every["rows"][at], snap["risks"][at]
     key = row["place_key"]
@@ -316,10 +318,10 @@ def _comparison(snap: dict, profiles: list[dict], about: dict | None) -> None:
         if not FEWEST_COMPARED <= len(asked) <= MOST_COMPARED:
             raise _cannot(f"A comparison takes {FEWEST_COMPARED} to {MOST_COMPARED} suppliers.")
         chosen = [by_id[i] for i in asked]
+    elif len(profiles) < FEWEST_COMPARED:  # nothing to set side by side: the workbook says so
+        snap["compared"] = profiles
+        return
     else:
-        if len(profiles) < FEWEST_COMPARED:
-            have = "you have one" if profiles else "you have none yet"
-            raise _cannot(f"A comparison takes two suppliers or more, and {have}. Add suppliers under Sources first.")
         ranked = sorted(profiles, key=lambda s: (-(s["score"] or 0), -(s["share"] or 0), s["name"].casefold()))
         exposed = sum(1 for s in ranked if s["risks"])
         chosen = ranked[: max(FEWEST_COMPARED, min(exposed, USUALLY_COMPARED))]
@@ -334,9 +336,13 @@ def summary(snap: dict) -> str:
     kind, totals = snap["kind"], snap["supplier_totals"]
     if kind == ABOUT_RISK:
         risk = snap["risk"]
+        if not risk:
+            return "There is no open risk to write a playbook for"
         return f"{risk['name']}, score {naming.score_text(risk['score'])} ({names.LEVEL_NAMES[risk['level']]})"
     if kind == ABOUT_SUPPLIERS:
         chosen = [s["name"] for s in snap["compared"]]
+        if len(chosen) < FEWEST_COMPARED:
+            return f"A comparison takes two suppliers or more, and you have {'one' if chosen else 'none yet'}"
         return f"{names.join_words(chosen)} side by side" if len(chosen) <= 3 else f"{len(chosen)} suppliers side by side"
     if not totals["suppliers"]:
         return "No suppliers have been added yet"

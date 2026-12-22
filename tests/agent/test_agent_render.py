@@ -164,7 +164,10 @@ def test_a_company_with_nothing_yet(client, owner_db, settings):
     lines = {kind: snapshot.summary(s) for kind, s in snaps.items()}
     assert lines == {"executive_brief": "No open risks", "board_deck": "No open risks", "risk_register": "No open risks", "mitigation_plan": "No open risks",
                      "supplier_report": "No suppliers have been added yet", "compliance_report": "No regulations are tracked yet",
-                     "scenario_report": "No scenarios have been run yet"}  # fmt: skip
+                     "scenario_report": "No scenarios have been run yet",
+                     "continuity_plan": "No suppliers have been added yet", "financial_exposure": "No suppliers have been added yet",
+                     "incident_playbook": "There is no open risk to write a playbook for",
+                     "supplier_comparison": "A comparison takes two suppliers or more, and you have none yet"}  # fmt: skip
     assert snaps["compliance_report"]["compliance"]["index"] is None and snaps["board_deck"]["changes"] is None
     assert "No regulations are tracked yet" in text_of(render.render(snaps["compliance_report"], "docx"), "docx")
     assert "Add your suppliers" in text_of(render.render(snaps["executive_brief"], "pdf"), "pdf")

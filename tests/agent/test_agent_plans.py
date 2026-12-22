@@ -108,17 +108,17 @@ def test_view_only_can_make_them(client, owner_db, world):
 def test_a_playbook_keeps_its_last_version_when_the_risk_has_closed(client, owner_db, world):
     top = client.get("/v1/risks?group=story&category=logistics,sanctions,trade_policy", headers=hdr(world)).json()["items"]
     doc = make(client, world, kind="incident_playbook", about={"risk_id": top[-1]["id"]})
-    assert top[-1]["score"] <= top[0]["score"] and doc["title"].startswith("Incident playbook: ")
-    assert client.post(f"{URL}/{doc['id']}/refresh", headers=hdr(world)).json()["title"] == doc["title"]
+    assert top[-1]["score"] <= top[0]["score"] and doc["title"] == "Incident response playbook"
+    assert client.post(f"{URL}/{doc['id']}/refresh", headers=hdr(world)).json()["summary"] == doc["summary"]
     owner_db.execute("UPDATE biz.risks SET status = 'resolved' WHERE workspace_id = %s", (world["workspace_id"],))
     r = client.post(f"{URL}/{doc['id']}/refresh", headers=hdr(world))
     assert r.status_code == 422 and "not open" in r.json()["detail"], r.text
     assert client.get(f"{URL}/{doc['id']}", headers=hdr(world)).json()["version"] == 2
-    none = client.post(URL, json={"kind": "incident_playbook"}, headers=hdr(world))
-    assert none.status_code == 422 and "no open risk" in none.json()["detail"]
-    for kind in ("continuity_plan", "financial_exposure", "supplier_comparison"):
-        if kind != "supplier_comparison":
-            make(client, world, kind=kind)
+    none = make(client, world, kind="incident_playbook")
+    assert none["summary"].startswith("There is no open risk")
+    assert "nothing to write steps for" in pdf_text(download(client, world, none, "pdf"))[1]
+    for kind in ("continuity_plan", "financial_exposure"):
+        make(client, world, kind=kind)
 
 
 def test_about_something_of_another_workspace(client, world):
@@ -137,12 +137,11 @@ def test_with_no_suppliers_and_with_one(client, owner_db, world):
         assert doc["summary"] == "No suppliers have been added yet"
         for fmt in doc["formats"]:
             download(client, empty, doc, fmt)
-    r = client.post(URL, json={"kind": "supplier_comparison"}, headers=hdr(empty))
-    assert r.status_code == 422 and "you have none yet" in r.json()["detail"]
+    doc = make(client, empty, kind="supplier_comparison")
+    assert "you have none yet" in doc["summary"] and "two suppliers or more" in cells(book(client, empty, doc)["Side by side"])
     assert make(client, world, kind="continuity_plan")["summary"].startswith("1 supplier,")
     assert "No second source in your list" in pdf_text(download(client, world, make(client, world, kind="continuity_plan"), "pdf"))[1]
-    r = client.post(URL, json={"kind": "supplier_comparison"}, headers=hdr(world))
-    assert r.status_code == 422 and "you have one" in r.json()["detail"]
+    assert "you have one" in make(client, world, kind="supplier_comparison")["summary"]
 
 
 def _twelve(owner_db, ws: str, how_many: int = 11) -> None:
