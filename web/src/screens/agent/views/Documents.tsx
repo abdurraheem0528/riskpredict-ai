@@ -10,6 +10,7 @@ import { Link, navigate, useLocation } from '../../../lib/router';
 import { documentPath, useDocument, useDocumentActions, useDocuments, type Doc, type DocKind } from '../api';
 import { Btn, Choose, Confirm, Field, FormError, MenuButton, Nothing, Sheet, SkeletonRows, Spin, Sym, Trouble, scrollerOf, useGrow, useWide, type MenuItem } from './kit';
 import { Preview } from './Preview';
+import { SheetPreview } from './SheetPreview';
 import { ShareSheet } from './Share';
 import { ABOUT, KINDS, ORIGIN, inSentence, theKind, when } from './words';
 import './documents.css';
@@ -170,6 +171,7 @@ function Panel({ ws, id, version, base, wide, listed, onDelete }: { ws: string; 
       </p>
     </header>
     <Preview ws={ws} path={d.formats.includes('pdf') ? documentPath(id, 'pdf', old ?? d.version) : null} title={d.title} busy={updating}
+      instead={d.formats.includes('xlsx') ? <SheetPreview ws={ws} id={id} version={old ?? d.version} /> : undefined}
       wait={updating ? `Updating ${theKind(d.kind)} with today’s data` : 'Opening the document'} />
     {naming && <NameSheet ws={ws} d={d} onClose={() => setNaming(false)} />}
     {sharing && <ShareSheet ws={ws} doc={d} onClose={() => setSharing(false)} />}

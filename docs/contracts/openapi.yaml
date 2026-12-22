@@ -1868,6 +1868,25 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /v1/agent/documents/{document_id}/sheets:
+    get:
+      tags: [agent]
+      operationId: previewAgentSheets
+      summary: A workbook's first sheets as rows of text
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: The sheets
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentSheetPreview"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
   /v1/agent/documents/{document_id}/refresh:
     post:
       tags: [agent]
@@ -4279,6 +4298,20 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/AgentDocument"}}
+    AgentSheetPreview:
+      type: object
+      required: [sheets, more_sheets]
+      properties:
+        sheets:
+          type: array
+          items:
+            type: object
+            required: [name, rows, more_rows]
+            properties:
+              name: {type: string}
+              rows: {type: array, items: {type: array, items: {type: string}}}
+              more_rows: {type: integer, minimum: 0}
+        more_sheets: {type: array, items: {type: string}, description: "Names of the sheets not shown"}
     AgentDocumentInput:
       type: object
       required: [kind]

@@ -1230,6 +1230,23 @@ export interface paths {
         patch: operations["updateAgentDocument"];
         trace?: never;
     };
+    "/v1/agent/documents/{document_id}/sheets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A workbook's first sheets as rows of text */
+        get: operations["previewAgentSheets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent/documents/{document_id}/refresh": {
         parameters: {
             query?: never;
@@ -3108,7 +3125,7 @@ export interface components {
         /** @enum {string} */
         AgentFormat: "pdf" | "docx" | "pptx" | "xlsx" | "csv";
         /** @enum {string} */
-        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report";
+        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report" | "continuity_plan" | "incident_playbook" | "supplier_comparison" | "financial_exposure";
         AgentDocument: {
             /** Format: uuid */
             id: string;
@@ -3142,11 +3159,27 @@ export interface components {
         AgentDocumentList: {
             items: components["schemas"]["AgentDocument"][];
         };
+        AgentSheetPreview: {
+            sheets: {
+                name: string;
+                rows: string[][];
+                more_rows: number;
+            }[];
+            /** @description Names of the sheets not shown */
+            more_sheets: string[];
+        };
         AgentDocumentInput: {
             kind: components["schemas"]["AgentDocumentKind"];
             title?: string | null;
             note?: string;
             timezone?: string;
+            about?: components["schemas"]["AgentAbout"] | null;
+        };
+        /** @description What a document is about: the risk of a playbook (default: the highest), or the suppliers of a comparison (default: the most exposed) */
+        AgentAbout: {
+            /** Format: uuid */
+            risk_id?: string | null;
+            supplier_ids?: string[] | null;
         };
         AgentDocumentPatch: {
             title?: string;
@@ -5826,6 +5859,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentDocument"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    previewAgentSheets: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The sheets */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentSheetPreview"];
                 };
             };
             401: components["responses"]["Unauthorized"];

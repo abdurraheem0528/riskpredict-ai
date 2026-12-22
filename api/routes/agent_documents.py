@@ -115,6 +115,21 @@ def refresh_document(document_id: UUID, ctx: WsCtx) -> dict:
     return out
 
 
+@router.get("/documents/{document_id}/sheets")
+def preview_sheets(document_id: UUID, ctx: WsCtx, version: Annotated[int | None, Query(ge=1)] = None) -> dict:
+    """A workbook's first sheets as rows, for the preview."""
+    with ctx.tx() as conn:
+        found = documents.load(conn, document_id, version)
+    if found is None:
+        raise not_found("document not found")
+    data = found[1]
+    if "xlsx" not in render.formats(data):
+        raise invalid([{"field": "/document_id", "message": "this document has no sheets"}])
+    from api.agent.render import tables
+
+    return tables.preview(data)
+
+
 @router.get("/documents/{document_id}/download")
 def download_document(document_id: UUID, ctx: WsCtx, format: Format,
                       version: Annotated[int | None, Query(ge=1)] = None) -> Response:  # fmt: skip
