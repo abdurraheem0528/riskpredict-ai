@@ -23,6 +23,7 @@ from api.agent import changes, look, naming
 from api.assistant import names
 from api.core import engine as engine_iface
 from api.core import serialize as ser
+from api.core.errors import Problem
 
 
 class Kind(NamedTuple):
@@ -56,6 +57,8 @@ KINDS: dict[str, Kind] = {
                                 "Two to eight suppliers side by side, with the riskier value in each row marked", "Supplier comparison"),
     "financial_exposure": Kind("Financial exposure analysis", ("xlsx",),
                                "The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet", "Financial exposure"),
+    "research_report": Kind("Research report", ("pdf", "docx"),
+                            "What an investigation found, with its sources", "Research report"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7
@@ -83,6 +86,11 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
         "timezone": str(tz), "as_of": ser.ts(now), "date": today.isoformat(),
     }  # fmt: skip
     look.apply(snap, look.current(conn, workspace_id))
+    if kind == "research_report":  # written in a conversation (research.py): there is nothing to gather here
+        if not about:
+            raise Problem(422, "validation_failed", "A research report is written by asking. Ask me to look into something.")
+        snap["research"] = about
+        return snap
     if kind in plans.KINDS:  # the continuity plan and its kin gather their own
         plans.build(conn, ws, snap, about, now, tz)
         if kind == plans.ABOUT_RISK and title == KINDS[kind].title:  # named for its risk, unless the person named it
@@ -568,6 +576,10 @@ def summary(snapshot: dict) -> str:
     from api.agent import plans
 
     kind = snapshot["kind"]
+    if kind == "research_report":
+        from api.agent import research
+
+        return research.summary(snapshot["research"])
     if kind == "compliance_report":
         c = snapshot["compliance"]
         if not c["regulations"] and not c["tasks"]:

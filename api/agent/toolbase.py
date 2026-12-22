@@ -38,6 +38,7 @@ class Asking:
     timezone: str = "UTC"
     unsourced: Callable[[str], list[str]] = lambda text: []  # the numbers in a text that nothing in this turn gave
     heard: str | None = None  # their latest words, when the turn also read text that is not theirs (a file, a news report)
+    desk: Any = None  # in research: the turn's pages and specialists (api/agent/research.py)
 
     def now(self) -> datetime:
         return datetime.now(ZoneInfo(self.timezone))

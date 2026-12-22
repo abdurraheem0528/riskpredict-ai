@@ -78,6 +78,16 @@ TYPES: dict[str, PartType] = {
     "x_kind": PartType("By kind of risk", add=False),
     "x_deliveries": PartType("Deliveries due", add=False),
     "whatif": PartType("What if", add=False),
+    # The research report's parts (render/research.py).
+    "r_summary": PartType("Summary", add=False),
+    "r_findings": PartType("Key findings", add=False),
+    "r_timeline": PartType("Timeline", add=False),
+    "r_exposure": PartType("Your exposure", add=False),
+    "r_disagree": PartType("Where sources disagree", add=False),
+    "r_reliability": PartType("How reliable the sources are", add=False),
+    "r_actions": PartType("What to do", add=False),
+    "r_open": PartType("Open questions", add=False),
+    "r_sources": PartType("Sources", add=False),
 }  # fmt: skip
 
 # What each kind is made of, for each way it is drawn. The first entry of PRIMARY is what parts are counted in.
@@ -105,9 +115,11 @@ USUAL: dict[tuple[str, str], tuple[str, ...]] = {
 USUAL |= {
     ("sheets", "supplier_comparison"): ("side", "by_supplier", "missing", "about"),
     ("sheets", "financial_exposure"): ("x_summary", "x_supplier", "x_country", "x_kind", "x_deliveries", "whatif", "about"),
+    ("pages", "research_report"): ("r_summary", "r_findings", "r_timeline", "r_exposure", "r_disagree", "r_reliability",
+                                   "r_actions", "r_open", "r_sources"),
 }
 # Kinds whose parts are all their own: only a person's words can be added to them.
-OWN_KINDS = ("continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure")
+OWN_KINDS = ("continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure", "research_report")
 PRIMARY = {"board_deck": "deck", "risk_register": "sheets", "supplier_comparison": "sheets", "financial_exposure": "sheets"}
 # Names a part goes by when it is not the usual one for its kind.
 NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "Summary", ("mitigation_plan", "actions"): "Steps for each risk",
