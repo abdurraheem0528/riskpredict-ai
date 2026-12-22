@@ -6,6 +6,8 @@ import { bezier, reducedMotion } from '../../lib/motion';
 import { useReducedMotion } from './ChatMotion';
 
 const FLY_MS = 460;
+/** How long after an answer the page still makes room for what loads late: a document's picture, what to ask next. */
+const SETTLE_MS = 5000;
 const ease = bezier(0.22, 1, 0.36, 1);
 const end = (el: HTMLElement) => Math.max(0, el.scrollHeight - el.clientHeight);
 export const nearEnd = (el: HTMLElement) => end(el) - el.scrollTop <= 120;
@@ -17,6 +19,7 @@ export function useChatMotion(scroll: RefObject<HTMLDivElement | null>, pending:
   const sent = useRef<HTMLElement | null>(null);
   const streak = useRef({ at: -Infinity, count: 0 });
   const pinned = useRef(true);
+  const came = useRef(-Infinity);
   const frame = useRef(0);
   const reduced = useReducedMotion();
   const [away, setAway] = useState(false);
@@ -48,6 +51,7 @@ export function useChatMotion(scroll: RefObject<HTMLDivElement | null>, pending:
 
   /** Parts that have just come in, one after the other. */
   const arrive = useCallback((parts: HTMLElement[]) => {
+    if (pinned.current) came.current = performance.now();
     if (!reducedMotion()) {
       const s = streak.current;
       const now = performance.now();
@@ -69,6 +73,22 @@ export function useChatMotion(scroll: RefObject<HTMLDivElement | null>, pending:
   }, []);
 
   useLayoutEffect(() => () => cancelAnimationFrame(frame.current), []);
+  // An answer goes on growing after it came. The person's own move ends the following: nothing slides away from a click.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const thread = el?.firstElementChild;
+    if (!el || !thread || typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(() => {
+      if (performance.now() - came.current > SETTLE_MS) return;
+      pinned.current = true;
+      follow();
+    });
+    const own = () => { came.current = -Infinity; };
+    const moves = ['wheel', 'touchmove', 'pointerdown', 'keydown'] as const;
+    watch.observe(thread);
+    for (const m of moves) el.addEventListener(m, own, { passive: true });
+    return () => { watch.disconnect(); for (const m of moves) el.removeEventListener(m, own); };
+  }, [scroll, follow]);
   useLayoutEffect(() => {
     const el = scroll.current;
     const bubble = outgoing.current;
