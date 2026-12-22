@@ -178,7 +178,8 @@ def _done_line(c: dict) -> str:
         t = c["task"]
         if t["state"] == "paused":
             return f"“{t['title']}” is paused."
-        return f"“{t['title']}” is set: {t['summary'][:1].lower()}{t['summary'][1:]}. You will find it in Tasks."
+        now = f" {t['last_result']['headline']}" if t["kind"] == "watch" and t["last_result"] else ""
+        return f"“{t['title']}” is set: {t['summary'][:1].lower()}{t['summary'][1:]}.{now} You will find it in Tasks."
     if c["kind"] == "note":
         return f"I {'removed' if c['removed'] else 'saved'} the note “{c['note']['text']}”."
     return f"Ready for you to confirm below: {c['title']}."

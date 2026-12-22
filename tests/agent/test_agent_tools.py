@@ -136,8 +136,13 @@ def test_watching_a_supplier_by_name(client, team, fake_http):
     assert reply["source"] == "groq" and task["watch"]["target_name"] == "Formosa Microcircuits" and task["watch"]["threshold"] == 30
     assert "Formosa Microcircuits" in result["done"] and "30" in result["done"]
     assert reply["focus"]["entity_ids"] == [str(me["entities"]["Formosa Microcircuits"])]
+    assert task["last_result"] is None and result["done"].endswith("reaches 30. It will appear in Tasks.")
     _, result = do(client, fake_http, me, "watch", args)
     assert "watched already" in result["error"]
+    # Over the limit from the start: said now, not promised for later.
+    reply, result = do(client, fake_http, me, "watch", {**args, "limit": 10}, answer=answer_from("done"))
+    assert "Formosa Microcircuits is already at" in result["done"] and "goes under the limit" in result["done"]
+    assert reply["source"] == "groq" and result["over_the_limit_now"] is True
     # A name that is unknown, or fits two things, is a question and not a guess.
     _, result = do(client, fake_http, me, "watch", {"target": "supplier", "name": "Sunda"})
     assert result["error"] == "there is no supplier called “Sunda” here. There are: Formosa Microcircuits"
