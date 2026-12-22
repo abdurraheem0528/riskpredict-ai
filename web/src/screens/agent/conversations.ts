@@ -13,6 +13,7 @@ import { chatsKey, threadKey } from './chats';
 import { chatTo } from './place';
 
 export const MAX_FILES = 5;
+export const filled = (files: Attachment[]) => files.filter((f) => f.state !== 'failed').length;
 
 export type Attachment = {
   key: string;
@@ -136,7 +137,7 @@ export class Conversations {
   }
   attach(key: string, list: File[]) {
     const now = this.composer(key);
-    const room = MAX_FILES - now.files.length;
+    const room = MAX_FILES - filled(now.files); // a refused file takes no place
     const added = list.slice(0, Math.max(0, room)).map((file) => {
       const say = unreadable(file);
       return { file, chip: { key: `file:${++seq}`, name: file.name, state: say ? 'failed' : 'reading', say: say ?? undefined } satisfies Attachment as Attachment };
@@ -162,9 +163,9 @@ export class Conversations {
     }
     const at = this.whereIs(chip) ?? key;
     const files = this.composer(at).files.map((f) => (f.key === chip ? { ...f, ...patch } : f));
-    const { waiting } = this.composer(at);
+    const { waiting, note } = this.composer(at);
     const settled = files.every((f) => f.state !== 'reading');
-    this.edit(at, { files, waiting: waiting && !settled });
+    this.edit(at, { files, waiting: waiting && !settled, note }); // a finished read does not take the note away
     if (waiting && settled && files.every((f) => f.state === 'ready')) this.send(at);
   }
   /** The box can move with its conversation while a file is being read. */

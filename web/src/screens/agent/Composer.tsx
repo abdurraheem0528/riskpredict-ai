@@ -4,7 +4,7 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Cli
 import { MAX_TEXT } from '../../assistant/api';
 import { KIND_NAME } from '../../assistant/agent-cards';
 import { FILE_TYPES } from './api';
-import { MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
+import { filled, MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
 import { AgentIcon } from './icons';
 import { MenuButton, Popover, useGrow, usePhone } from './views/kit';
 import { ABOUT, aKind, KINDS } from './views/words';
@@ -120,7 +120,7 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
         <div className="ag-line">
           <div ref={plus} className="ag-plus">
             <MenuButton label="Add" className="hib" align="start" wide disabled={blocked} items={[
-              { label: 'Attach files', note: 'PDF, Word, Excel, PowerPoint, CSV or text', icon: 'attach', off: c.files.length >= MAX_FILES, run: () => picker.current?.click() },
+              { label: 'Attach files', note: 'PDF, Word, Excel, PowerPoint, CSV or text', icon: 'attach', off: filled(c.files) >= MAX_FILES, run: () => picker.current?.click() },
               { label: 'Research the web', note: 'Reads several sources and names them', icon: 'globe', checked: c.research, run: () => { talk.edit(chat, { research: !c.research }); input.current?.focus(); } },
               { label: 'Make a document', note: 'A brief, a deck, a register and more', icon: 'documents', line: true, run: () => setKinds(true) },
               { label: 'Schedule a brief', note: 'A new version when you want it', icon: 'calendar', run: () => write(...SCHEDULE) },
@@ -140,8 +140,9 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
               {voice.listening ? <span className="ag-hear" aria-hidden="true"><i /><i /><i /></span> : <AgentIcon name="mic" size={19} />}
             </button>
           )}
-          {busy ? <button type="button" className="ag-send on" aria-label="Stop" title="Stop" onClick={() => talk.stop(chat)}><i className="ag-square" /></button>
-            : <button type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
+          {/* Two keys, so React does not turn the pressed Stop button into Send while the click is still going on. */}
+          {busy ? <button key="stop" type="button" className="ag-send on" aria-label="Stop" title="Stop" onClick={() => talk.stop(chat)}><i className="ag-square" /></button>
+            : <button key="send" type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
         </div>
       </div>
       <p className="ag-under" role="status">{line ?? (voice.listening ? 'Listening. Press Esc when you are done.' : '')}</p>
