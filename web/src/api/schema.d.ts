@@ -1542,6 +1542,23 @@ export interface paths {
         patch: operations["reassignAgentApproval"];
         trace?: never;
     };
+    "/v1/agent/channels/{channel_id}/posts/{post_id}/proposals/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm or dismiss a card on a post in a channel */
+        post: operations["decideAgentPostProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent/channels/{channel_id}/posts/{post_id}/document": {
         parameters: {
             query?: never;
@@ -3083,7 +3100,7 @@ export interface components {
              */
             kind: "proposal";
             /** @enum {string} */
-            action: "risk_status" | "risk_task" | "channel_post";
+            action: "risk_status" | "risk_task" | "channel_post" | "channel_approval" | "channel_scenario" | "company_note";
             /** @enum {string} */
             state: "proposed" | "done" | "dismissed";
             /** @description The change in words, e.g. "Acknowledge Shipping through the Taiwan Strait" */
@@ -3108,6 +3125,8 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
+            /** @description On a card in a channel: who confirmed or dismissed it */
+            by?: string;
         };
         AssistantOpenCard: {
             /**
@@ -3473,6 +3492,8 @@ export interface components {
             document_id?: string | null;
             /** Format: uuid */
             approver_id?: string | null;
+            /** @description The poster's, for dates in what RiskPredict does when asked */
+            timezone?: string;
         };
         AgentPosted: {
             post: components["schemas"]["AgentPost"];
@@ -6639,6 +6660,45 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentApproverInput"];
+            };
+        };
+        responses: {
+            /** @description The post */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPost"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    decideAgentPostProposal: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "confirm" | "dismiss";
+                };
             };
         };
         responses: {

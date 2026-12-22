@@ -2387,6 +2387,32 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
+  /v1/agent/channels/{channel_id}/posts/{post_id}/proposals/{index}:
+    post:
+      tags: [agent]
+      operationId: decideAgentPostProposal
+      summary: Confirm or dismiss a card on a post in a channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: index, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 3}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [decision], properties: {decision: {type: string, enum: [confirm, dismiss]}}}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
   /v1/agent/channels/{channel_id}/posts/{post_id}/document:
     get:
       tags: [agent]
@@ -4245,7 +4271,7 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, risk_task, channel_post]}
+        action: {type: string, enum: [risk_status, risk_task, channel_post, channel_approval, channel_scenario, company_note]}
         state: {type: string, enum: [proposed, done, dismissed]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
@@ -4253,6 +4279,7 @@ components:
         done_label: {type: string, examples: ["Acknowledged", "Task added", "Posted"]}
         link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}], description: "Where to see it once done"}
         payload: {type: object, additionalProperties: true, description: "What the server will carry out (shown for transparency; the stored copy is what counts)"}
+        by: {type: string, description: "On a card in a channel: who confirmed or dismissed it"}
     AssistantOpenCard:
       type: object
       required: [kind, link]
@@ -4588,6 +4615,7 @@ components:
         reply_to: {type: [string, "null"], format: uuid}
         document_id: {type: [string, "null"], format: uuid}
         approver_id: {type: [string, "null"], format: uuid}
+        timezone: {type: string, maxLength: 64, description: "The poster's, for dates in what RiskPredict does when asked"}
     AgentPosted:
       type: object
       required: [post, reply]

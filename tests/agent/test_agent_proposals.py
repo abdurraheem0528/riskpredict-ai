@@ -223,7 +223,7 @@ def test_a_post_that_cannot_be_right_is_never_proposed(client, team, fake_http):
                 say("Which channel do you mean?"))  # fmt: skip
     reply = ask(client, me, "Post it").json()["assistant_message"]
     errors = [i["output"] for i in model.bodies[2]["input"] if i.get("type") == "function_call_output"]
-    for said, got in zip(("There are: #board, #supply-chain", "no source: 4321", "an approval needs a document",
+    for said, got in zip(("There are: #riskpredict-ai, #board, #supply-chain", "no source: 4321", "an approval needs a document",
                           "nobody approves their own document", "Omar Siddiqui is not on #board", "ask what to post"), errors, strict=True):  # fmt: skip
         assert said in got, (said, got)
     assert reply["cards"] == []

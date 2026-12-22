@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useSession } from '../../../app/Session';
 import { useQueryClient } from '@tanstack/react-query';
-import { DownloadButton } from '../../../assistant/agent-cards';
+import { DownloadButton, ProposalCard } from '../../../assistant/agent-cards';
 import { CardView } from '../../../assistant/cards';
 import { Said } from '../../../assistant/say';
 import { agentKeys, postDocumentPath, useChannelActions, type Doc, type Person, type Post } from '../api';
@@ -73,10 +73,12 @@ export function PostRow({ p, joined, people, can, channel, children }: {
       tools={<Tools p={p} can={can} who={name} />}
       body={<>
         {p.from_agent ? (
-          <div className="ag-answer says">
-            <Said text={p.body} />
-            {p.cards.map((c, i) => <CardView key={i} card={c} />)}
-          </div>
+          p.working ? <Answering /> : (
+            <div className="ag-answer says">
+              <Said text={p.body} />
+              {p.cards.map((c, i) => (c.kind === 'proposal' ? <PostProposal key={i} card={c} channel={channel} post={p.id} index={i} /> : <CardView key={i} card={c} />))}
+            </div>
+          )
         ) : p.body ? <Words text={p.body} people={people} /> : null}
         {p.document && <DocCard p={p} channel={channel} people={people} />}
       </>}>
@@ -97,6 +99,17 @@ function DocHead({ d }: { d: Shown }) {
     {d.note && <p className="cd-note">{d.note}</p>}
     <p className="cd-when">Data from {inSentence(when(d.as_of))}</p>
   </>;
+}
+
+/** A change RiskPredict put forward in the channel: whoever has the right role confirms it, and their name stays on it. */
+function PostProposal({ card, channel, post, index }: { card: Extract<Post['cards'][number], { kind: 'proposal' }>; channel: string; post: string; index: number }) {
+  const { workspace } = useSession();
+  const { decideCard } = useChannelActions(workspace.id);
+  return <ProposalCard c={card} decideWith={async (decision) => {
+    const saved = await decideCard.mutateAsync({ id: channel, postId: post, index, decision });
+    const now = saved.cards[index];
+    return now?.kind === 'proposal' ? now : card;
+  }} />;
 }
 
 /** The person asked to approve has gone: whoever may, asks someone else. */
@@ -151,7 +164,7 @@ function DocCard({ p, channel, people }: { p: Post; channel: string; people: Per
           {a.note && <p className="cd-said">“{a.note}”</p>}
           {a.can_decide && (
             <div className="cd-decide">
-              <p>{p.mine ? 'You asked for your own approval.' : `${p.author.name} asks you to approve it.`}</p>
+              <p>{p.from_agent ? 'You are asked to approve it.' : p.mine ? 'You asked for your own approval.' : `${p.author.name} asks you to approve it.`}</p>
               <Btn disabled={decide.isPending} onClick={() => setBack(true)}>Send back</Btn>
               <Btn pri busy={decide.isPending && !back} onClick={() => send('approved')}>Approve</Btn>
             </div>

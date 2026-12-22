@@ -237,8 +237,10 @@ export function ChangesCard({ c }: { c: S['AssistantChangesCard'] }) {
  * A change other people see. Nothing happens until Confirm. `message` and `index` say where the card is stored;
  * without them (a card shown away from its conversation) it only says what was proposed.
  */
-export function ProposalCard({ c, message, index, onMessage }: {
+export function ProposalCard({ c, message, index, onMessage, decideWith }: {
   c: S['AssistantProposalCard']; message?: string; index?: number; onMessage?: (m: Message) => void;
+  /** A card that is not on a chat message (a channel's post) says how it is decided. */
+  decideWith?: (decision: 'confirm' | 'dismiss') => Promise<S['AssistantProposalCard']>;
 }) {
   const { workspace } = useSession();
   const qc = useQueryClient();
@@ -246,24 +248,28 @@ export function ProposalCard({ c, message, index, onMessage }: {
   useEffect(() => setNow(c), [c]);
   const outcome = useRef<HTMLDivElement & HTMLParagraphElement>(null);
   const decide = useMutation({
-    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision),
-    onSuccess: (m) => {
+    mutationFn: async (decision: 'confirm' | 'dismiss') => {
+      if (decideWith) return { card: await decideWith(decision), m: undefined };
+      const m = await decideProposal(workspace.id, message!, index!, decision);
       const card = m.cards?.[index!];
-      if (card?.kind === 'proposal') setNow(card);
-      onMessage?.(m);
-      if (card?.kind === 'proposal' && card.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
+      return { card: card?.kind === 'proposal' ? card : undefined, m };
+    },
+    onSuccess: ({ card, m }) => {
+      if (card) setNow(card);
+      if (m) onMessage?.(m);
+      if (card?.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
       requestAnimationFrame(() => outcome.current?.focus());
     },
   });
   const pending = decide.isPending ? decide.variables : null;
-  const icon = now.action === 'channel_post' ? 'channel' : now.action === 'risk_task' ? 'tasks' : 'approve';
-  const open = now.state === 'proposed' && message !== undefined && index !== undefined;
+  const icon = now.action === 'channel_post' ? 'channel' : now.action === 'channel_approval' ? 'approve' : now.action === 'risk_task' ? 'tasks' : 'approve';
+  const open = now.state === 'proposed' && (!!decideWith || (message !== undefined && index !== undefined));
   return (
     <article className={`gc gc-ask${now.state === 'dismissed' ? ' gc-quiet' : ''}`} aria-label={`${now.state === 'proposed' ? 'To confirm' : now.state === 'done' ? now.done_label : 'Not done'}: ${now.title}`}>
       <div className="gc-head">
         <span className="gc-tile"><AgentIcon name={icon} /></span>
         <div className="gc-tx"><h3 className="gc-t">{now.title}</h3>
-          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
+          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done{now.by ? `, dismissed by ${now.by}` : ''}. Nothing was changed.</p>
             : now.detail && <p className="gc-detail">{now.detail}</p>}</div>
       </div>
       {decide.isError && <Problem>{errorText(decide.error)}</Problem>}
@@ -276,7 +282,7 @@ export function ProposalCard({ c, message, index, onMessage }: {
         </div>
       ) : now.state === 'done' && (
         <div className="gc-foot" ref={outcome} tabIndex={-1} role="status">
-          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}</span>
+          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}{now.by ? ` by ${now.by}` : ''}</span>
           {now.link && <Link to={now.link.to} className="gc-btn">{now.link.label}</Link>}
         </div>
       )}

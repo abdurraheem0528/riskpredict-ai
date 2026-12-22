@@ -429,6 +429,8 @@ def _scenario(ctx: Ctx, conn, channel_id: str, thread: UUID, p: dict) -> list[st
     from api.agent import documents, proposals
 
     joined = proposals._inside(ctx, conn)
+    if ROLE_RANK[ctx.role] < ROLE_RANK["editor"] or ctx.portal_role == "executive":
+        raise forbidden("Running a what-if needs someone who can make changes.")
     model, run = tools.TOOLS["run_scenario"]
     _, card = run(joined, model.model_validate({"name": p["name"], "shocks": p["shocks"]}))
     if card["status"] != "completed":
@@ -497,7 +499,7 @@ def decide(ctx: Ctx, channel_id: UUID, post_id: UUID, index: int, decision: str)
                     proposals.RUN[action](proposals._inside(ctx, conn), conn, payload)
                     changed = [card["done_label"] + ": " + card["detail"].rstrip(".")]
             except Problem as p:
-                if p.status == 403 and action != "channel_approval":
+                if p.status == 403 and action in ("risk_status", "risk_task"):
                     raise forbidden("Your account can look at risks but not change them.") from None
                 raise
         elif ROLE_RANK[ctx.role] < ROLE_RANK["editor"] and row["author_id"] != ctx.user_id:

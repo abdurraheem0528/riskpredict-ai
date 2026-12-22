@@ -8,11 +8,12 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Path, Query, Response
+from pydantic import BaseModel, Field, field_validator
 
-from api.agent import channels
+from api.agent import channel_agent, channels
 from api.context import WsCtx
 from api.routes.agent_documents import Format, file_response, limit_downloads
 
@@ -44,6 +45,16 @@ class PostInput(BaseModel):
     reply_to: UUID | None = None
     document_id: UUID | None = None
     approver_id: UUID | None = None
+    timezone: str = Field(default="UTC", max_length=64)  # for dates in what RiskPredict does when asked
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (KeyError, ValueError, OSError):  # an unknown name must not cost the person their post
+            return "UTC"
+        return v
 
 
 class PostPatch(BaseModel):
@@ -52,6 +63,10 @@ class PostPatch(BaseModel):
 
 class ApproverInput(BaseModel):
     approver_id: UUID
+
+
+class CardDecision(BaseModel):
+    decision: Literal["confirm", "dismiss"]
 
 
 class DecisionInput(BaseModel):
@@ -132,6 +147,11 @@ def decide(channel_id: UUID, post_id: UUID, body: DecisionInput, ctx: WsCtx) -> 
 def reassign(channel_id: UUID, post_id: UUID, body: ApproverInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
         return channels.reassign(conn, ctx, channel_id, post_id, body.approver_id)
+
+
+@router.post("/channels/{channel_id}/posts/{post_id}/proposals/{index}")
+def decide_card(channel_id: UUID, post_id: UUID, index: Annotated[int, Path(ge=0, le=3)], body: CardDecision, ctx: WsCtx) -> dict:
+    return channel_agent.decide(ctx, channel_id, post_id, index, body.decision)
 
 
 @router.get("/channels/{channel_id}/posts/{post_id}/document")
