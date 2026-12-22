@@ -110,7 +110,13 @@ platform were on, so a GitHub hiccup never stops it silently.
    ([`api/README.md`](api/README.md#the-assistant)). **Privacy: chat text is sent to Groq**,
    with the workspace's risk data needed to answer it. Chats are private to the user who
    started them and deleted 90 days after their last message.
-7. **Isolation.** Every `biz` row is isolated by forced row-level security keyed on
+7. **The Agent.** The third view, at `/agent` ([`docs/agent.md`](docs/agent.md)): the same assistant, able to do the
+   work. It makes board decks, briefs and registers from the engine's results, runs reports on a schedule, watches a
+   risk or supplier, reads attached files, remembers preferences, and shares documents in team channels for
+   approval. Anything others see, or that changes a risk, is proposed first and happens only when the person confirms.
+   It needs no extra service: scheduled work runs in the worker job that already follows every feeds run, and when
+   the person opens the Agent.
+8. **Isolation.** Every `biz` row is isolated by forced row-level security keyed on
    `app.workspace_id`. Roles and login setup: [`docs/database-roles.md`](docs/database-roles.md).
    The decisions every part follows: [`docs/contracts/README.md`](docs/contracts/README.md).
 
