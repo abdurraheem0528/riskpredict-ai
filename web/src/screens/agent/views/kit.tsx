@@ -11,63 +11,35 @@ import { errorText } from '../../../api/errors';
 import { initials, levelOf, scoreText } from '../../../lib/format';
 import { Icon } from '../../../ui/Icon';
 import { SEV, SevGlyph } from '../../exec/parts';
+import { AgentIcon, type AgentIconName } from '../icons';
 import '../../exec/hig.css';
 import './kit.css';
 
-// --- symbols: 24 grid, 1.7 pen, as the frame's ----------------------------------------------------
-const SYMBOLS = {
-  executive_brief: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h5',
-  board_deck: 'M3 4h18M4.5 4v11h15V4M12 15v3M8.5 21l3.5-3 3.5 3M8.5 11.5l2.5-3 2 2 2.5-3',
-  risk_register: 'M4 4.5h16v15H4zM4 9.5h16M4 14.5h16M9.5 9.5v10',
-  supplier_report: 'M3.5 20V9.5L9 13V9.5l5.5 3.5V4.5h6V20zM8 16.5h.01M12 16.5h.01M16 16.5h.01',
-  mitigation_plan: 'M4 6.5L5.5 8l3-3M4 12.5L5.5 14l3-3M4 18.5L5.5 20l3-3M12 6.5h8M12 12.5h8M12 18.5h8',
-  compliance_report: 'M12 2.5l8 3.5v6c0 5-3.4 8.6-8 10-4.6-1.4-8-5-8-10V6zM8.5 12l2.5 2.5 4.5-5',
-  scenario_report: 'M6 3v12M6 15a3 3 0 1 0 0 6 3 3 0 0 0 0-6M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6M18 9c0 6-12 3-12 6',
-  clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2',
-  calendar: 'M4 6h16v14H4zM4 10.5h16M8 3.5V8M16 3.5V8',
-  eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.25a2.75 2.75 0 1 0 0 5.5 2.75 2.75 0 0 0 0-5.5',
-  play: 'M7.5 5l11 7-11 7z',
-  pause: 'M8.5 5.5v13M15.5 5.5v13',
-  plus: 'M12 5v14M5 12h14',
-  minus: 'M5 12h14',
-  close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
-  check: 'M5 12.5l4.5 4.5L19 7.5',
-  back: 'M14.5 6L8.5 12l6 6',
-  chev: 'M9.5 6.5L15 12l-5.5 5.5',
-  down: 'M6.5 9.5L12 15l5.5-5.5',
-  updown: 'M8 9.5l4-4 4 4M8 14.5l4 4 4-4',
-  search: 'M3.5 10.5a7 7 0 1 0 14 0 7 7 0 1 0-14 0m12 5 5 5',
-  pencil: 'M4.5 19.5l1-4L16 5a2.1 2.1 0 0 1 3 3L8.5 18.5z',
-  trash: 'M4.5 6.5h15M9.5 6.5V4h5v2.5M6.5 6.5l1 13.5h9l1-13.5M10 10.5v6M14 10.5v6',
-  download: 'M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14',
-  share: 'M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12v8h14v-8',
+// --- symbols ---------------------------------------------------------------------------------------
+// The Agent's own (screens/agent/icons.tsx), and the few only these screens need, drawn the same way.
+const MORE = {
+  back: 'M14.2 6.5L8.7 12l5.5 5.5',
+  updown: 'M8 9.8l4-4 4 4M8 14.2l4 4 4-4',
+  minus: 'M5.5 12h13',
+  share: 'M12 14.8V4M7.6 8.2L12 3.8l4.4 4.4M5.2 12v7.7h13.6V12',
   refresh: 'M19.5 12a7.5 7.5 0 0 1-13.3 4.8M4.5 12a7.5 7.5 0 0 1 13.3-4.8M18 3.5v3.7h-3.7M6 20.5v-3.7h3.7',
-  hash: 'M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16',
-  lock: 'M6 10.5h12V20H6zM8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5',
-  people: 'M9 11.5A3.25 3.25 0 1 0 9 5a3.25 3.25 0 0 0 0 6.5M3 19.5c0-3.2 2.6-5 6-5s6 1.8 6 5M15.5 5.2a3.25 3.25 0 0 1 0 6.1M17.6 14.8c2.1.5 3.4 2.1 3.4 4.7',
-  pin: 'M9 3.5h6l-.8 6 3.3 3.5h-11l3.3-3.5zM12 13v7.5',
-  reply: 'M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-7.5L7 19.5V16H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5',
-  send: 'M12 19V5.5M6 11.5l6-6 6 6',
-  note: 'M5 4.5h14v10l-5 5H5zM14 19.5v-5h5M8.5 9h7M8.5 12.5h4',
+  people: 'M9 11.5A3.2 3.2 0 1 0 9 5.1a3.2 3.2 0 0 0 0 6.4M3.2 19.4c0-3.1 2.5-4.9 5.8-4.9s5.8 1.8 5.8 4.9M15.4 5.4a3.2 3.2 0 0 1 0 5.9M17.6 14.8c2 .5 3.2 2.1 3.2 4.6',
   warning: 'M10.3 4.7L3.4 16.8a2 2 0 0 0 1.7 3h13.8a2 2 0 0 0 1.7-3L13.7 4.7a2 2 0 0 0-3.4 0zM12 9.5v4M12 16.6h.01',
-  info: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 11v5.5M12 7.75h.01',
   route: 'M6 8.5A2.25 2.25 0 1 0 6 4a2.25 2.25 0 0 0 0 4.5M18 20a2.25 2.25 0 1 0 0-4.5 2.25 2.25 0 0 0 0 4.5M8.25 6.25H15a3.25 3.25 0 0 1 0 6.5H9a3.25 3.25 0 0 0 0 6.5h6.75',
-  source: 'M12 3c4.4 0 8 1.3 8 3s-3.6 3-8 3-8-1.3-8-3 3.6-3 8-3M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6',
+  source: 'M12 3.4c4.2 0 7.6 1.2 7.6 2.8S16.2 9 12 9 4.4 7.8 4.4 6.2 7.8 3.4 12 3.4M4.4 6.2V12c0 1.6 3.4 2.8 7.6 2.8s7.6-1.2 7.6-2.8V6.2M4.4 12v5.8c0 1.6 3.4 2.8 7.6 2.8s7.6-1.2 7.6-2.8V12',
+  at: 'M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2M15.6 8.4v4.8a2.5 2.5 0 0 0 4.9-.7V12a8.5 8.5 0 1 0-3.3 6.7',
 } as const;
-export type SymbolName = keyof typeof SYMBOLS;
+export type SymbolName = AgentIconName | keyof typeof MORE;
+const isMore = (name: SymbolName): name is keyof typeof MORE => name in MORE;
 
 export function Sym({ name, size = 18, pen = 1.7 }: { name: SymbolName; size?: number; pen?: number }) {
+  if (!isMore(name)) return <AgentIcon name={name} size={size} stroke={pen} />;
   return (
-    <svg className="ak-sym" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={pen} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d={SYMBOLS[name]} />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={pen} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d={MORE[name]} />
     </svg>
   );
 }
-const Dots = () => (
-  <svg className="ak-sym" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-    <circle cx="4.5" cy="10" r="1.5" fill="currentColor" /><circle cx="10" cy="10" r="1.5" fill="currentColor" /><circle cx="15.5" cy="10" r="1.5" fill="currentColor" />
-  </svg>
-);
 
 // --- the window: wide enough for a list and its inspector side by side, or one at a time ----------
 const WIDE = '(min-width: 981px)';
@@ -254,7 +226,7 @@ function MenuPanel({ label, items, close, anchor, align, wide }: { label: string
           <button key={it.label} type="button" role="menuitem" tabIndex={-1} disabled={it.off}
             className={`ak-mi${it.danger ? ' dng' : ''}${it.line ? ' line' : ''}`} onClick={() => { close(); it.run(); }}>
             {it.icon && <Sym name={it.icon} size={wide ? 20 : 17} />}
-            <span className="tx"><b>{it.label}</b>{it.note && <small>{it.note}</small>}</span>
+            <span className="mi-tx"><b>{it.label}</b>{it.note && <small>{it.note}</small>}</span>
             {it.checked && <Sym name="check" size={16} pen={2} />}
           </button>
         ))}
@@ -270,7 +242,7 @@ export function MenuButton({ label, items, children, className, align = 'end', w
   return <>
     <button ref={button} type="button" disabled={disabled} className={className ?? 'ak-ib'} aria-haspopup="menu" aria-expanded={open}
       aria-label={children ? undefined : label} title={children ? undefined : label} onClick={() => setOpen(true)} onKeyDown={openKeys(() => setOpen(true))}>
-      {children ?? <Dots />}
+      {children ?? <Sym name="more" />}
     </button>
     {open && <MenuPanel label={label} items={items} close={close} anchor={button.current} align={align} wide={wide} />}
   </>;
@@ -296,13 +268,13 @@ export function Choose<T extends string | number>({ label, value, options, onCha
       <span>{text ?? now?.label ?? 'Choose'}</span><Sym name={inline ? 'down' : 'updown'} size={inline ? 15 : 14} pen={2} />
     </button>
     {open && (
-      <Popover anchor={button.current} onClose={close} onPlaced={toChosen} width={inline ? 200 : undefined}>
+      <Popover anchor={button.current} onClose={close} onPlaced={toChosen} width={inline ? 200 : undefined} className="ak-list">
         <div ref={box} role="listbox" aria-label={label} className="ak-menu" onKeyDown={onKey}>
           {options.map((o) => (
             <button key={String(o.value)} type="button" role="option" tabIndex={-1} aria-selected={o.value === value}
               className={o.line ? 'ak-mi line' : 'ak-mi'} onClick={() => { onChange(o.value); close(); }}>
               {o.lead}
-              <span className="tx"><b>{o.label}</b>{o.note && <small>{o.note}</small>}</span>
+              <span className="mi-tx"><b>{o.label}</b>{o.note && <small>{o.note}</small>}</span>
               {o.value === value && <Sym name="check" size={16} pen={2} />}
             </button>
           ))}
@@ -361,7 +333,7 @@ export function Finder({ label, text, groups, picked, onPick, placeholder, busy,
                   return (
                     <div key={r.id} id={`${id}-${i}`} role="option" aria-selected={r.id === picked} data-on={i === active} className="ak-mi"
                       onMouseMove={() => i !== active && setOn(i)} onClick={() => pick(r)}>
-                      {r.lead}<span className="tx"><b>{r.label}</b>{r.note && <small>{r.note}</small>}</span>{r.trail}
+                      {r.lead}<span className="mi-tx"><b>{r.label}</b>{r.note && <small>{r.note}</small>}</span>{r.trail}
                       {r.id === picked && <Sym name="check" size={16} pen={2} />}
                     </div>
                   );
@@ -410,13 +382,13 @@ export function ChooseDay({ label, value, min, onChange, text, inline }: { label
     {open && (
       <Popover anchor={button.current} onClose={close} onPlaced={toDay} width={292}>
         <div role="dialog" aria-label={label} className="ak-cal">
-          <div className="hd">
+          <div className="cal-head">
             <b aria-live="polite">{monthName.format(at)}</b>
             <IconBtn name="back" label="Month before" disabled={first <= least} onClick={() => month(-1)} />
-            <IconBtn name="chev" label="Month after" onClick={() => month(1)} />
+            <IconBtn name="right" label="Month after" onClick={() => month(1)} />
           </div>
-          <div className="wd" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
-          <div className="dg" ref={grid} role="group" aria-label={monthName.format(at)}
+          <div className="cal-days" aria-hidden="true">{['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d, i) => <span key={i}>{d}</span>)}</div>
+          <div className="cal-grid" ref={grid} role="group" aria-label={monthName.format(at)}
             onKeyDown={(e) => {
               const by = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
               if (e.key === 'Tab') return;
@@ -541,26 +513,30 @@ export function Level({ score, size = 20 }: { score: number; size?: number }) {
 /**
  * Where a watched value is against its limit, in the app's own way: a dashed line in the
  * limit's colour with its word, and the value as a white dot. Hours have no severity.
+ * With `onLimit` the limit is a slider, by hand or with the arrow keys.
  */
-export function LimitScale({ value, limit, hours, name }: { value: number | null; limit: number; hours?: boolean; name: string }) {
+export function LimitScale({ value, limit, hours, name, onLimit }: { value: number | null; limit: number; hours?: boolean; name: string; onLimit?: (n: number) => void }) {
   const max = hours ? Math.max(limit * 1.25, (value ?? 0) * 1.1, 1) : 100;
   const at = (n: number) => `${Math.max(0, Math.min(100, (n / max) * 100))}%`;
   const level = SEV[levelOf(limit)];
   const unit = (n: number) => (hours ? `${Math.round(n)} h` : scoreText(n));
-  const over = value != null && value >= limit;
   const says = value == null ? `${name} has no value yet. The limit is ${unit(limit)}.`
     : hours ? `${name} last updated ${Math.round(value)} hours ago. The limit is ${Math.round(limit)} hours.`
       : `${name} is at ${scoreText(value)}, ${SEV[levelOf(value)].word}. The limit is ${scoreText(limit)}, ${level.word}.`;
   const side = (p: number) => (p < 12 ? 'l' : p > 88 ? 'r' : '');
   return (
-    <div className="ak-scale" role="img" aria-label={says}>
-      {value != null && <span className={`nw ${side((value / max) * 100)}`} style={{ left: at(value) }}><b>{unit(value)}</b> {hours ? 'since it updated' : 'now'}</span>}
-      <span className="tr"><i style={{ width: value == null ? 0 : at(value) }} /></span>
-      <span className={hours ? 'lm h' : 'lm'} style={{ left: at(limit), ...(hours ? {} : { borderColor: level.color }) }} />
-      {value != null && <span className={over ? 'dt over' : 'dt'} style={{ left: at(value) }} />}
-      <span className={`ll ${side((limit / max) * 100)}`} style={{ left: at(limit) }}>Limit {unit(limit)}{hours ? '' : `, ${level.word}`}</span>
-      {(limit / max) * 100 > 22 && <span className="end" style={{ left: 0 }}>0</span>}
-      {(limit / max) * 100 < 78 && <span className="end r">{hours ? unit(max) : 100}</span>}
+    <div className={onLimit ? 'ak-scale set' : 'ak-scale'} role={onLimit ? 'group' : 'img'} aria-label={says}>
+      {value != null && <span className={`sc-now ${side((value / max) * 100)}`} style={{ left: at(value) }}><b>{unit(value)}</b> {hours ? 'since it updated' : 'now'}</span>}
+      <span className="sc-bar"><i style={{ width: value == null ? 0 : at(value) }} /></span>
+      <span className={'sc-line'} style={{ left: at(limit), ...(hours ? {} : { borderColor: level.color }) }} />
+      {value != null && <span className="sc-dot" style={{ left: at(value) }} />}
+      <span className={`sc-limit ${side((limit / max) * 100)}`} style={{ left: at(limit) }}>Limit {unit(limit)}{hours ? '' : `, ${level.word}`}</span>
+      {(limit / max) * 100 > 22 && <span className="sc-end" style={{ left: 0 }}>0</span>}
+      {(limit / max) * 100 < 78 && <span className="sc-end r">{hours ? unit(max) : 100}</span>}
+      {onLimit && <>
+        <input type="range" min={0} max={100} value={limit} aria-label="Limit" aria-valuetext={`${scoreText(limit)}, ${level.word}`} onChange={(e) => onLimit(Math.max(1, Number(e.target.value)))} />
+        <span className="sc-knob" style={{ left: at(limit) }} />
+      </>}
     </div>
   );
 }
@@ -571,7 +547,7 @@ export function SkeletonRows({ rows = 4, lines = 2, label = 'Loading' }: { rows?
   return (
     <div className="grp ak-skel" role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={lines === 3 ? 'r three' : 'r'} style={{ opacity: 1 - i * 0.16 }}><i className="d" /><span><i style={{ width: `${62 - (i % 3) * 11}%` }} /><i style={{ width: `${84 - (i % 2) * 17}%` }} />{lines === 3 && <i style={{ width: '38%' }} />}</span></div>
+        <div key={i} className={lines === 3 ? 'sk-row three' : 'sk-row'} style={{ opacity: 1 - i * 0.16 }}><i className="sk-dot" /><span><i style={{ width: `${62 - (i % 3) * 11}%` }} /><i style={{ width: `${84 - (i % 2) * 17}%` }} />{lines === 3 && <i style={{ width: '38%' }} />}</span></div>
       ))}
     </div>
   );
@@ -587,5 +563,5 @@ export function Trouble({ error, retry, title = 'This did not load', compact }: 
   );
 }
 export function Nothing({ icon, title, text, children }: { icon?: SymbolName; title: string; text?: ReactNode; children?: ReactNode }) {
-  return <div className="ak-nothing">{icon && <span className="ic"><Sym name={icon} size={26} pen={1.5} /></span>}<h2>{title}</h2>{text && <p>{text}</p>}{children}</div>;
+  return <div className="ak-nothing">{icon && <span className="no-ic"><Sym name={icon} size={26} pen={1.5} /></span>}<h2>{title}</h2>{text && <p>{text}</p>}{children}</div>;
 }

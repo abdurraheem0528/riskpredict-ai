@@ -1,22 +1,25 @@
 // The words the Agent's screens share: what each document is, when something happened or will
 // happen, and how a schedule or a watch reads. Times are written as the Agent writes them
 // ("Every Monday at 9:00 am", api/agent/schedule.py), in the person's own time zone.
-import type { DocKind, Doc, Format, Report, Watch } from '../api';
+import type { DocKind, Doc, Report, Watch } from '../api';
+import { KIND_NAME } from '../../../assistant/agent-cards';
 import { LEVELS, levelOf, scoreText } from '../../../lib/format';
 
-/** Each document: its name, how it reads in a sentence, and one line on what is inside. */
-export const KIND: Record<DocKind, { name: string; a: string; about: string }> = {
-  executive_brief: { name: 'Executive brief', a: 'an executive brief', about: 'One or two pages: where you stand, what changed and the top five risks' },
-  board_deck: { name: 'Board deck', a: 'a board deck', about: 'Slides for a meeting: the main message, top risks, suppliers and next steps' },
-  risk_register: { name: 'Risk register', a: 'a risk register', about: 'Every open risk with its score, reason and supplier, ready for Excel' },
-  supplier_report: { name: 'Supplier report', a: 'a supplier report', about: 'Each supplier with its spend, next delivery and open risks' },
-  mitigation_plan: { name: 'Mitigation plan', a: 'a mitigation plan', about: 'What to do about each top risk, step by step' },
-  compliance_report: { name: 'Compliance report', a: 'a compliance report', about: 'Your compliance index, open gaps, tasks and regulations' },
-  scenario_report: { name: 'Scenario report', a: 'a scenario report', about: 'The what-ifs you have run, before and after' },
+/** What is inside each document, in one line (the server's words: `KINDS` in api/agent/snapshot.py). */
+export const ABOUT: Record<DocKind, string> = {
+  executive_brief: 'Where you stand, what changed and the top five risks, on one or two pages',
+  board_deck: 'Slides for a board meeting: the takeaway, the top risks, suppliers and what to do',
+  risk_register: 'Every open risk with its score, reason, next step and status',
+  supplier_report: 'Each supplier with its spend, next delivery and the risks that reach it',
+  mitigation_plan: 'The steps suggested for each open risk, and the tasks already under way',
+  compliance_report: 'Regulations, open gaps and compliance tasks',
+  scenario_report: 'What your what-if scenarios would do to the risk index and suppliers',
 };
-export const KIND_ORDER = Object.keys(KIND) as DocKind[];
-
-export const FORMAT: Record<Format, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV' };
+export const KINDS = Object.keys(ABOUT) as DocKind[];
+/** "an executive brief", "a board deck" */
+export const aKind = (k: DocKind) => `${k === 'executive_brief' ? 'an' : 'a'} ${KIND_NAME[k].toLowerCase()}`;
+/** "the board deck" */
+export const theKind = (k: DocKind) => `the ${KIND_NAME[k].toLowerCase()}`;
 
 /** Where a document came from, in words. */
 export const ORIGIN: Record<Doc['origin'], string> = { chat: 'made in a chat', form: 'made here', task: 'made on schedule' };
@@ -111,7 +114,7 @@ export function scheduleText(r: Pick<Report, 'cadence' | 'time' | 'weekday' | 'm
     case 'daily': return `Every day ${at}`;
     case 'weekdays': return `Every weekday ${at}`;
     case 'weekly': return `Every ${WEEKDAYS[r.weekday ?? 0]} ${at}`;
-    case 'monthly': return `Monthly on the ${ordinal(r.month_day ?? 1)} ${at}`;
+    case 'monthly': return `Monthly on the ${r.month_day === 31 ? 'last day' : ordinal(r.month_day ?? 1)} ${at}`;
     case 'once': return `On ${r.date ? plain(longDay.format(localDay(r.date))) : 'the day you choose'} ${at}`;
   }
 }
