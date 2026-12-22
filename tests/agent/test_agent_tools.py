@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -35,11 +37,35 @@ def test_only_the_allowed_tools_are_offered_and_callable(client, atlas, fake_htt
     assert [c["kind"] for c in out.cards] == ["risks"]
 
 
-def test_without_a_list_every_tool_is_offered(client, atlas, fake_http):  # noqa: F811
+def on_azure(client):
+    from dataclasses import replace
+
+    client.rp.settings = replace(client.rp.settings, azure_openai_base_url="https://riskpredict-test.openai.azure.com/openai/v1",
+                                 azure_openai_api_key="az_test_not_a_real_key", azure_openai_chat_model="gpt-6.2-sol")  # fmt: skip
+
+
+def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas, fake_http):  # noqa: F811
+    from api.agent import tools as agent_tools
     from api.assistant import tools
     from api.routes import assistant
 
-    groq = ScriptedGroq(fake_http, say("Nothing to add."))
-    assistant.answer(ctx_of(client, atlas), [], "what are our risks?")
-    offered = [t["function"]["name"] for t in groq.bodies[0]["tools"]]
-    assert offered == [n for n in tools.TOOLS if n != "search_web"]  # no web key in the tests
+    ctx, history = ctx_of(client, atlas), [{"role": r, "text": "Taiwan and the strait. " * 60, "cards": []} for r in ("user", "assistant") * 3]
+    groq = ScriptedGroq(fake_http, *[say("Nothing to add.")] * 3)
+
+    def offered(question: str, history=()) -> set[str]:
+        assistant.answer(ctx, list(history), question)
+        body = groq.bodies[-1]
+        # Groq's free plan: 8,000 tokens a minute, counted before it answers (~3 characters a token)
+        assert (len(json.dumps(body["messages"])) + len(json.dumps(body["tools"]))) // 3 + body["max_completion_tokens"] < 8000
+        assert body["messages"][-1] == {"role": "user", "content": question}
+        return {t["function"]["name"] for t in body["tools"]}
+
+    looking = {n for n in tools.TOOLS if n not in agent_tools.TOOLS} - {"search_web"}  # no web key in the tests
+    assert offered("Why is Taiwan so high?", history) == looking
+    doing = agent_tools.CORE | agent_tools.TOOLS.keys()
+    assert offered("Make a board deck", history) == offered("Every Monday at 9, send me a brief") == doing
+
+    on_azure(client)
+    sol = ScriptedGroq(fake_http, say("Nothing to add."), prefix="riskpredict-test.openai.azure.com/openai/v1/responses")
+    assistant.answer(ctx, history, "Why is Taiwan so high?")
+    assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"}
