@@ -12,7 +12,7 @@ test('a new chat shows it is working, answers with a card, and a change waits fo
   network.use(...agentHandlers({ ...quiet, pace: 700 }));
   await page.goto('/agent');
   await expect(page.getByRole('heading', { level: 1, name: 'New chat' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Top risks' })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Risks' })).toBeVisible();
   await shot(page, 'agent-new', info.project.name);
 
   const box = page.getByRole('textbox', { name: 'Message RiskPredict' });
