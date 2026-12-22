@@ -1373,6 +1373,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent/documents/{document_id}/screen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a heat map, dashboard or email shows on screen
+         * @description The latest version of a heat map or dashboard is drawn from today's data and stored nowhere (live). With version, that version's own figures. An email is always its stored words.
+         */
+        get: operations["showAgentDocumentScreen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/screen/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The heat map or dashboard on screen as a picture or PDF */
+        get: operations["downloadAgentDocumentScreen"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an email draft's address, subject or words
+         * @description A new version, so it can be undone. Nothing is sent.
+         */
+        patch: operations["editAgentDocumentEmail"];
+        trace?: never;
+    };
     "/v1/agent/documents/{document_id}/refresh": {
         parameters: {
             query?: never;
@@ -3587,9 +3644,9 @@ export interface components {
             to: string;
         };
         /** @enum {string} */
-        AgentFormat: "pdf" | "docx" | "pptx" | "xlsx" | "csv";
+        AgentFormat: "pdf" | "docx" | "pptx" | "xlsx" | "csv" | "png";
         /** @enum {string} */
-        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report" | "continuity_plan" | "incident_playbook" | "supplier_comparison" | "financial_exposure" | "research_report";
+        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report" | "continuity_plan" | "incident_playbook" | "supplier_comparison" | "financial_exposure" | "research_report" | "risk_heatmap" | "dashboard" | "supplier_email";
         AgentDocument: {
             /** Format: uuid */
             id: string;
@@ -3636,7 +3693,7 @@ export interface components {
             look_differs: boolean;
         };
         /** @enum {string} */
-        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about" | "purpose" | "depend" | "threats" | "first_hour" | "first_day" | "first_week" | "normal" | "alternatives" | "roles" | "underway" | "testing" | "method" | "situation" | "hit" | "levels" | "contain" | "assess" | "act" | "tell" | "recover" | "messages" | "deciders" | "log" | "side" | "by_supplier" | "missing" | "x_summary" | "x_supplier" | "x_country" | "x_kind" | "x_deliveries" | "whatif";
+        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about" | "purpose" | "depend" | "threats" | "first_hour" | "first_day" | "first_week" | "normal" | "alternatives" | "roles" | "underway" | "testing" | "method" | "situation" | "hit" | "levels" | "contain" | "assess" | "act" | "tell" | "recover" | "messages" | "deciders" | "log" | "side" | "by_supplier" | "missing" | "x_summary" | "x_supplier" | "x_country" | "x_kind" | "x_deliveries" | "whatif" | "heat" | "mail" | "d_levels" | "d_highest" | "d_exposed" | "d_spend" | "d_overdue" | "d_quiet" | "d_history" | "d_kinds" | "d_countries" | "d_compare" | "d_top" | "d_deliveries" | "d_changes" | "d_team" | "d_reports" | "d_map";
         /** @description A slide, section or sheet of a document */
         AgentPart: {
             id: string;
@@ -3666,9 +3723,101 @@ export interface components {
             /** @description The cover: it stays, first */
             fixed: boolean;
         };
+        AgentScreen: {
+            kind: components["schemas"]["AgentDocumentKind"];
+            /** Format: date-time */
+            as_of: string;
+            /** @description Today's data, stored nowhere. False for a version's own figures */
+            live: boolean;
+            heatmap: {
+                risks: {
+                    /** Format: uuid */
+                    id: string;
+                    name: string;
+                    category: string;
+                    /** @description The kind of risk in words */
+                    kind: string;
+                    score: number;
+                    /** @enum {string} */
+                    level: "low" | "medium" | "high" | "critical";
+                    likelihood: number;
+                    impact: number;
+                    entity: string;
+                    reach: string;
+                    countries: string[];
+                    to: string;
+                }[];
+                categories: {
+                    key: string;
+                    name: string;
+                }[];
+                countries: string[];
+                chosen: {
+                    categories: string[];
+                    country: string | null;
+                };
+                left_out: string | null;
+            } | null;
+            tiles: components["schemas"]["AgentTile"][] | null;
+            email: {
+                to: string;
+                to_name: string;
+                subject: string;
+                body: string;
+                language: string;
+                /** @description Opens the person's mail app with everything filled in */
+                mailto: string;
+                /** @description The words were too long for a link, so the link holds the first part */
+                cut: boolean;
+                /** @description What is missing */
+                note: string | null;
+                address_from: string | null;
+            } | null;
+        };
+        AgentTile: {
+            id: string;
+            type: components["schemas"]["AgentPartType"];
+            name: string;
+            /** @enum {string} */
+            size: "small" | "wide" | "tall";
+            /** @enum {string} */
+            form: "figure" | "line" | "bars" | "list" | "map";
+            /** @description The page behind it */
+            to: string;
+            /** @description Why there is nothing to show */
+            empty: string | null;
+            value?: string;
+            sub?: string | null;
+            was?: string | null;
+            level?: string | null;
+            levels?: {
+                /** @enum {string} */
+                level: "low" | "medium" | "high" | "critical";
+                n: number;
+            }[];
+            bars?: {
+                label: string;
+                value: number;
+                text: string;
+                level?: string | null;
+                to: string;
+            }[];
+            points?: {
+                /** Format: date */
+                day: string;
+                value: number;
+            }[];
+            rows?: {
+                title: string;
+                sub: string;
+                value: string;
+                level: string | null;
+                to: string;
+            }[];
+        };
         AgentPartChange: {
             /** @enum {string} */
-            do: "add" | "remove" | "restore" | "move" | "rename" | "rows" | "shorter" | "fuller" | "set_text" | "title" | "note" | "look" | "update";
+            do: "add" | "remove" | "restore" | "move" | "rename" | "rows" | "shorter" | "fuller" | "set_text" | "title" | "note" | "look" | "update" | "size";
             part?: string;
             add?: components["schemas"]["AgentPartType"];
             /** @description move: the position among the parts that are not removed */
@@ -3679,6 +3828,11 @@ export interface components {
             title?: string;
             text?: string;
             rows?: number;
+            /**
+             * @description A dashboard tile: how much room it takes
+             * @enum {string}
+             */
+            size?: "small" | "wide" | "tall";
         };
         AgentDocumentChanges: {
             changes: components["schemas"]["AgentPartChange"][];
@@ -3755,11 +3909,18 @@ export interface components {
             timezone?: string;
             about?: components["schemas"]["AgentAbout"] | null;
         };
-        /** @description What a document is about: the risk of a playbook (default: the highest), or the suppliers of a comparison (default: the most exposed) */
+        /** @description What a document is about: the risk of a playbook (default: the highest), the suppliers of a comparison (default: the most exposed), the kinds of risk or country of a heat map (default: all), or an email to a supplier */
         AgentAbout: {
             /** Format: uuid */
             risk_id?: string | null;
             supplier_ids?: string[] | null;
+            categories?: string[] | null;
+            country?: string | null;
+            /** Format: uuid */
+            supplier_id?: string | null;
+            to?: string | null;
+            subject?: string | null;
+            body?: string | null;
         };
         AgentDocumentPatch: {
             title?: string;
@@ -7001,6 +7162,113 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["Unprocessable"];
+        };
+    };
+    showAgentDocumentScreen: {
+        parameters: {
+            query?: {
+                version?: number;
+                timezone?: string;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What to draw */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentScreen"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    downloadAgentDocumentScreen: {
+        parameters: {
+            query: {
+                format: "png" | "pdf";
+                version?: number;
+                timezone?: string;
+                theme?: "light" | "dark";
+                /** @description Heat map: kinds of risk, comma separated; empty for all */
+                category?: string;
+                /** @description Heat map: one country; empty for all */
+                country?: string;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    editAgentDocumentEmail: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    to?: string;
+                    subject?: string;
+                    body?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The draft as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentScreen"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
         };
     };
     refreshAgentDocument: {

@@ -3,7 +3,7 @@ its own code; ``tools.py`` puts them together with its own and ``proposals.py`` 
 
 from __future__ import annotations
 
-from api.agent import kit_jobs, kit_lookups, kit_make, kit_research, kit_team, kit_workspace
+from api.agent import kit_interactive, kit_jobs, kit_lookups, kit_make, kit_research, kit_team, kit_workspace
 from api.agent.toolbase import Kit
 
-ALL: tuple[Kit, ...] = (kit_lookups.KIT, kit_jobs.KIT, kit_make.KIT, kit_workspace.KIT, kit_team.KIT, kit_research.KIT)
+ALL: tuple[Kit, ...] = (kit_lookups.KIT, kit_jobs.KIT, kit_make.KIT, kit_interactive.KIT, kit_workspace.KIT, kit_team.KIT, kit_research.KIT)

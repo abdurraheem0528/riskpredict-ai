@@ -73,7 +73,7 @@ def test_make_list_open_and_download(client, world):
 
 def test_every_kind_in_every_format(client, world):
     for kind, info in snapshot.KINDS.items():
-        if kind == "research_report":  # written from pages the Agent read: test_agent_research.py
+        if kind in ("research_report", "supplier_email"):  # written by asking: test_agent_research.py, test_agent_interactive.py
             continue
         doc = make(client, world, kind=kind)
         assert doc["title"] == info.title and doc["formats"] == list(info.formats)

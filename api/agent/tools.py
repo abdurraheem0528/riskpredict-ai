@@ -241,8 +241,9 @@ KIND_WORDS = {"executive_brief": "executive brief", "board_deck": "board deck", 
               "supplier_report": "supplier report", "mitigation_plan": "mitigation plan",
               "compliance_report": "compliance report", "scenario_report": "scenario report", "continuity_plan": "continuity plan",
               "incident_playbook": "incident playbook", "supplier_comparison": "supplier comparison",
-              "financial_exposure": "financial exposure analysis"}  # fmt: skip
-FORMAT_WORDS = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV"}
+              "financial_exposure": "financial exposure analysis", "research_report": "research report",
+              "risk_heatmap": "risk heat map", "dashboard": "dashboard", "supplier_email": "supplier email"}  # fmt: skip
+FORMAT_WORDS = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV", "png": "PNG picture"}
 LABELS = {
     "what_changed": "Comparing with earlier scores", "make_document": "Making the document",
     "schedule_report": "Scheduling the report", "watch": "Setting up the alert", "list_tasks": "Looking at your tasks",

@@ -485,12 +485,15 @@ def _my_name(conn: psycopg.Connection, who) -> str:
     return row["name"][:200]
 
 
-def _frozen(conn: psycopg.Connection, document_id: UUID | str) -> dict:
+def _frozen(conn: psycopg.Connection, who, document_id: UUID | str) -> dict:
     """A copy of one of the person's own documents as it is now. The channel reads the copy, so the original stays
     private, and changing or deleting it changes nothing here."""
-    from api.agent import documents
+    from api.agent import dashboard, documents
 
     found = documents.load(conn, document_id)
+    if found and found[0]["kind"] in dashboard.KINDS:  # live on screen: what is shared is today's data, kept from now on
+        documents.refresh(conn, who, document_id)
+        found = documents.load(conn, document_id)
     if found is None:
         raise not_found("This document is not here. It may have been deleted.")
     row, snapshot = found
@@ -533,7 +536,7 @@ def post(ctx, channel_id: UUID | str, *, body: str = "", reply_to: UUID | str | 
         channel = _seen(conn, channel_id)
         root = _root(conn, channel_id, reply_to) if reply_to else None
         approver = _approver(conn, channel_id, approver_id) if approver_id else None
-        document = _frozen(conn, document_id) if document_id else None
+        document = _frozen(conn, ctx, document_id) if document_id else None
         try:
             saved = conn.execute(
                 "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body, reply_to, document, mentions)"

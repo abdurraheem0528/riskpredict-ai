@@ -5353,11 +5353,17 @@ components:
           oneOf: [{$ref: "#/components/schemas/AgentAbout"}, {type: "null"}]
     AgentAbout:
       type: object
-      description: "What a document is about: the risk of a playbook (default: the highest), or the suppliers of a comparison (default: the most exposed)"
+      description: "What a document is about: the risk of a playbook (default: the highest), the suppliers of a comparison (default: the most exposed), the kinds of risk or country of a heat map (default: all), or an email to a supplier"
       additionalProperties: false
       properties:
         risk_id: {type: [string, "null"], format: uuid}
         supplier_ids: {type: [array, "null"], items: {type: string, format: uuid}, minItems: 2, maxItems: 8}
+        categories: {type: [array, "null"], items: {type: string}, maxItems: 20}
+        country: {type: [string, "null"], maxLength: 100}
+        supplier_id: {type: [string, "null"], format: uuid}
+        to: {type: [string, "null"], maxLength: 254}
+        subject: {type: [string, "null"], maxLength: 200}
+        body: {type: [string, "null"], maxLength: 6000}
     AgentDocumentPatch:
       type: object
       minProperties: 1

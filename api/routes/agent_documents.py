@@ -38,6 +38,14 @@ class About(BaseModel):
 
     risk_id: UUID | None = None
     supplier_ids: list[UUID] | None = Field(default=None, min_length=2, max_length=8)
+    # a heat map of some kinds of risk or one country
+    categories: list[str] | None = Field(default=None, max_length=20)
+    country: str | None = Field(default=None, max_length=100)
+    # an email to a supplier
+    supplier_id: UUID | None = None
+    to: str | None = Field(default=None, max_length=254)
+    subject: str | None = Field(default=None, max_length=200)
+    body: str | None = Field(default=None, max_length=6000)
 
 
 class DocumentInput(BaseModel):

@@ -142,8 +142,21 @@ CALLED = {
     "changes": r"(what )?changed|changes",
     "whatifs": r"what.?ifs?|scenarios?",
     "cover": r"cover|title (slide|page)",
+    # The tiles of a dashboard.
+    "d_map": r"heat ?map|matrix|map",
+    "d_reports": r"(latest )?(news|reports?)",
+    "d_history": r"score( over time)?|trend|history",
+    "d_deliveries": r"(next |coming )?deliver(y|ies)",
+    "d_countries": r"(spend by )?countr(y|ies)|spend",
+    "d_top": r"(top |biggest )?risks?",
+    "d_team": r"(team )?tasks?",
+    "d_changes": r"(what )?changed|changes",
+    "d_compare": r"compar\w*|side by side|suppliers? side by side",
+    "d_quiet": r"(quiet )?sources?|sources? that went quiet",
+    "d_overdue": r"overdue( tasks?)?|late tasks?",
+    "d_kinds": r"(risks? by )?kinds?|categor(y|ies)",
 }
-FILLER = re.compile(r"^(the |a |an |our |my )+|\b(slide|page|section|sheet|part|chart|table)s?\b|\bnumber\b", re.I)
+FILLER = re.compile(r"^(the |a |an |our |my )+|\b(slide|page|section|sheet|part|chart|table|tile)s?\b|\bnumber\b", re.I)
 
 
 def find_part(ref: str, parts: list[dict]) -> dict:
@@ -175,13 +188,14 @@ def find_part(ref: str, parts: list[dict]) -> dict:
 
 class Change(Args):
     do: Literal["remove", "put_back", "move", "rename", "rows", "shorter", "fuller", "add", "add_text", "set_text",
-                "title", "note", "apply_look", "update", "undo"]  # fmt: skip
+                "title", "note", "apply_look", "update", "undo", "size"]  # fmt: skip
     part: str | int | None = None
     to: int | None = Field(default=None, ge=1, le=100)
     add: str | None = Field(default=None, max_length=30)
     title: str | None = Field(default=None, max_length=1000)
     text: str | None = Field(default=None, max_length=4000)
     rows: int | None = Field(default=None, ge=1, le=500)
+    size: Literal["small", "wide", "tall"] | None = None
 
 
 class EditDocument(Args):
@@ -208,7 +222,7 @@ def _resolve(c: Change, parts: list[dict], asked: Asking) -> dict:
     _own_words(c, asked)
     here = [p for p in parts if not p["removed"]]
     out = {"do": {"put_back": "restore", "add_text": "add", "apply_look": "look"}.get(c.do, c.do)}
-    out |= {k: v for k, v in (("title", c.title), ("text", c.text), ("rows", c.rows)) if v is not None}
+    out |= {k: v for k, v in (("title", c.title), ("text", c.text), ("rows", c.rows), ("size", c.size)) if v is not None}
     if c.do == "add_text":
         out["add"] = "text"
     elif c.do == "add":
@@ -222,7 +236,8 @@ def _resolve(c: Change, parts: list[dict], asked: Asking) -> dict:
         found = find_part(str(c.part), [p for p in parts if p["removed"]] if c.do == "put_back" else here)
         out["part"] = found["id"]
         if c.do == "move" and c.to:
-            out["to"] = 1 + sum(1 for p in here if p is not found and p["number"] and p["number"] < c.to)
+            upto = c.to + (bool(found["number"]) and found["number"] < c.to)  # moving down: past the one that is there now
+            out["to"] = 1 + sum(1 for p in here if p is not found and p["number"] and p["number"] < upto)
     if c.do in ("note",) and c.text and not c.title:
         out["title"] = out.pop("text")
     return out
@@ -372,6 +387,7 @@ CHANGE_SCHEMA = {
         "title": {"type": "string", "description": "new heading, name or note"},
         "text": {"type": "string", "description": "add_text, set_text"},
         "rows": {"type": "integer"},
+        "size": {"type": "string", "enum": ["small", "wide", "tall"], "description": "size: a dashboard tile"},
     },
     "required": ["do"],
     "additionalProperties": False,
@@ -381,12 +397,12 @@ KIT = Kit(
     tools=(
         Tool(EditDocument, edit_document,
              schema("edit_document", "Change a document that exists: remove, add, move, rename, shorten or lengthen its "
-                    "slides or sections, or undo. All the changes of one request in one call.", ("changes",),
+                    "slides, sections or dashboard tiles, or undo. All the changes of one request in one call.", ("changes",),
                     document="its title or kind; leave out for the latest one",
                     changes={"type": "array", "items": CHANGE_SCHEMA}),
              "Changing your document", acts=True,
              wants=re.compile(r"\b(remove|delete|drop|add|include|change|move|rename|short\w*|concise|brief\w*|longer|fuller|more|"
-                              r"less|fewer|undo|put|back|update|replace|take|cut|make|write|title|note|look|brand\w*)\b", re.I)),
+                              r"less|fewer|wide\w*|small\w*|big\w*|tall\w*|first|last|undo|put|back|update|replace|take|cut|make|write|title|note|look|brand\w*)\b", re.I)),
         Tool(SaveTemplate, save_template,
              schema("save_template", "Save a document's parts and words, without its data, as a template.", ("name",),
                     name="what to call it", document="its title or kind; leave out for the latest one",

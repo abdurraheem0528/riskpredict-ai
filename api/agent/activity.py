@@ -54,7 +54,9 @@ def changed(name: str, result: dict) -> str:
     title = result.get("title")
     if name == "write_report":
         return f"Wrote the research report “{title}”"
-    if name == "make_document":
+    if name == "draft_email":
+        return f"Wrote “{title}”, not sent"
+    if name in ("make_document", "make_heatmap", "make_dashboard"):
         return f"Made the {result.get('kind', 'document')} “{title}”"
     if name == "schedule_report":
         return f"Scheduled “{title}”"

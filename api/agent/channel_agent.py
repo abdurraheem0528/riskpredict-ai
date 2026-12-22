@@ -262,7 +262,7 @@ class ChannelTurn(Turn):
         title = " ".join(str(given.get("title") or "").split())[:120] or None
         with self.asker.tx() as conn:
             made = documents.create(conn, self.asker, kind, title=title, origin="chat", timezone=self.asked.timezone)
-            self.document = channels._frozen(conn, made["id"])
+            self.document = channels._frozen(conn, self.asker, made["id"])
         self.document_id = made["id"]
         owner = self.job.asked["author"]["name"]
         return {"done": f"Made “{made['title']}” ({made['summary']}). It is attached to your reply, and {owner} has it in "
@@ -493,7 +493,7 @@ def _scenario(ctx: Ctx, conn, channel_id: str, p: dict) -> list[str]:
         "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, from_agent, body, cards,"
         " document, created_at) VALUES (%s, %s, %s, %s, true, %s, %s, %s, clock_timestamp())",
         (ctx.workspace_id, channel_id, ctx.user_id, name, body, Jsonb([card]),
-         Jsonb(channels._frozen(conn, made["id"]))),
+         Jsonb(channels._frozen(conn, ctx, made["id"]))),
     )  # fmt: skip
     return [f"Ran the what-if “{p['name']}”", f"Made “{made['title']}”"]
 
