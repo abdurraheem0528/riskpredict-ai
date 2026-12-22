@@ -205,6 +205,35 @@ The same migration lets `biz.connections.provider` be `upload` (one per workspac
 token or a Composio account) and `biz.sources.kind` be `upload`. The two unnamed CHECK
 constraints from 006 that it replaces are found by their text, then dropped.
 
+## Tables added for the Agent (`093_agent.sql`)
+
+Private to one person in one workspace: the policy `owner` checks `app.workspace_id` **and** `app.user_id`, as for chats.
+
+| Table | `rp_app` | Holds |
+|---|---|---|
+| `biz.agent_documents` | SELECT, INSERT, UPDATE, DELETE | a brief, deck or register the person made: its title, note, one-line summary and current version |
+| `biz.agent_document_versions` | SELECT, INSERT, DELETE | the data each version is drawn from; never changed afterwards |
+| `biz.agent_tasks` | SELECT, INSERT, UPDATE, DELETE | scheduled reports and watches |
+| `biz.agent_results` | SELECT, INSERT, UPDATE | what each run found; one row per occurrence (`UNIQUE (task_id, due_at)`) |
+| `biz.agent_files` | SELECT, INSERT, DELETE, UPDATE (`chat_id`) | the text of a file attached to a chat, never the file; it can only be attached to the person's own chat |
+| `biz.agent_notes`, `biz.agent_prefs` | SELECT, INSERT, UPDATE (notes also DELETE) | what the person asked the Agent to remember, whether that is on, and their last visit |
+| `biz.agent_channel_reads` | SELECT, INSERT, UPDATE | how far the person has read each channel |
+
+A file attached but never sent goes after a day: `biz.agent_files` has a `prune` policy like the one on `biz.chats` (070), so
+the worker's `DELETE FROM biz.agent_files` (a workspace, no person, no `WHERE`) removes exactly those and reads none.
+
+Shared: a workspace channel with every member, a private one with its creator and the people in `member_ids`.
+
+| Table | `rp_app` | Holds |
+|---|---|---|
+| `biz.agent_channels` | SELECT, INSERT, DELETE, UPDATE (`name`, `visibility`, `member_ids`) | channels; only the creator changes or deletes one |
+| `biz.agent_posts` | SELECT, INSERT, DELETE, UPDATE (`pinned`) | posts, with a frozen copy of a shared document; seen by whoever can see the channel |
+| `biz.agent_approvals` | SELECT, INSERT, UPDATE (`decision`, `note`, `decided_at`) | one approval per post; only the approver can decide, once, and never the person who asked |
+
+The policies on posts and approvals look the channel up under the channel's own policy, so removing a person from
+`member_ids` ends their access at once. The same migration adds `biz.chats.pinned` (a pinned chat is not pruned) and lets
+`rp_app` update `biz.chat_messages.cards`, where a confirmed proposal is marked as done. No function is added.
+
 ## Rules for later migrations
 
 * Number new files from the next free number. `jobs.migrate` applies any file it
