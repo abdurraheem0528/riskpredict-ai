@@ -6,6 +6,9 @@ scenario rows. Nothing is worded by a model here and nothing is estimated; what 
 ``None`` and is shown as not set. Only the kinds of risk the workspace follows are covered, and the
 snapshot says so.
 
+Under ``more`` it keeps what a person can add to the document later (``api/agent/shape.py``): more rows, the
+reports behind each risk, open tasks, what-ifs. Adding one of these never mixes data of two moments.
+
 The worker builds snapshots too and has no web framework: nothing here imports ``api.routes``.
 """
 
@@ -16,7 +19,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import NamedTuple
 from uuid import UUID
 
-from api.agent import changes, naming
+from api.agent import changes, look, naming
 from api.assistant import names
 from api.core import engine as engine_iface
 from api.core import serialize as ser
@@ -48,6 +51,8 @@ KINDS: dict[str, Kind] = {
 
 CHANGE_DAYS = 7
 MAX_RISKS, MAX_SUPPLIERS, MAX_SCENARIOS, MAX_ROWS = 500, 500, 12, 500
+# What is kept aside for parts added later.
+MORE_RISKS, MORE_SUPPLIERS, MORE_TASKS, REPORTS_EACH = 60, 200, 200, 5
 # How many risks and suppliers a kind lists in full (it always counts all of them).
 _RISKS = {"executive_brief": 5, "board_deck": 10, "mitigation_plan": 60}
 _SUPPLIERS = {"executive_brief": 0, "board_deck": 8, "mitigation_plan": 0}
@@ -63,14 +68,22 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
     ws = conn.execute("SELECT id, name, base_currency, interests FROM biz.workspaces WHERE id = %s", (workspace_id,)).fetchone()
     today = now.astimezone(tz).date()
     snap = {
-        "v": 1, "kind": kind, "title": title, "note": note, "company": ws["name"], "prepared_by": prepared_by,
+        "v": 1, "kind": kind, "title": title, "note": note, "company": ws["name"], "workspace": ws["name"], "prepared_by": prepared_by,
         "timezone": str(tz), "as_of": ser.ts(now), "date": today.isoformat(),
     }  # fmt: skip
+    look.apply(snap, look.current(conn, workspace_id))
+    own_figures = kind not in ("compliance_report", "scenario_report")
+    figures, every = _risk_parts(conn, ws, kind if own_figures else "board_deck", now, tz)
     if kind == "compliance_report":
-        return snap | {"compliance": _compliance(conn, workspace_id, today)}
-    if kind == "scenario_report":
-        return snap | {"scenarios": _scenarios(conn, ws, tz)}
-    return snap | _risk_parts(conn, ws, kind, now, tz)
+        snap["compliance"] = _compliance(conn, workspace_id, today)
+    elif kind == "scenario_report":
+        snap["scenarios"] = _scenarios(conn, ws, tz)
+    else:
+        snap |= figures
+    snap["more"] = _more(conn, ws, snap, figures, every, now, tz)
+    if not own_figures:
+        snap["more"]["base"] = figures
+    return snap
 
 
 # --- risks, suppliers and what changed ------------------------------------------------------------------
@@ -89,7 +102,8 @@ FROM biz.risks r JOIN biz.entities e ON e.workspace_id = r.workspace_id AND e.id
 WHERE r.workspace_id = %(ws)s AND r.status = ANY(%(open)s) AND r.category = ANY(%(categories)s)
 """
 # Which story reaches which supplier, and how hard.
-_REACH = f"SELECT r.entity_id, {ser.STORY_KEY} AS key, max(r.score) AS score {_OPEN_RISKS} GROUP BY 1, 2 ORDER BY 3 DESC, 2"
+_REACH = (f"SELECT r.entity_id, {ser.STORY_KEY} AS key, max(r.score) AS score, min(r.category) AS category {_OPEN_RISKS}"
+          " GROUP BY 1, 2 ORDER BY 3 DESC, 2")
 _SUPPLIER_ROWS = """
 SELECT e.id, e.name, e.city, e.countries, e.ports, e.commodities, e.annual_spend, e.spend_currency, e.criticality, e.attrs
 FROM biz.entities e WHERE e.workspace_id = %(ws)s AND e.kind = 'supplier'
@@ -103,7 +117,8 @@ GROUP BY 1, 2 ORDER BY 3 DESC, 2
 """
 
 
-def _risk_parts(conn, ws: dict, kind: str, now: datetime, tz) -> dict:
+def _risk_parts(conn, ws: dict, kind: str, now: datetime, tz) -> tuple[dict, dict]:
+    """The figures the kind draws, and every risk and supplier they were counted from."""
     follows = names.followed(ws["interests"])
     params = {"ws": ws["id"], "open": list(ser.OPEN_STATUSES), "categories": follows}
     rows = conn.execute(_STORIES, params).fetchall()
@@ -112,13 +127,15 @@ def _risk_parts(conn, ws: dict, kind: str, now: datetime, tz) -> dict:
     story_names = {row["place_key"]: naming.story_name(ser.risk(row)) for row in rows}
     reach: dict[UUID, list[dict]] = {}
     for r in conn.execute(_REACH, params).fetchall():
-        reach.setdefault(r["entity_id"], []).append({"name": story_names.get(r["key"], ""), "score": ser.r1(r["score"])})
+        reach.setdefault(r["entity_id"], []).append({"name": story_names.get(r["key"], ""), "score": ser.r1(r["score"]),
+                                                     "category": naming.category_label(r["category"])})  # fmt: skip
     suppliers = [_supplier(row, reach.get(row["id"], [])) for row in conn.execute(_SUPPLIER_ROWS, params).fetchall()]
     suppliers.sort(key=lambda s: (-(s["score"] or 0), -(s["spend"] or 0), s["name"]))
     others = conn.execute(f"SELECT count(DISTINCT {ser.STORY_KEY}) AS n {_OPEN_RISKS}",
                           params | {"categories": [c for c in ser.CATEGORIES if c not in follows]}).fetchone()["n"]  # fmt: skip
     today, then = now.astimezone(tz).date(), now - timedelta(days=CHANGE_DAYS)
     totals = _supplier_totals(suppliers, today)
+    every = {"rows": rows, "suppliers": list(suppliers), "names": story_names, "params": params}
     if kind == "board_deck":  # its chart shows the largest by spend, in the currency most suppliers are paid in
         main = totals["spend"][0]["currency"] if totals["spend"] else None
         suppliers.sort(key=lambda s: (s["currency"] != main, -(s["spend"] or 0), s["name"]))
@@ -135,7 +152,81 @@ def _risk_parts(conn, ws: dict, kind: str, now: datetime, tz) -> dict:
     if kind in ("executive_brief", "board_deck") and changes.has_history(conn, ws["id"], then):
         out["changes"] = changes.measure(conn, ws["id"], then, limit=8, now=now, timezone=str(tz), categories=follows)
     _add_tasks(conn, params, risks, rows, today)
+    return out, every
+
+
+def _more(conn, ws: dict, snap: dict, figures: dict, every: dict, now: datetime, tz) -> dict:
+    """What a later change to the parts may need, beyond what the document shows as it is."""
+    params, rows, today = every["params"], every["rows"], now.astimezone(tz).date()
+    out: dict = {"suppliers": every["suppliers"][:MORE_SUPPLIERS]}
+    listed = figures["risks"]
+    risks = listed
+    if min(len(rows), MORE_RISKS) > len(listed):
+        risks = [_risk(row, i) for i, row in enumerate(rows[:MORE_RISKS], 1)]
+        _add_tasks(conn, params, risks, rows, today)
+        out["risks"] = risks
+    out["tasks"] = _open_tasks(conn, params, every["names"], today)
+    out["evidence"] = _evidence(conn, ws["id"], [r["id"] for r in risks[:MORE_RISKS]])
+    if snap["kind"] != "scenario_report":
+        out["scenarios"] = _scenarios(conn, ws, tz)
+    if not figures.get("changes") and changes.has_history(conn, ws["id"], now - timedelta(days=CHANGE_DAYS)):
+        out["changes"] = changes.measure(conn, ws["id"], now - timedelta(days=CHANGE_DAYS), limit=20, now=now, timezone=str(tz),
+                                         categories=names.followed(ws["interests"]))  # fmt: skip
     return out
+
+
+def _open_tasks(conn, params: dict, story_names: dict, today: date) -> list[dict]:
+    """The team's tasks on open risks that are not complete, the earliest due first."""
+    rows = conn.execute(
+        f"SELECT t.title, t.assignee_name, t.due_date, t.status, t.progress, {ser.STORY_KEY} AS key FROM biz.mitigation_tasks t"
+        " JOIN biz.risks r ON r.workspace_id = t.workspace_id AND r.id::text = t.risk_id"
+        " JOIN biz.entities e ON e.workspace_id = r.workspace_id AND e.id = r.entity_id"
+        " WHERE t.workspace_id = %(ws)s AND t.status <> 'complete' AND r.status = ANY(%(open)s) AND r.category = ANY(%(categories)s)"
+        " ORDER BY t.due_date NULLS LAST, t.created_at, t.id LIMIT %(most)s", params | {"most": MORE_TASKS},
+    ).fetchall()  # fmt: skip
+    return [{"title": t["title"], "risk": story_names.get(t["key"], ""), "who": t["assignee_name"],
+             "due": t["due_date"].isoformat() if t["due_date"] else None, "status": TASK_STATUS[t["status"]],
+             "progress": int(t["progress"] or 0), "done": False, "late": bool(t["due_date"] and t["due_date"] < today)}
+            for t in rows]  # fmt: skip
+
+
+def _evidence(conn, workspace_id: UUID, risk_ids: list[str]) -> dict:
+    """The reports behind each risk's latest score: ``{risk id: {items, total}}``. An item is a headline, who
+    published it, the day, and its address when that is https; ``total`` counts every report, listed or not."""
+    if not risk_ids:
+        return {}
+    rows = conn.execute(
+        "SELECT ev.risk_id, ev.kind, ev.event_source AS source, ev.snapshot FROM biz.risk_evidence ev"
+        " JOIN biz.risks r ON r.workspace_id = ev.workspace_id AND r.id = ev.risk_id"
+        " WHERE ev.workspace_id = %s AND ev.risk_id = ANY(%s::uuid[]) AND ev.last_linked_at >= r.last_scored_at"
+        " ORDER BY ev.risk_id, ev.contribution DESC, ev.id", (workspace_id, risk_ids),
+    ).fetchall()  # fmt: skip
+    out: dict[str, dict] = {}
+    seen: dict[str, set] = {}
+    for row in rows:
+        key, item = str(row["risk_id"]), row["snapshot"] or {}
+        found = out.setdefault(key, {"items": [], "total": 0})
+        if row["kind"] != "event":
+            continue
+        copies = set(engine_iface.copy_keys(row["source"], item.get("type"), item.get("title"), item.get("url")))
+        if copies & seen.setdefault(key, set()):
+            continue
+        seen[key] |= copies
+        title = " ".join(ser.event_headline(item).split())
+        if not title:
+            continue
+        found["total"] += 1
+        if len(found["items"]) < REPORTS_EACH:
+            found["items"].append({"title": title[:300], "by": naming.feed_name(row["source"]),
+                                   "day": str(item.get("published_at") or "")[:10] if _iso_day(item.get("published_at")) else None,
+                                   "url": _safe_link(item.get("url"))})  # fmt: skip
+    return out
+
+
+def _safe_link(url) -> str | None:
+    """An https address with nothing odd in it, as it may go into a file."""
+    url = str(url or "").strip()
+    return url if re.fullmatch(r"https://[^\s\x00-\x1f<>\"'\\^`{|}]{3,1000}", url) else None
 
 
 def _band(value: float) -> int:
@@ -220,13 +311,17 @@ def steps(advice: str | None) -> list[str]:
     return lines
 
 
+def _country(row: dict) -> str | None:
+    return naming.country_words(row["countries"][0]) if row["countries"] else None
+
+
 def _supplier(row: dict, reached: list[dict]) -> dict:
     attrs = row["attrs"] if isinstance(row["attrs"], dict) else {}
     makes = attrs.get("makes") if isinstance(attrs.get("makes"), str) else ", ".join(row["commodities"])
     sole, value, top = attrs.get("sole_source"), attrs.get("next_delivery_value"), reached[0]["score"] if reached else None
     importance = ser.entity_importance(row)
     return {
-        "name": row["name"], "place": ser.entity_place(row), "makes": makes or None,
+        "name": row["name"], "place": ser.entity_place(row), "country": _country(row), "makes": makes or None,
         "spend": float(row["annual_spend"]) if row["annual_spend"] is not None else None, "currency": row["spend_currency"],
         "sole": sole if isinstance(sole, bool) else None,
         "due": _iso_day(attrs.get("next_delivery_due")),

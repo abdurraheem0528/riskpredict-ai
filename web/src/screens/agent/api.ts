@@ -94,10 +94,58 @@ export const useDocuments = (ws: string) => useQuery({
   queryKey: keys.docs(ws),
   queryFn: () => unwrap(api.GET('/v1/agent/documents', { params: header(ws) })),
 });
-export const useDocument = (ws: string, id: string | null) => useQuery({
-  queryKey: keys.doc(ws, id ?? ''), enabled: !!id,
-  queryFn: () => unwrap(api.GET('/v1/agent/documents/{document_id}', { params: { ...header(ws), path: { document_id: id! } } })),
+export const useDocument = (ws: string, id: string | null, version?: number) => useQuery({
+  queryKey: version ? [...keys.doc(ws, id ?? ''), version] : keys.doc(ws, id ?? ''), enabled: !!id,
+  queryFn: () => unwrap(api.GET('/v1/agent/documents/{document_id}', { params: { ...header(ws), path: { document_id: id! }, query: version ? { version } : {} } })),
 });
+
+/** Changes to one document's parts, one after another: each makes a version. */
+export function useDocumentEdits(ws: string, id: string) {
+  const qc = useQueryClient();
+  const scope = { id: `agent-document-${id}` };
+  const onSuccess = (d: S['AgentDocumentChanged']) => {
+    qc.setQueryData(keys.doc(ws, id), d);
+    void qc.invalidateQueries({ queryKey: keys.docs(ws), predicate: (q) => q.queryHash !== JSON.stringify(keys.doc(ws, id)) });
+  };
+  const params = { ...header(ws), path: { document_id: id } };
+  return {
+    change: useMutation({ scope, onSuccess, mutationFn: (changes: S['AgentPartChange'][]) => unwrap(api.POST('/v1/agent/documents/{document_id}/changes', { params, body: { changes } })) }),
+    restore: useMutation({ scope, onSuccess, mutationFn: (version: number | null) => unwrap(api.POST('/v1/agent/documents/{document_id}/restore', { params, body: version ? { version } : {} })) }),
+  };
+}
+export const previewPath = (id: string, version?: number) => `/v1/agent/documents/${id}/preview${version ? `?version=${version}` : ''}`;
+
+// --- the company look and templates --------------------------------------------------------------
+export const useLook = (ws: string) => useQuery({
+  queryKey: [ws, 'agent-look'],
+  queryFn: () => unwrap(api.GET('/v1/agent/look', { params: header(ws) })),
+});
+export function useLookActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => Promise.all([qc.invalidateQueries({ queryKey: [ws, 'agent-look'] }), qc.invalidateQueries({ queryKey: keys.docs(ws) })]);
+  return {
+    save: useMutation({ onSuccess, mutationFn: (body: S['AgentLookInput']) => unwrap(api.PUT('/v1/agent/look', { params: header(ws), body })) }),
+    remove: useMutation({ onSuccess, mutationFn: () => unwrap(api.DELETE('/v1/agent/look', { params: header(ws) })) }),
+  };
+}
+export const useTemplates = (ws: string) => useQuery({
+  queryKey: [ws, 'agent-templates'],
+  queryFn: () => unwrap(api.GET('/v1/agent/templates', { params: header(ws) })),
+});
+export function useTemplateActions(ws: string) {
+  const qc = useQueryClient();
+  const onSuccess = () => qc.invalidateQueries({ queryKey: [ws, 'agent-templates'] });
+  const at = (id: string) => ({ ...header(ws), path: { template_id: id } });
+  return {
+    save: useMutation({ onSuccess, mutationFn: (body: S['AgentTemplateInput']) => unwrap(api.POST('/v1/agent/templates', { params: header(ws), body })) }),
+    update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & S['AgentTemplatePatch']) => unwrap(api.PATCH('/v1/agent/templates/{template_id}', { params: at(id), body })) }),
+    remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/templates/{template_id}', { params: at(id) })) }),
+    make: useMutation({
+      onSuccess: () => qc.invalidateQueries({ queryKey: keys.docs(ws) }),
+      mutationFn: (id: string) => unwrap(api.POST('/v1/agent/templates/{template_id}/document', { params: at(id), body: { timezone: timeZone() } })),
+    }),
+  };
+}
 export function useDocumentActions(ws: string) {
   const qc = useQueryClient();
   const onSuccess = () => qc.invalidateQueries({ queryKey: keys.docs(ws) });

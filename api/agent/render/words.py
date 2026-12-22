@@ -6,6 +6,8 @@ not set, never guessed.
 
 from __future__ import annotations
 
+import base64
+import re
 from datetime import date
 from typing import NamedTuple
 
@@ -20,6 +22,24 @@ MARK = {"critical": "#FF4245", "high": "#FF9230", "medium": "#FFD600", "low": "#
 TINT = {"critical": "#FFE0E1", "high": "#FFEBDB", "medium": "#FFF8D1", "low": "#F2F2F4"}
 LEVELS = ("critical", "high", "medium", "low")
 RANGES = {"critical": "80 to 100", "high": "60 to 79", "medium": "40 to 59", "low": "under 40"}
+
+
+# --- the company's look ------------------------------------------------------------------------------
+
+
+def accent(snap: dict) -> str:
+    """The company's colour for rules, plain chart bars and the cover; "" without one."""
+    return (snap.get("look") or {}).get("accent") or ""
+
+
+def logo(snap: dict, width: float, tall: float) -> tuple[bytes, float, float] | None:
+    """The company's logo as PNG, sized to fit inside ``width`` by ``tall``; None without one."""
+    look = snap.get("look") or {}
+    if not look.get("logo"):
+        return None
+    w, h = look["logo_w"], look["logo_h"]
+    scale = min(width / w, tall / h)
+    return base64.b64decode(look["logo"]), w * scale, h * scale
 
 
 class Figure(NamedTuple):
@@ -212,6 +232,47 @@ def actions(snap: dict, limit: int = 5) -> list[tuple[str, dict]]:
             if step and len(out) < limit and step not in [s for s, _ in out]:
                 out.append((step, risk))
     return sorted(out, key=lambda pair: pair[1]["rank"])
+
+
+def concise(step: str) -> str:
+    """A step said in one breath: its first sentence, ended at a natural pause when it is still long."""
+    first = re.split(r"(?<=[.!?])\s+(?=[A-Z])", step.strip(), maxsplit=1)[0]
+    if len(first) > 70:
+        for mark in ("; ", ", ", " so that ", " before ", " until "):
+            at = first.find(mark, 24)
+            if 0 < at <= 90:
+                return first[:at].rstrip(" ,;:.") + "."
+    return first
+
+
+def report_line(item: dict) -> str:
+    """Who published a report and when, under its headline."""
+    return " · ".join(x for x in (item.get("by"), day(item.get("day"))) if x)
+
+
+def more_reports(rest: int) -> str:
+    return f"and {plural(rest, 'more report')}" if rest else ""
+
+
+DATA_ONLY = "Based on movements in rates and trade data, not on a news report."
+
+
+def spend_takeaway(spend: dict) -> str:
+    n = spend["suppliers"]
+    return f"{money(spend['total'], spend['currency'])} of yearly spend is with {plural(n, 'supplier')} an open risk reaches"
+
+
+def spend_notes(spend: dict) -> list[str]:
+    """What the spend figures leave out."""
+    out = []
+    if spend["both"]:
+        out.append("A supplier reached by two kinds of risk counts in both.")
+    if n := spend["unknown"]:
+        out.append(f"{plural(n, 'exposed supplier has', 'exposed suppliers have')} no yearly spend set, so is not counted." if n == 1 else
+                   f"{n:,} exposed suppliers have no yearly spend set, so are not counted.")  # fmt: skip
+    if n := spend["other"]:
+        out.append(f"{plural(n, 'supplier')} paid in other currencies {'is' if n == 1 else 'are'} not counted: currencies are never added together.")
+    return out
 
 
 class Change(NamedTuple):

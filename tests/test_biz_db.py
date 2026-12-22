@@ -45,6 +45,7 @@ WORKSPACE_TABLES = [
     "mitigation_tasks", "risk_comments", "notification_templates",
     "agent_documents", "agent_document_versions", "agent_activity", "agent_runs", "agent_updates", "agent_told", "agent_tasks", "agent_results", "agent_files", "agent_notes",
     "agent_prefs", "agent_channels", "agent_posts", "agent_approvals", "agent_channel_reads",
+    "agent_looks", "agent_templates",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
 DEFINER_ONLY = ["rate_limits", "password_reset_tokens", "signup_codes"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
@@ -246,6 +247,9 @@ def make_workspace(app_dsn: str, label: str) -> dict:
         c.execute("INSERT INTO biz.agent_runs (workspace_id, user_id, task_id, trigger, due_at) VALUES (%s, %s, %s, 'hand', now())", (ws, user, task))
         c.execute("INSERT INTO biz.agent_updates (workspace_id, user_id) VALUES (%s, %s)", (ws, user))
         c.execute("INSERT INTO biz.agent_told (workspace_id, user_id, story, rank) VALUES (%s, %s, 'route:Suez', 1)", (ws, user))
+        # 096: the company look and templates.
+        c.execute("INSERT INTO biz.agent_looks (workspace_id, name, updated_by) VALUES (%s, 'Kestrel', %s)", (ws, user))
+        c.execute("INSERT INTO biz.agent_templates (workspace_id, user_id, name, kind, parts) VALUES (%s, %s, 'Pack', 'board_deck', '[]')", (ws, user))
         channel = c.execute("INSERT INTO biz.agent_channels (workspace_id, name, visibility, created_by)"
                             " VALUES (%s, 'supply-chain', 'workspace', %s) RETURNING id", (ws, user)).fetchone()[0]  # fmt: skip
         post = c.execute("INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body)"

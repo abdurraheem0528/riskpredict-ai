@@ -11,10 +11,11 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, Field
+from psycopg.types.json import Jsonb
+from pydantic import BaseModel, ConfigDict, Field
 
-from api.agent import documents, render
-from api.context import Ctx, WsCtx
+from api.agent import documents, look, render, templates
+from api.context import ROLE_RANK, Ctx, WsCtx
 from api.core.errors import invalid, not_found
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
@@ -23,6 +24,9 @@ Kind = Literal["executive_brief", "board_deck", "risk_register", "supplier_repor
                "compliance_report", "scenario_report"]  # fmt: skip
 Format = Literal["pdf", "docx", "pptx", "xlsx", "csv"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
+CHANGES_AN_HOUR, PREVIEWS_AN_HOUR, LOOKS_AN_HOUR = 600, 900, 60
+PartType = Literal["cover", "stand", "top_risks", "map", "suppliers", "compare", "spend", "reaches", "actions", "tasks",
+                   "changes", "whatifs", "scenarios", "gaps", "compliance_tasks", "regulations", "evidence", "text", "about"]  # fmt: skip
 
 
 class DocumentInput(BaseModel):
@@ -35,6 +39,57 @@ class DocumentInput(BaseModel):
 class DocumentPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=documents.TITLE_CHARS)
     note: str | None = Field(default=None, max_length=documents.NOTE_CHARS)
+
+
+class Body(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PartChange(Body):
+    do: Literal["add", "remove", "restore", "move", "rename", "rows", "shorter", "fuller", "set_text", "title", "note",
+                "look", "update"]  # fmt: skip
+    part: str | None = Field(default=None, max_length=12)
+    add: PartType | None = None
+    to: int | None = Field(default=None, ge=1, le=100)
+    after: str | None = Field(default=None, max_length=12)
+    title: str | None = Field(default=None, max_length=documents.NOTE_CHARS)
+    text: str | None = Field(default=None, max_length=4000)
+    rows: int | None = Field(default=None, ge=1, le=500)
+
+
+class DocumentChanges(Body):
+    changes: list[PartChange] = Field(min_length=1, max_length=30)
+
+
+class DocumentRestore(Body):
+    version: int | None = Field(default=None, ge=1)
+
+
+class LookInput(Body):
+    name: str | None = Field(default=None, max_length=80)
+    accent: str | None = Field(default=None, max_length=9)
+    logo: str | None = Field(default=None, max_length=720_000)
+
+
+class TemplateInput(Body):
+    document_id: UUID
+    name: str = Field(min_length=1, max_length=templates.NAME_CHARS)
+    shared: bool = False
+
+
+class TemplatePatch(Body):
+    name: str | None = Field(default=None, min_length=1, max_length=templates.NAME_CHARS)
+    shared: bool | None = None
+
+
+class TemplateUse(Body):
+    title: str | None = Field(default=None, min_length=1, max_length=documents.TITLE_CHARS)
+    timezone: str = Field(default="UTC", max_length=64)
+
+
+def limit_changes(ctx: Ctx) -> None:
+    ctx.state.limiter.hit(f"agent-changes:{ctx.user_id}", CHANGES_AN_HOUR, 3600,
+                          "You have made a lot of changes this hour. Try again a little later.")  # fmt: skip
 
 
 def limit_made(ctx: Ctx) -> None:
@@ -74,10 +129,118 @@ def create_document(body: DocumentInput, ctx: WsCtx) -> dict:
         return documents.create(conn, ctx, body.kind, title=body.title, note=body.note, timezone=body.timezone)
 
 
-@router.get("/documents/{document_id}")
-def get_document(document_id: UUID, ctx: WsCtx) -> dict:
+def _opened(ctx: Ctx, document_id: UUID, version: int | None = None) -> dict:
     with ctx.tx() as conn:
-        return documents.detail(conn, document_id)
+        out, data = documents.detail(conn, document_id, version)
+    return out | documents.opened(data)
+
+
+@router.get("/documents/{document_id}")
+def get_document(document_id: UUID, ctx: WsCtx, version: Annotated[int | None, Query(ge=1)] = None) -> dict:
+    return _opened(ctx, document_id, version)
+
+
+@router.post("/documents/{document_id}/changes")
+def change_document(document_id: UUID, body: DocumentChanges, ctx: WsCtx) -> dict:
+    limit_changes(ctx)
+    with ctx.tx() as conn:
+        _, done, not_done = documents.change(conn, ctx, document_id, [c.model_dump(exclude_none=True) for c in body.changes])
+    return _opened(ctx, document_id) | {"done": done, "not_done": not_done}
+
+
+@router.post("/documents/{document_id}/restore")
+def restore_document(document_id: UUID, body: DocumentRestore, ctx: WsCtx) -> dict:
+    limit_changes(ctx)
+    with ctx.tx() as conn:
+        _, said = documents.restore(conn, ctx, document_id, body.version)
+    return _opened(ctx, document_id) | {"done": [said], "not_done": []}
+
+
+@router.get("/documents/{document_id}/preview")
+def preview_document(document_id: UUID, ctx: WsCtx, version: Annotated[int | None, Query(ge=1)] = None) -> Response:
+    """To look at, not to keep: it does not count as a download."""
+    ctx.state.limiter.hit(f"agent-previews:{ctx.user_id}", PREVIEWS_AN_HOUR, 3600,
+                          "You have looked at a lot of documents this hour. Try again a little later.")  # fmt: skip
+    with ctx.tx() as conn:
+        found = documents.load(conn, document_id, version)
+    if found is None:
+        raise not_found("document not found")
+    return file_response(found[1], "pdf")
+
+
+@router.get("/look")
+def get_look(ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        can_edit = ROLE_RANK[ctx.role] >= ROLE_RANK["admin"] and ctx.portal_role != "executive"
+        return look.as_json(conn, ctx.workspace_id, can_edit=can_edit)
+
+
+@router.put("/look")
+def set_look(body: LookInput, ctx: WsCtx) -> dict:
+    if not body.model_fields_set:
+        raise invalid([{"field": "", "message": "give a name, a colour or a logo"}])
+    ctx.state.limiter.hit(f"agent-look:{ctx.user_id}", LOOKS_AN_HOUR, 3600, "You have changed the look a lot. Try again later.")
+    with ctx.tx("admin"):
+        pass  # refused before the picture is opened
+    given = {key: getattr(body, key) for key in body.model_fields_set}
+    if given.get("logo"):
+        given["logo"] = look.picture(given["logo"])  # decoded and drawn again with no transaction open
+    with ctx.tx("admin") as conn:
+        look.save(conn, ctx, **given)
+        _log_look(conn, ctx, sorted(given))
+        return look.as_json(conn, ctx.workspace_id, can_edit=True)
+
+
+@router.delete("/look", status_code=204)
+def remove_look(ctx: WsCtx) -> Response:
+    with ctx.tx("admin") as conn:
+        look.remove(conn, ctx)
+        _log_look(conn, ctx, ["removed"])
+    return Response(status_code=204)
+
+
+def _log_look(conn, ctx: Ctx, changed: list[str]) -> None:
+    conn.execute(
+        "INSERT INTO biz.audit_log (workspace_id, actor_type, actor_user_id, action, target_type, target_id, details)"
+        " VALUES (%s, 'user', %s, 'agent.look_changed', 'workspace', %s, %s)",
+        (ctx.workspace_id, ctx.user_id, str(ctx.workspace_id), Jsonb({"changed": changed})),
+    )
+
+
+@router.get("/templates")
+def list_templates(ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return {"items": templates.listing(conn, ctx)}
+
+
+@router.post("/templates", status_code=201)
+def create_template(body: TemplateInput, ctx: WsCtx) -> dict:
+    limit_made(ctx)
+    with ctx.tx() as conn:
+        return templates.save(conn, ctx, body.document_id, body.name, shared=body.shared)
+
+
+@router.patch("/templates/{template_id}")
+def update_template(template_id: str, body: TemplatePatch, ctx: WsCtx) -> dict:
+    if not body.model_fields_set:
+        raise invalid([{"field": "", "message": "give a name or whether to share it"}])
+    with ctx.tx() as conn:
+        return templates.update(conn, ctx, template_id, name=body.name, shared=body.shared)
+
+
+@router.delete("/templates/{template_id}", status_code=204)
+def delete_template(template_id: str, ctx: WsCtx) -> Response:
+    with ctx.tx() as conn:
+        templates.delete(conn, ctx, template_id)
+    return Response(status_code=204)
+
+
+@router.post("/templates/{template_id}/document", status_code=201)
+def use_template(template_id: str, body: TemplateUse, ctx: WsCtx) -> dict:
+    limit_made(ctx)
+    with ctx.tx() as conn:
+        data = templates.prepare(conn, ctx, template_id, title=body.title, timezone=body.timezone)
+        return documents.store(conn, ctx, data, origin="form")
 
 
 @router.patch("/documents/{document_id}")

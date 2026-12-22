@@ -49,3 +49,24 @@ def render(snapshot: dict, fmt: str) -> bytes:
         return getattr(deck, fmt)(snapshot)
     draw = {"pdf": pdf.draw, "docx": word.draw, "xlsx": sheets.xlsx, "csv": sheets.csv}[fmt]
     return draw(snapshot)
+
+
+def layout(snapshot: dict) -> dict[str, tuple[int, int, str]]:
+    """``{part id: (first, last, heading)}``: where each part falls, counted as the person counts it (slides in a
+    deck, sections in a report, sheets in a workbook). A part with nothing to show is not in it."""
+    from api.agent import shape
+    from api.agent.render import deck, pages, sheets
+
+    on = shape.medium(snapshot["kind"])
+    if on == "deck":
+        found = [(part, titles) for part, titles in deck.layout(snapshot)]
+    elif on == "sheets":
+        found = sheets.layout(snapshot)
+    else:
+        found = [(part, [pages.heading_of(snapshot, part, section)]) for part, section in pages.sections(snapshot)]
+    out, number = {}, 0
+    for part, titles in found:
+        if titles:
+            out[part["id"]] = (number + 1, number + len(titles), titles[0])
+            number += len(titles)
+    return out

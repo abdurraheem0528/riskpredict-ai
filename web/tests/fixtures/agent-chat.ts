@@ -210,6 +210,8 @@ export function agentHandlers(opts: AgentOptions = {}) {
       return new HttpResponse(null, { status: 204 });
     }),
     http.get(u('/v1/agent/documents'), () => HttpResponse.json({ items: [deck, brief] })),
+    // A card's first page: there is no file here, so nothing is drawn.
+    http.get(u('/v1/agent/documents/:id/preview'), () => new HttpResponse(null, { status: 404 })),
     http.get(u('/v1/agent/channels'), () => HttpResponse.json({ items: channels })),
     http.get(u('/v1/workspaces/:id/members'), () => HttpResponse.json({ items: people.map((p) => ({ user: { ...sana, id: p.id, display_name: p.name }, role: 'editor', joined_at: F.iso(20 * D) })) })),
     http.post(u('/v1/agent/files'), async ({ request }) => {

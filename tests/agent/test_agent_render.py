@@ -173,9 +173,12 @@ def test_a_company_with_nothing_yet(client, owner_db, settings):
 def test_the_board_deck_is_short_and_says_what_it_shows(company):
     size, snaps = company
     deck = slides(render.render(snaps["board_deck"], "pptx"))
-    assert len(deck) == {"empty": 3, "one": 7, "sixty": 8}[size]  # nothing to show, no slide
+    assert len(deck) == {"empty": 3, "one": 8, "sixty": 9}[size]  # nothing to show, no slide
     titles = [slide.shapes.title.text_frame.text for slide in deck]
-    assert titles[0] == "Board risk update" and titles[-1] == "Sources and method" and len(set(titles)) == len(titles)
+    assert titles[0] == "Board risk update" and len(set(titles)) == len(titles)
+    # the deck ends with the reports behind its risks, when there are any
+    end = ["Sources and method"] if size == "empty" else ["Sources and method", "The reports behind each risk"]
+    assert titles[-len(end):] == end
     for slide in deck[1:]:
         assert len([t for t in shape_texts(slide) if t.strip()]) > 3, titles
     assert len(pdf_pages(render.render(snaps["board_deck"], "pdf"))) == len(deck)

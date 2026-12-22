@@ -74,8 +74,14 @@ export function agentViews(opts: Options = {}) {
   ];
   const versions = (d: Doc) => Array.from({ length: d.version }, (_, i) => {
     const t = i === 0 ? d.as_of : new Date(new Date(d.as_of).getTime() - i * 7 * D).toISOString();
-    return { version: d.version - i, as_of: t, created_at: t };
+    return { version: d.version - i, as_of: t, created_at: t, change: i === d.version - 1 ? 'Made' : 'Updated' };
   });
+  const part = (id: string, type: S['AgentPartType'], name: string, number: number): S['AgentPart'] => ({
+    id, type, name, number, last: number, heading: name, removed: false, empty: false, rows: null, detail: null,
+    can_shorten: type === 'actions', can_fill: false, text: null, title: null, fixed: type === 'cover',
+  });
+  const parts = [part('p1', 'cover', 'Cover', 1), part('p2', 'stand', 'Where you stand', 2), part('p3', 'actions', 'What to do', 3)];
+  const detail = (d: Doc): S['AgentDocumentDetail'] => ({ ...d, versions: versions(d), parts, add: [{ type: 'compare', name: 'Suppliers side by side' }], shown: d.version, look_differs: false });
 
   // --- tasks -------------------------------------------------------------------------------------
   const result = (id: string, task: string, title: string, headline: string, when: string, extra: Partial<S['AgentResult']> = {}): S['AgentResult'] =>
@@ -199,7 +205,7 @@ export function agentViews(opts: Options = {}) {
     }),
     http.get(u('/v1/agent/documents/:id'), ({ params }) => {
       const d = find(documents, params.id);
-      return d ? HttpResponse.json({ ...d, versions: versions(d) } satisfies S['AgentDocumentDetail']) : gone();
+      return d ? HttpResponse.json(detail(d)) : gone();
     }),
     http.patch(u('/v1/agent/documents/:id'), async ({ params, request }) => {
       const d = find(documents, params.id);
@@ -218,6 +224,19 @@ export function agentViews(opts: Options = {}) {
       Object.assign(d, { version: d.version + 1, as_of: iso(0), updated_at: iso(0) });
       return HttpResponse.json(d);
     }),
+    http.post(u('/v1/agent/documents/:id/changes'), async ({ params, request }) => {
+      const d = find(documents, params.id);
+      if (!d) return gone();
+      const { changes } = (await request.json()) as S['AgentDocumentChanges'];
+      changed.push(...changes);
+      Object.assign(d, { version: d.version + 1 });
+      return HttpResponse.json({ ...detail(d), done: ['Changed'], not_done: [] } satisfies S['AgentDocumentChanged']);
+    }),
+    http.get(u('/v1/agent/documents/:id/preview'), ({ params }) => {
+      const d = find(documents, params.id);
+      return d ? pdf(d, 'pdf') : gone();
+    }),
+    http.get(u('/v1/agent/templates'), () => HttpResponse.json({ items: [] } satisfies S['AgentTemplateList'])),
     http.get(u('/v1/agent/documents/:id/download'), ({ params, request }) => {
       const d = find(documents, params.id);
       return d ? pdf(d, new URL(request.url).searchParams.get('format') as S['AgentFormat']) : gone();
@@ -375,5 +394,6 @@ export function agentViews(opts: Options = {}) {
       return p?.document ? pdf(p.document, new URL(request.url).searchParams.get('format') as S['AgentFormat']) : gone();
     }),
   ];
-  return { handlers, documents, tasks, channels, posts, memory: () => memory };
+  const changed: S['AgentPartChange'][] = [];
+  return { handlers, changed, documents, tasks, channels, posts, memory: () => memory };
 }

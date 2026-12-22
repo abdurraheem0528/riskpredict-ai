@@ -23,10 +23,31 @@ from uuid import UUID
 
 from pydantic import Field
 
+from api.agent import kit_make
 from api.agent.teamwork import MAX_TASKS, ProposeTaskChange, ProposeTasks, propose_task_change, propose_tasks
 from api.agent.toolbase import (
-    DAYS, Args, Asking, Clock, Lower, Name, Title, as_uuid, day_of, day_words, editor, find_person, find_risk, path_to, pick, proposal,
-    safely, schema, sourced, times, wanted, words_of,
+    DAYS,
+    Args,
+    Asking,
+    Clock,
+    Lower,
+    Name,
+    Title,
+    as_uuid,
+    day_of,
+    day_words,
+    editor,
+    find_person,
+    find_risk,
+    path_to,
+    pick,
+    proposal,
+    safely,
+    schema,
+    sourced,
+    times,
+    wanted,
+    words_of,
 )  # fmt: skip
 from api.assistant import names, stories
 from api.assistant.toolkit import ToolError, fit
@@ -64,6 +85,11 @@ class MakeDocument(Args):
     kind: DocumentKind
     title: Title | None = None
     note: str | None = Field(default=None, max_length=1000)
+    parts: list[kit_make.PartType] | None = Field(default=None, max_length=16)
+    slides: int | None = Field(default=None, ge=2, le=30)
+    audience: str | None = Field(default=None, max_length=60)
+    branding: bool = False
+    template: str | None = Field(default=None, max_length=80)
 
 
 class ScheduleReport(Args):
@@ -135,7 +161,12 @@ SCHEMAS: list[dict] = [
     schema("make_document", "Make a document from today's data: the server writes it, with real charts and tables. A "
             "presentation or deck is board_deck; a list or spreadsheet of risks is risk_register.", ("kind",),
             kind=KINDS, title="only if the person named it",
-            note="only words the person asked to put in it, never your own analysis"),
+            note="only words the person asked to put in it, never your own analysis",
+            parts={"type": "array", "items": {"type": "string", "enum": list(kit_make.PartType.__args__)},
+                   "description": "what they asked it to cover; spend = financial exposure, actions = recommendations"},
+            slides={"type": "integer", "description": "how many slides they asked for"}, audience="who they said it is for",
+            branding={"type": "boolean", "description": "they asked for company branding"},
+            template="a saved template or 'monthly board pack', when they name one"),
     schema("schedule_report", "Make a document on a schedule, in the person's time zone. Each result appears in Tasks.",
             ("document", "cadence"), document=KINDS,
             cadence={"type": "string", "enum": ["once", "daily", "weekdays", "weekly", "monthly"]},
@@ -326,15 +357,13 @@ def _document_words(doc: dict) -> dict:
 
 
 def make_document(ctx, args: MakeDocument, asked: Asking) -> tuple[dict, dict]:
-    from api.agent import documents
-
     note, left_out = args.note or "", False
     said = words_of(asked.said)
     if note and len(words_of(note) & said) < 0.6 * len(words_of(note)):
         note, left_out = "", True  # a document holds stored rows and the person's own words, never the model's
-    with ctx.tx() as conn:
-        doc = documents.create(conn, ctx, args.kind, title=args.title, note=note, origin="chat", timezone=asked.timezone)
+    doc, tell = kit_make.compose(ctx, args, asked, note)
     result = {"done": f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents.",
+              **({"tell_them": tell} if tell else {}),
               **_document_words(doc)}  # fmt: skip
     if left_out:
         result["note"] = "your note was left out: only the person's own words go into a document"
