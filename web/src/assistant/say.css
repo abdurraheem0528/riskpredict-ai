@@ -1,0 +1,18 @@
+/* RiskPredict's messages (say.tsx): dark grey bubbles that fit their words, close together when they belong together. */
+.says { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-width:0 }
+.say { box-sizing:border-box; max-width:min(100%,640px); padding:11px 17px 12px; border-radius:22px; background:var(--k-say,#303030); color:var(--k-say-ink,#D8D8D8);
+  font-size:15px; line-height:1.45; overflow-wrap:anywhere; text-wrap:pretty }
+.say p, .say ul, .say ol { margin:0; padding:0 }
+.say>*+* { margin-top:10px }
+.say b { font-weight:600; color:var(--k-say-strong,#EDEDED) }
+.say ul, .say ol { display:flex; flex-direction:column; gap:7px; list-style:none; padding-left:4px; counter-reset:n }
+.say li { display:flex; gap:9px }
+.say li>span { min-width:0 }
+.say ul>li::before { content:''; flex:none; width:6px; height:6px; margin-top:8px; border-radius:50%; background:#9A9A9A }
+.say ol>li { counter-increment:n }
+.say ol>li::before { content:counter(n) '.'; flex:none; min-width:15px; font-weight:600; font-variant-numeric:tabular-nums; color:#A6A6A6 }
+.say-link { color:#84B9F3 !important; text-decoration:underline 1px rgba(132,185,243,.6) !important; text-underline-offset:3px }
+.say-link:hover { color:#A9CFF8 !important; text-decoration-color:currentColor !important }
+.say-link:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px; border-radius:4px }
+.say-link svg { display:inline-block; vertical-align:-2.5px; margin-right:4px; color:#B3B3B3 }
+.say-ring { display:inline-block; box-sizing:border-box; width:12px; height:12px; margin-right:6px; border:2px solid; border-radius:50%; vertical-align:-1px }

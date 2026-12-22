@@ -1,0 +1,125 @@
+/* The Agent's own rules, on top of the shared frame (screens/exec/hig.css; tokens in DESIGN.md). */
+.ag-opening { position:absolute; inset:0; background:var(--k0) }
+/* The Agent's own greys, one step lighter than the other two views (the owner's choice, December 2026). They reach the
+   menus and sheets too, which are drawn outside the window; the other views never see them. */
+:root:has(.hx.ag) {
+  --k0:#191919; --k1:#232323; --k2:#262626; --k3:#363636; --k4:#404040; --k5:#5A5A5A;
+  --k-line:#474747; --k-say:#303030; --k-say-ink:#D8D8D8; --k-mine:#562412;
+}
+.hx.ag { background:var(--k0) }
+.hx.ag .tt { margin:0; min-width:0; font-size:15px; font-weight:600; line-height:1.2; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.hx.ag .tg1, .hx.ag .tg3 { min-width:0 }
+.hx.ag .htb { gap:12px }
+.hx.ag .hib:focus-visible { outline-offset:-2px }
+.hx.ag .hib[aria-expanded=true]:not(.sbt) { background:rgba(235,235,245,.1); color:#fff }
+.hx.ag .ag-phone { display:none }
+.hx.ag .ed-view { padding:0 }
+.hx.ag .ag-page { flex:1 0 auto; width:100%; max-width:920px; margin:0 auto; padding:20px 28px 32px; box-sizing:border-box; display:flex; flex-direction:column; gap:20px }
+.ag-page-head { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:34px }
+.ag-page-head h1 { font-size:28px; font-weight:700; letter-spacing:-.01em; line-height:1.15 }
+.ag-lead { width:20px; display:grid; place-items:center; flex:none; color:rgba(235,235,245,.7) }
+/* a count of new things: the white dot with a number of RM-Menus */
+.ag-n { display:inline-grid; place-items:center; min-width:20px; height:20px; padding:0 6px; border-radius:10px; background:#fff; color:#18191b; font-size:12px; font-weight:700; line-height:1; font-variant-numeric:tabular-nums }
+
+/* --- sidebar -------------------------------------------------------------------------------------- */
+.hx.ag .hside nav { flex:1 1 0; margin:14px -10px 0; padding:0 10px 12px; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
+.hx.ag .si { width:100%; border:0; background:none; font:inherit; font-size:14px; text-align:left; cursor:pointer; min-width:0 }
+.hx.ag .si:hover { background:rgba(235,235,245,.06) }
+.hx.ag .si[aria-current=page] { background:var(--k4) }
+.hx.ag .si>span:first-of-type { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.hx.ag .bdg { font-variant-numeric:tabular-nums }
+.hx.ag .ag-unread .bdg { color:#fff; font-weight:600 }
+.hx.ag .ag-unread>span:first-of-type { font-weight:600 }
+.hx.ag .ag-rail, .hx.ag .ag-views { display:none }
+.hx.ag .wsm .ed-name small { display:block; text-transform:none } /* "View only", in sentence case */
+.hx.ag .wsm .ed-name small::first-letter { text-transform:uppercase }
+.ag-group { margin-top:18px }
+.ag-group>header { display:flex; align-items:center; justify-content:space-between; height:30px; padding:0 2px 0 10px }
+.hx.ag .ag-group .hsg { padding:0; font-size:12px; font-weight:600; line-height:1.3; color:rgba(235,235,245,.54) }
+.hx.ag .ag-group>header .hib { width:28px; height:28px; border-radius:7px }
+.ag-group ul { list-style:none; margin:0; padding:0 }
+.ag-hint { margin:2px 0 6px; padding:0 10px; font-size:13px; line-height:1.4; color:rgba(235,235,245,.54); text-wrap:pretty }
+.ag-hint button { border:0; padding:0; background:none; color:#fff; font:inherit; font-weight:600; cursor:pointer }
+.ag-chat { position:relative }
+.hx.ag .ag-chat .si { padding-right:10px }
+.hx.ag .ag-chat .si svg { width:14px; height:14px; color:rgba(235,235,245,.54) }
+/* the menu of a chat shows when the row is pointed at or reached by the keyboard, over what ends the row */
+.hx.ag .ag-opt { position:absolute; top:3px; right:3px; width:28px; height:28px; border-radius:7px; opacity:0 }
+.hx.ag .ag-chat:is(:hover,:focus-within) .ag-opt, .hx.ag .ag-opt[aria-expanded=true] { opacity:1 }
+.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) .si { padding-right:36px }
+.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) a.si>:not(:first-child) { display:none }
+.hx.ag .ag-chat:hover .si:not([aria-current=page]) { background:rgba(235,235,245,.06) }
+.ag-dot { width:8px; height:8px; border-radius:50%; background:#fff; flex:none }
+.hx.ag .ag-more { color:rgba(235,235,245,.7); font-size:13px }
+.ag-bones { padding:6px 10px; display:flex; flex-direction:column; gap:20px }
+.ag-bones i { display:block; height:10px; border-radius:5px; background:var(--k3); animation:hx-pulse 1.4s ease-in-out infinite }
+
+/* the workspace and account menus, as in the Risk manager (app/rm-menus.css) */
+.hx.ag .acct .rm-alert-count { top:-4px !important; right:-5px !important; display:grid; place-items:center; width:auto; min-width:15px; height:15px; padding:0 3px; border-radius:9px; background:#fff; color:#18191b; font-size:9px; line-height:1; font-weight:700 }
+.hx.ag .acct .rm-alert-count>span { display:block }
+.hx.ag :is(.rm-workspace-menu,.rm-account-menu) { width:280px; max-width:calc(100vw - 32px); padding:6px; border:1px solid var(--k4); border-radius:12px }
+.hx.ag :is(.rm-workspace-menu,.rm-account-menu) .mi { min-height:38px; border-radius:8px; padding-inline:10px }
+.hx.ag .rm-workspace-menu .mi[aria-checked=true] { font-weight:600; background:var(--k4); color:#fff }
+.hx.ag :is(.rm-workspace-menu,.rm-account-menu) .mi>small { color:rgba(235,235,245,.7) }
+.hx.ag .rm-account-menu .rm-alert-row.unread .rm-alert-title { font-weight:700 }
+
+/* --- the search palette (app/rm-jump.css) ----------------------------------------------------------- */
+.ag-said { padding:14px 18px; color:rgba(235,235,245,.7) }
+.rm-jump .mi>small { flex:none; color:rgba(235,235,245,.7) }
+
+/* --- the rail: icons, with the channels and chats in a drawer over the page -------------------------- */
+@media (max-width:1180px) {
+  .hx.ag .hmain { grid-column:2 }
+  .hx.ag:not(.drawer) .ag-lists { display:none }
+  .hx.ag:not(.drawer) .ag-rail { display:flex }
+  .hx.ag:not(.drawer) .si { position:relative }
+  /* a count becomes a dot at the icon's corner; its words stay for screen readers */
+  .hx.ag:not(.drawer) .si:has(.bdg)::after { content:''; position:absolute; top:6px; left:calc(50% + 6px); width:8px; height:8px; border-radius:50%; background:#fff; box-shadow:0 0 0 2px var(--k1) }
+  .hx.ag.drawer .hside { position:fixed; inset:0 auto 0 0; z-index:30; width:300px; visibility:visible; box-shadow:0 0 0 1px rgba(84,84,88,.55), 0 20px 48px rgba(0,0,0,.5); animation:ag-in 220ms cubic-bezier(.22,1,.36,1) }
+  .hx.ag.drawer .shade { display:block; position:fixed; inset:0; z-index:29; border:0; background:rgba(0,0,0,.52); animation:ag-shade 180ms ease-out }
+  .hx.ag.drawer :is(.wsm .ed-name,.hat) { display:flex }
+  .hx.ag.drawer :is(.wsm .chv,.si>span,.si .bdg,.hsg) { display:revert }
+  .hx.ag.drawer .si, .hx.ag.drawer .wsm .capbtn, .hx.ag.drawer .uacct { justify-content:flex-start }
+  .hx.ag.drawer .si { height:40px }
+  .hx.ag.drawer .ag-opt { opacity:1; top:6px }
+  .hx.ag.drawer .ag-chat .si { padding-right:36px }
+  .hx.ag.drawer .ag-chat .si>:not(:first-child) { display:revert }
+}
+@keyframes ag-in { from { transform:translateX(-24px); opacity:0 } }
+@keyframes ag-shade { from { opacity:0 } }
+
+/* --- phone -------------------------------------------------------------------------------------------- */
+@media (max-width:760px) {
+  .hx.ag .hmain { grid-column:auto }
+  .hx.ag.drawer .hside { width:min(320px,88vw) }
+  .hx.ag.drawer .si { height:44px }
+  .hx.ag.drawer .ag-opt { width:40px; height:40px; top:2px; right:0 }
+  .hx.ag.drawer .ag-chat .si { padding-right:44px }
+  .hx.ag.drawer .ag-group>header .hib { width:44px; height:44px; margin:-7px -4px -7px 0 }
+  .hx.ag.drawer .ag-views { display:block; margin-top:18px; padding-top:10px; border-top:1px solid rgba(84,84,88,.55) }
+  .hx.ag .htb { gap:4px; padding:0 6px 0 16px; box-shadow:inset 0 -1px 0 rgba(84,84,88,.55) }
+  .hx.ag .tt { font-size:17px }
+  .hx.ag .srch-ic { display:none }
+  .hx.ag .ag-phone { display:grid }
+  .hx.ag .tabbar { padding-bottom:max(18px,env(safe-area-inset-bottom)) }
+  .hx.ag .tabbar .on { color:#fff; font-weight:600 }
+  .ag-tabi { position:relative; display:grid; place-items:center }
+  .ag-tabi .ag-n { position:absolute; top:-5px; left:13px; min-width:16px; height:16px; padding:0 4px; font-size:10px; box-shadow:0 0 0 2px var(--k1) }
+  .hx.ag .ag-page { padding:16px 16px 100px }
+  .ag-page-head h1 { font-size:26px }
+  .hx.ag :is(.rm-workspace-menu,.rm-account-menu) .mi { min-height:44px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .hx.ag.drawer .hside, .hx.ag.drawer .shade, .ag-bones i { animation:none }
+}
+.hx.ag .tabbar { background:var(--k1) }
+
+/* Folders, and the choices in the sheets that move, export and share a chat. */
+.hx.ag .ag-group ul.ag-inside { padding-left:14px }
+.hx.ag .ag-group li.ag-drop { outline:1px solid var(--k-line); background:var(--k4); border-radius:8px }
+.ag-picks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px }
+.ag-picks button { width:100%; display:flex; align-items:center; gap:10px; min-height:40px; padding:0 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.ag-picks button:hover { background:var(--k4, rgba(255,255,255,.08)) }
+.ag-picks button span:not(.gc-spin) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+@media (max-width:760px) { .ag-picks button { min-height:44px } }
+.ag-at { flex:none; font-size:13px; font-weight:700; color:#84B9F3 }

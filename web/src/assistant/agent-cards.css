@@ -1,0 +1,143 @@
+/* The Agent's cards (agent-cards.tsx), on the Group layer of DESIGN.md. They are shown at three widths (the Agent's
+   column, a channel post, the 424px panel beside the map), so they answer to their own width, not the window's. */
+.gc {
+  position:relative; container-type:inline-size; min-width:0; border-radius:16px; background:var(--k2,#1C1D20); box-shadow:inset 0 0 0 1px var(--k-line,transparent); color:#fff;
+  font:400 14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;
+}
+.gc * { box-sizing:border-box }
+.gc a { color:inherit; text-decoration:none }
+.gc-head { display:flex; align-items:center; gap:12px; padding:14px 16px }
+.gc-tile { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; background:var(--k3,#2A2B2F); color:rgba(235,235,245,.85) }
+.gc-tx { flex:1; min-width:0; display:flex; flex-direction:column }
+.gc-t { margin:0; font-size:15px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; text-wrap:pretty }
+.gc-s { margin:2px 0 0; font-size:13px; line-height:1.4; color:rgba(235,235,245,.7); overflow-wrap:anywhere; text-wrap:pretty }
+.gc-quiet .gc-t { color:rgba(235,235,245,.7) }
+.gc-quiet .gc-tile { color:rgba(235,235,245,.54) }
+.gc-acts, .gc-split { display:flex; align-items:center; flex:none }
+/* a document's first page, under its title */
+.gc-page { padding:0 16px 16px 64px }
+.gc-page a { display:inline-block; border-radius:6px; vertical-align:top }
+.gc-page canvas { display:block; width:240px; max-width:100%; height:auto; border-radius:6px }
+@container (max-width:460px) { .gc-page { padding-left:16px } }
+.gc-acts { gap:8px; flex-wrap:wrap }
+
+.gc-btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 14px; border:0; border-radius:16px; background:var(--k3,#2A2B2F); color:#fff;
+  font:600 13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif; white-space:nowrap; cursor:pointer; text-decoration:none;
+}
+.gc-btn:hover { background:var(--k4,#3A3B40) }
+.gc-btn:active { background:#46474d }
+.gc-btn:disabled { opacity:.6; cursor:default }
+.gc-btn.gc-pri { background:#fff; color:#000 }
+.gc-btn.gc-pri:hover { background:#e5e5ea }
+.gc-btn.gc-pri:active { background:#d1d1d6 }
+.gc a.gc-btn.gc-pri, .gc-open a.gc-btn.gc-pri { color:#000 }
+.gc-btn:focus-visible, .gc-row:focus-visible, .gc-line a:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
+/* one capsule: the usual format, a hairline, the other formats */
+.gc-split > .gc-btn:not(:only-child):first-child { border-radius:16px 0 0 16px; padding-right:11px }
+.gc-split > .gc-btn.gc-more { position:relative; width:34px; padding:0 3px 0 0; border-radius:0 16px 16px 0 }
+.gc-more::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:1px; background:rgba(235,235,245,.2) }
+.gc-spin { width:13px; height:13px; border-radius:50%; border:2px solid rgba(127,127,127,.4); border-top-color:currentColor; animation:hx-sp .8s linear infinite }
+@keyframes hx-sp { to { transform:rotate(1turn) } }
+
+/* one line about what happened, under the card's head */
+.gc-line { display:flex; align-items:center; flex-wrap:wrap; gap:4px 8px; margin:0 16px; padding:10px 0 12px; border-top:1px solid rgba(84,84,88,.55); font-size:13px; line-height:1.4; color:rgba(235,235,245,.85) }
+.gc-line > svg { flex:none }
+.gc-line > span { min-width:0; overflow-wrap:anywhere }
+.gc .gc-line a { color:#fff; font-weight:600 }
+.gc .gc-line a:hover { color:rgba(235,235,245,.7) }
+.gc-problem { flex-basis:100%; font-size:13px; line-height:1.4; color:rgba(235,235,245,.85); text-align:right }
+
+/* what changed: rows with the score before and after */
+.gc-lead { margin:0; padding:14px 16px 12px; font-size:15px; font-weight:600; line-height:1.35; text-wrap:pretty }
+.gc-rows { list-style:none; margin:0; padding:0 4px 4px }
+.gc-rows li { position:relative }
+.gc-rows li::before { content:''; position:absolute; top:0; left:12px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.gc-row { display:flex; align-items:center; gap:12px; min-height:52px; padding:7px 10px 7px 12px; border-radius:10px }
+.gc-row:hover { background:rgba(235,235,245,.07) }
+.gc-row > svg:last-child { flex:none; color:rgba(235,235,245,.54) }
+.gc-row b { font-size:14px; font-weight:600; line-height:1.3; overflow-wrap:anywhere }
+.gc-row small { font-size:13px; line-height:1.35; color:rgba(235,235,245,.7); overflow-wrap:anywhere }
+.gc-row.gc-rest { min-height:44px }
+.gc-row.gc-rest b { font-weight:500 }
+.gc-move { display:inline-flex; align-items:center; gap:7px; flex:none; font-size:15px; font-weight:600; font-variant-numeric:tabular-nums }
+.gc-move > svg { color:rgba(235,235,245,.54) }
+.gc-score { display:inline-flex; align-items:center; gap:5px }
+
+/* a proposal: what will happen, word for word, then the decision */
+.gc-ask .gc-head { align-items:flex-start }
+.gc-ask .gc-tx { padding-top:1px }
+.gc-detail { margin:4px 0 0; font-size:14px; line-height:1.45; color:rgba(235,235,245,.7); white-space:pre-line; overflow-wrap:anywhere }
+.gc-foot { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:0 16px 14px 64px }
+.gc-foot:focus { outline:none }
+.gc-ask .gc-line { margin-left:64px; margin-bottom:0 }
+.gc-done { display:inline-flex; align-items:center; gap:7px; min-height:32px; font-size:14px; font-weight:600 }
+.gc-done svg { color:#30D158 }
+.gc-tx > p:focus { outline:none }
+.gc-open { margin:0; display:flex }
+
+/* a proposal with several things: one row each, with its tick */
+.gc-picks { list-style:none; margin:0; padding:0 4px 6px }
+.gc-picks li { display:flex; align-items:stretch; position:relative }
+.gc-picks li::before { content:''; position:absolute; top:0; left:12px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.gc-pick { flex:1; min-width:0; display:flex; align-items:flex-start; gap:12px; margin:0; padding:10px 12px; border:0; border-radius:10px; background:none; color:inherit; font:inherit; text-align:left }
+button.gc-pick { cursor:pointer }
+button.gc-pick:hover { background:rgba(235,235,245,.07) }
+button.gc-pick:disabled { cursor:default; opacity:.6 }
+.gc-pick > i { display:grid; place-items:center; flex:none; width:20px; height:20px; margin:0 8px; border-radius:6px; box-shadow:inset 0 0 0 1.5px rgba(235,235,245,.54); color:#000; font-style:normal }
+.gc-pick[aria-checked="true"] > i { background:#fff; box-shadow:none }
+.gc-pick > i.gc-plain { box-shadow:none; color:#30D158 }
+.gc-pick b { font-size:14px; font-weight:600; line-height:1.35; overflow-wrap:anywhere }
+.gc-pick small { font-size:13px; line-height:1.4; color:rgba(235,235,245,.7); overflow-wrap:anywhere }
+.gc-pick small.gc-said { color:#fff }
+.gc-off .gc-pick b { color:rgba(235,235,245,.6) }
+.gc a.gc-go { display:grid; place-items:center; flex:none; width:44px; min-height:44px; border-radius:10px; color:rgba(235,235,245,.54) }
+.gc a.gc-go:hover { background:rgba(235,235,245,.07); color:#fff }
+.gc-late { color:#FF9230; font-weight:600 }
+
+/* suppliers side by side; more columns than fit scroll sideways, the labels stay */
+.gc-scroll { overflow-x:auto; border-radius:16px }
+.gc-table { width:100%; border-collapse:collapse; font-size:13px; line-height:1.4 }
+.gc-table th, .gc-table td { min-width:112px; padding:9px 12px; text-align:left; vertical-align:top; border-top:1px solid rgba(84,84,88,.55) }
+.gc-table thead th, .gc-table thead td { border-top:0; padding-top:14px; font-size:14px; font-weight:600 }
+.gc-table tr > :first-child { position:sticky; left:0; min-width:104px; width:26%; background:var(--k2,#1C1D20); padding-left:16px; font-weight:400; color:rgba(235,235,245,.7) }
+.gc-table thead a { text-decoration:underline; text-underline-offset:2px; text-decoration-color:rgba(235,235,245,.4) }
+.gc-mark { display:flex; align-items:center; gap:4px; margin-top:2px; color:#FF9230; font-weight:600 }
+.gc-unset { color:rgba(235,235,245,.54) }
+.gc-scroll:focus-visible, .gc-pick:focus-visible, .gc a.gc-go:focus-visible, .gc-table a:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:-2px }
+
+@container (max-width:540px) {
+  .gc-head { flex-wrap:wrap }
+  .gc-tx { flex-basis:calc(100% - 48px) }
+  .gc-acts { flex:1 1 100%; padding-left:48px }
+  /* one short button stays on the title's line */
+  .gc-head:has(.gc-acts > .gc-btn:only-child) { flex-wrap:nowrap }
+  .gc-acts:has(> .gc-btn:only-child) { flex:none; padding-left:0 }
+  .gc-tx:has(+ .gc-acts > .gc-btn:only-child) { flex-basis:0 }
+  .gc-problem { text-align:left }
+}
+@container (max-width:360px) {
+  .gc-acts, .gc-foot { padding-left:0 }
+  .gc-foot { padding-left:16px }
+  .gc-ask .gc-line { margin-left:16px }
+}
+@media (max-width:760px), (pointer:coarse) {
+  .gc-btn { height:44px; border-radius:22px; padding:0 16px; font-size:14px }
+  .gc-split > .gc-btn:not(:only-child):first-child { border-radius:22px 0 0 22px }
+  .gc-split > .gc-btn.gc-more { width:46px; border-radius:0 22px 22px 0 }
+  .gc-more::before { top:12px; bottom:12px }
+  .gc-row { min-height:56px }
+  .gc-pick { min-height:56px }
+  .gc-table thead a { display:inline-flex; align-items:center; min-height:44px }
+  .gc-table thead th { padding-top:4px; padding-bottom:2px }
+  .gc-line a { min-height:44px; display:inline-flex; align-items:center }
+  .gc-line:has(a) { padding:0 }
+}
+@media (prefers-reduced-motion:reduce) { .gc-spin { animation-duration:2.4s } }
+
+/* A shared chat in a channel. */
+.gc-copy summary { cursor:pointer; min-height:32px; display:flex; align-items:center }
+.gc-said { padding:8px 14px; border-top:1px solid rgba(235,235,245,.14); overflow-wrap:anywhere }
+.gc-said p { margin:4px 0 0 }
+.gc .gc-said .say > * { background:none; padding:2px 0 0; max-width:none; border-radius:0 }
+@media (max-width:760px) { .gc-copy summary { min-height:44px } }

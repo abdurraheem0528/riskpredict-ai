@@ -4,7 +4,7 @@
 // them). Recommendations: every suggestion with Accept and Decline, and the history.
 import { useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { CATEGORIES, CATEGORY_ORDER, fmtInt, levelOf, outOf5, scoreText, type Level, type RiskCategory } from '../../lib/format';
+import { CATEGORIES, CATEGORY_ORDER, IMPACT as IMP, LIKELIHOOD as LIK, fmtInt, levelOf, outOf5, scoreText, type Level, type RiskCategory } from '../../lib/format';
 import { Link, navigate, useLocation } from '../../lib/router';
 import { rowPlace } from '../../ui/rows';
 import { ErrorState } from '../../ui/parts';
@@ -19,8 +19,6 @@ import { useExec } from './useExec';
 
 type Tab = 'heatmap' | 'forecast' | 'recommendations';
 const TABS: [Tab, string][] = [['heatmap', 'Heatmap'], ['forecast', 'Forecast'], ['recommendations', 'Recommendations']];
-const LIK = ['Rare', 'Unlikely', 'Possible', 'Likely', 'Almost certain'] as const;
-const IMP = ['Negligible', 'Minor', 'Moderate', 'Major', 'Severe'] as const;
 const IMP_SHORT = ['Neg.', 'Minor', 'Mod.', 'Major', 'Sev.'] as const;
 const RGB: Record<Level, string> = { crit: '255,66,69', high: '255,146,48', med: '255,214,0', low: '142,142,147' };
 /** The zone of a cell: likelihood times impact, each 1 to 5. */

@@ -74,6 +74,9 @@ export const signed = (n: number, digits = 0) => {
 };
 /** Impact 0–1 shown on the design's 5-point scale: "4/5". */
 export const outOf5 = (x: number) => Math.max(1, Math.min(5, Math.round(x * 5)));
+/** The five steps in words: the Executive heat map and the chat's cards say the same about one risk. */
+export const LIKELIHOOD = ['Rare', 'Unlikely', 'Possible', 'Likely', 'Almost certain'] as const;
+export const IMPACT = ['Negligible', 'Minor', 'Moderate', 'Major', 'Severe'] as const;
 
 const dayFmt = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
 const dateFmt = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });

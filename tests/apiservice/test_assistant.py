@@ -24,6 +24,7 @@ import pytest
 pytest.importorskip("fastapi")
 engine = pytest.importorskip("engine")
 
+from api.agent.naming import story_name  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr, sign_up  # noqa: E402
 from assistant_world import ATLAS_INTERESTS, add_atlas, add_feed_rows, score  # noqa: E402
@@ -298,8 +299,12 @@ def test_what_if_bab_el_mandeb_runs_the_engine_and_the_card_shows_its_result(cli
     assert card["index"] == {"before": res["baseline"]["portfolio_score"], "after": res["scenario"]["portfolio_score"]}
     assert card["stories"] == {"before": res["baseline"]["story_count"], "after": res["scenario"]["story_count"]}
     assert card["changed_risks"] == len(res["changes"])
+    def called(change):  # the app's name of an open risk; one only the what-if has keeps the engine's title
+        found = client.get(f"/v1/risks/{change['risk_id']}", headers=hdr(atlas)) if change.get("risk_id") else None
+        return story_name(found.json()) if found and found.status_code == 200 else change["title"]
+
     assert [(c["title"], c["before"], c["after"]) for c in card["top_changes"]] == [
-        (c["title"], c["baseline_score"], c["scenario_score"]) for c in res["changes"][:5]]
+        (called(c), c["baseline_score"], c["scenario_score"]) for c in res["changes"][:5]]
     owner_db.execute("SELECT set_config('app.workspace_id', %s, false)", (atlas["workspace_id"],))
     try:
         again = engine.run_scenario(owner_db, uuid.UUID(atlas["workspace_id"]), {"shocks": closure["shocks"]})
@@ -396,7 +401,7 @@ def test_a_level_word_that_does_not_match_the_score_is_retried_once_then_replace
 
     groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(wrong), say(wrong))
     reply = ask(client, atlas, "What if Bab el-Mandeb closes?").json()["assistant_message"]
-    assert reply["source"] == "template" and reply["text"].startswith("Here's what I found:")
+    assert reply["source"] == "template" and reply["text"].startswith("This is what I found.")
     assert len(groq.bodies) == 3  # the first answer and one retry, no more
     retry = groq.bodies[2]["messages"][-1]["content"]
     assert retry.startswith("Check failed") and "level words don't match a score" in retry and " range" in retry
@@ -417,7 +422,7 @@ def test_the_same_reply_with_the_level_beside_the_right_score_is_kept_as_worded(
     assert reply["text"] == f"The risk index goes from {fmt(idx['before'])} to {fmt(idx['after'])} ({level(idx['after']).capitalize()})."
 
 
-def test_markdown_in_a_reply_is_saved_as_plain_text(client, atlas, fake_http):
+def test_only_short_bold_labels_of_the_markdown_in_a_reply_are_kept(client, atlas, fake_http):
     def bold(body):
         idx = tool_results(body)[0]["index"]
         return (f"## What changes\nThe overall risk index would jump from **{fmt(idx['before'])} to "
@@ -428,10 +433,10 @@ def test_markdown_in_a_reply_is_saved_as_plain_text(client, atlas, fake_http):
     reply = out["assistant_message"]
     idx = tool_results(groq.bodies[1])[0]["index"]
     assert reply["source"] == "groq"
-    assert reply["text"] == (f"What changes\nThe overall risk index would jump from {fmt(idx['before'])} to "
-                             f"{fmt(idx['after'])}.\n- Bab el-Mandeb closes\n- bab_el_mandeb is the only shock")  # fmt: skip
+    assert reply["text"] == (f"What changes\nThe overall risk index would jump from **{fmt(idx['before'])} to "
+                             f"{fmt(idx['after'])}**.\n- **Bab el-Mandeb** closes\n- bab_el_mandeb is the only shock")  # fmt: skip
     saved = client.get(f"/v1/assistant/chats/{out['chat_id']}", headers=hdr(atlas)).json()["messages"][1]["text"]
-    assert saved == reply["text"] and "*" not in saved and "#" not in saved and "`" not in saved
+    assert saved == reply["text"] and "*" not in saved.replace("**", "") and "#" not in saved and "`" not in saved
 
 
 def test_a_briefing_with_markdown_or_a_wrong_level_word(client, atlas, fake_http, owner_db):
@@ -452,7 +457,7 @@ def test_a_made_up_number_is_retried_once_then_replaced_by_the_template(client, 
     r = ask(client, atlas, "How long are ships delayed?")
     assert r.status_code == 201, r.text
     reply = r.json()["assistant_message"]
-    assert reply["source"] == "template" and reply["text"].startswith("Here's what I found:")
+    assert reply["source"] == "template" and reply["text"].startswith("This is what I found.")
     assert "12" not in reply["text"] and "Bab el-Mandeb" in reply["text"]
     retry = groq.bodies[2]["messages"][-1]["content"]
     assert retry.startswith("Check failed") and "12" in retry and "$4.2M" in retry

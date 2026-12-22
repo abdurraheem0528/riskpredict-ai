@@ -1,0 +1,87 @@
+/* Tasks (Tasks.tsx, TaskSheet.tsx) */
+.tasks .row .rs { flex:none }
+.tasks .row.static { cursor:default }
+.tasks .row.static:hover { background:none }
+.tasks .row .many { margin-right:10px; color:#fff; font-weight:600 }
+.tasks .ak-sec>h2 .lnk { margin-left:auto }
+.tasks .ready { display:flex; flex-direction:column; align-items:stretch; gap:16px; max-width:600px; width:100%; margin:auto }
+.tasks .ready .ak-nothing { margin:0 auto; padding:0 16px 8px }
+.tasks .ready>.ak-btn { align-self:center; margin-top:4px }
+
+.tasks .thd h2 { font-size:20px; font-weight:700; line-height:1.25; overflow-wrap:anywhere }
+.tasks .thd p { margin-top:4px; color:var(--t2) }
+.tasks .tacts { margin:16px 0 20px }
+.tasks .tacts .end { margin-left:auto }
+.tasks .ak-panel>.ak-fe { margin:-6px 0 16px }
+.tfacts { border-top:1px solid var(--hl) }
+.tfacts>div { display:flex; justify-content:space-between; gap:16px; padding:11px 0; border-bottom:1px solid var(--hl) }
+.tfacts dt { color:var(--t2) }
+.tfacts dd { text-align:right }
+.watchnow { padding:16px 0 18px; border-top:1px solid var(--hl); border-bottom:1px solid var(--hl) }
+.wn-name { font-size:13px; color:var(--t2); margin-bottom:12px }
+.wn-say { display:flex; align-items:center; gap:6px; margin-top:14px; font-weight:600 }
+.wn-when { margin-top:4px; font-size:13px; color:var(--t2) }
+
+.tres .ish { margin:22px 0 10px }
+.tr-none { font-size:14px; color:var(--t2) }
+.tr-now { background:var(--g3); border-radius:12px; padding:14px 16px 16px; min-height:104px }
+.tr-now.wait { min-height:139px; display:flex; align-items:center; justify-content:center; gap:10px; color:var(--t2) }
+.tr-head { display:flex; gap:8px; font-size:15px; font-weight:600; line-height:1.4; text-wrap:pretty }
+.tr-head svg { margin-top:1px }
+.tr-note { margin-top:4px; font-size:13px; color:var(--t2) }
+.hxp .tr-now .ak-btn { background:var(--g4); margin-top:12px }
+.hxp .tr-now .ak-btn:hover { background:#46474d }
+.tr-old li+li { border-top:1px solid var(--hl) }
+.tr-old :is(a,div,button) { display:flex; align-items:center; gap:12px; width:100%; min-height:52px; padding:8px 0; border:0; background:none; color:inherit; text-align:left }
+.tr-old button { color:var(--t2); font-size:13px; font-weight:500; cursor:pointer; min-height:44px }
+.tr-old :is(a,button):hover { color:#fff }
+.tr-old a:hover small { color:#fff }
+.tr-tx { flex:1; min-width:0; display:flex; flex-direction:column }
+.tr-old b { font-size:14px; font-weight:500 }
+.tr-old small { font-size:13px; color:var(--t2); overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.tr-old svg { color:var(--t3) }
+
+/* the sentence */
+.say-it { font-size:20px; line-height:46px; font-weight:600; letter-spacing:-.005em }
+.say-it>span { color:var(--t2); font-weight:500 }
+.hxp .ak-word { display:inline-flex; align-items:center; gap:6px; height:36px; max-width:100%; padding:0 10px 0 12px; border:0; border-radius:9px; background:var(--g3); color:#fff; font-size:inherit; font-weight:600; line-height:1; letter-spacing:inherit; margin:0 1px; cursor:pointer; transition:background-color .15s ease-out }
+.ak-word>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; line-height:1.3 }
+.ak-word svg { color:var(--t2) }
+.ak-sheet .about { margin-top:10px; font-size:13px; color:var(--t2) }
+.ak-sheet .ak-scale { margin-top:18px }
+@media (max-width:760px) {
+  .say-it { line-height:54px }
+  .hxp .ak-word { height:44px }
+  .hxp .tasks .tacts .ak-btn, .hxp.tasks .tacts .ak-btn { padding:0 14px }
+  .tasks .ready { margin:12px 0 0 }
+  .tasks .ready .row .ak-btn { min-width:64px }
+}
+
+/* jobs: the list's extras, the sheet's big line and options, and a run */
+.tasks .ak-head p .lnk { margin-left:6px }
+.tsk-filter { margin:0 0 14px }
+.tsk-ask { margin-bottom:14px }
+.tsk-ask>p { display:flex; justify-content:space-between; gap:12px; margin:0 2px 6px; font-size:13px; color:var(--t2); overflow-wrap:anywhere }
+.hxp.tasks .row.more { width:100%; border:0; background:none; color:var(--t2); font-size:13px; cursor:pointer; justify-content:center }
+.tsk-job>p:not(.tr-note) { white-space:pre-wrap; overflow-wrap:anywhere }
+.tsk-steps { list-style:none; margin:10px 0 0; padding:0 }
+.tsk-steps li { display:flex; gap:8px; align-items:center; padding:3px 0; font-size:14px; color:var(--t2) }
+.tsk-answer { overflow-wrap:anywhere; display:flex; flex-direction:column; align-items:flex-start; gap:6px }
+.tsk-answer .say { max-width:100% }
+.tr-now:has(>.tsk-answer) { background:none; padding:0 }
+.hxp .tr-now a.ak-btn { margin-top:12px; background:var(--g4) }
+.tr-old li>.tr-now { margin-bottom:10px }
+.tr-old .tsk-run { min-height:52px; color:inherit; font-size:14px }
+.tr-old .tsk-run[aria-expanded=true]>svg { transform:rotate(90deg) }
+.tres .gc { margin-top:12px }
+.tsk-what .ak-input.big { min-height:96px; font-size:17px }
+.tsk-eg { list-style:none; display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; padding:0 }
+.hxp .tsk-eg button { min-height:32px; padding:6px 12px; border:0; border-radius:16px; background:var(--g3); color:var(--t2); font-size:13px; text-align:left; cursor:pointer }
+.hxp .tsk-eg button:hover { color:#fff }
+.tsk-opts ul { list-style:none; margin:0; padding:0; border-top:1px solid var(--hl) }
+.tsk-opts li { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:48px; border-bottom:1px solid var(--hl) }
+.tsk-opts .about { margin-top:8px }
+.hxp :is(.tsk-eg button,.tsk-run,.row.more):focus-visible { outline:3px solid var(--ring); outline-offset:2px }
+@media (max-width:760px) {
+  .hxp .tsk-eg button, .hxp .tasks .ak-head .lnk, .hxp .tsk-ask .lnk { min-height:44px }
+}

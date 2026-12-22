@@ -1,6 +1,7 @@
 // A small History API router: the dashboard has eight routes and no nested layouts.
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 import { withTransition } from '../live/transitions';
+import { embedded, toAgent } from './embed';
 
 const EVT = 'rp:navigate';
 const snapshot = () => window.location.pathname + window.location.search;
@@ -68,8 +69,17 @@ export function executivePath(path: string, query: URLSearchParams) {
     /^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(path));
 }
 
+/** The Agent (/agent) belongs to neither view: pages opened from it open in the Executive one for people who only have that. */
+let agentOpensExecutive = false;
+export function openFromAgent(executive: boolean) {
+  agentOpensExecutive = executive;
+}
+
 export function destination(href: string) {
-  if (typeof window === 'undefined' || !executivePath(location.pathname, new URLSearchParams(location.search))) return canonical(href);
+  if (typeof window === 'undefined') return canonical(href);
+  const agent = location.pathname === '/agent';
+  if (agent && href === '/') return '/agent';
+  if (agent ? !agentOpensExecutive : !executivePath(location.pathname, new URLSearchParams(location.search))) return canonical(href);
   if (href === '/') return '/executive';
   const url = new URL(canonical(href), location.origin);
   if (/^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(url.pathname)) {
@@ -79,13 +89,19 @@ export function destination(href: string) {
   return canonical(href);
 }
 
-export function navigate(href: string, opts: { replace?: boolean } = {}) {
+export function navigate(href: string, opts: { replace?: boolean; keepState?: boolean } = {}) {
   const to = destination(href);
+  // Beside the Agent's conversation: the Agent's own places open around the page, not inside it, and moving about
+  // adds nothing to the history, so Back leaves the panel as a whole.
+  if (embedded()) {
+    if (/^\/agent(\?|#|$)/.test(to)) return toAgent({ rp: 'agent-go', href: to });
+    opts = { ...opts, replace: true };
+  }
   const from = snapshot();
   if (to === from) return;
   // List ↔ risk morphs the title and slides the sheet; anything else swaps at once.
   withTransition(from, to, () => {
-    if (opts.replace) window.history.replaceState(null, '', to);
+    if (opts.replace) window.history.replaceState(opts.keepState ? window.history.state : null, '', to);
     else window.history.pushState(null, '', to);
     window.dispatchEvent(new Event(EVT));
   });

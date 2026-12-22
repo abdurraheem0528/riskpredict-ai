@@ -1,18 +1,23 @@
 // The assistant's cards, drawn from the card data only: the server builds them from the
 // engine's results, and nothing here reads a number out of the reply's text.
+import { createContext, Fragment, useContext } from 'react';
+import { ShownContext } from '../screens/agent/side';
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import { AgentIcon } from '../screens/agent/icons';
+import { Said } from './say';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
-import { KINDS, ago, fmtInt, levelOf, listWords, plural, scoreText, type EntityKind } from '../lib/format';
-import type { Card, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
+import { IMPACT, KINDS, LIKELIHOOD, ago, feedName, fmtDate, fmtInt, levelOf, listWords, outOf5, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
+import { ChangesCard, ComparisonCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard, TeamTasksCard } from './agent-cards';
+import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
 const LEVEL_VAR: Record<ReturnType<typeof levelOf>, string> = { low: 'var(--tx2)', med: 'var(--med-fill)', high: 'var(--high-fill)', crit: 'var(--crit-fill)' };
 const LEVEL_NAME = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' } as const;
 const LEVEL_KEY = { low: 'low', medium: 'med', high: 'high', critical: 'crit' } as const;
 const KEY_NAME = { low: 'Low', med: 'Medium', high: 'High', crit: 'Critical' } as const;
-/** A source's kind as words: "Google Sheet", "Table" (Composio). */
-const SOURCE_KIND: Record<string, string> = { google_sheet: 'Google Sheet', composio_table: 'Table' };
+/** A source's kind as words: "Google Sheet", "Table" (Composio), "Uploaded file". */
+const SOURCE_KIND: Record<string, string> = { google_sheet: 'Google Sheet', composio_table: 'Table', upload: 'Uploaded file' };
 
 /** A score in a ring (r 15.5, 3 px), the arc its share of 100, coloured by level (Low in the secondary text colour). */
 export function ScoreRing({ score, level, size = 40, label }: { score: number | null; level?: Story['level'] | null; size?: number; label?: string }) {
@@ -34,15 +39,23 @@ export function reachText(s: Pick<Story, 'entity' | 'entity_count'>): string {
   return more > 0 ? `${s.entity.name} and ${fmtInt(more)} more` : s.entity.name;
 }
 
-const placeOf = (s: Story) => s.place ?? s.title;
+/**
+ * In the Agent a risk is called what the Risks list calls it ("Shipping through the Taiwan Strait"): two risks in
+ * one country would otherwise both read "China". The map panel names the place, as its design board does.
+ */
+export const AppNames = createContext(false);
+/** The app's name for a risk. A card stored before the server sent one builds it here. */
+const appName = (s: Story) => s.name ?? placePhrase(s.category, s.where, { fallback: s.title });
 
 /** One story as a row: ring, place, what it reaches, chevron. Opens the risk. */
 export function StoryRow({ s }: { s: Story }) {
+  const app = useContext(AppNames);
+  const name = app ? appName(s) : s.place ?? s.title;
   return (
-    <Link to={`/risks/${s.id}`} className="arow" aria-label={`${placeOf(s)}, score ${scoreText(s.score)}, ${LEVEL_NAME[s.level]}. Reaches ${reachText(s)}.`}>
+    <Link to={`/risks/${s.id}`} className="arow" aria-label={`${name}, score ${scoreText(s.score)}, ${LEVEL_NAME[s.level]}. Reaches ${reachText(s)}.`}>
       <ScoreRing score={s.score} level={s.level} />
       <span className="at">
-        <span className="ap">{placeOf(s)}</span>
+        <span className="ap">{name}</span>
         <span className="ar">{reachText(s)}</span>
       </span>
       <Icon name="chev" size={16} stroke={2} className="ach" />
@@ -81,9 +94,6 @@ function RisksView({ c, limit, more }: { c: RisksCard; limit?: number; more?: bo
   );
 }
 
-export const likelyWord = (x: number) => (x < 0.2 ? 'Unlikely' : x < 0.4 ? 'Possible' : x < 0.6 ? 'Likely' : x < 0.8 ? 'Very likely' : 'Almost certain');
-export const impactWord = (x: number) => (x < 0.25 ? 'Small' : x < 0.5 ? 'Moderate' : x < 0.75 ? 'Large' : 'Severe');
-
 /** Evidence without a public URL is still readable, but never looks like a link. */
 function ReportRow({ title, meta, url }: { title: string; meta: string; url: string | null }) {
   const label = <>
@@ -102,6 +112,7 @@ function ReportRow({ title, meta, url }: { title: string; meta: string; url: str
 
 function RiskView({ c }: { c: RiskCard }) {
   const r = c.risk;
+  const app = useContext(AppNames);
   const spend = spendOf(r.entity.annual_spend);
   const annual = spend != null && r.entity.spend_currency ? `, ${money(spend, r.entity.spend_currency)} a year` : '';
   const steps = (r.advice ?? '').split('\n').map((t) => t.trim()).filter(Boolean).slice(0, 3);
@@ -109,14 +120,14 @@ function RiskView({ c }: { c: RiskCard }) {
     <article className="acard aanswer" aria-label="Risk answer">
       <Link to={`/risks/${r.id}`} className="arow">
         <ScoreRing score={r.score} level={r.level} size={38} />
-        <span className="at"><span className="ap">{r.title}</span>
+        <span className="at"><span className="ap">{app ? appName(r) : r.title}</span>
           <span className="ar">{LEVEL_NAME[r.level]} · {r.entity.name}{annual}</span>
         </span>
         <Icon name="chev" size={14} className="ach" />
       </Link>
       <dl className="akv">
-        <div><dt>Likelihood</dt><dd>{likelyWord(r.likelihood)}</dd></div>
-        <div><dt>Impact</dt><dd>{impactWord(r.impact)}</dd></div>
+        <div><dt>Likelihood</dt><dd>{LIKELIHOOD[outOf5(r.likelihood) - 1]}</dd></div>
+        <div><dt>Impact</dt><dd>{IMPACT[outOf5(r.impact) - 1]}</dd></div>
       </dl>
       {r.explanation && <p className="abody2">{r.explanation}</p>}
       {steps.length > 0 && (
@@ -133,7 +144,7 @@ function RiskView({ c }: { c: RiskCard }) {
           <ul className="aev" aria-label="Evidence">
             {r.evidence.slice(0, 3).map((e, i) => (
               <li key={i}><ReportRow title={e.headline} url={e.url}
-                meta={[e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ')} /></li>
+                meta={[app && e.source ? feedName(e.source) : e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ')} /></li>
             ))}
           </ul>
         </>
@@ -158,7 +169,13 @@ export function worseText(by: Record<string, number>, total: number): string {
 
 const arrow = (a: number | null, b: number | null, f: (n: number) => string = fmtInt) => `${a == null ? '–' : f(a)} → ${b == null ? '–' : f(b)}`;
 
+function WhatIfLink({ to }: { to: string }) {
+  const shown = useContext(ShownContext)(to);
+  return <Link to={to} className="b pri abtn">{shown ? 'Showing on the right' : 'Open what-if'}</Link>;
+}
+
 function ScenarioView({ c }: { c: ScenarioCard }) {
+  const app = useContext(AppNames);
   if (c.status === 'failed') {
     return (
       <div className="acard">
@@ -191,26 +208,30 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
             <li key={`${t.entity_id}:${i}`}>
               <span className="at">
                 <span className="ap">{t.entity_name}</span>
-                <span className="ar">{t.before == null || t.after == null ? t.title : `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`}</span>
+                <span className="ar">{t.before != null && t.after != null ? `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`
+                  : app && t.after != null ? `New risk, ${KEY_NAME[levelOf(t.after)]}` : t.title}</span>
               </span>
-              <span className="tnum asc-value">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
+              <span className="tnum asc-value">{app && t.before == null ? scoreText(t.after) : arrow(t.before, t.after, (n) => scoreText(n))}</span>
             </li>
           ))}
         </ul>
       )}
-      <Link to={`/scenarios?id=${c.scenario_id}`} className="b pri abtn">Open what-if</Link>
+      <WhatIfLink to={`/scenarios?id=${c.scenario_id}`} />
     </article>
   );
 }
 
-function syncLabel(s: SourcesCard['sources'][number]) {
-  if (s.status === 'error') return 'Sync failed';
+/** The Agent says "updated"; the map panel keeps its own word. */
+function syncLabel(s: SourcesCard['sources'][number], app: boolean) {
+  if (s.status === 'error') return app ? 'Update failed' : 'Sync failed';
   if (s.status === 'paused') return 'Paused';
   if (s.status === 'mapping_suggested') return 'Needs review';
-  return s.last_synced_at ? `Synced ${ago(s.last_synced_at)}` : 'Not synced yet';
+  if (!s.last_synced_at) return app ? 'Not updated yet' : 'Not synced yet';
+  return `${app ? 'Updated' : 'Synced'} ${ago(s.last_synced_at)}`;
 }
 
 function SourcesView({ c }: { c: SourcesCard }) {
+  const app = useContext(AppNames);
   return (
     <article className="acard aanswer" aria-label="Sources">
       <h3>Your sources</h3>
@@ -222,7 +243,7 @@ function SourcesView({ c }: { c: SourcesCard }) {
                 <span className="ap">{s.name}</span>
                 <span className="ar">{[SOURCE_KIND[s.kind] ?? s.kind, plural(s.entity_count, 'row')].join(' · ')}</span>
               </span>
-              <span className="ar">{syncLabel(s)}</span>
+              <span className="ar">{syncLabel(s, app)}</span>
               <Icon name="chev" size={14} className="ach" />
             </Link>
           </div>
@@ -251,7 +272,38 @@ function WebView({ c }: { c: WebCard }) {
   );
 }
 
-export function CardView({ card, limit, more }: { card: Card; limit?: number; more?: boolean }) {
+/** A chat or one answer, copied to a channel as it was then. */
+function ConversationView({ c }: { c: Extract<Card, { kind: 'conversation' }> }) {
+  const n = c.messages.length;
+  return (
+    <article className="gc">
+      <div className="gc-head">
+        <span className="gc-tile"><AgentIcon name="chats" /></span>
+        <div className="gc-tx"><h3 className="gc-t">{c.title}</h3><p className="gc-s">{n === 1 ? 'One answer' : `${n} messages`} shared by {c.by}, as it was {fmtDate(c.at)}</p></div>
+      </div>
+      <details className="gc-copy">
+        <summary>Read it</summary>
+        {c.left_out > 0 && <p className="gc-s">{c.left_out} earlier messages are not in this copy.</p>}
+        {c.messages.map((m, i) => (
+          <div key={i} className="gc-said">
+            <b>{m.who}</b>
+            {m.mine ? <p>{m.text}</p> : <Said text={m.text} />}
+            {m.notes.map((note) => <p key={note} className="gc-s">{note}</p>)}
+            {!!m.sources.length && <p className="gc-s">Sources: {m.sources.map((s, j) => <Fragment key={s.url}>{j > 0 && ', '}<a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></Fragment>)}</p>}
+          </div>
+        ))}
+      </details>
+    </article>
+  );
+}
+
+/**
+ * One card. A proposal can only be confirmed where it was made: pass the message's id, the card's position in its
+ * `cards`, and `onMessage` to keep the message as it is after the decision.
+ */
+export function CardView({ card, limit, more, message, index, onMessage }: {
+  card: Card; limit?: number; more?: boolean; message?: string; index?: number; onMessage?: (m: Message) => void;
+}) {
   switch (card.kind) {
     case 'risks':
       return <RisksView c={card} limit={limit} more={more} />;
@@ -263,6 +315,24 @@ export function CardView({ card, limit, more }: { card: Card; limit?: number; mo
       return <SourcesView c={card} />;
     case 'web':
       return <WebView c={card} />;
+    case 'document':
+      return <DocumentCard c={card} />;
+    case 'task':
+      return <TaskCard c={card} />;
+    case 'note':
+      return <NoteCard c={card} />;
+    case 'changes':
+      return <ChangesCard c={card} />;
+    case 'team_tasks':
+      return <TeamTasksCard c={card} />;
+    case 'comparison':
+      return <ComparisonCard c={card} />;
+    case 'proposal':
+      return <ProposalCard c={card} message={message} index={index} onMessage={onMessage} />;
+    case 'open':
+      return <OpenCard c={card} />;
+    case 'conversation':
+      return <ConversationView c={card} />;
     default:
       return null;
   }

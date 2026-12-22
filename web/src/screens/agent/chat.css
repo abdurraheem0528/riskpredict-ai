@@ -1,0 +1,233 @@
+/* The conversation, the new-chat screen and the box to write in (Chat.tsx, Welcome.tsx, Composer.tsx).
+   One centred column of 736px. Tokens in DESIGN.md. */
+.hx.ag .ag-talk { overflow:hidden }
+.ag-chatpage { position:relative; flex:1 1 0 !important; min-height:0; display:flex; flex-direction:column }
+/* The box floats over the end of the conversation, which scrolls on underneath it: nothing is drawn behind it, and the
+   thread keeps as much room at its end as the box is tall (--ag-foot, measured in Chat.tsx). */
+.ag-scroll { flex:1 1 0; min-height:0; overflow:hidden auto; overscroll-behavior:contain; overflow-anchor:none; scroll-padding-bottom:var(--ag-foot,72px); scrollbar-width:thin; scrollbar-color:var(--k4) transparent; display:flex; flex-direction:column }
+.ag-thread, .ag-composer { width:100%; max-width:792px; margin:0 auto; padding-inline:28px; box-sizing:border-box }
+
+/* --- the thread ------------------------------------------------------------------------------------- */
+.ag-thread { display:flex; flex-direction:column; gap:22px; padding-block:28px calc(var(--ag-foot,72px) + 14px) }
+/* a new chat sits just above the box, as in any conversation */
+.ag-fresh { margin-top:auto }
+.ag-day { margin:10px 0 -6px; text-align:center; font-size:12px; font-weight:500; color:#B3B3B3; font-variant-numeric:tabular-nums }
+.ag-mine { display:flex; flex-direction:column; align-items:flex-end; gap:6px }
+.ag-bubble { max-width:min(80%,560px); padding:11px 17px 12px; border-radius:22px; background:var(--k-mine); color:#E9E1DE; font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; box-sizing:border-box }
+.ag-given { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; max-width:80% }
+.ag-given li { display:flex; align-items:center; gap:7px; min-width:0; height:30px; padding:0 12px 0 9px; border-radius:9px; background:var(--k2); font-size:13px; color:rgba(235,235,245,.85) }
+.ag-given svg { flex:none; color:rgba(235,235,245,.7) }
+.ag-given span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+/* bubbles sit close together (say.css); a card keeps a little more room */
+.ag-answer { min-width:0 }
+.ag-answer>:is(.acard,.gc,.gc-open) { align-self:stretch; margin-top:10px }
+.ag-answer>:is(.acard,.gc,.gc-open)+.say { margin-top:10px }
+.say-wait { padding:16px 17px }
+
+
+
+
+/* there when the answer is pointed at or reached by the keyboard; its place is always kept */
+.ag-tools { display:flex; gap:2px; margin:0 0 -14px 6px; opacity:0; transition:opacity .15s ease-out }
+.ag-answer:is(:hover,:focus-within) .ag-tools, .ag-tools:has(.ag-on) { opacity:1 }
+.hx .hib.ag-on { color:#fff }
+.ag-square { display:block; width:11px; height:11px; border-radius:2.5px; background:currentColor }
+.ag-looked { padding:8px 12px 10px; font-size:13px; line-height:1.45; color:#fff }
+.ag-looked:focus { outline:none }
+.ag-looked h3 { margin:0 0 6px; font-size:13px; font-weight:600; color:rgba(235,235,245,.7) }
+.ag-looked ul { list-style:none; margin:0; padding:0 }
+.ag-looked li { padding:5px 0; overflow-wrap:anywhere }
+.ag-looked li + li { border-top:1px solid var(--k-line) }
+.ag-follow { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px }
+.ag-follow .gc-btn { height:auto; min-height:36px; padding:8px 15px; border-radius:18px; background:none; color:#D8D8D8; box-shadow:inset 0 0 0 1px var(--k-line); font-weight:500; white-space:normal; text-align:left; line-height:1.35 }
+.ag-follow .gc-btn:hover { background:var(--k-say); color:#fff }
+
+/* --- while it works, and when it did not -------------------------------------------------------------- */
+.ag-progress { display:flex; flex-direction:column; align-items:flex-start; gap:7px; padding-left:6px }
+.ag-progress ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px }
+.ag-progress li { display:flex; align-items:center; gap:9px; font-size:14px; line-height:1.4; color:rgba(235,235,245,.54); animation:ag-fade 240ms ease-out both }
+.ag-progress li svg { flex:none }
+.ag-progress .ag-earlier { padding-left:24px }
+.ag-unanswered { display:flex; align-items:center; gap:12px; padding:12px 14px 12px 16px; border-radius:14px; background:var(--k2) }
+.ag-warn { flex:none; color:#fff; display:grid }
+.ag-unanswered p { flex:1; min-width:0; margin:0; display:flex; flex-direction:column; gap:1px; font-size:14px; line-height:1.4 }
+.ag-unanswered p span { font-size:13px; color:rgba(235,235,245,.7); text-wrap:pretty }
+.hx.ag .ag-unanswered .btn { flex:none; height:32px; padding:0 16px; border:0; border-radius:16px; background:var(--k3); color:#fff; font:600 13px/1 inherit; font-family:inherit; cursor:pointer }
+.hx.ag .ag-unanswered .btn:hover:not(:disabled) { background:var(--k4) }
+.hx.ag .ag-unanswered .btn:disabled { opacity:.6; cursor:default; font-variant-numeric:tabular-nums }
+.ag-loading { display:flex; flex-direction:column; gap:18px }
+.ag-loading i { display:block; height:14px; width:88%; border-radius:7px; background:var(--k2); animation:hx-pulse 1.4s ease-in-out infinite }
+.ag-loading i:nth-child(1) { align-self:flex-end; width:38%; height:40px; border-radius:18px 18px 5px 18px }
+.ag-loading i:nth-child(4) { width:52% }
+.ag-lost { display:flex; flex-direction:column; align-items:center; gap:10px; margin:12vh auto; text-align:center }
+.ag-lost h2 { margin:0; font-size:20px; font-weight:700 }
+.ag-lost p { margin:0; font-size:14px; color:rgba(235,235,245,.7) }
+.hx.ag :is(.ag-lost,.ag-first) .btn { height:36px; margin-top:6px; padding:0 20px; border:0; border-radius:18px; background:#fff; color:#000; font-family:inherit; font-size:14px; font-weight:600; cursor:pointer }
+.hx.ag :is(.ag-lost,.ag-first) .btn:hover { background:#e5e5ea }
+
+/* --- the existing cards, in this column and in channel posts (assistant/cards.tsx) ------------------------ */
+.hx.ag .acard { display:flex; flex-direction:column; gap:12px; border-radius:16px; background:var(--k2); box-shadow:inset 0 0 0 1px var(--k-line); color:#fff; min-width:0 }
+.hx.ag .acard :is(.ar,.aem,dt,.asec,.asc-note,.aringc small) { color:rgba(235,235,245,.7) }
+.hx.ag .agroup { border-radius:16px; background:none; padding:4px }
+.hx.ag .agroup>*+* { box-shadow:none }
+.hx.ag .agroup>[role=listitem] { position:relative }
+.hx.ag .agroup>[role=listitem]+[role=listitem]::before { content:''; position:absolute; top:0; left:64px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .arow { min-height:58px; padding:8px 12px; border-radius:10px }
+.hx.ag .arow:hover, .hx.ag .asrc:hover, .hx.ag a.aevl:hover { background:rgba(235,235,245,.07) }
+.hx.ag .ap { font-size:15px; font-weight:600; line-height:1.3 }
+/* a risk's name is read whole, on a phone too */
+.hx.ag .agroup .ap { white-space:normal; overflow:visible; text-wrap:pretty }
+.hx.ag .ar { font-size:13px; line-height:1.4 }
+.hx.ag .ach { width:16px; height:16px; color:rgba(235,235,245,.54) }
+.hx.ag .amore { align-self:stretch; min-height:44px; margin-top:-12px; padding:0 16px; color:#fff; font-size:13px; font-weight:500; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .aanswer { padding:8px 16px 14px }
+.hx.ag .aanswer>.arow { margin:0 -12px; width:auto; padding:8px 12px }
+.hx.ag .aanswer>.arow :is(.ap,.ar) { white-space:normal }
+.hx.ag .acard>h3 { margin:0; padding:6px 0 0; font-size:15px; font-weight:600; line-height:1.3 }
+.hx.ag .acard .acard-sub { padding:0; margin:4px 0 -6px; font-size:13px; color:rgba(235,235,245,.7) }
+.hx.ag .akv { flex-direction:row; flex-wrap:wrap; gap:4px 28px }
+.hx.ag .akv>div { flex-direction:column; align-items:flex-start; gap:1px; padding:0; box-shadow:none }
+.hx.ag .akv dd { text-align:left; font-size:15px }
+.hx.ag .abody2 { line-height:1.5; text-wrap:pretty }
+.hx.ag .asteps { list-style:none; padding:0; gap:8px; counter-reset:step; line-height:1.45 }
+.hx.ag .asteps li { display:flex; align-items:baseline; gap:10px; counter-increment:step }
+.hx.ag .asteps li::before { content:counter(step); flex:none; display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:var(--k3); font-size:12px; font-weight:600 }
+.hx.ag .aev { gap:0; margin:0 -10px -8px }
+.hx.ag .aevl, .hx.ag .asrc { flex-direction:row; align-items:center; gap:12px; min-height:48px; padding:6px 10px; border-radius:10px; color:#fff; text-decoration:none }
+.hx.ag a.aevl .aeh { color:#fff }
+.hx.ag .aeh { font-size:14px; font-weight:500; line-height:1.35 }
+.hx.ag .aem { font-size:13px }
+.hx.ag .aevl>svg { flex:none; color:rgba(235,235,245,.54) }
+.hx.ag a.aevl>svg:last-child { transform:rotate(-135deg) }
+.hx.ag .aanswer .agroup { margin:0 -10px; padding:0 }
+.hx.ag .aanswer .agroup>[role=listitem]+[role=listitem]::before { left:10px }
+.hx.ag .asrc>.ar { flex:none }
+.hx.ag .aanswer .asec { margin:0; font-size:13px }
+.hx.ag .asc-result { padding:10px 16px 16px; gap:14px }
+.hx.ag .arings { justify-content:flex-start; gap:18px; padding:0 }
+.hx.ag .aringc { flex-direction:row; gap:12px; max-width:none; text-align:left }
+.hx.ag .aringc strong { display:block; font-size:14px; font-weight:600; line-height:1.3 }
+.hx.ag .aringc small { font-size:13px }
+.hx.ag .asc-note { margin:0; font-size:13px; line-height:1.45 }
+.hx.ag .achg { gap:0 }
+.hx.ag .achg li { min-height:48px; padding:6px 0; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .asc-value { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums }
+.hx.ag .acard .abtn { align-self:flex-start; display:inline-flex; align-items:center; height:32px; padding:0 16px; border-radius:16px; background:var(--k3); color:#fff; font-size:13px; font-weight:600; box-shadow:none; text-decoration:none }
+.hx.ag .acard .abtn:hover { background:var(--k4) }
+
+/* --- a new chat, for a company with nothing in it yet --------------------------------------------------- */
+.ag-first { margin-top:10px }
+
+/* --- the box ----------------------------------------------------------------------------------------------- */
+.ag-foot { position:absolute; inset:auto 0 0; z-index:2; pointer-events:none }
+.ag-foot :is(.ag-box,.ag-end,.ag-under) { pointer-events:auto }
+.ag-end { position:absolute; left:50%; top:-48px; z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--k3); color:#fff; box-shadow:0 0 0 1px rgba(84,84,88,.55), 0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ag-fade 180ms ease-out }
+.ag-end:hover { background:var(--k4) }
+.ag-composer { position:relative; padding-block:4px 18px }
+/* #303030 over the page; what passes underneath shines through a little */
+.ag-box { border-radius:24px; background:rgba(52,52,52,.84); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); cursor:text; box-shadow:inset 0 0 0 1px #575757; transition:box-shadow .15s ease-out }
+/* it is focused on arrival, so writing only lightens the hairline; the buttons keep their own clear ring */
+.ag-box:has(textarea:focus) { box-shadow:inset 0 0 0 1px #6E6E6E }
+.ag-line { display:flex; align-items:flex-end; gap:4px; padding:6px 7px }
+.ag-plus { flex:none; display:grid }
+.hx.ag .ag-line .hib { width:36px; height:36px; border-radius:50%; color:#D8D8D8 }
+.hx.ag .ag-line .hib:focus-visible, .hx.ag .ag-files .hib:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:-2px }
+.ag-line textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:400 15px/22px inherit; font-family:inherit; box-sizing:border-box; scrollbar-width:thin; scrollbar-color:var(--k5) transparent }
+.ag-line textarea::placeholder { color:#B3B3B3 }
+.ag-send { flex:none; width:32px; height:32px; margin:2px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:var(--k4); color:rgba(235,235,245,.54); cursor:default; transition:background-color .15s ease-out, color .15s ease-out }
+.ag-send.on { background:#EEEEEE; color:#191919; cursor:pointer }
+.ag-send.on:hover { background:#fff }
+.ag-send.on:active { background:#d1d1d6 }
+.ag-send:focus-visible, .ag-end:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
+/* a word about what is being written or heard: a small label just above the box, there only when it says something */
+.ag-under { position:absolute; left:50%; bottom:calc(100% + 6px); transform:translateX(-50%); width:max-content; max-width:calc(100% - 40px); margin:0; padding:4px 13px; border-radius:14px; background:var(--k3); font-size:12.5px; line-height:18px; text-align:center; color:#fff; text-wrap:pretty }
+.ag-under:empty { display:none }
+.ag-foot:has(.ag-under:not(:empty)) .ag-end { top:-88px }
+@media (prefers-reduced-transparency:reduce) { .ag-box { background:var(--k-say); -webkit-backdrop-filter:none; backdrop-filter:none } }
+
+.ag-files { list-style:none; margin:0; padding:10px 10px 0; display:flex; flex-wrap:wrap; gap:8px }
+.ag-file { display:flex; align-items:center; gap:10px; min-width:0; max-width:260px; padding:6px 4px 6px 8px; border-radius:12px; background:var(--k2) }
+.ag-file-i { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:var(--k3); color:rgba(235,235,245,.85) }
+.ag-file-t { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.3 }
+.ag-file-t b { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ag-file-t small { font-size:12px; color:rgba(235,235,245,.7) }
+.ag-failed { max-width:340px }
+.ag-failed .ag-file-t small { color:#fff }
+.hx.ag .ag-files .hib { width:28px; height:28px; flex:none }
+.ag-mode { display:flex; align-items:center; gap:8px; height:36px; align-self:center; padding:0 4px 0 12px; border-radius:18px; background:var(--k4); font-size:13px; font-weight:600 }
+
+/* "Ask" mode is on: quiet, and pressing it offers the change */
+.ag-mode.ag-ask { padding:0; background:none; box-shadow:inset 0 0 0 1px var(--k-line) }
+.hx .ag-ask button { display:flex; align-items:center; gap:6px; height:100%; margin:0; padding:0 12px 0 14px; border:0; border-radius:18px; background:none; color:rgba(235,235,245,.85); font:inherit; cursor:pointer }
+.hx .ag-ask button:hover { background:var(--k4) }
+.hx .ag-ask button:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
+
+/* a spoken conversation takes the whole box */
+.ag-spoken { align-items:center; padding-left:16px }
+.ag-spoken p { flex:1; min-width:0; margin:0; padding:7px 6px; font-size:15px; line-height:22px; color:#D8D8D8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ag-wave { flex:none; display:flex; align-items:center; gap:3px; height:20px }
+.ag-wave i { width:3px; height:5px; border-radius:2px; background:#EEEEEE; animation:ag-hear .8s ease-in-out infinite alternate }
+.ag-wave i:nth-child(2) { animation-delay:.18s }
+.ag-wave i:nth-child(3) { animation-delay:.36s }
+.ag-wave i:nth-child(4) { animation-delay:.1s }
+.ag-wave i:nth-child(5) { animation-delay:.28s }
+.ag-is-thinking i { animation:ag-fade 1.1s ease-in-out infinite alternate }
+.ag-is-listening i { background:#B3B3B3 }
+
+/* listening: three bars that move, and the ring of the box stays on */
+.ag-listening { box-shadow:0 0 0 2px #fff !important }
+.hx.ag .ag-mic.ag-on { background:#fff; color:#000 }
+.ag-hear { display:flex; align-items:center; gap:3px; height:16px }
+.ag-hear i { width:3px; height:6px; border-radius:2px; background:currentColor; animation:ag-hear .9s ease-in-out infinite alternate }
+.ag-hear i:nth-child(2) { animation-delay:.25s }
+.ag-hear i:nth-child(3) { animation-delay:.5s }
+@keyframes ag-hear { to { height:16px } }
+
+.ag-drop { position:absolute; inset:12px; z-index:6; display:grid; place-items:center; border-radius:16px; background:rgba(17,18,20,.86); box-shadow:inset 0 0 0 2px rgba(235,235,245,.6); pointer-events:none; animation:ag-fade 140ms ease-out }
+.ag-drop span { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600 }
+
+@media (max-width:760px) {
+  /* The conversation scrolls between the toolbar and the box, which stays above the tab bar. */
+  .hx.ag.win:has(.ag-talk) { display:flex; flex-direction:column; height:100dvh; overflow:hidden }
+  .hx.ag:has(.ag-talk) .hmain { flex:1 1 0; min-height:0; display:grid; grid-template-rows:52px minmax(0,1fr) }
+  .hx.ag:has(.ag-talk) .tabbar { position:static; flex:none }
+  .hx.ag .ag-talk { padding:0 }
+  .ag-thread, .ag-composer { padding-inline:14px }
+  .ag-thread { padding-block:20px calc(var(--ag-foot,68px) + 10px) }
+  .ag-bubble, .ag-given { max-width:86% }
+  .say { font-size:16px }
+  .ag-bubble { font-size:16px }
+  .ag-composer { padding-block:4px 8px }
+  .hx.ag .ag-line .hib { width:44px; height:44px }
+  .ag-send { width:40px; height:40px }
+  .ag-box { border-radius:28px }
+  .ag-line textarea { font-size:16px; min-height:44px; padding:11px 4px }
+  .hx.ag .ag-files .hib { width:44px; height:44px; margin:-6px 0 }
+  .ag-file, .ag-failed { max-width:100% }
+  .ag-mode { height:40px }
+  .ag-mode.ag-ask { height:44px; border-radius:22px }
+  .hx .ag-ask button { border-radius:22px }
+  .ag-follow .gc-btn { min-height:44px; border-radius:22px }
+  .ag-unanswered { flex-wrap:wrap }
+  .hx.ag .ag-unanswered .btn { height:44px; border-radius:22px; margin-left:30px }
+}
+/* a finger does not point: the tools are always there, quietly */
+@media (hover:none) {
+  .ag-tools { opacity:1 }
+  .hx.ag .ag-tools .hib { width:44px; height:44px; color:rgba(235,235,245,.54) }
+  .ag-tools { margin:-10px 0 -14px -13px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ag-end, .ag-drop, .ag-progress li, .ag-loading i { animation:none !important }
+  .ag-hear i { animation-duration:2s }
+}
+/* A phone keeps the answers to choose from on one line that slides, so the box never covers them. */
+@media (max-width:760px) {
+  .ag-follow { flex-wrap:nowrap; overflow-x:auto; margin-inline:-14px; padding-inline:14px; scrollbar-width:none }
+  .ag-follow::-webkit-scrollbar { display:none }
+  .ag-follow li { flex:none }
+}
+
+/* Where a chat came from, and the message a search led to. */
+.ag-branched a { color:inherit; text-decoration:underline }
+.ag-found { outline:1px solid var(--k5); outline-offset:6px; border-radius:10px; background:var(--k2) }

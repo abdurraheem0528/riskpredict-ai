@@ -18,6 +18,7 @@ import { exportBrief } from '../../app/exportBrief';
 import { ManagerCopyLink, ManagerExport } from '../../app/ManagerBriefActions';
 import { fmtInt, initials } from '../../lib/format';
 import { DASHBOARD_PATH, Link, navigate, useLocation } from '../../lib/router';
+import { lastPlace } from '../agent/place';
 import './workspace.css';
 import './hig.css';
 import './manager.css';
@@ -79,6 +80,27 @@ const TABS: Record<FrameMode, Key[]> = { executive: ['overview', 'brief', 'risks
 const TAB_LABEL: Partial<Record<Key, string>> = { brief: 'Brief' };
 const MORE_KEYS: Key[] = ['sources', 'compliance', 'admin'];
 
+export type View = 'manager' | 'executive' | 'agent';
+/**
+ * The views someone can switch between, seen from `on`. People with only the Executive role are not offered the
+ * Risk manager (on the map they still get the way back), but the Agent is for everyone.
+ */
+export function useViews(on: View) {
+  const { user, workspace, portalRole } = useSession();
+  const views: { key: View; label: string; open: () => void }[] = [
+    { key: 'manager', label: 'Risk manager', open: () => navigate(DASHBOARD_PATH) },
+    { key: 'executive', label: 'Executive', open: () => navigate('/executive') },
+    { key: 'agent', label: 'Agent', open: () => navigate(lastPlace(user.id, workspace.id)) },
+  ];
+  return portalRole === 'executive' && on !== 'manager' ? views.slice(1) : views;
+}
+export function ViewSwitch({ on }: { on: View }) {
+  const views = useViews(on);
+  return <div className="segc" role="group" aria-label={views.length === 3 ? 'View' : 'Executive or Agent'}>
+    {views.map(({ key, label, open }) => <button key={key} type="button" aria-pressed={key === on} onClick={() => key !== on && open()}>{label}</button>)}
+  </div>;
+}
+
 /** Which section a path belongs to, in each view. */
 function activeKey(mode: FrameMode, path: string, query: URLSearchParams): Key | string {
   if (path === '/executive') return query.get('panel') === 'brief' ? 'brief' : 'overview';
@@ -136,7 +158,7 @@ function ShareAction() {
 
 const TITLE: Partial<Record<Key, string>> = { map: 'Map', ask: 'Map', risks: 'Risks', scenarios: 'Scenarios', sources: 'Sources', compliance: 'Compliance', admin: 'Admin' };
 
-export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { children: ReactNode; onJump: () => void; mode?: FrameMode }) {
+export function ExecutiveFrame({ children, onJump, mode = 'executive', bare = false }: { children: ReactNode; onJump: () => void; mode?: FrameMode; bare?: boolean }) {
   const { path, query } = useLocation();
   const manager = mode === 'manager';
   const SECTIONS = manager ? MANAGER_SECTIONS : EXEC_SECTIONS;
@@ -191,6 +213,11 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
   const badge = (key: Key) => key === 'risks' && stories != null ? <span className="bdg" title={`${fmtInt(stories)} ${stories === 1 ? 'risk' : 'risks'}`}>{fmtInt(stories)}</span>
     : key === 'sources' && broken.length ? <span className="bdg warn">{broken.length === 1 ? '1 issue' : `${broken.length} issues`}</span> : null;
 
+  // Beside the Agent's conversation: the page alone, with the same classes so it looks as it does here.
+  if (bare) return <div className={'ed hx win bare' + (manager ? ' rm' : '')}><div className="hmain">
+    <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + navActive + workspace.id}>{children}</div>
+  </div></div>;
+
   return <div className={'ed hx win' + (manager ? ' rm' : '') + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <a className="skip" href="#hx-main">Skip to content</a>
     {manager && <RiskManagerShortcuts enabled={!drawer && !open} ready={ready} onSidebar={() => setCollapsed((value) => !value)} />}
@@ -222,6 +249,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
         })}
         {switcher && !manager && <button type="button" className="si swr" onClick={() => navigate(DASHBOARD_PATH)}><Glyph name="globe" /><span>Open Risk manager</span></button>}
         {switcher && manager && ready && <button type="button" className="si swr" onClick={() => navigate('/executive')}><Glyph name="overview" /><span>{drawer ? 'Switch to Executive view' : 'Open Executive view'}</span></button>}
+        <button type="button" className="si swr" onClick={() => navigate(lastPlace(user.id, workspace.id))}><Glyph name="ask" /><span>{manager && drawer ? 'Switch to Agent view' : 'Open Agent'}</span></button>
       </nav>
       <footer className="uacct">
         <AccountMenu open={open === 'acct'} onToggle={() => setOpen(open === 'acct' ? null : 'acct')} onClose={close}
@@ -242,12 +270,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
           </button>
           {manager ? <h1 className="tt">{title}</h1> : <span className="tws">{workspace.name}</span>}
         </div>
-        <div className="tg2">
-          {switcher && <div className="segc" role="group" aria-label="View">
-            <button type="button" aria-pressed={manager} onClick={() => !manager && navigate(DASHBOARD_PATH)}>Risk manager</button>
-            <button type="button" aria-pressed={!manager} onClick={() => manager && navigate('/executive')}>Executive</button>
-          </div>}
-        </div>
+        <div className="tg2"><ViewSwitch on={mode} /></div>
         <div className="tg3">
           {manager && <ManagerFeeds broken={broken} />}
           <button type="button" className="srch" aria-label="Ask or search" onClick={onJump} aria-keyshortcuts="Meta+K Control+K">

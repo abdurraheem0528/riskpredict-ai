@@ -18,12 +18,13 @@ instructions.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from pydantic import Field
 
-from api.assistant.tools import ToolError, _Args, fit
+from api.assistant.toolkit import ToolError, _Args, fit
 
 KINDS = {"news": "news", "hazard": "hazard", "cyber": "cyber", "port": "port", "sanction": "sanction"}
 MAX_EVENTS = 15
@@ -62,7 +63,7 @@ class AnomaliesArgs(_Args):
 
 
 class SanctionsArgs(_Args):
-    name: str = Field(min_length=3, max_length=120)
+    name: str | None = Field(None, min_length=3, max_length=120)  # none: every supplier of the workspace
     country: str = Field("", max_length=3)
 
 
@@ -158,7 +159,41 @@ def recent_anomalies(ctx, args: AnomaliesArgs) -> tuple[dict, None]:
         "note": "unusual movements against each series' own recent past; not risk scores"}), None  # fmt: skip
 
 
+# Words that many companies share: a match on what is left of a name, when that is long enough to mean something.
+LEGAL = frozenset("ag bv co company corp corporation gmbh inc incorporated limited llc ltd nv plc pte pvt sa sas spa srl".split())
+SUPPLIERS_CHECKED = 2000
+
+
+def _supplier_pattern(name: str) -> str:
+    words = [w for w in re.split(r"[\s,.]+", name) if w and w.casefold() not in LEGAL]
+    core = " ".join(words)
+    return _like(core) if len(core) >= 5 else _like(name)[1:-1]  # a short name has to be the whole listed name
+
+
+def _every_supplier(ctx) -> tuple[dict, None]:
+    with ctx.tx() as conn:
+        names = [r["name"] for r in conn.execute("SELECT name FROM biz.entities WHERE kind = 'supplier' ORDER BY name, id LIMIT %s",
+                                                 (SUPPLIERS_CHECKED,)).fetchall()]  # fmt: skip
+        listed = conn.execute("SELECT EXISTS (SELECT 1 FROM feeds.sanctions_entries) AS x").fetchone()["x"]
+        rows = conn.execute(
+            """SELECT s.supplier, e.name, e.countries, e.programs, e.lists, e.listed_on, e.source
+                 FROM unnest(%s::text[], %s::text[]) AS s(supplier, pattern)
+                 JOIN feeds.sanctions_entries e ON e.name ILIKE s.pattern
+                      OR EXISTS (SELECT 1 FROM unnest(e.aliases) a WHERE a ILIKE s.pattern)
+                ORDER BY s.supplier, e.name LIMIT 100""",
+            (names, [_supplier_pattern(n) for n in names])).fetchall() if names and listed else []  # fmt: skip
+    if not listed:
+        return {"suppliers_checked": 0, "note": "the sanctions lists are not loaded here, so nothing could be checked"}, None
+    hit = {r["supplier"] for r in rows}
+    return fit({"suppliers_checked": len(names), "suppliers_with_a_match": len(hit), "matches": [
+        {"supplier": r["supplier"], "listed_name": r["name"], "countries": r["countries"][:5], "programs": r["programs"][:5],
+         "lists": r["lists"][:3], "listed_on": _iso(r["listed_on"]), "source": r["source"]} for r in rows[:15]],
+        "note": "a name match is not proof it is the same party; check identifiers before acting"}), None  # fmt: skip
+
+
 def check_sanctions(ctx, args: SanctionsArgs) -> tuple[dict, None]:
+    if not args.name:
+        return _every_supplier(ctx)
     pattern = _like(" ".join(args.name.split()))
     where, params = ["(name ILIKE %s OR EXISTS (SELECT 1 FROM unnest(aliases) a WHERE a ILIKE %s))"], [pattern, pattern]
     if args.country:
@@ -208,8 +243,9 @@ SCHEMAS = [
             "series": {"type": "string", "description": "only this series, e.g. portwatch.port_calls"}}}}},
     {"type": "function", "function": {
         "name": "check_sanctions",
-        "description": "Look a company, person or vessel name up on the stored sanctions lists (OFAC SDN and consolidated).",
-        "parameters": {"type": "object", "required": ["name"], "properties": {
+        "description": ("Look a company, person or vessel name up on the stored sanctions lists (OFAC SDN and consolidated). "
+                        "Without a name, checks every supplier at once."),
+        "parameters": {"type": "object", "properties": {
             "name": {"type": "string"}, "country": {"type": "string", "description": "ISO3, to narrow the match"}}}}},
 ]  # fmt: skip
 

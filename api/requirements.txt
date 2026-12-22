@@ -9,8 +9,20 @@ psycopg[binary,pool]==3.3.9
 psycopg-pool==3.3.3
 httpx==0.28.1
 pycountry==26.2.16
+tzdata==2026.6  # time zones for scheduled reports: Python has none of its own, and not every system has them all
 # The risk engine's allowed dependencies (docs/contracts/risk-engine.md §1), imported
 # lazily for POST /v1/scenarios and the chokepoint table.
 numpy==2.5.5
 scikit-learn==1.9.1
 rapidfuzz==3.14.6
+# The Agent's documents (api/agent/render) and the files attached to its chats (api/agent/files.py). Imported
+# only when a document is downloaded or a file is read, so they add nothing to a cold start.
+reportlab==4.4.10
+python-docx==1.2.0
+python-pptx==1.0.2
+openpyxl==3.1.5
+pypdf==6.21.4
+defusedxml==0.7.1
+arabic-reshaper==3.1.0  # Arabic, Urdu and Persian in PDFs (render/arabic.py): joined letters. MIT, pure Python, imported only for Arabic text
+python-bidi==0.6.12  # and their right-to-left order. LGPL-3.0, has Linux wheels for Python 3.12
+pillow==13.0.0  # the company logo (api/agent/look.py) and the heat map as a picture (render/picture.py)

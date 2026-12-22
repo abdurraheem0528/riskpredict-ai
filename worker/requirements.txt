@@ -4,6 +4,8 @@ psycopg[binary,pool]==3.3.9
 psycopg-pool==3.3.3
 httpx==0.28.1
 pycountry==26.2.16
+# Time zones for the Agent's scheduled reports: Python has none of its own, and not every system has them all.
+tzdata==2026.6
 # The risk engine's allowed dependencies (docs/contracts/risk-engine.md §1).
 numpy==2.5.5
 scikit-learn==1.9.1

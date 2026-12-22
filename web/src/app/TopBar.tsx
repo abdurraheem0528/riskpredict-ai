@@ -375,7 +375,7 @@ function NavMenu({ open, onToggle, onClose, label, count, children }: { open: bo
 
 export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?: boolean; open: boolean; onToggle: () => void; onClose: () => void }) {
   const { workspace, memberships, switchWorkspace, role, portalRole } = useSession();
-  const access = portalRole === 'executive' ? 'Read only' : role;
+  const access = portalRole === 'executive' ? 'View only' : role;
   const ref = useDismiss(open, onClose);
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -441,7 +441,7 @@ export function WorkspaceMenu({ open, onToggle, onClose, expanded }: { expanded?
               New workspace
             </button>
           )}
-          <span className="mh" style={{ paddingBottom: 8 }}>{portalRole === 'executive' ? 'Executive · Read only' : 'Your role here: ' + role}</span>
+          <span className="mh" style={{ paddingBottom: 8 }}>{portalRole === 'executive' ? 'Executive · View only' : 'Your role here: ' + role}</span>
         </div>
       )}
     </div>

@@ -1,0 +1,81 @@
+# Asks the Agent real questions with the real model (Azure) and web search (Parallel), for a person to read in the log. The
+# company is invented (tests/live/seed.py) and lives in a throwaway Postgres: the live database is never used. It costs a
+# little model credit, so it runs only by hand.
+# This repository is public: no step prints a setting, and the log holds only answers about the invented company.
+name: agent-live
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Which ones (names in tests/live/ask.py), or empty for all"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-live
+  cancel-in-progress: true
+
+jobs:
+  ask:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env: {POSTGRES_USER: test, POSTGRES_PASSWORD: test, POSTGRES_DB: live}
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U test -d live" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      OWNER_DSN: postgresql://test:test@127.0.0.1:5432/live
+      DATABASE_URL_FEEDS: postgresql://test:test@127.0.0.1:5432/live
+      DATABASE_URL_MIGRATE: postgresql://test:test@127.0.0.1:5432/live
+      RP_PASSWORD_RISKPREDICT_APP: throwaway-app-password-1
+      DATABASE_URL_APP: postgresql://riskpredict_app:throwaway-app-password-1@127.0.0.1:5432/live
+      WEB_ORIGIN: http://localhost:4173
+      PUBLIC_API_URL: http://127.0.0.1:8000
+      API_URL: http://127.0.0.1:8000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: api/requirements*.txt
+      - run: pip install -q -r api/requirements-dev.txt
+      - name: Make the throwaway database
+        run: |
+          python -m jobs.migrate | tail -n 2
+          python infra/scripts/create_login_roles.py --role riskpredict_app:rp_app | tail -n 1
+          for pair in "JWT_SIGNING_KEY:" "TOKEN_ENCRYPTION_KEYS:k1:"; do  # new ones for this run, and hidden all the same
+            value="${pair#*:}$(openssl rand -base64 32 | tr -d '\n')"
+            echo "::add-mask::$value"
+            echo "${pair%%:*}=$value" >> "$GITHUB_ENV"
+          done
+      - name: Start the API, with the model and web search
+        env:
+          AZURE_OPENAI_BASE_URL: ${{ secrets.AZURE_OPENAI_BASE_URL }}
+          AZURE_OPENAI_API_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          AZURE_OPENAI_CHAT_MODEL: ${{ vars.AZURE_OPENAI_CHAT_MODEL }}
+          PARALLEL_API_KEY: ${{ secrets.PARALLEL_API_KEY }}
+        run: |
+          for name in AZURE_OPENAI_BASE_URL AZURE_OPENAI_API_KEY PARALLEL_API_KEY; do
+            [ -n "${!name}" ] || { echo "::error::$name is not set for this workflow"; exit 1; }
+          done
+          nohup python -m uvicorn --factory api.main:create_app --port 8000 --no-access-log > api.log 2>&1 &
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:8000/healthz > /dev/null && exit 0; sleep 1; done
+          tail -n 20 api.log; exit 1
+      - run: python tests/live/seed.py
+      - name: Ask
+        run: python tests/live/ask.py ${CASES}
+        env:
+          CASES: ${{ inputs.cases }}
+      - name: What went wrong on the server (types only)
+        if: always()
+        run: grep -oE "(ERROR|WARNING) [a-z._]+ .{0,140}" api.log | sort | uniq -c | sort -rn | head -n 30 || true

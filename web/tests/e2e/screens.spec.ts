@@ -205,7 +205,7 @@ test.describe('signed out', () => {
     const csp = h['content-security-policy'];
     // the build's own API (http://api.test for this build) and the street-level map tiles, nothing looser
     expect(csp).toContain("connect-src 'self' http://api.test https://tiles.openfreemap.org;");
-    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("frame-ancestors 'self'");
     expect(csp).not.toContain('unsafe-eval');
     // the static privacy page (Google's OAuth consent links to it) runs under it too
     await page.goto('/privacy.html');
@@ -349,7 +349,7 @@ test.describe('active workspace', () => {
     await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }).click();
     const log = page.getByRole('log');
     await expect(log.locator('.cuser', { hasText: 'Why is Bab el-Mandeb at 61?' })).toBeVisible();
-    await expect(log.locator('.cbot .acard').getByText('Very likely')).toBeVisible();
+    await expect(log.locator('.cbot .acard').getByText('Possible', { exact: true })).toBeVisible();
     await expect(page.locator('.mring')).not.toHaveCount(0);
     await mapSettled(page);
     await shot(page, '4-why', info.project.name);

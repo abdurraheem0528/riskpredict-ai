@@ -18,9 +18,10 @@ python -m worker --once   # one database pass and one re-read, then exit
 python -m worker          # the same on a timer (docker compose)
 ```
 
-It imports `api.core` and `api.events` (shared code, no FastAPI) and, lazily, `engine`. If
-the engine is missing from an image, the worker still syncs sources and logs once that
-scoring is skipped.
+It imports `api.core`, `api.events` and, lazily, `engine` and `api.agent.tasks` (shared code:
+no FastAPI, and nothing that draws a document; `tests/agent/test_agent_worker.py` runs it with
+only `worker/requirements.txt` importable). If the engine is missing from an image, the worker
+still syncs sources and logs once that scoring is skipped.
 
 ## Who does what (serverless API)
 
@@ -53,7 +54,8 @@ still due, `biz.worker_state.score_pending`) and the next worker run finishes it
      a day, and live-update events after 24 hours (the highest id removed is kept in
      `biz.worker_state.events_pruned_through`, so an older cursor gets `resync`). Assistant
      chats not updated for 90 days are deleted with their messages, through the `prune`
-     policy of `biz.chats`: the worker never reads a chat (`docs/database-roles.md`).
+     policy of `biz.chats`: the worker never reads a chat (`docs/database-roles.md`). Files
+     attached in a chat box but never sent go the same way after a day.
    * **Sources** with a confirmed mapping and `last_change_at > last_synced_at` are read,
      mapped and normalised (`api/core/mapping.py`, the rules of `jobs/codes.py`). Only rows
      whose hash or mapping changed are written; rows that disappeared are deleted with
@@ -81,7 +83,12 @@ still due, `biz.worker_state.score_pending`) and the next worker run finishes it
      the calls follow Groq's rate-limit headers (waiting for the per-minute token reset, and
      stopping near the day's request limit). The reason for a fallback is logged as a short
      code only.
-2. **The re-read:** every active source is read again from its tool *without* touching the
+2. **The Agent's tasks** (`api/agent/tasks.py`), for every workspace, also one with nothing
+   new: each member's scheduled reports that are due and their watches, unless their account is
+   disabled. Each runs in its own short transaction, which locks the task, so a run that dies
+   is tried again by the next pass and no occurrence runs twice. A report run stores the data
+   of a new document version; nothing is drawn or sent. The log has counts only.
+3. **The re-read:** every active source is read again from its tool *without* touching the
    database; only a changed content hash leads to a sync and a re-score (the fallback for
    missed Drive / Composio notifications). Each row's digest includes the mapper's
    `APPLY_RULES_VERSION` (`api/core/mapping.py`), so when a release reads rows differently

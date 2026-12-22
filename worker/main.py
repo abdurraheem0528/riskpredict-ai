@@ -14,6 +14,9 @@ when the feeds moved on since the workspace was last scored
 (``biz.worker_state.feeds_seen_at`` against ``max(feeds.source_health.last_run_at)``)
 or a request left ``score_pending``. A ``feeds.updated`` event follows.
 
+**The Agent's pass**, for every workspace, also one with nothing new: the scheduled reports
+that are due and the watches (``api/agent/tasks.py``), after the scoring they look at.
+
 **The re-read**: every active source is read again from its tool *without*
 touching the database; only a changed content hash leads to a sync and a
 re-score (the fallback for missed Drive / Composio notifications).
@@ -26,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import signal
 import threading
 import time
@@ -78,12 +82,16 @@ class Worker:
             if (c := conns.get(s["connection_id"])) is not None and c["status"] == "active":
                 self.cache[s["id"]] = (ws, s, c)
 
+    @staticmethod
+    def _workspaces(conn) -> list[UUID]:
+        return [r["workspace_id"] for r in conn.execute("SELECT workspace_id FROM biz.worker_workspace_ids()").fetchall()]
+
     def db_pass(self, budget: passes.Budget | None = None) -> dict:
         budget = budget or passes.Budget(None)
         with self.db.tx() as conn:
             health = {r["source"]: r["last_run_at"] for r in conn.execute(
                 "SELECT source, last_run_at FROM feeds.source_health WHERE last_run_at IS NOT NULL").fetchall()}  # fmt: skip
-            workspaces = [r["workspace_id"] for r in conn.execute("SELECT workspace_id FROM biz.worker_workspace_ids()").fetchall()]
+            workspaces = self._workspaces(conn)
         latest = max(health.values(), default=None)
         eng = engine_iface.load()
         version = getattr(eng, "ENGINE_VERSION", None)
@@ -122,6 +130,36 @@ class Worker:
                  stats)  # fmt: skip
         return stats
 
+    def agent_pass(self, budget: passes.Budget | None = None) -> int:
+        """Run the Agent's due reports, check its watches, say what is new, and count the jobs waiting for their own step,
+        workspace by workspace; how many tasks ran. Trouble here is logged by type and never stops the worker."""
+        budget = budget or passes.Budget(None)
+        ran = failed = told = waiting = 0
+        try:
+            from api.agent import jobs, notices, tasks  # need no web framework and nothing that draws a document
+
+            with self.db.tx() as conn:
+                workspaces = self._workspaces(conn)
+        except Exception as exc:
+            log.warning("agent tasks skipped (%s)", type(exc).__name__)
+            return 0
+        for ws in workspaces:
+            if self.stop.is_set() or budget.spent:
+                break
+            try:
+                ran += tasks.worker_pass(self.db, ws, budget)
+                told += notices.worker_pass(self.db, ws)
+                waiting += len(jobs.waiting(self.db, ws))
+            except Exception as exc:  # one workspace must not stop the others
+                failed += 1
+                log.warning("agent tasks failed in a workspace (%s)", type(exc).__name__)
+        log.info("agent tasks: %d workspaces, %d run, %d workspaces failed", len(workspaces), ran, failed)
+        log.info("agent: %d conversations begun, %d jobs waiting", told, waiting)
+        if path := os.environ.get("GITHUB_OUTPUT"):  # the next step installs and runs the jobs only when there are some
+            with open(path, "a", encoding="utf-8") as out:
+                out.write(f"agent_jobs={waiting}\n")
+        return ran
+
     def recheck(self, budget: passes.Budget | None = None) -> int:
         """Re-read every cached source from its tool; sync only those that changed."""
         budget = budget or passes.Budget(None)
@@ -153,12 +191,13 @@ class Worker:
     # --- entry points -------------------------------------------------------------------
 
     def run_once(self) -> int:
-        """One database pass and one re-read, within WORKER_ONCE_BUDGET_SECONDS; then exit."""
+        """One database pass, the Agent's tasks and one re-read, within WORKER_ONCE_BUDGET_SECONDS; then exit."""
         budget = passes.Budget(self.settings.worker_once_budget_seconds)
         self.db.open()
         log.info("worker --once; integrations: %s", self.settings.describe())
         try:
             self.db_pass(budget)
+            self.agent_pass(budget)
             self.recheck(budget)
         finally:
             self.db.close()
@@ -177,6 +216,7 @@ class Worker:
                     self.db_pass()
                 except Exception as exc:
                     log.warning("database pass failed (%s)", type(exc).__name__)
+                self.agent_pass()
                 next_db = time.monotonic() + self.settings.worker_db_interval_seconds
             if now >= next_recheck:
                 self.recheck()

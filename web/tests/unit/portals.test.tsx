@@ -242,7 +242,7 @@ describe('portals', () => {
     boot('/executive');
     expect(await screen.findByRole('heading', { level: 1, name: 'Overview' })).toBeInTheDocument();
     const workspaceMenu = screen.getByRole('button', { name: /^Workspace:/ });
-    expect(workspaceMenu).toHaveTextContent('Read only');
+    expect(workspaceMenu).toHaveTextContent('View only');
     expect(screen.getByText('Executive, view only')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'View' })).not.toBeInTheDocument();

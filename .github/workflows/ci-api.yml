@@ -46,10 +46,11 @@ jobs:
             api/requirements*.txt
             worker/requirements.txt
             jobs/requirements*.txt
-      - run: pip install -r api/requirements-dev.txt
+      # docs/contracts: tests/agent checks every reply against openapi.yaml, and skips without its validator
+      - run: pip install -r api/requirements-dev.txt -r docs/contracts/requirements.txt
       - name: The worker never needs the web framework
         run: python -c "import sys, worker.main, worker.scoring; assert 'fastapi' not in sys.modules"
-      - run: python -m pytest tests/apiservice -v -p no:cacheprovider
+      - run: python -m pytest tests/apiservice tests/agent -v -p no:cacheprovider
 
   docker:
     runs-on: ubuntu-latest

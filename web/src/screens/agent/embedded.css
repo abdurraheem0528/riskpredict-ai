@@ -1,0 +1,15 @@
+/* A page beside the Agent's conversation: one column, no bars around it (the frame's own layout: exec/hig.css). */
+.ed.hx.win.bare { display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); min-height:0; height:auto; position:absolute; inset:0; overflow:hidden }
+.ed.hx.win.bare .hmain { grid-column:1; grid-template-rows:minmax(0,1fr) }
+.ed.hx.win.bare .ed-view { min-height:0; overflow:auto; padding-bottom:24px }
+.ed.hx.win.bare .ed-view.ed-overview { padding-bottom:0 }
+
+/* A narrow panel gets the phone's layout, without the room the phone leaves for its toolbar and tab bar. */
+@media (max-width:760px) {
+  .ed.hx.win.bare { overflow:auto }
+  .ed.hx.win.bare.rm .ed-view { position:absolute; inset:0; top:0; padding:0 }
+  .ed.hx.win.bare:not(.rm) .ed-view { padding:16px }
+  .ed.hx.win.bare:not(.rm) .ed-view.ed-overview { padding:0 }
+  .ed.hx.win.bare.rm .src-side, .ed.hx.win.bare.rm .ed-view>.sc-pnl, .ed.hx.win.bare.rm .ed-view>.sheet { bottom:0 }
+}
+.ed.hx.win.bare .hctl { right:16px }
