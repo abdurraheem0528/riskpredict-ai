@@ -161,7 +161,7 @@ export const useChannels = (ws: string) => useQuery({
   queryFn: () => unwrap(api.GET('/v1/agent/channels', { params: header(ws) })),
 });
 export const useChannel = (ws: string, id: string) => useQuery({
-  queryKey: keys.channel(ws, id),
+  queryKey: keys.channel(ws, id), enabled: !!id,
   queryFn: () => unwrap(api.GET('/v1/agent/channels/{channel_id}', { params: { ...header(ws), path: { channel_id: id } } })),
 });
 export const usePosts = (ws: string, id: string, thread: string | null = null) => useQuery({
@@ -177,7 +177,8 @@ export function useChannelActions(ws: string) {
     create: useMutation({ onSuccess, mutationFn: (body: ChannelInput) => unwrap(api.POST('/v1/agent/channels', { params: header(ws), body })) }),
     update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & ChannelPatch) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}', { params: at(id), body })) }),
     remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}', { params: at(id) })) }),
-    read: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/channels/{channel_id}/read', { params: at(id) })) }),
+    // Only the counts in the sidebar change, so the posts are not fetched again.
+    read: useMutation({ onSuccess: () => qc.invalidateQueries({ queryKey: keys.channels(ws), exact: true }), mutationFn: (id: string) => unwrap(api.POST('/v1/agent/channels/{channel_id}/read', { params: at(id) })) }),
     send: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & PostInput) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts', { params: at(id), body })) }),
     pin: useMutation({ onSuccess, mutationFn: ({ id, postId, pinned }: { id: string; postId: string; pinned: boolean }) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId), body: { pinned } })) }),
     unsend: useMutation({ onSuccess, mutationFn: ({ id, postId }: { id: string; postId: string }) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId) })) }),
