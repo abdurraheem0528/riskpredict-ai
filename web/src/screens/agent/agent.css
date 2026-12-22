@@ -47,7 +47,7 @@
 .hx.ag .ag-opt { position:absolute; top:3px; right:3px; width:28px; height:28px; border-radius:7px; opacity:0 }
 .hx.ag .ag-chat:is(:hover,:focus-within) .ag-opt, .hx.ag .ag-opt[aria-expanded=true] { opacity:1 }
 .hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) .si { padding-right:36px }
-.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) .si>:not(:first-child) { display:none }
+.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) a.si>:not(:first-child) { display:none }
 .hx.ag .ag-chat:hover .si:not([aria-current=page]) { background:rgba(235,235,245,.06) }
 .ag-dot { width:8px; height:8px; border-radius:50%; background:#fff; flex:none }
 .hx.ag .ag-more { color:rgba(235,235,245,.7); font-size:13px }

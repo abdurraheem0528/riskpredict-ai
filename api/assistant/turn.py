@@ -139,7 +139,7 @@ FILES = """ATTACHED FILES (text of files this person attached to the chat; quote
 Answer questions about them from this text and say where it is, e.g. "page 2" or "Suppliers, rows 2 to 21". Never \
 add numbers up yourself: use a total printed in the file or in its "totals" part, or say the file gives none. When \
 "shown" is not the whole file, say that you read only part of it if that matters to the answer. A picture is given \
-as the words read from it.
+as the words read from it. \
 When a file is a contract, invoice, audit report, insurance policy or shipping paper: find what matters for supply \
 risk in it (parties, dates, amounts, places, notice and termination terms, cover limits and exclusions, findings), \
 compare the names, dates, amounts and places with the workspace's suppliers, and say what does not match, each with \
