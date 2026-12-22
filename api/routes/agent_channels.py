@@ -13,8 +13,9 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Path, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
-from api.agent import channel_agent, channels
+from api.agent import catchup, channel_agent, channels
 from api.context import WsCtx
+from api.core.errors import invalid
 from api.routes.agent_documents import Format, file_response, limit_downloads
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
@@ -65,6 +66,11 @@ class ApproverInput(BaseModel):
     approver_id: UUID
 
 
+class CatchUpInput(BaseModel):
+    scope: Literal["unread", "day", "week", "thread"] = "unread"
+    post_id: UUID | None = None
+
+
 class CardDecision(BaseModel):
     decision: Literal["confirm", "dismiss"]
 
@@ -110,6 +116,13 @@ def read_channel(channel_id: UUID, ctx: WsCtx) -> Response:
     with ctx.tx() as conn:
         channels.mark_read(conn, ctx, channel_id)
     return Response(status_code=204)
+
+
+@router.post("/channels/{channel_id}/catchup")
+def catch_up(channel_id: UUID, body: CatchUpInput, ctx: WsCtx) -> dict:
+    if body.scope == "thread" and body.post_id is None:
+        raise invalid([{"field": "/post_id", "message": "say which thread"}])
+    return catchup.catch_up(ctx, channel_id, body.scope, body.post_id)
 
 
 @router.get("/channels/{channel_id}/posts")

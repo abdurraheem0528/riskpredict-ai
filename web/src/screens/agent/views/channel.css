@@ -207,3 +207,7 @@
   .cm.flash, .ch-end, .cc-at, .ch-bones i, .cm-answering>i { animation:none }
   .cm.flash { background:rgba(235,235,245,.08) }
 }
+.ch-caught h3 { margin:6px 0 2px; font-size:13px; font-weight:600; color:var(--t2) }
+.ch-caught ul { list-style:none; margin:0; padding:0 }
+.ch-caught li { display:flex; align-items:center; gap:10px; min-height:44px; font-size:14px; line-height:1.45 }
+.ch-caught li span { flex:1; min-width:0; overflow-wrap:anywhere }

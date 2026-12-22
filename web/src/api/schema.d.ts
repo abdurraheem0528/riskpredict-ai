@@ -1465,6 +1465,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent/channels/{channel_id}/catchup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What was missed in a channel, for the caller only */
+        post: operations["catchUpAgentChannel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent/channels/{channel_id}/posts": {
         parameters: {
             query?: never;
@@ -3510,6 +3527,24 @@ export interface components {
             mentions_me?: boolean;
             /** Format: date-time */
             created_at: string;
+        };
+        AgentCatchUp: {
+            /** @description How many posts were read */
+            count: number;
+            /**
+             * @description posts: the plain list of main posts
+             * @enum {string}
+             */
+            source: "model" | "posts";
+            points: {
+                /** @enum {string} */
+                group: "about" | "decided" | "open" | "todo";
+                text: string;
+                /** Format: uuid */
+                post_id: string;
+                /** Format: uuid */
+                thread_id: string;
+            }[];
         };
         AgentPostList: {
             items: components["schemas"]["AgentPost"][];
@@ -6548,6 +6583,43 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    catchUpAgentChannel: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    scope?: "unread" | "day" | "week" | "thread";
+                    /** Format: uuid */
+                    post_id?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description The points, each with the post it comes from */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentCatchUp"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
         };
     };
     listAgentPosts: {

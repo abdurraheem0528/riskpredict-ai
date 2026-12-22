@@ -22,14 +22,21 @@ function Words({ text, people }: { text: string; people: Person[] }) {
 
 const Time = ({ iso }: { iso: string }) => <time dateTime={iso} title={when(iso)}>{clock(iso)}</time>;
 
-export type PostActions = { reply?: (p: Post) => void; pin: (p: Post) => void; remove: (p: Post) => void; copy: (p: Post) => void };
+export type PostActions = {
+  reply?: (p: Post) => void; pin: (p: Post) => void; remove: (p: Post) => void; copy: (p: Post) => void;
+  ask: (p: Post) => void; task: (p: Post) => void; link: (p: Post) => void; summary: (p: Post) => void;
+};
 
 function Tools({ p, can, who }: { p: Post; can: PostActions; who: string }) {
   const { user } = useSession();
   const items: MenuItem[] = [
     ...(can.reply ? [{ label: 'Reply in thread', icon: 'reply' as const, run: () => can.reply!(p) }] : []),
     { label: p.pinned ? 'Unpin from channel' : 'Pin to channel', icon: 'pin', run: () => can.pin(p) },
-    ...(p.body ? [{ label: 'Copy text', icon: 'copy' as const, run: () => can.copy(p) }] : []),
+    ...(p.body ? [{ label: 'Make a task of this', icon: 'tasks' as const, line: true, run: () => can.task(p) }] : []),
+    { label: 'Ask RiskPredict about this', icon: 'at', run: () => can.ask(p) },
+    ...(p.replies > 1 ? [{ label: 'Catch me up on this thread', icon: 'history' as const, run: () => can.summary(p) }] : []),
+    ...(p.body ? [{ label: 'Copy text', icon: 'copy' as const, line: true, run: () => can.copy(p) }] : []),
+    { label: 'Copy link', icon: 'copy', run: () => can.link(p) },
     // Their own post, or the Agent's answer to it (the server's rule).
     ...(p.author.id === user.id ? [{ label: 'Delete', icon: 'trash' as const, line: true, run: () => can.remove(p) }] : []),
   ];

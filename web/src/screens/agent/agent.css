@@ -113,3 +113,4 @@
   .hx.ag.drawer .hside, .hx.ag.drawer .shade, .ag-bones i { animation:none }
 }
 .hx.ag .tabbar { background:var(--k1) }
+.ag-at { flex:none; font-size:13px; font-weight:700; color:#84B9F3 }

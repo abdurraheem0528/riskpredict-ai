@@ -256,6 +256,30 @@ def members(conn: psycopg.Connection, channel_id: UUID | str) -> list[dict]:
     return sorted((_person(r["id"], r["name"]) for r in rows), key=lambda p: (p["name"].casefold(), p["id"]))
 
 
+def _named(conn: psycopg.Connection, channel_id: UUID | str, body: str, author: UUID) -> list[UUID]:
+    """Who a post names with "@": their whole name, or a first name only one person on the channel has."""
+    if "@" not in body:
+        return []
+    people = members(conn, channel_id)
+    firsts = [p["name"].split()[0].casefold() for p in people]
+    out = []
+    for p, first in zip(people, firsts, strict=True):
+        names = [p["name"], *([first] if firsts.count(first) == 1 else [])]
+        if p["id"] != str(author) and any(re.search(rf"(?<![\w.+-])@{re.escape(n)}(?!\w)", body, re.I) for n in names):
+            out.append(UUID(p["id"]))
+    return out
+
+
+def mentioned(conn: psycopg.Connection, user_id: UUID) -> dict | None:
+    """The channel with the most unread posts that name this person: ``{id, name, n}``."""
+    return conn.execute(
+        "SELECT c.id, c.name, count(*) AS n FROM biz.agent_posts p JOIN biz.agent_channels c ON c.id = p.channel_id"
+        " JOIN biz.memberships me ON me.workspace_id = p.workspace_id AND me.user_id = %(me)s"
+        " LEFT JOIN biz.agent_channel_reads r ON r.channel_id = c.id AND r.user_id = %(me)s"
+        " WHERE %(me)s = ANY (p.mentions) AND p.created_at > coalesce(r.read_at, me.created_at)"
+        " GROUP BY c.id, c.name ORDER BY n DESC, c.name LIMIT 1", {"me": user_id}).fetchone()  # fmt: skip
+
+
 def detail(conn: psycopg.Connection, who, channel_id: UUID | str) -> dict:
     """``AgentChannelDetail`` JSON: the channel, its people and its pinned posts."""
     row = conn.execute(CHANNELS + " AND c.id = %(id)s",
@@ -512,10 +536,10 @@ def post(ctx, channel_id: UUID | str, *, body: str = "", reply_to: UUID | str | 
         document = _frozen(conn, document_id) if document_id else None
         try:
             saved = conn.execute(
-                "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body, reply_to, document)"
-                " VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body, reply_to, document, mentions)"
+                " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING id",
                 (ctx.workspace_id, channel_id, ctx.user_id, _my_name(conn, ctx), body or " ", root,
-                 Jsonb(document) if document else None),
+                 Jsonb(document) if document else None, _named(conn, channel_id, body, ctx.user_id)),
             ).fetchone()["id"]  # fmt: skip
         except psycopg.errors.ForeignKeyViolation:  # the thread was deleted a moment ago
             raise not_found(NO_POST) from None

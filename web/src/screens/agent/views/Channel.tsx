@@ -10,8 +10,9 @@ import { navigate, useLocation } from '../../../lib/router';
 import { agentKeys, useChannel, useChannelActions, useChannels, usePosts, type ChannelDetail, type Post } from '../api';
 import { channelTo, viewTo } from '../place';
 import { ChannelComposer, type ComposerHandle } from './ChannelComposer';
-import { asksAgent, fetchEarlier, savedAs, useAnswers, useOutbox, type Outbox, type Outgoing } from './channelData';
+import { asksAgent, fetchEarlier, keepDraft, savedAs, useAnswers, useOutbox, type Outbox, type Outgoing } from './channelData';
 import { Answering, OutgoingRow, PostRow, type PostActions } from './ChannelPost';
+import { CatchUp } from './CatchUp';
 import { PeopleSheet, RenameSheet, SharePostSheet } from './ChannelSheets';
 import { Btn, Confirm, Face, IconBtn, MenuButton, Nothing, Popover, Sym, Trouble, usePhone, useWide } from './kit';
 import { dayName, shortWhen } from './words';
@@ -155,6 +156,10 @@ export function ChannelView({ id }: { id: string }) {
   const unread = listed?.unread ?? 0;
   const marked = useRef('');
   const { mutate: markRead } = act.read;
+  // How much they had missed when they came: looking marks it read, and the offer to catch up should stay.
+  const [missed, setMissed] = useState(0);
+  if (unread > missed) setMissed(unread);
+  const [catching, setCatching] = useState<{ thread?: string } | null>(null);
   useEffect(() => {
     if (!newest) return;
     const read = () => {
@@ -181,6 +186,18 @@ export function ChannelView({ id }: { id: string }) {
     pin: (p) => act.pin.mutate({ id, postId: p.id, pinned: !p.pinned }, { onError: (e) => toast({ text: errorText(e) }) }),
     remove: setRemoving,
     copy: (p) => void copy(p),
+    ask: (p) => { const root = p.reply_to ?? p.id; keepDraft(`${user.id}:${id}:${root}`, '@RiskPredict '); toThread(root); },
+    task: (p) => {
+      const root = p.reply_to ?? p.id;
+      const about = p.body.length > 200 ? `${p.body.slice(0, 200)}…` : p.body;
+      outbox.send({ body: `@RiskPredict make a task of this: “${about}”`, replyTo: root, doc: null, approver: null, known: known() });
+      toThread(root);
+    },
+    link: (p) => {
+      const to = `${window.location.origin}${channelTo(id)}&thread=${p.reply_to ?? p.id}`;
+      void navigator.clipboard.writeText(to).then(() => toast({ text: 'Link copied' }), () => toast({ text: 'The link could not be copied' }));
+    },
+    summary: (p) => setCatching({ thread: p.reply_to ?? p.id }),
   };
   const known = () => new Set(items.map((p) => p.id));
 
@@ -215,6 +232,7 @@ export function ChannelView({ id }: { id: string }) {
           else if (!follow.to(p.id)) toThread(p.id);
           else if (!wide) closeThread();
         }} />}
+        {info && missed > 5 && <Btn onClick={() => setCatching({})}>Catch me up</Btn>}
         {info?.manage && <MenuButton label="Options for this channel" items={[
           { label: 'Name and purpose', icon: 'pencil', run: () => setSheet('rename') },
           { label: 'Change people', icon: 'people', run: () => setSheet('people') },
@@ -272,6 +290,7 @@ export function ChannelView({ id }: { id: string }) {
     <div className={`hxp agv chan${thread && wide ? ' threaded' : ''}`}>
       {(wide || !thread) && main}
       {thread && <Thread key={open} ws={ws} id={id} root={open} channel={info} listed={items} outbox={outbox} can={can} wide={wide} onClose={closeThread} />}
+      {catching && info && <CatchUp ws={ws} channel={id} name={info.name} thread={catching.thread} onOpen={toThread} onClose={() => setCatching(null)} />}
       {sheet === 'share' && info && (
         <SharePostSheet ws={ws} channel={info.name} people={people} thread={false} start={composer.current?.text() ?? ''} onClose={() => setSheet(null)}
           onShare={(doc, text, approver) => { composer.current?.clear(); follow.toEnd(); outbox.send({ body: text, replyTo: null, doc, approver, known: known() }); }} />

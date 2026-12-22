@@ -2271,6 +2271,32 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /v1/agent/channels/{channel_id}/catchup:
+    post:
+      tags: [agent]
+      operationId: catchUpAgentChannel
+      summary: What was missed in a channel, for the caller only
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope: {type: string, enum: [unread, day, week, thread]}
+                post_id: {type: [string, "null"], format: uuid}
+      responses:
+        "200":
+          description: The points, each with the post it comes from
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentCatchUp"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
   /v1/agent/channels/{channel_id}/posts:
     get:
       tags: [agent]
@@ -4654,6 +4680,22 @@ components:
         working: {type: boolean, description: "RiskPredict is still looking into it; the body says so until the answer replaces it"}
         mentions_me: {type: boolean}
         created_at: {type: string, format: date-time}
+    AgentCatchUp:
+      type: object
+      required: [count, points, source]
+      properties:
+        count: {type: integer, description: "How many posts were read"}
+        source: {type: string, enum: [model, posts], description: "posts: the plain list of main posts"}
+        points:
+          type: array
+          items:
+            type: object
+            required: [group, text, post_id, thread_id]
+            properties:
+              group: {type: string, enum: [about, decided, open, todo]}
+              text: {type: string}
+              post_id: {type: string, format: uuid}
+              thread_id: {type: string, format: uuid}
     AgentPostList:
       type: object
       required: [items, more]
