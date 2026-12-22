@@ -13,7 +13,7 @@ from apiservice_fixtures import *  # noqa: E402,F403
 from apiservice_helpers import hdr, sign_up  # noqa: E402
 from assistant_world import add_atlas, add_feed_rows, score  # noqa: E402
 
-EMPTY = {"last_seen_at": None, "changes": None, "results": [], "unread": 0, "approvals": 0}
+EMPTY = {"last_seen_at": None, "changes": None, "results": [], "unread": 0, "approvals": 0, "mode": "assist"}
 
 
 def home(client, auth: dict) -> dict:

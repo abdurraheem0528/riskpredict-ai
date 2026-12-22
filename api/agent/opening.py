@@ -24,6 +24,18 @@ from api.routes import data
 SHOWN = 2  # results named; the rest are counted
 WALK = "Walk me through what changed and what needs me"
 IDEAS = ["Make a board deck", "Brief me every Monday at 9", "What if the Suez Canal closes?"]
+# By role: what to offer when nothing is waiting (the question, then answers, the first of which is "yes"), and beside
+# "walk me through it" when something is. A risk manager's, and anyone's without a role, are above.
+ROLE_OFFERS = {
+    "executive": ("Want the one-page brief on it?",
+                  ["Make an executive brief", "What does this mean for the business?", "Brief me every Monday at 9"]),
+    "compliance_officer": ("Want me to check where compliance stands?",
+                           ["Which compliance gaps are open?", "Check my suppliers against the sanctions lists", "Make a compliance report"]),
+    "analyst": ("Want the figures behind it?",
+                ["Show me the figures behind my highest risk", "What data is missing or old?", "What changed this week?"]),
+    "system_admin": ("Want me to check your sources and data?",
+                     ["What data is missing or old?", "Are my sources up to date?", "What changed this week?"]),
+}  # fmt: skip
 NUMBERS = ("Two", "Three", "Four", "Five")
 
 
@@ -51,12 +63,13 @@ def compose(conn, ctx, *, name: str | None, now: datetime, moved: dict | None, r
     elif waiting:
         listed = "\n".join(f"{i}. {line}" for i, line in enumerate(waiting, 1))
         messages.append(f"{NUMBERS[len(waiting) - 2]} things are waiting for you:\n{listed}")
+    question, ideas = ROLE_OFFERS.get(ctx.portal_role or "", ("Want me to put today's picture into a board deck?", IDEAS))
     if waiting or (moved and moved["total"]):
         messages.append("Want me to walk you through it?")
-        replies = [WALK, IDEAS[0]]
+        replies = [WALK, ideas[0]]
     else:
-        messages.append("Want me to put today's picture into a board deck?")
-        replies = ["Make a board deck", *IDEAS[1:]]
+        messages.append(question)
+        replies = list(ideas)
     return {"messages": messages, "replies": replies, "links": links.match(BETWEEN.join(messages), named)}
 
 

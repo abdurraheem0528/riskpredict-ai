@@ -1781,6 +1781,28 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /v1/agent/mode:
+    patch:
+      tags: [agent]
+      operationId: setAgentMode
+      summary: Choose how much the Agent does by itself
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentMode"}
+      responses:
+        "200":
+          description: The choice as it is now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMode"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
   /v1/agent/documents:
     get:
       tags: [agent]
@@ -4509,10 +4531,16 @@ components:
         down: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
         closed: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
         total: {type: integer, description: "All changes, also those beyond the ones listed"}
+    AgentMode:
+      type: object
+      required: [mode]
+      properties:
+        mode: {type: string, enum: [ask, assist, auto], description: "How much the Agent does by itself for this person. `ask`: it only looks, explains and recommends. `assist`: private things happen at once, the rest waits for a click. `auto`: as `assist`, and tasks may also do what was allowed beforehand"}
     AgentHome:
       type: object
-      required: [last_seen_at, changes, results, unread, approvals, opening]
+      required: [last_seen_at, changes, results, unread, approvals, opening, mode]
       properties:
+        mode: {type: string, enum: [ask, assist, auto]}
         last_seen_at: {type: [string, "null"], format: date-time, description: "The visit before this one; null on the first"}
         changes: {oneOf: [{$ref: "#/components/schemas/AgentChanges"}, {type: "null"}], description: "Since then; null on the first visit"}
         results: {type: array, maxItems: 3, items: {$ref: "#/components/schemas/AgentResult"}, description: "Unread, newest first"}

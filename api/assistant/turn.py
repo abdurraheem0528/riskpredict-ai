@@ -44,9 +44,10 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from api.agent import autonomy
 from api.agent import tools as agent_tools
 from api.assistant import cards as cardmod
-from api.assistant import grounding, links, orientation, stories, tools
+from api.assistant import grounding, links, orientation, roles, stories, tools
 from api.assistant.plain import BETWEEN, bare, plain
 from api.core import groq
 
@@ -161,6 +162,12 @@ RESEARCH MODE: this person wants a careful look, but the web cannot be searched 
 data with several tools, say in one plain sentence that you could not search the web, and answer from that data."""
 NO_WEB = "I could not search the web for this, so it comes from RiskPredict's own data only."
 
+ASK = """
+
+ASK MODE: this person chose that you only look, explain and recommend. You have no tool that makes, saves, schedules or \
+proposes anything, so never say you did one of those. Say what you found and what you recommend, then in one sentence what \
+you would do for them in Assist, which they can choose with the plus button under "How much I do myself"."""
+
 
 @dataclass(frozen=True)
 class Asked:
@@ -217,6 +224,7 @@ class Turn:
         self.max_rounds, self.deadline = rounds, clock() + seconds
         self.max_calls = AZURE_MAX_CALLS_PER_ROUND if azure else MAX_CALLS_PER_ROUND
         self.max_actions = AZURE_MAX_ACTIONS if azure else MAX_ACTIONS
+        self.mode = "assist"  # ask | assist | auto (api/agent/autonomy.py): read with the rest
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
@@ -235,7 +243,10 @@ class Turn:
         return self.deadline - self.clock()
 
     def _schemas(self) -> list[dict]:
-        return tools.schemas(self.ctx.settings, self.allowed_tools)
+        out = tools.schemas(self.ctx.settings, self.allowed_tools)
+        if self.mode == "ask":
+            out = [t for t in out if t["function"]["name"] not in agent_tools.ACTIONS]
+        return out
 
     def _call(self, messages: list[dict], tool_choice: str) -> dict:
         left = self.left()
@@ -253,6 +264,8 @@ class Turn:
         if name == "propose_tasks" and any(c.get("action") == "tasks" for c in self.cards):
             return "the tasks are on one card already; tell the person what is left and that they can ask for it next"
         if name in agent_tools.ACTIONS:
+            if self.mode == "ask":
+                return "this person chose Ask: nothing is made or proposed. Say what you would do in Assist"
             if (name, raw) in self.taken:
                 return "this was already done in this turn; don't do it again"
             if len(self.did) + len(self.proposed) >= self.max_actions:
@@ -307,6 +320,7 @@ class Turn:
     def _read(self, history: list[dict], question: str) -> tuple[dict, list[str], list[dict], bool]:
         """Everything the prompt needs from the database, in one short transaction."""
         with self.ctx.tx() as conn:
+            self.mode = autonomy.mode(conn)
             snap = stories.snapshot(conn, self.ctx.workspace_id)
             # A workspace with nothing to talk about yet gets the fixed orientation; otherwise an
             # open question goes to the model like any other (it briefs from SNAPSHOT and the web).
@@ -334,6 +348,10 @@ class Turn:
         offered = {t["function"]["name"] for t in self._schemas()}
         system = SYSTEM
         system += agent_tools.instructions(offered)
+        if self.private:
+            system += roles.prompt(getattr(self.ctx, "role", None), getattr(self.ctx, "portal_role", None))
+        if self.mode == "ask":
+            system += ASK
         if self.research:
             system += RESEARCH if "search_web" in offered else RESEARCH_OFFLINE
         if self.asked.extra:
