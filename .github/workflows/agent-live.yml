@@ -1,6 +1,6 @@
 # Asks the Agent real questions with the real model (Azure) and web search (Parallel), for a person to read in the log. The
 # company is invented (tests/live/seed.py) and lives in a throwaway Postgres: the live database is never used. It costs a
-# little model credit, so it runs only by hand, or when its own files change on the Agent's branch.
+# little model credit, so it runs only by hand.
 # This repository is public: no step prints a setting, and the log holds only answers about the invented company.
 name: agent-live
 
@@ -11,9 +11,6 @@ on:
         description: "Which ones (names in tests/live/ask.py), or empty for all"
         required: false
         default: ""
-  push:
-    branches: [feat/agent]
-    paths: [tests/live/**]
 
 permissions:
   contents: read
