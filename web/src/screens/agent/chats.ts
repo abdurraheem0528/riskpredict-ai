@@ -15,9 +15,12 @@ export function useChatList(ws: string, filter: Filter, enabled = true) {
     queryKey: [...chatsKey(ws), filter],
     enabled,
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam, signal }) => unwrap(api.GET('/v1/assistant/chats', {
-      params: { header: wsh(ws), query: { limit: filter.pinned ? 50 : 20, ...filter, ...(pageParam ? { cursor: pageParam } : {}) } }, signal,
-    })),
+    queryFn: ({ pageParam, signal }) => {
+      const { q, ...rest } = filter; // the API refuses an empty search: with nothing typed, these are the recent chats
+      return unwrap(api.GET('/v1/assistant/chats', {
+        params: { header: wsh(ws), query: { limit: filter.pinned ? 50 : 20, ...rest, ...(q ? { q } : {}), ...(pageParam ? { cursor: pageParam } : {}) } }, signal,
+      }));
+    },
     getNextPageParam: (page: Page) => page.next_cursor ?? null,
     placeholderData: filter.q === undefined ? undefined : (before) => before, // while typing, the last matches stay
   });
