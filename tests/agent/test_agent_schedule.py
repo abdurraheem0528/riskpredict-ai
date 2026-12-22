@@ -14,7 +14,6 @@ import pytest
 from api.agent.schedule import Schedule, ScheduleError, clock, describe, moment, next_run, ordinal
 
 
-
 def at(text: str, tz: str = "UTC") -> datetime:
     return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo(tz))
 
