@@ -10,7 +10,15 @@ import { money, reachWords, spendOf } from './model';
 import { Glyph } from './Frame';
 import { Globe } from './Globe';
 import { Chev, SEV, SevGlyph } from './parts';
-export { Overview } from './OverviewPage';
+import { Overview as OverviewPage } from './OverviewPage';
+import { Focus } from './Focus';
+import { askedLevel, dropAsked, mapAsked } from '../asked';
+
+/** The Overview, or, when the address asks for places, the globe turned to them. */
+export function Overview() {
+  const { query } = useLocation();
+  return mapAsked(query) || query.get('gate') ? <Focus /> : <OverviewPage />;
+}
 
 
 // Use the actual entity-level risks for the call order. A grouped story's
@@ -78,14 +86,17 @@ export function Register() {
   const [limit,setLimit] = useState(10);
   const entityId = query.get('entity');
   const risks = useRisks(workspace.id, { sort, category: category || null, entityId, group: entityId ? null : 'story', limit: 50 });
+  const only = askedLevel(query);
   const waiting = risks.isPending || risks.isPlaceholderData;
   const rows = (waiting ? [] : risks.data?.pages.flatMap(p=>p.items) ?? []).filter(r =>
+    (!only || levelOf(r.score) === only) &&
     [rowPlace(r),r.title,r.entity.name,reachWords(r),...r.story.entities.map(e=>e.name)].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
   const shown = rows.slice(0, limit);
   return <div className="hxp page rpage">
     <div className="phead"><h1>Risks</h1>
-      <p role="status">{waiting ? 'Loading risks…' : risks.isLoadingError ? 'Risks unavailable.' : `${plural(rows.length, 'open risk')}${risks.hasNextPage ? ' loaded' : ''}, highest first.`}</p>
+      <p role="status">{waiting ? 'Loading risks…' : risks.isLoadingError ? 'Risks unavailable.' : `${plural(rows.length, only ? `${SEV[only].word.toLowerCase()} risk` : 'open risk')}${risks.hasNextPage ? ' loaded' : ''}, highest first.`}</p>
       {entityId && <Link className="btn lk" to="/register">All suppliers</Link>}
+      {only && <button type="button" className="btn lk" onClick={() => dropAsked('level')}>All levels</button>}
     </div>
     <div className="filters">
       <label className="hsrch"><span className="vh">Search risks</span>

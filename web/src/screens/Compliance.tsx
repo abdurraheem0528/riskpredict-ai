@@ -1,6 +1,6 @@
 // Compliance & Governance Dashboard: compliance index, gap analysis, regulatory library,
 // compliance tasks with evidence verification, versioned document vault, and immutable audit trail.
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createComplianceTask,
@@ -19,6 +19,7 @@ import { errorText } from '../api/errors';
 import { canManageCompliance, isReadOnlyRole, useSession } from '../app/Session';
 import { useToast } from '../app/Toast';
 import { useLocation } from '../lib/router';
+import { askedTask, dropTask } from './asked';
 import { ago, fmtInt, fmtUtcTimestamp } from '../lib/format';
 import { Icon } from '../ui/Icon';
 import { ErrorState, ScorePill, SkeletonRows } from '../ui/parts';
@@ -104,6 +105,19 @@ function ComplianceClassic() {
   const [taskPriority, setTaskPriority] = useState<TaskPriority>('medium');
   const [taskDue, setTaskDue] = useState('');
   const [taskDesc, setTaskDesc] = useState('');
+  // ?new=task&title=… (the Agent): the form, filled in. Nothing is saved until "Create Task" is pressed.
+  const address = useLocation().query.toString();
+  useEffect(() => {
+    const task = askedTask(new URLSearchParams(address));
+    if (!task || readOnly) return;
+    setTab('tasks');
+    setShowAddTask(true);
+    setTaskTitle(task.title);
+    setTaskAssignee(task.assignee);
+    setTaskPriority(task.priority);
+    setTaskDue(task.due);
+    setTaskDesc(task.description);
+  }, [address, readOnly]);
   const [completingTaskId, setCompletingTaskId] = useState<string | null>(null);
   const [evidenceInput, setEvidenceInput] = useState('');
   const [evidenceError, setEvidenceError] = useState<string | null>(null);
@@ -293,6 +307,7 @@ function ComplianceClassic() {
     onSuccess: () => {
       invalidateCompliance();
       setShowAddTask(false);
+      dropTask();
       setTaskFilter('all');
       setTaskTitle('');
       setTaskRegId('');
@@ -1185,7 +1200,7 @@ function ComplianceClassic() {
                 <button
                   type="button"
                   className="cbtn pri"
-                  onClick={() => setShowAddTask((v) => !v)}
+                  onClick={() => { setShowAddTask((v) => !v); dropTask(); }}
                 >
                   <Icon name={showAddTask ? 'close' : 'add'} size={14} />
                   {showAddTask ? 'Close Form' : 'New Task'}
@@ -1272,7 +1287,7 @@ function ComplianceClassic() {
                   />
                 </div>
                 <div className="cform-foot">
-                  <button type="button" className="cbtn" onClick={() => setShowAddTask(false)}>
+                  <button type="button" className="cbtn" onClick={() => { setShowAddTask(false); dropTask(); }}>
                     Cancel
                   </button>
                   <button type="submit" className="cbtn pri" disabled={createTaskMut.isPending}>

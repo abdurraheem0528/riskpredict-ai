@@ -101,3 +101,9 @@ body:has(.hx.rm) .dreview .dsup { background:#2A2B2F; height:28px; border-radius
   .hx.rm .src-side { animation:none }
   .hx.rm .src-tiles .ctile { transition:none }
 }
+
+/* Only what failed or went quiet (?state=down), and the way back to all of it. */
+.src-down { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:13px; color:rgba(235,235,245,.7) }
+.src-down button { border:0; background:none; color:#64A8FF; font:inherit; cursor:pointer; min-height:32px; padding:0 4px }
+.src-wrap .src-conn small.src-wrong { white-space:normal }
+@media (max-width:760px) { .src-down button { min-height:44px } }

@@ -52,7 +52,7 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
 
     looking = {n for n in tools.TOOLS if n not in agent_tools.TOOLS} - {"search_web"}  # no web key in the tests
     assert offered("Why is Taiwan so high?", history) == looking
-    doing = agent_tools.CORE | agent_tools.TOOLS.keys()
+    doing = agent_tools.CORE | agent_tools.SMALL  # never a kit's tools: they are for the model with room
     assert offered("Make a board deck", history) == offered("Every Monday at 9, send me a brief") == doing
 
     on_azure(client)
@@ -241,7 +241,7 @@ def test_open_page_leads_to_the_persons_own_view(client, team, fake_http):
     assert link(me, page="risks", search="formosa microcircuits")["to"] == f"/register?entity={formosa}"
     risk = link(me, page="risk", risk="Trade policy in Taiwan")
     assert risk["label"] == "Open Trade policy in Taiwan" and risk["to"].startswith("/risks/")
-    assert link(me, page="map")["to"] == "/" and link(me, page="admin")["to"] == "/admin"
+    assert link(me, page="map")["to"] == "/dashboard" and link(me, page="admin")["to"] == "/admin"
     assert link(omar, page="map")["to"] == "/executive" and link(omar, page="scenarios")["to"] == "/scenarios?view=executive"
     assert link(omar, page="documents")["to"] == "/agent?view=documents"
     _, result = do(client, fake_http, omar, "open_page", {"page": "admin"})

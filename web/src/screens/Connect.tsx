@@ -24,6 +24,7 @@ import { Icon } from '../ui/Icon';
 import { ErrorState, SheetHead, SkeletonRows } from '../ui/parts';
 import { Grab } from '../ui/Grab';
 import { UploadPanel } from './Upload';
+import { dropAsked, troubled } from './asked';
 import './rm-kit.css';
 import './rm-sources.css';
 import './rm-connect-overlays.css';
@@ -102,6 +103,8 @@ function WorkspaceSources() {
   const returned = query.get('connection_id');
   const returnStatus = query.get('status');
   const returnCode = query.get('code');
+  // ?state=down (the Agent's "show me disconnected sources"): only what failed or went quiet, saying what.
+  const onlyDown = query.get('state') === 'down';
   const providers = useProviders();
   const connections = useConnections(ws);
   const sources = useSources(ws);
@@ -140,6 +143,13 @@ function WorkspaceSources() {
     return m;
   }, [connections.data]);
 
+  const wrong = onlyDown ? troubled(connections.data?.items ?? [], sources.data?.items ?? []) : null;
+  const downNote = wrong && connections.data && sources.data && (
+    <div className="src-down" role="status">
+      <span>{wrong.size ? 'Showing sources that need attention.' : 'All your sources are up to date.'}</span>
+      <button type="button" onClick={() => dropAsked('state')}>Show all</button>
+    </div>
+  );
   const items = (providers.data?.items ?? []).filter((p) => !q.trim() || p.name.toLowerCase().includes(q.trim().toLowerCase()));
   const selConn = selected === UPLOAD ? (byProvider.get(UPLOAD) ?? null) : ((connections.data?.items ?? []).find((c) => c.id === selected) ?? [...byProvider.values()][0] ?? null);
   // Uploads have no sign-in: the tile opens the drop zones, and the connection is made with the first file.
@@ -222,15 +232,16 @@ function WorkspaceSources() {
                     <button type="button" className="k-btn pri" onClick={() => setSelected(c.id)}>Reconnect</button>
                   </div>
                 ))}
+                {downNote}
                 {connections.isPending || sources.isPending ? (
                   <SkeletonRows n={2} h={56} />
                 ) : connections.isError ? (
                   <ErrorState error={connections.error} retry={() => void connections.refetch()} />
-                ) : live.length === 0 ? (
+                ) : wrong && !wrong.size ? null : live.length === 0 ? (
                   <div className="k-note"><Icon name="info" /><span>Nothing connected yet. Pick a tool below, or upload a supplier list.</span></div>
                 ) : (
                   <ul className="k-grp k-list ic src-conn" aria-label="Connected sources">
-                    {live.map((c) => {
+                    {live.filter((c) => !wrong || wrong.has(c.id)).map((c) => {
                       const on = selected === c.id || (c.provider === UPLOAD && selected === UPLOAD);
                       const bad = c.status === 'needs_reauth' || c.status === 'error';
                       const failing = allSources.some((s) => s.connection_id === c.id && s.status === 'error');
@@ -239,11 +250,11 @@ function WorkspaceSources() {
                         <li key={c.id} className={on ? 'on' : undefined}>
                           <button type="button" className={`k-row${on ? ' on' : ''}`} aria-pressed={on} onClick={() => setSelected(on ? null : c.id)}>
                             <span className="k-bt" aria-hidden="true">{logo ? <img src={logo} alt="" width={24} height={24} /> : <Icon name={c.provider === UPLOAD ? 'upload' : 'sources'} size={18} />}</span>
-                            <span className="k-rt"><b>{nameOf(c)}</b><small>{rowText(c)}</small></span>
-                            {c.provider === UPLOAD ? (
+                            <span className="k-rt"><b>{nameOf(c)}</b><small className={wrong ? 'src-wrong' : undefined}>{wrong ? wrong.get(c.id)!.join(' · ') : rowText(c)}</small></span>
+                            {c.provider === UPLOAD && !wrong ? (
                               <span className="k-stt">{plural(c.source_count, 'file')}</span>
-                            ) : bad || failing ? (
-                              <span className="k-stt warn"><Icon name="warning" size={14} />{bad ? 'Needs reconnecting' : 'Sync failed'}</span>
+                            ) : bad || failing || wrong ? (
+                              <span className="k-stt warn"><Icon name="warning" size={14} />{bad ? 'Needs reconnecting' : failing ? 'Sync failed' : 'Not updating'}</span>
                             ) : c.status === 'pending' ? (
                               <span className="k-stt">Waiting for sign-in</span>
                             ) : (
@@ -325,14 +336,15 @@ function WorkspaceSources() {
         </div>
         {executive && <>
           <h2>Connected sources</h2>
+          {downNote}
           {sources.isPending ? <SkeletonRows n={2} h={48} /> : sources.isError ?
             <ErrorState error={sources.error} retry={()=>void sources.refetch()} /> :
-            sources.data.items.length ? sources.data.items.map(source =>
+            sources.data.items.length ? sources.data.items.filter(source => !wrong || wrong.has(source.connection_id)).map(source =>
               <button className="ed-file" key={source.id} onClick={() => setSelected(source.connection_id)}>
                 <Icon name="spreadsheet" size={22} />
                 <strong>{source.name}</strong>
                 <span>{source.row_count ?? '—'} rows</span>
-                <span>{source.last_synced_at ? new Date(source.last_synced_at).toLocaleDateString() : source.status.replaceAll('_',' ')}</span>
+                <span>{wrong ? wrong.get(source.connection_id)!.join(' · ') : source.last_synced_at ? new Date(source.last_synced_at).toLocaleDateString() : source.status.replaceAll('_',' ')}</span>
               </button>) : <span>No files connected yet.</span>}
           <h2>Connect a source</h2>
         </>}
