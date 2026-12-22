@@ -282,7 +282,7 @@ export class Conversations {
     const said: ChatDetail['messages'] = opening ? [{ id: `opening:${id}`, role: 'assistant', cards: [], ...opening, created_at: turn.user_message.created_at }] : [];
     this.qc.setQueryData<ChatDetail>(threadKey(this.ws, id), (d) => {
       if (d) return { ...d, updated_at: answer.created_at, messages: [...d.messages.filter((m) => !mine.some((x) => x.id === m.id)), ...mine] };
-      return isNew(key) ? { id, title: turn.user_message.text.slice(0, 80), pinned: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: [...said, ...mine], files: [] } : undefined;
+      return isNew(key) ? { id, title: turn.user_message.text.slice(0, 80), pinned: false, unread: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: [...said, ...mine], files: [] } : undefined;
     });
     this.follow.set(id, suggestions.slice(0, 3));
     if (answer.cards?.some((c) => c.kind === 'scenario')) void this.qc.invalidateQueries({ queryKey: [this.ws, 'scenarios'] });

@@ -2899,6 +2899,8 @@ export interface components {
             title: string;
             /** @description Kept at the top, and past the 90-day clean-up */
             pinned: boolean;
+            /** @description The Agent began it, or added to it while nobody was looking. Opening the chat clears it */
+            unread: boolean;
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */

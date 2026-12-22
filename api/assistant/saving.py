@@ -44,6 +44,14 @@ def say(conn, who, chat_id: UUID, text: str, *, links: list[dict] | None = None,
                                   "template", Jsonb(links or []))).fetchone()  # fmt: skip
 
 
+def begin(conn, who, title: str, text: str, *, links: list[dict] | None = None, cards: list[dict] | None = None) -> UUID:
+    """A chat that the Agent begins. It is unread until the person opens it."""
+    chat_id = conn.execute("INSERT INTO biz.chats (workspace_id, user_id, title, unread) VALUES (%s, %s, %s, true) RETURNING id",
+                           (who.workspace_id, who.user_id, title_of(title))).fetchone()["id"]  # fmt: skip
+    say(conn, who, chat_id, text, links=links, cards=cards)
+    return chat_id
+
+
 def save(conn, who, question: str, result: TurnResult, *, chat_id: UUID | None = None, title: str | None = None,
          file_ids: Collection[UUID] = (), opening: dict | None = None) -> dict:  # fmt: skip
     """The turn in the person's chat, a new one when ``chat_id`` is None: ``AssistantTurn``. ``opening`` ({text, links}) is

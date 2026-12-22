@@ -3,7 +3,8 @@
 --   biz.agent_documents, _versions  briefs, decks and registers a person made; each version is frozen
 --   biz.agent_tasks, _results       scheduled reports and watches, and what each run found
 --   biz.agent_files                 the text of files attached to a chat (never the file itself)
---   biz.agent_notes, _prefs         what a person asked the Agent to remember, and when they were last here
+--   biz.agent_notes, _prefs         what a person asked the Agent to remember, how much it may do by itself, and when they were last here
+--   biz.agent_activity              what was asked, what was looked at, what changed, who confirmed it, and how it ended
 --   biz.agent_channels, _posts,     team channels, shared documents and approvals
 --       _approvals, _channel_reads
 --
@@ -19,6 +20,8 @@ DROP POLICY prune ON biz.chats;
 CREATE POLICY prune ON biz.chats FOR DELETE
     USING (workspace_id = biz.current_workspace_id() AND biz.current_user_id() IS NULL
            AND NOT pinned AND updated_at < now() - interval '90 days');
+-- A chat the Agent began, or added to while nobody was looking, until it is opened.
+ALTER TABLE biz.chats ADD COLUMN unread boolean NOT NULL DEFAULT false;
 -- The names in a reply that open something (AssistantLink[] in openapi.yaml), found by the server.
 ALTER TABLE biz.chat_messages ADD COLUMN links jsonb NOT NULL DEFAULT '[]';
 -- Confirming a proposal card records that it was done, on the card (policy "owner" already limits it).
@@ -151,12 +154,37 @@ CREATE TABLE biz.agent_prefs (
     workspace_id uuid        NOT NULL,
     user_id      uuid        NOT NULL,
     memory_on    boolean     NOT NULL DEFAULT true,
+    -- ask: it looks and advises. assist: it prepares, the person confirms. auto: tasks also do what the person allowed beforehand.
+    mode         text        NOT NULL DEFAULT 'assist' CHECK (mode IN ('ask', 'assist', 'auto')),
     seen_at      timestamptz,               -- this visit
     prev_seen_at timestamptz,               -- the visit before it: "since you were last here"
     opening      jsonb,                     -- what the Agent said when it was last opened: a chat can begin with it
     PRIMARY KEY (workspace_id, user_id),
     FOREIGN KEY (workspace_id, user_id) REFERENCES biz.memberships (workspace_id, user_id) ON DELETE CASCADE
 );
+
+-- --- activity ------------------------------------------------------------------------------------------
+-- One row for each question, task run or channel answer. Private to the person who asked.
+CREATE TABLE biz.agent_activity (
+    id           uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    workspace_id uuid        NOT NULL,
+    user_id      uuid        NOT NULL,
+    source       text        NOT NULL CHECK (source IN ('chat', 'task', 'channel')),
+    request      text        NOT NULL CHECK (length(request) <= 300),
+    looked_at    text[]      NOT NULL DEFAULT '{}',  -- in words: "Open risks", "3 web pages"
+    changed      text[]      NOT NULL DEFAULT '{}',  -- in words: "Made the board deck", "Added a task for Bilal"
+    outcome      text        NOT NULL CHECK (outcome IN ('done', 'waiting', 'declined', 'failed')),
+    approved_by  text        CHECK (length(approved_by) <= 200),  -- who confirmed what others see; NULL when nothing needed it
+    chat_id      uuid        REFERENCES biz.chats (id) ON DELETE SET NULL,
+    message_id   uuid,       -- the reply
+    task_id      uuid        REFERENCES biz.agent_tasks (id) ON DELETE SET NULL,
+    channel_id   uuid,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (workspace_id, user_id) REFERENCES biz.memberships (workspace_id, user_id) ON DELETE CASCADE
+);
+CREATE INDEX agent_activity_user_idx ON biz.agent_activity (workspace_id, user_id, created_at DESC, id);
+CREATE INDEX agent_activity_message_idx ON biz.agent_activity (message_id) WHERE message_id IS NOT NULL;
 
 -- --- channels ------------------------------------------------------------------------------------------
 CREATE TABLE biz.agent_channels (
@@ -226,7 +254,7 @@ DECLARE
 BEGIN
     -- Private to one person in one workspace.
     FOREACH t IN ARRAY ARRAY['agent_documents', 'agent_document_versions', 'agent_tasks', 'agent_results',
-                             'agent_notes', 'agent_prefs', 'agent_channel_reads'] LOOP
+                             'agent_notes', 'agent_prefs', 'agent_activity', 'agent_channel_reads'] LOOP
         EXECUTE format('ALTER TABLE biz.%I ENABLE ROW LEVEL SECURITY', t);
         EXECUTE format('ALTER TABLE biz.%I FORCE ROW LEVEL SECURITY', t);
         EXECUTE format('CREATE POLICY owner ON biz.%I'
@@ -298,6 +326,8 @@ CREATE POLICY decide ON biz.agent_approvals FOR UPDATE
 GRANT SELECT, INSERT, UPDATE, DELETE ON biz.agent_documents, biz.agent_tasks, biz.agent_notes TO rp_app;
 GRANT SELECT, INSERT, DELETE ON biz.agent_document_versions TO rp_app;  -- a version is never changed
 GRANT SELECT, INSERT, UPDATE ON biz.agent_results, biz.agent_prefs, biz.agent_channel_reads TO rp_app;
+GRANT SELECT, INSERT ON biz.agent_activity TO rp_app;  -- a record: only how it ended can change
+GRANT UPDATE (changed, outcome, approved_by, updated_at) ON biz.agent_activity TO rp_app;
 GRANT SELECT, INSERT, DELETE ON biz.agent_files TO rp_app;
 GRANT UPDATE (chat_id) ON biz.agent_files TO rp_app;
 GRANT SELECT, INSERT, DELETE ON biz.agent_channels TO rp_app;

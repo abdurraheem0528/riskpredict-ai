@@ -95,7 +95,7 @@ class NewMessage(BaseModel):
 
 
 def chat_summary(row: dict) -> dict:
-    return {"id": str(row["id"]), "title": row["title"], "pinned": row["pinned"], "created_at": ser.ts(row["created_at"]),
+    return {"id": str(row["id"]), "title": row["title"], "pinned": row["pinned"], "unread": row["unread"], "created_at": ser.ts(row["created_at"]),
             "updated_at": ser.ts(row["updated_at"])}  # fmt: skip
 
 
@@ -256,7 +256,7 @@ def list_chats(ctx: WsCtx, limit: Annotated[int, Query(ge=1, le=200)] = 50,
     words = re.sub(r"([\\%_])", r"\\\1", q.strip()) if q else ""  # as typed: % and _ are not wildcards
     with ctx.tx() as conn:
         rows = conn.execute(
-            "SELECT id, title, pinned, created_at, updated_at FROM biz.chats c"
+            "SELECT id, title, pinned, unread, created_at, updated_at FROM biz.chats c"
             " WHERE (%(at)s::text IS NULL OR (updated_at, id) < (%(at)s::timestamptz, %(ai)s::uuid))"
             " AND (%(pinned)s::boolean IS NULL OR pinned = %(pinned)s)"
             " AND (%(q)s::text IS NULL OR title ILIKE %(q)s OR EXISTS (SELECT 1 FROM biz.chat_messages m"
@@ -296,7 +296,7 @@ def update_chat(chat_id: UUID, body: ChatPatch, ctx: WsCtx) -> dict:
 @router.get("/v1/assistant/chats/{chat_id}")
 def get_chat(chat_id: UUID, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
-        chat = conn.execute("SELECT * FROM biz.chats WHERE id = %s", (chat_id,)).fetchone()
+        chat = conn.execute("UPDATE biz.chats SET unread = false WHERE id = %s RETURNING *", (chat_id,)).fetchone()
         if chat is None:
             raise not_found("chat not found")
         rows = conn.execute(

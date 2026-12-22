@@ -4049,11 +4049,12 @@ components:
                 suggestions: {type: array, maxItems: 3, items: {type: string}, description: "Deterministic follow-ups (not stored)"}
     AssistantChat:
       type: object
-      required: [id, title, pinned, created_at, updated_at]
+      required: [id, title, pinned, unread, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
         title: {type: string, maxLength: 120, description: "The first question, cut short, or the name the person gave it"}
         pinned: {type: boolean, description: "Kept at the top, and past the 90-day clean-up"}
+        unread: {type: boolean, description: "The Agent began it, or added to it while nobody was looking. Opening the chat clears it"}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
     AssistantChatDetail:
