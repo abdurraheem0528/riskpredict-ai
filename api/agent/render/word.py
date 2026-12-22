@@ -25,25 +25,29 @@ def draw(snap: dict) -> bytes:
     _styles(doc)
     _properties(doc, snap)
     _foot(page, f"{words.cut(snap['company'], 60)} · {words.cut(snap['title'], 60)}")
-    top, *rest = pages.blocks(snap, tight=pdf.tight(snap))
+    tight, evidence = pdf.setting(snap)
+    rest = pages.blocks(snap, tight=tight, evidence=evidence)
+    if isinstance(rest[0], pages.Picture):
+        _block(doc, rest.pop(0))
+    top, *rest = rest
     _paragraph(doc.add_paragraph(style="Title"), top.pars[0])
     for p in top.pars[1:]:
         _paragraph(doc.add_paragraph(), p)
     doc.paragraphs[-1].paragraph_format.space_after = Pt(top.after)
     for block in rest:
-        _block(doc, block)
+        _block(doc, block, words.accent(snap))
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()
 
 
-def _block(doc, block) -> None:
+def _block(doc, block, accent: str = "") -> None:
     from docx.shared import Pt
 
     if isinstance(block, pages.Together):
         start = len(doc.element.body) - 1  # before the section settings, which stay last
         for inner in block.blocks:
-            _block(doc, inner)
+            _block(doc, inner, accent)
         _hold(doc.element.body[start:-1])
     elif isinstance(block, pages.Heading):
         doc.add_paragraph(style="Heading 1").add_run(office(block.text))
@@ -53,9 +57,34 @@ def _block(doc, block) -> None:
             if i == len(block.pars) - 1:
                 made.paragraph_format.space_after = Pt(p.after + block.after)
     elif isinstance(block, pages.Figures):
-        _figures(doc, block.figures)
+        _figures(doc, block.figures, accent)
     elif isinstance(block, pages.Table):
-        _table(doc, block)
+        _table(doc, block, accent)
+    elif isinstance(block, pages.Picture):
+        picture = doc.add_picture(io.BytesIO(block.png), width=Pt(block.width), height=Pt(block.height))
+        picture._inline.docPr.set("descr", block.about)
+        doc.paragraphs[-1].paragraph_format.space_after = Pt(14)
+    elif isinstance(block, pages.Rule):
+        _rule(doc, block)
+
+
+def _rule(doc, block) -> None:
+    """A line in the company's colour, as the bottom border of an empty paragraph."""
+    from docx.enum.text import WD_LINE_SPACING
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.shared import Pt
+
+    paragraph = doc.add_paragraph()
+    form = paragraph.paragraph_format
+    form.space_before, form.space_after = Pt(0), Pt(block.after)
+    form.line_spacing_rule, form.line_spacing = WD_LINE_SPACING.EXACTLY, Pt(1)
+    form.line_spacing_rule = WD_LINE_SPACING.EXACTLY
+    borders, edge = OxmlElement("w:pBdr"), OxmlElement("w:bottom")
+    for key, value in (("val", "single"), ("sz", "16"), ("space", "0"), ("color", block.colour.lstrip("#"))):
+        edge.set(qn(f"w:{key}"), value)
+    borders.append(edge)
+    paragraph._p.get_or_add_pPr().append(borders)
 
 
 def _hold(elements) -> None:
@@ -133,9 +162,24 @@ def _paragraph(out, p: Par):
     for r in p.runs:
         run = out.add_run(office(r.text))
         run.font.size, run.font.bold, run.font.color.rgb = Pt(p.size), r.weight != "regular", _rgb(r.colour)
+        if r.url:
+            _link(out, run, r.url)
     if p.bullet:
         form.left_indent, form.first_line_indent = Pt(INDENT), Pt(-INDENT)
     return out
+
+
+def _link(paragraph, run, url: str) -> None:
+    """Makes ``run`` a link to ``url``."""
+    from docx.opc.constants import RELATIONSHIP_TYPE
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    link = OxmlElement("w:hyperlink")
+    link.set(qn("r:id"), paragraph.part.relate_to(url, RELATIONSHIP_TYPE.HYPERLINK, is_external=True))
+    run.font.underline = True
+    link.append(run._r)
+    paragraph._p.append(link)
 
 
 def _cell(cell, pars: Sequence[Par], numbers) -> None:
@@ -163,7 +207,7 @@ class _Numbers:
         props.get_or_add_ilvl().val, props.get_or_add_numId().val = 0, self._num.numId
 
 
-def _table(doc, block: pages.Table) -> None:
+def _table(doc, block: pages.Table, accent: str = "") -> None:
     from docx.oxml.ns import qn
 
     n, numbers = len(block.widths), _Numbers(doc)
@@ -180,7 +224,8 @@ def _table(doc, block: pages.Table) -> None:
                 for p in cells[j].paragraphs:
                     p.paragraph_format.keep_with_next = True
         for cell in dict.fromkeys(table.rows[i].cells):
-            _borders(cell, bottom=None if carried else GREY if block.head and i == 0 else HAIR, top=HAIR if i == 0 and not block.head else None)
+            _borders(cell, bottom=None if carried else (accent or GREY) if block.head and i == 0 else HAIR,
+                     top=HAIR if i == 0 and not block.head else None)
             if carries_on or carried:
                 _padding(cell, top=0 if carries_on else None, bottom=3 if carried else None)
         props = table.rows[i]._tr.get_or_add_trPr()
@@ -190,7 +235,7 @@ def _table(doc, block: pages.Table) -> None:
     _after(doc, block.after)
 
 
-def _figures(doc, figures: list) -> None:
+def _figures(doc, figures: list, accent: str = "") -> None:
     gap, n = 12.0, len(figures)
     w = (pages.PORTRAIT - gap * (n - 1)) / n
     widths = [x for i in range(n) for x in ([w, gap] if i < n - 1 else [w])]
@@ -205,7 +250,7 @@ def _figures(doc, figures: list) -> None:
         elif f.note:
             pars.append(par(f.note, 9, colour=GREY))
         _cell(cell, pars, None)
-        _borders(cell, top=HAIR, bottom=None)
+        _borders(cell, top=accent or HAIR, bottom=None)
         _padding(cell, top=8, bottom=0, right=0)
     _after(doc, 10)
 

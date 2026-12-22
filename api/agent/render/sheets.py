@@ -2,17 +2,20 @@
 
 Every column is typed (numbers, dates, money, percentages), the header stays in view and filters, and a
 level is a word on a tint. Text that starts like a formula is kept as text, in both formats: a supplier
-called "=1+1" is a name, not a sum.
+called "=1+1" is a name, not a sum. Which sheets, in what order, is the document's list of parts
+(``api/agent/shape.py``): each part type is one function in ``SHEETS``.
 """
 
 from __future__ import annotations
 
 import csv as csvlib
 import io
+import re
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import NamedTuple
 
+from api.agent import shape
 from api.agent.render import words
 from api.agent.render.paint import office, par, set_height
 from api.agent.render.words import GREY, HAIR, INK, PALE, TINT, level_name
@@ -66,10 +69,10 @@ def _supplier(s: dict) -> list:
             s["score"], s["level"]]  # fmt: skip
 
 
-def _changes(snap: dict) -> tuple[list[Column], list[list]]:
+def _changes(snap: dict, most: int = 40) -> tuple[list[Column], list[list]]:
     columns = [Column("Change", 12), Column("Risk", 38, "long"), Column("Reaches", 32, "long"), Column("Score then", 12, "score"),
                Column("Score now", 12, "score"), Column("Level", 11, "level")]  # fmt: skip
-    return columns, [[c.what, c.name, c.entity, c.before, c.after, c.level] for c in words.change_rows(snap, 40)]
+    return columns, [[c.what, c.name, c.entity, c.before, c.after, c.level] for c in words.change_rows(snap, most)]
 
 
 def _tasks(snap: dict) -> tuple[list[Column], list[list]]:
@@ -79,106 +82,292 @@ def _tasks(snap: dict) -> tuple[list[Column], list[list]]:
                       "Yes" if t["late"] else None] for r in snap["risks"] for t in r["tasks"]]  # fmt: skip
 
 
-def xlsx(snap: dict) -> bytes:
+def layout(snap: dict) -> list[tuple[dict, list[str]]]:
+    """Each part with the names of its sheets, in order: what a person counts."""
+    return [(part, names) for part, names in _sheets(_book(), shape.view(snap))]
+
+
+def _book():
     from openpyxl import Workbook
 
     book = Workbook()
     book.remove(book.active)
-    {"risk_register": _register, "supplier_report": _supplier_book, "mitigation_plan": _plan, "executive_brief": _brief,
-     "compliance_report": _compliance, "scenario_report": _scenarios}[snap["kind"]](book, snap)  # fmt: skip
+    return book
+
+
+def _sheets(book, snap: dict):
+    """Makes the sheets part by part, giving each part with the names of the ones it made."""
+    for part in shape.active(snap, "sheets"):
+        before = len(book.worksheets)
+        SHEETS[part["type"]](book, snap, part)
+        made = book.worksheets[before:]
+        if part.get("title") and made and part["type"] != "text":
+            made[0].title = _sheet_name(part["title"])
+        yield part, [w.title for w in made]
+
+
+def _sheet_name(title: str) -> str:
+    """Excel allows 31 characters in a sheet's name, and not these."""
+    return " ".join(re.sub(r"[\[\]:*?/\\]", " ", office(title)).split())[:31].strip(" '") or "Sheet"
+
+
+def xlsx(snap: dict) -> bytes:
+    book = _book()
+    snap = shape.view(snap)
+    for _ in _sheets(book, snap):
+        pass
+    if not book.worksheets:  # everything that could be drawn was removed: a workbook needs a sheet
+        _about(book, snap)
     props, when = book.properties, datetime.fromisoformat(snap["as_of"]).replace(tzinfo=None)
     props.title, props.subject = office(snap["title"]), words.kind_name(snap)
     props.creator = props.lastModifiedBy = office(snap["prepared_by"] or snap["company"])
     props.created = props.modified = when
     for sheet in book.worksheets:
+        if accent := words.accent(snap):
+            _underline_head(sheet, accent)
         _printing(sheet, snap)
     out = io.BytesIO()
     book.save(out)
     return out.getvalue()
 
 
-def _register(book, snap: dict) -> None:
-    risks = _table(book, "Risks", RISKS, [_risk(r) for r in snap["risks"]], "No open risks today.", keep=2)
-    risks.print_area = f"A1:{chr(64 + PRINTED)}{max(risks.max_row, 2)}"
-    _table(book, "Suppliers", SUPPLIERS, [_supplier(s) for s in snap["suppliers"]], "No suppliers have been added yet.")
-    _about(book, snap)
+def _underline_head(sheet, colour: str) -> None:
+    """The company's colour under a table's header."""
+    from openpyxl.styles import Border, Side
+
+    if sheet.freeze_panes:
+        for cell in sheet[1]:
+            cell.border = Border(bottom=Side(style="medium", color=_argb(colour)))
 
 
-def _supplier_book(book, snap: dict) -> None:
-    _table(book, "Suppliers", SUPPLIERS, [_supplier(s) for s in snap["suppliers"]], "No suppliers have been added yet.")
+def _stand(book, snap: dict, part: dict) -> None:
+    kind = snap["kind"]
+    if kind == "compliance_report":
+        c = snap["compliance"]
+        facts = [("Compliance index, out of 100", c["index"], "whole"), ("Regulations tracked", len(c["regulations"]), "whole"),
+                 ("Open gaps", len(c["gaps"]), "whole"), ("Open tasks", c["open_tasks"], "whole"), ("Late tasks", c["late_tasks"], "whole")]  # fmt: skip
+        _summary(book, snap, f"{words.compliance_takeaway(snap)}.", words.COMPLIANCE_NOTE, facts)
+    elif kind == "scenario_report":
+        columns = [Column("Scenario", 40, "long"), Column("Risk index now", 15, "score"), Column("In the scenario", 15, "score"),
+                   Column("Highest score now", 18, "score"), Column("In the scenario", 15, "score"), Column("Level", 11, "level"),
+                   Column("Hit harder", 12, "whole"), Column("We assumed", 60, "long"), Column("Run on", 13, "date")]  # fmt: skip
+        _table(book, "Scenarios", columns, _scenario_rows(snap["scenarios"]["items"]), "No scenarios have been run yet.")
+    elif "totals" in snap:
+        totals, s = snap["totals"], snap["supplier_totals"]
+        facts: list[tuple[str, object, str]] = [("Open risks", totals["risks"], "whole")]
+        facts += [(f"{level_name(level)} risks", n, "whole") for level, n in words.level_counts(snap)]
+        facts += [("Highest score, out of 100", totals["highest"], "score"), ("Suppliers", s["suppliers"], "whole"),
+                  ("Suppliers exposed", s["exposed"], "whole"), ("Exposed suppliers that are your only source", s["sole_exposed"], "whole")]  # fmt: skip
+        for row in s["spend"]:
+            facts += [(f"Yearly spend, {row['currency']}", row["total"], "money"),
+                      (f"Yearly spend with exposed suppliers, {row['currency']}", row["exposed"], "money")]  # fmt: skip
+        _summary(book, snap, f"{words.takeaway(snap)}.", words.because(snap), facts)
+
+
+def _scenario_rows(items: list[dict]) -> list[list]:
+    return [[s["name"], *s["index"], *s["highest"], words.level_of(s["highest"][1]), s["reached"], "\n".join(s["assumes"]) or None,
+             _date(s["ran"])] for s in items]  # fmt: skip
+
+
+def _top_risks(book, snap: dict, part: dict) -> None:
+    rows = part.get("rows")
+    if snap["kind"] == "risk_register":
+        listed = shape.risk_list(snap, rows) if rows else snap["risks"]
+        risks = _table(book, "Risks", RISKS, [_risk(r) for r in listed], "No open risks today.", keep=2)
+        risks.print_area = f"A1:{chr(64 + PRINTED)}{max(risks.max_row, 2)}"
+        return
+    if part.get("added") and not snap.get("risks"):
+        return
+    listed = shape.risk_list(snap, rows) if rows else snap["risks"]
+    columns = [Column("Rank", 7, "whole"), Column("Risk", 34, "long"), Column("Score", 8, "score"), Column("Level", 11, "level"),
+               Column("Reaches", 28, "long"), Column("Why it matters", 56, "long"), Column("First step", 56, "long")]  # fmt: skip
+    _table(book, "Top risks", columns, [[r["rank"], r["name"], r["score"], r["level"], r["entity"], r["why"] or r["what"],
+                                         r["steps"][0] if r["steps"] else None] for r in listed], "No open risks today.", keep=2)  # fmt: skip
+
+
+def _suppliers(book, snap: dict, part: dict) -> None:
+    listed = shape.supplier_list(snap)[: part["rows"]] if part.get("rows") else snap["suppliers"]
+    if part.get("added") and snap["kind"] not in ("risk_register", "supplier_report"):
+        listed = shape.supplier_list(snap)[: part.get("rows") or 500]
+    _table(book, "Suppliers", SUPPLIERS, [_supplier(s) for s in listed], "No suppliers have been added yet.")
+
+
+def _reaches(book, snap: dict, part: dict) -> None:
     rows = [[s["name"], r["name"], r["score"], words.level_of(r["score"])] for s in snap["suppliers"] for r in s["risks"]]
     _table(book, "Risks by supplier", [Column("Supplier", 34, "long"), Column("Open risk", 44, "long"), Column("Score", 8, "score"),
                                        Column("Level", 11, "level")], rows, "No open risk reaches a supplier today.")  # fmt: skip
-    _about(book, snap)
 
 
-def _plan(book, snap: dict) -> None:
+def _actions(book, snap: dict, part: dict) -> None:
+    listed = shape.risk_list(snap, part["rows"]) if part.get("rows") else snap.get("risks") or []
+    short = part.get("detail") == "short"
+    if snap["kind"] != "mitigation_plan":
+        chosen = words.actions({**snap, "risks": listed}, part.get("rows") or 5)
+        if chosen:
+            _table(book, "What to do", [Column("What to do", 70, "long"), Column("Risk", 34, "long"), Column("Score", 8, "score")],
+                   [[words.concise(step) if short else step, r["name"], r["score"]] for step, r in chosen], "")  # fmt: skip
+        return
     columns = [Column("Rank", 7, "whole"), Column("Risk", 34, "long"), Column("Score", 8, "score"), Column("Level", 11, "level"), Column("Status", 14),
                Column("Reaches", 28, "long"), Column("Why it matters", 52, "long"), Column("Step", 7, "whole"), Column("What to do", 60, "long")]  # fmt: skip
     rows = [[r["rank"], r["name"], r["score"], r["level"], r["status"], r["entity"], r["why"] or r["what"], i if step else None, step]
-            for r in snap["risks"] for i, step in enumerate(r["steps"] or [None], 1)]  # fmt: skip
+            for r in listed for i, step in enumerate(([words.concise(x) for x in r["steps"][:1]] if short else r["steps"]) or [None], 1)]  # fmt: skip
     _table(book, "Plan", columns, rows, "No open risks today.", keep=2)
-    _table(book, "Tasks", *_tasks(snap), "No tasks have been added yet.")
-    _about(book, snap)
 
 
-def _brief(book, snap: dict) -> None:
-    totals, s = snap["totals"], snap["supplier_totals"]
-    facts: list[tuple[str, object, str]] = [("Open risks", totals["risks"], "whole")]
-    facts += [(f"{level_name(level)} risks", n, "whole") for level, n in words.level_counts(snap)]
-    facts += [("Highest score, out of 100", totals["highest"], "score"), ("Suppliers", s["suppliers"], "whole"),
-              ("Suppliers exposed", s["exposed"], "whole"), ("Exposed suppliers that are your only source", s["sole_exposed"], "whole")]  # fmt: skip
-    for row in s["spend"]:
-        facts += [(f"Yearly spend, {row['currency']}", row["total"], "money"),
-                  (f"Yearly spend with exposed suppliers, {row['currency']}", row["exposed"], "money")]  # fmt: skip
-    _summary(book, snap, f"{words.takeaway(snap)}.", words.because(snap), facts)
-    columns = [Column("Rank", 7, "whole"), Column("Risk", 34, "long"), Column("Score", 8, "score"), Column("Level", 11, "level"),
-               Column("Reaches", 28, "long"), Column("Why it matters", 56, "long"), Column("First step", 56, "long")]  # fmt: skip
-    rows = [[r["rank"], r["name"], r["score"], r["level"], r["entity"], r["why"] or r["what"], r["steps"][0] if r["steps"] else None]
-            for r in snap["risks"]]  # fmt: skip
-    _table(book, "Top risks", columns, rows, "No open risks today.", keep=2)
-    if snap["changes"]:
-        _table(book, "What changed", *_changes(snap), f"{words.changed_title(snap)}.")
-    _about(book, snap)
+def _tasks_sheet(book, snap: dict, part: dict) -> None:
+    if snap["kind"] == "mitigation_plan" and not part.get("added") and not part.get("rows"):
+        _table(book, "Tasks", *_tasks(snap), "No tasks have been added yet.")
+        return
+    every = shape.task_list(snap)[: part.get("rows") or 500]
+    if not every and part.get("added"):
+        return
+    columns = [Column("Task", 44, "long"), Column("Risk", 34, "long"), Column("Who", 22), Column("Due", 13, "date"), Column("Status", 14),
+               Column("Done", 9, "percent"), Column("Late", 8)]  # fmt: skip
+    _table(book, "Tasks", columns, [[t["title"], t["risk"], t["who"], _date(t["due"]), t["status"], t["progress"] / 100,
+                                     "Yes" if t["late"] else None] for t in every], "No tasks have been added yet.")  # fmt: skip
 
 
-def _compliance(book, snap: dict) -> None:
+def _changed(book, snap: dict, part: dict) -> None:
+    moved = shape.change_data(snap)
+    if moved:
+        _table(book, "What changed", *_changes({**snap, "changes": moved}, part.get("rows") or 40), f"{moved['text']}.")
+
+
+def _gaps(book, snap: dict, part: dict) -> None:
     c = snap["compliance"]
-    facts = [("Compliance index, out of 100", c["index"], "whole"), ("Regulations tracked", len(c["regulations"]), "whole"),
-             ("Open gaps", len(c["gaps"]), "whole"), ("Open tasks", c["open_tasks"], "whole"), ("Late tasks", c["late_tasks"], "whole")]  # fmt: skip
-    _summary(book, snap, f"{words.compliance_takeaway(snap)}.", words.COMPLIANCE_NOTE, facts)
     _table(book, "Open gaps", [Column("Regulation", 24, "long"), Column("Title", 40, "long"), Column("Where", 16), Column("Kind", 16), Column("Status", 14),
                                Column("Gap", 11, "level"), Column("Notes", 60, "long")],
            [[g["code"], g["title"], g["jurisdiction"], g["category"], g["status"], g["gap"], g["notes"]] for g in c["gaps"]],
            "No open gaps." if c["regulations"] else "No regulations are tracked yet.")  # fmt: skip
+
+
+def _compliance_tasks(book, snap: dict, part: dict) -> None:
+    c = snap["compliance"]
     _table(book, "Tasks", [Column("Task", 44, "long"), Column("Regulation", 24, "long"), Column("Who", 22), Column("Due", 13, "date"),
                            Column("Priority", 11), Column("Status", 14), Column("Late", 8)],
            [[t["title"], t["regulation"], t["who"], _date(t["due"]), t["priority"], t["status"], "Yes" if t["late"] else None] for t in c["tasks"]],
            "No compliance tasks have been added yet.")  # fmt: skip
+
+
+def _regulations(book, snap: dict, part: dict) -> None:
+    c = snap["compliance"]
     _table(book, "Regulations", [Column("Regulation", 24, "long"), Column("Title", 44, "long"), Column("Where", 16), Column("Kind", 16),
                                  Column("Status", 14), Column("In force from", 14, "date"), Column("Last updated", 14, "date"), Column("Notes", 60, "long")],
            [[r["code"], r["title"], r["jurisdiction"], r["category"], r["status"], _date(r["effective"]), _date(r["updated"]), r["notes"]]
             for r in c["regulations"]], "No regulations are tracked yet.")  # fmt: skip
 
 
-def _scenarios(book, snap: dict) -> None:
+def _score_changes(book, snap: dict, part: dict) -> None:
     items = snap["scenarios"]["items"]
-    columns = [Column("Scenario", 40, "long"), Column("Risk index now", 15, "score"), Column("In the scenario", 15, "score"), Column("Highest score now", 18, "score"),
-               Column("In the scenario", 15, "score"), Column("Level", 11, "level"), Column("Hit harder", 12, "whole"), Column("We assumed", 60, "long"),
-               Column("Run on", 13, "date")]  # fmt: skip
-    _table(book, "Scenarios", columns, [[s["name"], *s["index"], *s["highest"], words.level_of(s["highest"][1]), s["reached"], "\n".join(s["assumes"]) or None,
-                                         _date(s["ran"])] for s in items], "No scenarios have been run yet.")  # fmt: skip
     columns = [Column("Scenario", 40, "long"), Column("Reaches", 32, "long"), Column("Kind of risk", 16), Column("Score now", 12, "score"),
                Column("In the scenario", 15, "score"), Column("Change", 10, "score"), Column("Level", 11, "level")]  # fmt: skip
     _table(book, "Score changes", columns, [[s["name"], c["entity"], c["category"], c["before"], c["after"], c["delta"], words.level_of(c["after"])]
                                             for s in items for c in s["changes"]], "No score would change.")  # fmt: skip
-    _lines(book, "About", snap, [words.INDEX_NOTE, "“Hit harder” counts the suppliers, routes and sites with a higher score in the scenario."])
+
+
+def _whatifs(book, snap: dict, part: dict) -> None:
+    items = shape.scenario_items(snap)[: part.get("rows") or 12]
+    if items:
+        columns = [Column("Scenario", 40, "long"), Column("Risk index now", 15, "score"), Column("In the scenario", 15, "score"),
+                   Column("Highest score now", 18, "score"), Column("In the scenario", 15, "score"), Column("Level", 11, "level"),
+                   Column("Hit harder", 12, "whole"), Column("We assumed", 60, "long"), Column("Run on", 13, "date")]  # fmt: skip
+        _table(book, "What-ifs", columns, _scenario_rows(items), "")
+
+
+def _bar_chart(sheet, rows: int, column: int, title: str, anchor: str, colour: str) -> None:
+    from openpyxl.chart import BarChart, Reference
+
+    chart = BarChart()
+    chart.type, chart.title, chart.legend = "bar", title, None
+    chart.add_data(Reference(sheet, min_col=column, min_row=1, max_row=rows + 1), titles_from_data=True)
+    chart.set_categories(Reference(sheet, min_col=1, min_row=2, max_row=rows + 1))
+    chart.x_axis.scaling.orientation = "maxMin"
+    chart.x_axis.delete, chart.y_axis.delete = False, False
+    chart.series[0].graphicalProperties.solidFill = colour.lstrip("#")
+    chart.width, chart.height = 18, max(6, 0.6 * rows + 2)
+    sheet.add_chart(chart, anchor)
+
+
+def _compare(book, snap: dict, part: dict) -> None:
+    every = shape.supplier_list(snap)
+    if len(every) < 2:
+        return
+    listed = sorted(every, key=lambda s: (-(s["score"] or 0), -(s["spend"] or 0), s["name"]))[: part.get("rows") or 12]
+    columns = [Column("Supplier", 34, "long"), Column("Yearly spend", 16, "money"), Column("Currency", 10), Column("Highest score", 15, "score"),
+               Column("Level", 11, "level"), Column("Open risks", 11, "whole")]  # fmt: skip
+    sheet = _table(book, "Side by side", columns, [[s["name"], s["spend"], s["currency"] if s["spend"] else None, s["score"], s["level"],
+                                                    len(s["risks"])] for s in listed], "")  # fmt: skip
+    plain = words.accent(snap) or INK
+    _bar_chart(sheet, len(listed), 2, "Yearly spend", "H2", plain)
+    _bar_chart(sheet, len(listed), 4, "Highest open risk score", f"H{max(18, len(listed) + 8)}", plain)
+
+
+def _spend(book, snap: dict, part: dict) -> None:
+    spend = shape.spend_at_risk(snap)
+    if not spend:
+        return
+    plain = words.accent(snap) or INK
+    for name, label, found in (("Spend at risk by country", "Country", spend["by_country"]), ("Spend at risk by kind", "Kind of risk", spend["by_kind"])):
+        rows = found[: part.get("rows") or 10]
+        sheet = _table(book, name, [Column(label, 34, "long"), Column(f"Yearly spend, {spend['currency']}", 22, "money")],
+                       [list(r) for r in rows], "")  # fmt: skip
+        _bar_chart(sheet, len(rows), 2, name, "D2", plain)
+        for i, note in enumerate(words.spend_notes(spend)):
+            _write(sheet.cell(len(rows) + 3 + i, 1), note, "text")
+
+
+def _evidence(book, snap: dict, part: dict) -> None:
+    found = shape.evidence_for(snap)
+    most = part.get("rows") or len(snap.get("risks") or []) or 10
+    per = 1 if part.get("detail") == "short" else 5
+    rows = []
+    for r in shape.risk_list(snap, most):
+        got = found.get(r["id"])
+        if not got:
+            continue
+        for entry in got["items"][:per]:
+            rows.append([r["rank"], r["name"], Link(entry["title"], entry["url"]), entry["by"], _date(entry["day"])])
+        rest = got["total"] - len(got["items"][:per])
+        if not got["items"]:
+            rows.append([r["rank"], r["name"], Link(words.DATA_ONLY, None), None, None])
+        elif rest:
+            rows.append([r["rank"], r["name"], Link(words.more_reports(rest), None), None, None])
+    if any(isinstance(row[2], Link) and row[3] for row in rows):
+        _table(book, "Evidence", [Column("Rank", 7, "whole"), Column("Risk", 34, "long"), Column("Report", 70, "link"),
+                                  Column("Published by", 24), Column("Day", 14, "date")], rows, "", keep=2)  # fmt: skip
+
+
+def _own_words(book, snap: dict, part: dict) -> None:
+    sheet = _sheet_of_lines(book, _sheet_name(part.get("title") or "Note"), snap)
+    row = 4
+    for line in words.lines(part.get("text", "")):
+        _write(sheet.cell(row, 1), line, "long")
+        sheet.merge_cells(start_row=row, start_column=1, end_row=row, end_column=2)
+        sheet.row_dimensions[row].height = 13 * _lines_in(line, Column("", 98, "long")) + 5
+        row += 1
+
+
+def _about_part(book, snap: dict, part: dict) -> None:
+    if snap["kind"] == "scenario_report":
+        _lines(book, "About", snap, [words.INDEX_NOTE, "“Hit harder” counts the suppliers, routes and sites with a higher score in the scenario."])
+    elif snap["kind"] == "compliance_report":
+        _lines(book, "About", snap, [words.COMPLIANCE_NOTE])
+    else:
+        _about(book, snap)
 
 
 def _about(book, snap: dict) -> None:
-    listed, total = len(snap["risks"]), snap["totals"]["risks"]
+    listed, total = len(snap.get("risks") or []), (snap.get("totals") or {}).get("risks", 0)
     more = [f"Lists the {listed:,} highest of {total:,} open risks."] if 0 < listed < total else []
-    _lines(book, "About", snap, [x for x in (words.left_out(snap), *more, *words.method(snap), words.level_line(), *words.data_lines(snap)) if x])
+    said = [words.left_out(snap), *more, *words.method(snap), words.level_line(), *words.data_lines(snap)] if "scope" in snap else []
+    _lines(book, "About", snap, [x for x in said if x])
+
+
+SHEETS = {
+    "stand": _stand, "top_risks": _top_risks, "suppliers": _suppliers, "reaches": _reaches, "actions": _actions, "tasks": _tasks_sheet,
+    "changes": _changed, "gaps": _gaps, "compliance_tasks": _compliance_tasks, "regulations": _regulations, "scenarios": _score_changes,
+    "whatifs": _whatifs, "compare": _compare, "spend": _spend, "evidence": _evidence, "text": _own_words, "about": _about_part,
+}  # fmt: skip
 
 
 # --- drawing a sheet ----------------------------------------------------------------------------------------------
@@ -305,6 +494,12 @@ def _sheet_of_lines(book, name: str, snap: dict):
     _write(sheet["A2"], words.byline(snap), "text")
     sheet["A2"].font = _font(color=_argb(GREY))
     _write(sheet["A3"], None, "text")
+    if mark := words.logo(snap, 130, 40):
+        from openpyxl.drawing.image import Image
+
+        picture = Image(io.BytesIO(mark[0]))
+        picture.width, picture.height = round(mark[1] * 4 / 3), round(mark[2] * 4 / 3)  # points to pixels
+        sheet.add_image(picture, "C1")
     return sheet
 
 
@@ -335,7 +530,8 @@ def csv(snap: dict) -> bytes:
     out = io.StringIO()
     writer = csvlib.writer(out)
     writer.writerow([*(c.name for c in columns), "Latest report", "Link"])
-    for r in snap["risks"]:
+    rows = next((p.get("rows") for p in shape.active(snap, "sheets") if p["type"] == "top_risks"), None)
+    for r in shape.risk_list(snap, rows) if rows else snap["risks"]:
         cells = [_plain(v, c.kind) for v, c in zip(_risk(r), RISKS, strict=False) if c.kind != "link"]
         writer.writerow([*cells, guard(r["headline"] or ""), r["url"] or ""])
     return ("\ufeff" + out.getvalue()).encode()

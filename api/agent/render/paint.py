@@ -11,7 +11,7 @@ import io
 import re
 from collections.abc import Sequence
 from typing import NamedTuple
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 from api.agent.render import fonts
 from api.agent.render.words import GREY, HAIR, INK
@@ -24,6 +24,7 @@ class Run(NamedTuple):
     text: str
     weight: str = "regular"
     colour: str = INK
+    url: str = ""  # an https address: the text is a link to it
 
 
 class Par(NamedTuple):
@@ -68,7 +69,8 @@ def paragraph(p: Par, *, arial: bool = False):
     text = ""
     for r in p.runs:
         face = ("Helvetica" if r.weight == "regular" else "Helvetica-Bold") if arial else FACES[r.weight]
-        text += f'<font name="{face}" color="{r.colour}">{escape(fonts.arial(r.text)) if arial else fonts.markup(r.text)}</font>'
+        piece = f'<font name="{face}" color="{r.colour}">{escape(fonts.arial(r.text)) if arial else fonts.markup(r.text)}</font>'
+        text += f"<a href={quoteattr(r.url)}><u>{piece}</u></a>" if r.url and not arial else piece
     return Paragraph(text if any(r.text for r in p.runs) else "&nbsp;", style, bulletText=p.bullet or None)
 
 
@@ -132,6 +134,8 @@ def bar_thickness(step: float) -> float:
 class Pages:
     """The slides as a PDF, one page each."""
 
+    rule, heading = GREY, ""  # under a table's head; a slide title the person wrote
+
     def __init__(self, title: str, author: str, subject: str) -> None:
         from reportlab.pdfgen.canvas import Canvas
 
@@ -190,12 +194,18 @@ class Pages:
                 self.text(left, y + pad, room, tall, pars)
                 left += w
             y += tall
-            self.line(x, y, x + sum(widths), y, GREY if head and i == 0 else HAIR)
+            self.line(x, y, x + sum(widths), y, self.rule if head and i == 0 else HAIR)
         return y
 
-    def bars(self, x: float, y: float, w: float, h: float, bars: Sequence[Bar], money_format: str, series: str, about: str) -> None:
+    def image(self, x: float, y: float, w: float, h: float, png: bytes, about: str) -> None:
+        from reportlab.lib.utils import ImageReader
+
+        self._c.drawImage(ImageReader(io.BytesIO(png)), x, H - y - h, w, h, mask="auto")
+
+    def bars(self, x: float, y: float, w: float, h: float, bars: Sequence[Bar], money_format: str, series: str, about: str,
+             most: float | None = None) -> None:  # fmt: skip
         label, step = w * LABELS, h / len(bars)
-        room, most = w * PLOT, max(b.value for b in bars)
+        room, most = w * PLOT, most or max(b.value for b in bars) or 1
         for i, b in enumerate(bars):
             mid, thick = y + step * (i + 0.5), bar_thickness(step)
             self.text(x, mid - 10, label - 10, 20, [par(fit(b.label, label - 10, 11), 11, align="right")], anchor="middle")
@@ -211,6 +221,29 @@ class Pages:
         return self._out.getvalue()
 
 
+class Tally:
+    """Draws nothing: it keeps the title of each slide, to count them as a person would."""
+
+    rule, heading = GREY, ""
+
+    def __init__(self) -> None:
+        self.titles: list[str] = []
+
+    def page(self, title: str) -> None:
+        self.titles.append(title)
+
+    def table(self, x: float, y: float, widths: Sequence[float], rows, about: str, pad: float = PAD, *, head: bool = True) -> float:
+        return y + sum(row_height(cells, widths, pad) for cells in rows)
+
+    def save(self) -> bytes:
+        return b""
+
+    def __getattr__(self, name: str):
+        if name in ("text", "rect", "oval", "line", "bars", "number", "image"):
+            return lambda *a, **k: None
+        raise AttributeError(name)
+
+
 # --- PowerPoint -------------------------------------------------------------------------------------------------
 
 LABELS, PLOT, HEADROOM = 0.36, 0.62, 1.22  # a bar chart's label column and plot, and the space kept for the figures
@@ -219,6 +252,8 @@ _NO_STYLE = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}"  # PowerPoint's "No Style, 
 
 class Slides:
     """The slides as an editable PowerPoint file: text boxes, tables and charts, in Arial."""
+
+    rule, heading = GREY, ""
 
     def __init__(self, title: str, author: str, subject: str, when) -> None:
         from pptx import Presentation
@@ -317,10 +352,17 @@ class Slides:
                 cell.margin_left, cell.margin_right = 0, Pt(GAP if j < len(cells) - 1 else 0)
                 cell.margin_top = cell.margin_bottom = Pt(pad)
                 _write(cell.text_frame, pars)
-                _underline(cell, GREY if head and i == 0 else HAIR)
+                _underline(cell, self.rule if head and i == 0 else HAIR)
         return y + sum(talls)
 
-    def bars(self, x: float, y: float, w: float, h: float, bars: Sequence[Bar], money_format: str, series: str, about: str) -> None:
+    def image(self, x: float, y: float, w: float, h: float, png: bytes, about: str) -> None:
+        from pptx.util import Pt
+
+        picture = self._slide.shapes.add_picture(io.BytesIO(png), Pt(x), Pt(y), Pt(w), Pt(h))
+        picture._element.nvPicPr.cNvPr.set("descr", about)
+
+    def bars(self, x: float, y: float, w: float, h: float, bars: Sequence[Bar], money_format: str, series: str, about: str,
+             most: float | None = None) -> None:  # fmt: skip
         from pptx.chart.data import CategoryChartData
         from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_TICK_LABEL_POSITION, XL_TICK_MARK
         from pptx.util import Pt
@@ -338,7 +380,7 @@ class Slides:
         labels.major_tick_mark, labels.tick_label_position = XL_TICK_MARK.NONE, XL_TICK_LABEL_POSITION.LOW
         labels.format.line.fill.background()
         amounts.visible, amounts.has_major_gridlines = False, False
-        amounts.minimum_scale, amounts.maximum_scale = 0, max(b.value for b in bars) * HEADROOM
+        amounts.minimum_scale, amounts.maximum_scale = 0, (most or max(b.value for b in bars) or 1) * HEADROOM
         plot = chart.plots[0]
         step = h / len(bars)
         plot.gap_width = round(100 * (step / bar_thickness(step) - 1))
@@ -351,6 +393,11 @@ class Slides:
             fill = plot.series[0].points[i].format.fill
             fill.solid()
             fill.fore_color.rgb = _rgb(b.colour)
+            if most:  # the figure is said in words ("81, High"), which a number format cannot write
+                said = plot.series[0].points[i].data_label
+                said.text_frame.text, said.position = b.text, XL_LABEL_POSITION.OUTSIDE_END
+                run = said.text_frame.paragraphs[0].runs[0]
+                run.font.bold, run.font.size, run.font.name = True, Pt(11), "Arial"
         _plot_area(chart, LABELS, PLOT)
 
     def number(self, x: float, y: float, w: float, h: float, size: float) -> None:
@@ -400,6 +447,8 @@ def _write(frame, pars: Sequence[Par]) -> None:
             run.text = office(r.text)
             run.font.name, run.font.size = "Arial", Pt(p.size)
             run.font.bold, run.font.color.rgb = r.weight != "regular", _rgb(r.colour)
+            if r.url:
+                run.hyperlink.address = r.url
 
 
 _RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[ \u200c-\u200f]+[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+)*")

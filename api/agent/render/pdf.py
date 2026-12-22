@@ -16,21 +16,28 @@ def draw(snap: dict) -> bytes:
     return _best(snap)[0]
 
 
-def tight(snap: dict) -> bool:
-    """Whether the brief is set closer, to end on the page it starts on."""
-    return snap["kind"] == "executive_brief" and _best(snap)[1]
+def setting(snap: dict) -> tuple[bool, int]:
+    """For the brief: whether it is set closer, and how many reports each risk lists at most."""
+    return _best(snap)[1:] if snap["kind"] == "executive_brief" else (False, 5)
 
 
-def _best(snap: dict) -> tuple[bytes, bool]:
+def _best(snap: dict) -> tuple[bytes, bool, int]:
     data, count = _draw(snap)
+    brief = snap["kind"] == "executive_brief"
     if count > 1:  # a page less is worth closer rows: it is usually the small print alone that runs over
         closer, fewer = _draw(snap, tight=True)
-        if fewer < count and (snap["kind"] != "executive_brief" or fewer == 1):
-            return closer, True
-    return data, False
+        if fewer < count and (not brief or fewer == 1):
+            return closer, True, 5
+    if brief and count > 2:  # a brief is two pages at most: the evidence gives way, and counts the rest
+        for evidence in (5, 3, 2, 1):
+            closer, fewer = _draw(snap, tight=True, evidence=evidence)
+            if fewer <= 2:
+                break
+        return closer, True, evidence
+    return data, False, 5
 
 
-def _draw(snap: dict, *, tight: bool = False) -> tuple[bytes, int]:
+def _draw(snap: dict, *, tight: bool = False, evidence: int = 5) -> tuple[bytes, int]:
     from reportlab.lib.pagesizes import A4, landscape
     from reportlab.platypus import BaseDocTemplate, Frame, PageTemplate
 
@@ -44,10 +51,10 @@ def _draw(snap: dict, *, tight: bool = False) -> tuple[bytes, int]:
     frame = Frame(side, FOOT, text, page[1] - TOP - FOOT, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(frames=[frame])])
     label = f"{words.cut(snap['company'], 60)} · {words.cut(snap['title'], 60)}"
-    blocks = pages.blocks(snap, tight=tight)
+    blocks = pages.blocks(snap, tight=tight, evidence=evidence)
     if tight and snap["kind"] != "executive_brief":  # the brief sets its own rows
         blocks = _closer(blocks)
-    doc.build(_flow(blocks, text), canvasmaker=partial(_numbered(), label=label, side=side))
+    doc.build(_flow(blocks, text, words.accent(snap)), canvasmaker=partial(_numbered(), label=label, side=side))
     return out.getvalue(), doc.page
 
 
@@ -88,8 +95,8 @@ def _numbered():
     return Numbered
 
 
-def _flow(blocks: list, width: float) -> list:
-    from reportlab.platypus import CondPageBreak, KeepTogether, Spacer
+def _flow(blocks: list, width: float, accent: str = "") -> list:
+    from reportlab.platypus import CondPageBreak, HRFlowable, Image, KeepTogether, Spacer
 
     out = []
     for block in blocks:
@@ -98,15 +105,19 @@ def _flow(blocks: list, width: float) -> list:
         elif isinstance(block, pages.Heading):
             out += [CondPageBreak(110), Spacer(1, 6), paragraph(par(block.text, 14, weight="semibold")), Spacer(1, 6)]
         elif isinstance(block, pages.Figures):
-            out += [_figures(block.figures, width), Spacer(1, 18)]
+            out += [_figures(block.figures, width, accent), Spacer(1, 18)]
         elif isinstance(block, pages.Table):
-            out += [_table(block), Spacer(1, block.after)]
+            out += [_table(block, accent), Spacer(1, block.after)]
         elif isinstance(block, pages.Together):  # held together, so no heading asks for a new page inside
-            out.append(KeepTogether([f for f in _flow(block.blocks, width) if not isinstance(f, CondPageBreak)]))
+            out.append(KeepTogether([f for f in _flow(block.blocks, width, accent) if not isinstance(f, CondPageBreak)]))
+        elif isinstance(block, pages.Picture):
+            out += [Image(io.BytesIO(block.png), width=block.width, height=block.height, hAlign="LEFT"), Spacer(1, 14)]
+        elif isinstance(block, pages.Rule):
+            out += [HRFlowable(width="100%", thickness=2, color=block.colour, spaceBefore=0, spaceAfter=0), Spacer(1, block.after)]
     return out
 
 
-def _table(block: pages.Table):
+def _table(block: pages.Table, accent: str = ""):
     from reportlab.platypus import LongTable
 
     n = len(block.widths)
@@ -115,7 +126,7 @@ def _table(block: pages.Table):
              ("RIGHTPADDING", (-1, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), block.pad),
              ("BOTTOMPADDING", (0, 0), (-1, -1), block.pad + 1)]  # fmt: skip
     if block.head:
-        rules += [("LINEBELOW", (0, 0), (-1, 0), 0.75, GREY), ("BOTTOMPADDING", (0, 0), (-1, 0), 5)]
+        rules += [("LINEBELOW", (0, 0), (-1, 0), 0.75, accent or GREY), ("BOTTOMPADDING", (0, 0), (-1, 0), 5)]
     else:
         rules.append(("LINEABOVE", (0, 0), (-1, 0), 0.5, HAIR))
     for i, row in enumerate(block.rows):
@@ -131,7 +142,7 @@ def _table(block: pages.Table):
     return table
 
 
-def _figures(figures: list, width: float):
+def _figures(figures: list, width: float, accent: str = ""):
     """Figures side by side under a hairline, all at the size the longest one needs."""
     from reportlab.platypus import Table
 
@@ -147,7 +158,7 @@ def _figures(figures: list, width: float):
             under.append(paragraph(par(f.note, 9, colour=GREY)))
         cells += [[paragraph(par(f.value, size, weight="bold", after=3)), *under], *([""] if i < n - 1 else [])]
         widths += [w, *([gap] if i < n - 1 else [])]
-        rules.append(("LINEABOVE", (2 * i, 0), (2 * i, 0), 0.5, HAIR))
+        rules.append(("LINEABOVE", (2 * i, 0), (2 * i, 0), 1.5 if accent else 0.5, accent or HAIR))
     table = Table([cells], colWidths=widths, hAlign="LEFT")
     table.setStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
                     ("TOPPADDING", (0, 0), (-1, -1), 9), ("BOTTOMPADDING", (0, 0), (-1, -1), 0), *rules])  # fmt: skip

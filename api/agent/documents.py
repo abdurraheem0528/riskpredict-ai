@@ -2,6 +2,8 @@
 
 A document is a kind, a title, a note and up to ``KEEP_VERSIONS`` frozen snapshots
 (``api/agent/snapshot.py``). Files are drawn from a snapshot when someone downloads one, never stored.
+Which parts it has, in what order, is in the snapshot too (``api/agent/shape.py``); a change to them is a
+new version with the same data, and every new version wears the company's look as it is now.
 Everything is private to the person: row-level security checks the workspace and the user, so ``conn``
 must carry both. Any member may make documents; none of this changes a risk, a source or a supplier.
 
@@ -15,6 +17,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
+from api.agent import look, shape
 from api.agent import snapshot as snap
 from api.core import serialize as ser
 from api.core.errors import Problem, invalid, not_found
@@ -27,42 +30,127 @@ TITLE_CHARS, NOTE_CHARS, SUMMARY_CHARS = 120, 1000, 300
 def create(conn, who, kind: str, *, title: str | None = None, note: str = "", origin: str = "form",
            timezone: str | None = "UTC", now: datetime | None = None) -> dict:  # fmt: skip
     """A new document from today's data: the ``AgentDocument`` JSON."""
+    return store(conn, who, prepare(conn, who, kind, title=title, note=note, timezone=timezone, now=now), origin=origin)
+
+
+def prepare(conn, who, kind: str, *, title: str | None = None, note: str = "", timezone: str | None = "UTC",
+            now: datetime | None = None) -> dict:  # fmt: skip
+    """The snapshot a new document would start with. Its parts can be chosen before it is stored, with no
+    transaction open while slides are counted."""
     if kind not in snap.KINDS:
         raise invalid([{"field": "/kind", "message": "choose one of the document kinds"}])
-    made = conn.execute("SELECT count(*) AS n FROM biz.agent_documents").fetchone()["n"]
-    if made >= MAX_DOCUMENTS:
-        raise Problem(422, "validation_failed", f"You have {MAX_DOCUMENTS} documents, the most you can keep. Delete one first.")
-    title = _title(title) or snap.KINDS[kind].title
-    data = _build(conn, who, kind, title=title, note=_note(note), timezone=timezone, now=now)
+    _room(conn)
+    return _build(conn, who, kind, title=_title(title) or snap.KINDS[kind].title, note=_note(note), timezone=timezone, now=now)
+
+
+def store(conn, who, data: dict, *, origin: str) -> dict:
+    _room(conn)
     row = conn.execute(
         "INSERT INTO biz.agent_documents (workspace_id, user_id, kind, title, note, summary, origin, as_of)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *",
-        (who.workspace_id, who.user_id, kind, title, data["note"], _summary(data), origin, data["as_of"]),
+        (who.workspace_id, who.user_id, data["kind"], data["title"], data["note"], _summary(data), origin, data["as_of"]),
     ).fetchone()
     _keep(conn, who, row, data)
-    log(conn, who, "agent.document_made", row, {"kind": kind, "origin": origin})
+    log(conn, who, "agent.document_made", row, {"kind": data["kind"], "origin": origin})
     return as_json(row)
 
 
 def refresh(conn, who, document_id: UUID, *, now: datetime | None = None) -> dict:
-    """Add a version with today's data, under the same title and note."""
+    """Add a version with today's data, under the same title, note and parts."""
     row = _locked(conn, document_id)
-    last = _snapshot(conn, document_id, row["version"])
-    data = _build(conn, who, row["kind"], title=row["title"], note=row["note"], timezone=last.get("timezone"), now=now)
+    data = _today(conn, who, row, _snapshot(conn, document_id, row["version"]), now)
+    data["change"] = {"text": "Updated with today’s data", "from": row["version"]}
     return as_json(_next(conn, who, row, data))
+
+
+def _today(conn, who, row: dict, last: dict, now: datetime | None) -> dict:
+    """Today's data in the shape the document has."""
+    data = _build(conn, who, row["kind"], title=row["title"], note=row["note"], timezone=last.get("timezone"), now=now)
+    return data | {key: last[key] for key in ("shape", "audience") if key in last}
 
 
 def edit(conn, who, document_id: UUID, *, title: str | None = None, note: str | None = None) -> dict:
     """Change the title or note: a new version with the same data, so earlier files stay as they were."""
-    row = _locked(conn, document_id)
+    changes = [{"do": do, "title": value} for do, value in (("title", title), ("note", note)) if value is not None]
     if title is not None and not _title(title):
         raise invalid([{"field": "/title", "message": "write a title"}])
-    title = row["title"] if title is None else _title(title)
-    note = row["note"] if note is None else _note(note)
-    if (title, note) == (row["title"], row["note"]):
-        return as_json(row)
-    data = _snapshot(conn, document_id, row["version"]) | {"title": title, "note": note}
-    return as_json(_next(conn, who, row, data))
+    return change(conn, who, document_id, changes)[0]
+
+
+def change(conn, who, document_id: UUID, changes: list[dict], *, now: datetime | None = None) -> tuple[dict, list[str], list[str]]:
+    """Changes to the parts, the name, the note or the look, together as one new version. Returns the document,
+    what was done and what could not be. Parts are named by id; two people's clicks at once both count, as the
+    second works on what the first left."""
+    row = _locked(conn, document_id)
+    before = _snapshot(conn, document_id, row["version"])
+    data, done, not_done = dict(before), [], []
+    if any(c["do"] == "update" for c in changes):
+        data = _today(conn, who, row, before, now)
+        done.append("Updated it with today’s data")
+    elif shape.needs_data(data, changes):  # made before parts could be added: it needs what was not kept then
+        data = _today(conn, who, row, before, now)
+        done.append("Updated it with today’s data first, as that part needs it")
+    now_look = look.current(conn, who.workspace_id)
+    parts = []
+    for c in changes:
+        if c["do"] == "title":
+            if (title := _title(c.get("title"))) and title != data["title"]:
+                data["title"] = title
+                done.append(f"Renamed the document to “{title}”")
+            elif not title:
+                not_done.append("A document needs a name.")
+        elif c["do"] == "note":
+            if (note := _note(c.get("title"))) != data["note"]:
+                data["note"] = note
+                done.append("Changed the note" if note else "Took the note off")
+        elif c["do"] == "look":
+            if look.same(data, now_look):
+                not_done.append("It already has the company look." if now_look else "No company look is set yet.")
+            else:
+                done.append("Put the company look on it" if now_look else "Took the old company look off it")
+        elif c["do"] != "update":
+            parts.append(c)
+    if parts:
+        result = shape.apply(data, parts)
+        done += result.done
+        not_done += result.not_done
+        if result.done:
+            data["shape"] = result.shape
+    if not done:
+        return as_json(row), done, not_done
+    look.apply(data, now_look)
+    data["change"] = {"text": _said(done), "from": row["version"]}
+    return as_json(_next(conn, who, row, data)), done, not_done
+
+
+def restore(conn, who, document_id: UUID, version: int | None = None) -> tuple[dict, str]:
+    """A new version that is an earlier one again: ``version``, or (None) the one the latest was made from, which
+    undoes the last change. Returns the document and what happened."""
+    row = _locked(conn, document_id)
+    last = _snapshot(conn, document_id, row["version"])
+    undo = version is None
+    if undo:
+        version = (last.get("change") or {}).get("from") if "change" in last else row["version"] - 1
+        if not version:
+            raise Problem(422, "validation_failed", "There is nothing to undo: this is how the document was made.")
+    if version == row["version"]:
+        return as_json(row), "That is the version you have."
+    found = conn.execute("SELECT snapshot FROM biz.agent_document_versions WHERE document_id = %s AND version = %s",
+                         (document_id, version)).fetchone()  # fmt: skip
+    if found is None:
+        raise not_found("that version is not kept any more")
+    data = found["snapshot"]
+    was = (last.get("change") or {}).get("text")
+    said = f"Undid: {was}" if undo and was and not was.startswith("Undid: ") else "Undid the last change" if undo else (
+        f"Went back to version {version}")  # fmt: skip
+    # Undoing again walks further back; going back to a version can itself be undone.
+    data["change"] = {"text": said[:SUMMARY_CHARS], "from": (data.get("change") or {}).get("from") if undo else row["version"]}
+    return as_json(_next(conn, who, row, data)), said
+
+
+def _said(done: list[str]) -> str:
+    """"Removed “Map”. Added suppliers side by side"."""
+    return ". ".join(dict.fromkeys(done))[:SUMMARY_CHARS]
 
 
 def delete(conn, who, document_id: UUID) -> None:
@@ -83,10 +171,63 @@ def detail(conn, document_id: UUID) -> dict:
     row = conn.execute("SELECT * FROM biz.agent_documents WHERE id = %s", (document_id,)).fetchone()
     if row is None:
         raise not_found("document not found")
-    versions = conn.execute("SELECT version, as_of, created_at FROM biz.agent_document_versions WHERE document_id = %s"
-                            " ORDER BY version DESC", (document_id,)).fetchall()  # fmt: skip
-    return {**as_json(row), "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"])}
+    versions = conn.execute("SELECT version, as_of, created_at, snapshot -> 'change' ->> 'text' AS change"
+                            " FROM biz.agent_document_versions WHERE document_id = %s ORDER BY version DESC", (document_id,)).fetchall()  # fmt: skip
+    return {**as_json(row), "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"]),
+                                          "change": v["change"] or ("Made" if v["version"] == 1 else "Updated")}
                                          for v in versions]}  # fmt: skip
+
+
+def parts_of(data: dict) -> list[dict]:
+    """``AgentPart``: each part of a version as the person counts and names it. It lays the document out, which
+    takes a moment: call it with no transaction open."""
+    from api.agent import render
+
+    where = render.layout(data)
+    kind, out = data["kind"], []
+    for part in shape.listed(data):
+        info, removed = shape.TYPES[part["type"]], bool(part.get("off"))
+        first, last, heading = where.get(part["id"], (None, None, None))
+        value, low, high = _rows(data, part)
+        detail = part.get("detail")
+        halves = info.rows is not None and value is not None and value > low
+        usual_detail = tuple(info.detail) if part["type"] != "suppliers" or shape.medium(kind) == "deck" else ()
+        out.append({
+            "id": part["id"], "type": part["type"], "name": shape.name_of(kind, part), "number": first, "last": last,
+            "heading": heading, "removed": removed, "empty": not removed and first is None,
+            "rows": {"value": value, "min": low, "max": high} if value is not None and high > low else None,
+            "detail": detail, "can_shorten": part["type"] != "text" and (detail == "full" or detail is None and ("short" in usual_detail or halves)),
+            "can_fill": part["type"] != "text" and (detail == "short" or detail is None and "full" in usual_detail),
+            "text": part.get("text") if part["type"] == "text" else None, "title": part.get("title"),
+            "fixed": part["type"] == "cover",
+        })  # fmt: skip
+    return out
+
+
+def _rows(data: dict, part: dict) -> tuple[int | None, int, int]:
+    """How many rows a part shows, and between what numbers that can be set."""
+    info = shape.TYPES[part["type"]]
+    if info.rows is None:
+        return None, 0, 0
+    low, high = info.rows
+    view = shape.view(data)
+    count = {
+        "top_risks": len((data.get("more") or {}).get("risks") or view.get("risks") or []),
+        "evidence": len((data.get("more") or {}).get("risks") or view.get("risks") or []),
+        "actions": len((data.get("more") or {}).get("risks") or view.get("risks") or []),
+        "suppliers": len(shape.supplier_list(data)), "compare": len(shape.supplier_list(data)), "tasks": len(shape.task_list(data)),
+        "whatifs": len(shape.scenario_items(data)), "changes": (shape.change_data(data) or {}).get("total", 0),
+        "spend": len((shape.spend_at_risk(data) or {}).get("by_country", [])),
+    }.get(part["type"], 0)  # fmt: skip
+    high = min(high, max(count, low))
+    value = part.get("rows") or shape.DEFAULT_ROWS.get((data["kind"], part["type"]), shape.ANY_ROWS.get(part["type"], 10))
+    return max(low, min(value, high)), low, high
+
+
+def _room(conn) -> None:
+    made = conn.execute("SELECT count(*) AS n FROM biz.agent_documents").fetchone()["n"]
+    if made >= MAX_DOCUMENTS:
+        raise Problem(422, "validation_failed", f"You have {MAX_DOCUMENTS} documents, the most you can keep. Delete one first.")
 
 
 def load(conn, document_id: UUID, version: int | None = None) -> tuple[dict, dict] | None:
