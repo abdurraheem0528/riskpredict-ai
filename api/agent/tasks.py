@@ -209,7 +209,7 @@ def _title(value) -> str:
 def _report_columns(report: dict) -> dict:
     from api.agent.snapshot import KINDS
 
-    if report.get("document") not in KINDS:
+    if not isinstance(report.get("document"), str) or report["document"] not in KINDS:
         raise _bad("/report/document", "Choose which document to make.")
     try:
         s = Schedule(*(report.get(k) for k in ("cadence", "time", "timezone", "weekday", "month_day", "date")))
@@ -230,7 +230,7 @@ def _first_run(columns: dict, now: datetime) -> datetime:
 
 def _watch_columns(conn, watch: dict) -> dict:
     target = watch.get("target")
-    if target not in TARGETS:
+    if not isinstance(target, str) or target not in TARGETS:
         raise _bad("/watch/target", "Choose what to watch.")
     field, top = ("stale_hours", 720) if target == "source" else ("threshold", 100)
     limit = watch.get(field)

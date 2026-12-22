@@ -212,6 +212,8 @@ class Turn:
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
+        self.latest = ""  # this message and the one before it
+        self.outside = False  # this turn has read text that is not the person's: a file, a web page, a news report
         self.before: list[dict] = []  # what earlier replies in this chat made or proposed
         self.did: list[str] = []  # done in this turn, in words
         self.proposed: list[str] = []  # waiting for the person's click
@@ -274,6 +276,7 @@ class Turn:
                 self.proposed.extend([result["proposed"]] if "proposed" in result else [])
             if name == "search_web" and "error" not in result:
                 self.searched += 1
+            self.outside = self.outside or (name in agent_tools.OUTSIDE and "error" not in result)
         self.tool_calls += 1
         self.inputs.append(result)
         if card is not None:
@@ -285,7 +288,7 @@ class Turn:
         def unsourced(text: str) -> list[str]:
             return grounding.check(text, grounding.Sources.of(*self.inputs)).unsupported
 
-        return agent_tools.Asking(self.said, self.asked.timezone, unsourced)
+        return agent_tools.Asking(self.said, self.asked.timezone, unsourced, self.latest if self.outside else None)
 
     def _read(self, history: list[dict], question: str) -> tuple[dict, list[str], list[dict], bool]:
         """Everything the prompt needs from the database, in one short transaction."""
@@ -339,7 +342,9 @@ class Turn:
     def run(self, history: list[dict], question: str) -> TurnResult:
         history = history[-HISTORY_MESSAGES:]
         self.said = " ".join([*(m["text"] for m in history if m["role"] == "user"), question])
+        self.latest = " ".join([*[m["text"] for m in history if m["role"] == "user"][-1:], question])
         snap, notes, attached, has_entities = self._read(history, question)
+        self.outside = bool(attached)
         if not has_entities:
             return TurnResult(text=orientation.overview(snap, has_entities), cards=[], focus=cardmod.focus([]),
                               suggestions=["Why was that flagged?"] if snap["top_stories"] else ["Which sources do I have?"],

@@ -22,7 +22,6 @@ from api.core.errors import Problem, conflict, not_found
 from api.ratelimit import RateLimiter
 from api.routes import collaboration, data
 
-STORY_ROWS = 100  # of one risk as the app shows it (one per supplier or site it reaches)
 # A new status covers the risk as the app shows it: every supplier it reaches, except those already further along.
 COVERS = {"acknowledged": ("open",), "mitigating": ("open", "acknowledged"), "dismissed": ser.OPEN_STATUSES}
 
@@ -55,8 +54,8 @@ def _story(conn, risk_id: str) -> list[dict]:
         f" JOIN (SELECT a.category, {key('a', 'b')} AS key FROM biz.risks a JOIN biz.entities b"
         "        ON b.workspace_id = a.workspace_id AND b.id = a.entity_id WHERE a.id = %(id)s) s"
         f"   ON s.category = r.category AND s.key = {key('r', 'e')}"
-        " ORDER BY r.id = %(id)s DESC, r.score DESC, r.id LIMIT %(n)s",
-        {"id": risk_id, "n": STORY_ROWS},
+        " ORDER BY r.id = %(id)s DESC, r.score DESC, r.id",
+        {"id": risk_id},
     ).fetchall()
 
 

@@ -227,3 +227,25 @@ def test_a_post_that_cannot_be_right_is_never_proposed(client, team, fake_http):
                           "nobody approves their own document", "Omar Siddiqui is not on #board", "ask what to post"), errors, strict=True):  # fmt: skip
         assert said in got, (said, got)
     assert reply["cards"] == []
+
+
+def test_a_new_status_covers_every_supplier_however_many(client, team, fake_http, owner_db):
+    me = team["sana"]
+    reach = story(client, me, "logistics")["story"]["entity_count"]
+    owner_db.execute("""
+        WITH one AS (SELECT r.* FROM biz.risks r WHERE r.category = 'logistics' ORDER BY r.score DESC, r.id LIMIT 1),
+        made AS (
+            INSERT INTO biz.entities
+            SELECT (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'name', 'Copy ' || n,
+                    'source_row_key', 'copy-' || n))).*
+            FROM biz.entities e JOIN one ON one.entity_id = e.id, generate_series(1, 120) n
+            RETURNING id)
+        INSERT INTO biz.risks (workspace_id, entity_id, category, title, likelihood, impact, status, countries, ports, factors, lat, lon,
+                               engine_version, fingerprint, first_seen_at, last_seen_at, last_scored_at)
+        SELECT r.workspace_id, made.id, r.category, r.title, r.likelihood, r.impact, r.status, r.countries, r.ports, r.factors, r.lat, r.lon,
+               r.engine_version, made.id::text, r.first_seen_at, r.last_seen_at, r.last_scored_at
+        FROM biz.risks r JOIN one ON one.id = r.id, made""")
+    message, index, _ = propose(client, fake_http, me, "propose_risk_status", {"risk": "Bab el-Mandeb", "status": "acknowledged"})
+    assert decide(client, me, message, index).status_code == 200
+    states = "SELECT status, count(*) AS n FROM biz.risks WHERE category = 'logistics' GROUP BY 1"
+    assert owner_db.execute(states).fetchall() == [{"status": "acknowledged", "n": reach + 120}]

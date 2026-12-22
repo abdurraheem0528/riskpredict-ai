@@ -69,7 +69,7 @@ class Schedule:
             raise ScheduleError("weekday", "Choose a day of the week.")
         if self.cadence == "monthly" and not _whole(self.month_day, 1, 31):
             raise ScheduleError("month_day", "Choose a day of the month, from 1 to 31.")
-        if self.cadence == "once" and day is None:
+        if self.cadence == "once" and not isinstance(day, dt.date):
             raise ScheduleError("date", "Choose a date.")
         # Only what this cadence uses is kept, so two equal schedules compare as equal.
         for name, value in (("time", at), ("weekday", self.weekday if self.cadence == "weekly" else None),
