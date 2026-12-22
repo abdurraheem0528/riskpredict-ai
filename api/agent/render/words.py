@@ -109,6 +109,15 @@ def takeaway(snap: dict) -> str:
     return f"{number(n)} of {totals['risks']:,} open risks are {word}, led by {top}"
 
 
+def because(snap: dict) -> str:
+    """The sentence after the takeaway: why the highest risk matters, or why there is none."""
+    if snap["totals"]["risks"]:
+        return snap["risks"][0]["why"] or snap["risks"][0]["what"]
+    if snap["supplier_totals"]["suppliers"]:
+        return "No public report matches your suppliers, places or routes today."
+    return "Add your suppliers, and RiskPredict will show which risks reach them."
+
+
 def figures(snap: dict) -> list[Figure]:
     """The four numbers: open risks, the highest score, suppliers reached, and the spend with them."""
     totals, s, moved = snap["totals"], snap["supplier_totals"], snap.get("changes")
@@ -118,7 +127,7 @@ def figures(snap: dict) -> list[Figure]:
     out.append(Figure(score_text(totals["highest"]) if totals["risks"] else "None", "highest score, out of 100", level=totals["level"]))
     if s["suppliers"]:
         sole = f"{plural(s['sole_exposed'], 'is', 'are')} your only source" if s["sole_exposed"] else ""
-        out.append(Figure(f"{s['exposed']:,} of {s['suppliers']:,}", "suppliers reached by a risk", sole))
+        out.append(Figure(f"{s['exposed']:,} of {s['suppliers']:,}", "suppliers exposed", sole))
     else:
         out.append(Figure("None", "suppliers added yet"))
     out.append(_spend(s))
@@ -241,10 +250,12 @@ def supplier_facts(snap: dict) -> list[str]:
     return out
 
 
-def delivery(supplier: dict) -> str:
-    """"23 Dec 2026, $380K"."""
+def delivery_note(supplier: dict, today: str) -> str:
+    """Under a delivery date: "$380K", or "$240K, date passed"."""
+    if not supplier["due"]:
+        return ""
     worth = money(supplier["due_value"], supplier["due_currency"]) if supplier["due_value"] else ""
-    return ", ".join(x for x in (table_day(supplier["due"]), worth) if x)
+    return capital(", ".join(x for x in (worth, "date passed" if supplier["due"] < today else "") if x))
 
 
 def yes_no(value: bool | None) -> str:
@@ -256,9 +267,9 @@ def yes_no(value: bool | None) -> str:
 
 def method(snap: dict) -> list[str]:
     """How a score works, in three sentences for people who have not seen one."""
+    inputs = "spend, importance, whether a supplier is your only source, and deliveries due"
     out = ["A score is how likely a risk is times how much it would hurt, out of 100.",
-           "Likelihood comes from public reports matched to your suppliers, places and routes. Impact comes from what you"
-           " entered: spend, importance, whether a supplier is your only source, and deliveries due."]  # fmt: skip
+           f"Likelihood comes from public reports matched to your suppliers, places and routes. Impact comes from what you entered: {inputs}."]
     if any(r["steps"] for r in snap.get("risks", [])):
         out.append("Suggested steps are worded by AI from those facts and never change a score."
                    if any(r["ai_worded"] for r in snap["risks"]) else "Suggested steps come from a standard list for each kind of risk.")  # fmt: skip
@@ -315,6 +326,38 @@ def scenario_takeaway(snap: dict) -> str:
     if len(items) == 1:
         return scenario_line(worst)
     return f"“{cut(worst['name'], 80)}” would hurt the most: the risk index would go from {score_text(worst['index'][0])} to {score_text(worst['index'][1])}"
+
+
+def then_now(pair) -> str:
+    """"26 → 52", or the one number when it does not move."""
+    before, after = score_text(pair[0]), score_text(pair[1])
+    return after if before == after else f"{before} → {after}"
+
+
+# --- compliance ----------------------------------------------------------------------------------------------------
+
+COMPLIANCE_NOTE = ("The compliance index is the average over the regulations you track: compliant counts 100, in review 75, at risk 50"
+                   " and not compliant 15.")  # fmt: skip
+
+
+def compliance_takeaway(snap: dict) -> str:
+    c = snap["compliance"]
+    if not c["regulations"]:
+        return "No regulations are tracked yet"
+    n, gaps = len(c["regulations"]), len(c["gaps"])
+    if not gaps:
+        return "The one regulation you track is compliant" if n == 1 else f"All {n:,} regulations you track are compliant"
+    worst = next((g for g in c["gaps"] if g["gap"] in ("critical", "high")), None)
+    tail = f", and one is rated {worst['gap']}: {cut(worst['code'], 60)}" if worst and gaps > 1 else (
+        f", rated {worst['gap']}: {cut(worst['code'], 60)}" if worst else "")  # fmt: skip
+    return f"{number(gaps)} of {plural(n, 'regulation')} {'has' if gaps == 1 else 'have'} an open gap{tail}"
+
+
+def compliance_figures(snap: dict) -> list[Figure]:
+    c = snap["compliance"]
+    index = "None" if c["index"] is None else str(c["index"])
+    return [Figure(index, "compliance index", "out of 100" if c["regulations"] else ""), Figure(f"{len(c['regulations']):,}", "regulations tracked"),
+            Figure(f"{len(c['gaps']):,}", "open gaps"), Figure(f"{c['open_tasks']:,}", "open tasks", f"{c['late_tasks']:,} late")]  # fmt: skip
 
 
 def kind_name(snap: dict) -> str:

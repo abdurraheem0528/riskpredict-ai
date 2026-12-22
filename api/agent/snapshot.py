@@ -314,6 +314,8 @@ REGULATION_STATUS = {"compliant": "Compliant", "review": "In review", "at_risk":
 # The compliance index of the app (api/routes/compliance.py STATUS_WEIGHTS; a test checks they agree).
 STATUS_WEIGHTS = {"compliant": 100, "review": 75, "at_risk": 50, "non_compliant": 15}
 _SEVERITY = {"critical": 0, "high": 1, "medium": 2, "low": 3}
+# An open gap nobody rated, as the Compliance screen shows it (compliance-model.ts normalizeSeverity).
+_UNRATED = {"non_compliant": "critical", "at_risk": "high", "review": "medium"}
 
 
 def _compliance(conn, workspace_id: UUID, today: date) -> dict:
@@ -326,15 +328,15 @@ def _compliance(conn, workspace_id: UUID, today: date) -> dict:
     ).fetchall()  # fmt: skip
     regulations = [
         {"code": r["code"], "title": r["title"], "jurisdiction": r["jurisdiction"], "category": naming.humanise(r["category"]),
-         "status": REGULATION_STATUS[r["status"]], "gap": r["gap_severity"] if r["status"] != "compliant" else None,
+         "status": REGULATION_STATUS[r["status"]], "gap": (r["gap_severity"] or _UNRATED[r["status"]]) if r["status"] != "compliant" else None,
          "open": r["status"] != "compliant", "notes": " ".join((r["notes"] or "").split()) or None,
          "effective": r["effective_date"].isoformat() if r["effective_date"] else None, "updated": _day(r["updated_at"])}
         for r in regs
     ]  # fmt: skip
     shown = [
         {"title": t["title"], "regulation": t["code"], "who": t["assignee_name"], "priority": names.LEVEL_NAMES[t["priority"]],
-         "status": TASK_STATUS[t["status"]], "due": t["due_date"].isoformat() if t["due_date"] else None,
-         "done": t["status"] == "complete",
+         "status": "Blocked" if _blocked(t) else TASK_STATUS[t["status"]],
+         "due": t["due_date"].isoformat() if t["due_date"] else None, "done": t["status"] == "complete",
          "late": bool(t["due_date"] and t["due_date"] < today and t["status"] != "complete")}
         for t in tasks
     ]  # fmt: skip
@@ -344,6 +346,11 @@ def _compliance(conn, workspace_id: UUID, today: date) -> dict:
         "regulations": regulations, "gaps": gaps, "tasks": shown,
         "open_tasks": sum(1 for t in shown if not t["done"]), "late_tasks": sum(1 for t in shown if t["late"]),
     }  # fmt: skip
+
+
+def _blocked(task: dict) -> bool:
+    """As the Compliance screen reads it: the status, or a description that starts with "[blocked]"."""
+    return task["status"] == "blocked" or (task["status"] != "complete" and (task["description"] or "").lower().startswith("[blocked]"))
 
 
 # --- scenarios ----------------------------------------------------------------------------------------------
@@ -362,7 +369,9 @@ def _scenarios(conn, ws: dict, tz) -> dict:
     known = {str(e["id"]): e["name"] for e in conn.execute(
         "SELECT id, name FROM biz.entities WHERE workspace_id = %s AND id = ANY(%s::uuid[])", (ws["id"], sorted(ids)),
     ).fetchall()} if ids else {}  # fmt: skip
-    return {"total": int(total), "items": [_scenario(r, known, ws["base_currency"], tz) for r in rows]}
+    items = [_scenario(r, known, ws["base_currency"], tz) for r in rows]
+    items.sort(key=lambda s: (s["index"][0] or 0) - (s["index"][1] or 0))  # the one that hurts most first
+    return {"total": int(total), "items": items}
 
 
 def _scenario(row: dict, known: dict[str, str], base_currency: str | None, tz) -> dict:

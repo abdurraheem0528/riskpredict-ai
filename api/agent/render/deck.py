@@ -97,13 +97,7 @@ def _cover(on, snap: dict) -> None:
 def _stand(on, snap: dict) -> None:
     y = _page(on, snap, words.takeaway(snap))
     totals = snap["totals"]
-    if totals["risks"]:
-        top = snap["risks"][0]
-        about = [par(fit(top["why"] or top["what"], 760, 16, rows=3), 16, colour=INK)]
-    elif snap["supplier_totals"]["suppliers"]:
-        about = [par("No public report matches your suppliers, places or routes today.", 16)]
-    else:
-        about = [par("Add your suppliers, and RiskPredict will show which risks reach them.", 16)]
+    about = [par(fit(words.because(snap), 760, 16, rows=3), 16)]
     tall = height(about, 760)
     on.text(M, y, 760, tall, about)
     y = max(y + tall + 40, 212)
@@ -274,8 +268,8 @@ def _suppliers(on, snap: dict) -> None:
         on.text(M, y, 560, 18, [par(what, 12, weight="semibold")])
         on.bars(M, y + 26, 560, tall, bars, money_format(spend["currency"]), "Yearly spend", f"Bar chart. {what}")
         if mixed:
-            key = (Run("■" + SP, colour=INK), Run("Reached by an open risk" + SP * 5, colour=GREY), Run("■" + SP, colour=QUIET),
-                   Run("Not reached", colour=GREY))  # fmt: skip
+            key = (Run("■" + SP, colour=INK), Run("Exposed to an open risk" + SP * 5, colour=GREY), Run("■" + SP, colour=QUIET),
+                   Run("Not exposed", colour=GREY))  # fmt: skip
             on.text(M, y + 26 + tall + 8, 560, 16, [par(key, 11)])
         x, w = M + 600, CW - 600
     else:
