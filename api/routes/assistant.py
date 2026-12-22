@@ -105,10 +105,11 @@ def get_briefing(ctx: WsCtx) -> dict:
 
 
 def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str] | None = None,
-           asked: Asked | None = None, on_step: Callable[[str, str], None] | None = None):  # fmt: skip
+           asked: Asked | None = None, on_step: Callable[[str, str], None] | None = None,
+           turn: Callable[..., Turn] = Turn):  # fmt: skip
     """One turn on the assistant's model (Azure when set up). When that model cannot answer at
     all (nothing shown and nothing done yet), Groq answers instead, if it is set up. ``allowed_tools``,
-    ``asked`` and ``on_step``: see ``Turn``."""
+    ``asked`` and ``on_step``: see ``Turn``. ``turn``: makes the turn (a channel's has tools of its own)."""
     from api.assistant.orientation import is_overview
 
     options = {"allowed_tools": allowed_tools, "asked": asked, "on_step": on_step}
@@ -116,7 +117,7 @@ def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str
     try:
         if provider == groq.GROQ and (history or not is_overview(text)):
             groq.check_day_budget(model, "chat")
-        return Turn(ctx, model, provider=provider, **options).run(history, text)
+        return turn(ctx, model, provider=provider, **options).run(history, text)
     except groq.GroqUnavailable as exc:
         backup = groq.fallback_provider(ctx.settings, provider)
         if backup is None:
@@ -124,7 +125,7 @@ def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str
         log.warning("assistant: %s unavailable (%s); Groq answers", provider, exc)
         try:
             groq.check_day_budget(backup[1], "chat")
-            return Turn(ctx, backup[1], provider=backup[0], **options).run(history, text)
+            return turn(ctx, backup[1], provider=backup[0], **options).run(history, text)
         except groq.GroqUnavailable as exc2:
             # Both reasons are short and safe (never the prompt or a provider's message).
             raise groq.GroqUnavailable(f"{provider}: {exc}; {backup[0]}: {exc2}",
