@@ -2603,6 +2603,8 @@ export interface components {
              */
             id: string;
             title: string;
+            /** @description The app's name for the risk, as the Risks list says it: "Shipping through the Taiwan Strait" */
+            name?: string;
             category: components["schemas"]["RiskCategory"];
             /**
              * @description The name people see

@@ -3728,6 +3728,7 @@ components:
       properties:
         id: {type: string, format: uuid, description: The story's top risk}
         title: {type: string}
+        name: {type: string, description: 'The app''s name for the risk, as the Risks list says it: "Shipping through the Taiwan Strait"'}
         category: {$ref: "#/components/schemas/RiskCategory"}
         category_name: {type: string, examples: ["shipping and logistics"], description: The name people see}
         score: {type: number, minimum: 0, maximum: 100}

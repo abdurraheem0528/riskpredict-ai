@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
+from api.agent import naming
 from api.assistant import names
 from api.core import serialize as ser
 from api.routes import data
@@ -39,6 +40,7 @@ def story_row(row: dict) -> dict:
     return {
         "id": r["id"],
         "title": short(r["title"]),
+        "name": naming.story_name(r),  # what the app calls it, on every screen
         "category": r["category"],
         "category_name": names.category_name(r["category"]),
         "score": r["score"],

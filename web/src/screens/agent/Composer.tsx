@@ -6,7 +6,7 @@ import { KIND_NAME } from '../../assistant/agent-cards';
 import { FILE_TYPES } from './api';
 import { MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
 import { AgentIcon } from './icons';
-import { MenuButton, Popover, useGrow } from './views/kit';
+import { MenuButton, Popover, useGrow, usePhone } from './views/kit';
 import { ABOUT, aKind, KINDS } from './views/words';
 import { canDictate, stopSpeaking, useDictation } from './voice';
 
@@ -66,6 +66,9 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
     talk.edit(chat, { text: [base.current, words].filter(Boolean).join(' ').slice(0, MAX_TEXT) });
   }, [talk, chat]);
   const voice = useDictation(heard);
+  // A phone's box is narrow: a shorter line keeps it to one row.
+  const phone = usePhone();
+  const ask = phone ? 'Ask anything' : 'Ask, or say what you need done';
 
   const over = c.text.trim().length - MAX_TEXT;
   const ready = !!c.text.trim() && over <= 0 && !blocked && !busy;
@@ -123,7 +126,7 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
               { label: 'Schedule a brief', note: 'A new version when you want it', icon: 'calendar', run: () => write(...SCHEDULE) },
             ]}><AgentIcon name="plus" size={20} /><span className="vh">Add</span></MenuButton>
           </div>
-          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : 'Ask, or say what you need done'}
+          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : ask}
             readOnly={blocked} enterKeyHint="send" autoComplete="off" onKeyDown={onKey} onPaste={onPaste}
             onChange={(e) => { base.current = e.target.value; talk.edit(chat, { text: e.target.value }); voice.clear(); }} />
           {canDictate() && !blocked && (

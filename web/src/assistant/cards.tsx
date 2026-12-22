@@ -1,10 +1,11 @@
 // The assistant's cards, drawn from the card data only: the server builds them from the
 // engine's results, and nothing here reads a number out of the reply's text.
+import { createContext, useContext } from 'react';
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
-import { KINDS, ago, fmtInt, levelOf, listWords, plural, scoreText, type EntityKind } from '../lib/format';
+import { KINDS, ago, fmtInt, levelOf, listWords, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
 import { ChangesCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard } from './agent-cards';
 import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
@@ -35,15 +36,23 @@ export function reachText(s: Pick<Story, 'entity' | 'entity_count'>): string {
   return more > 0 ? `${s.entity.name} and ${fmtInt(more)} more` : s.entity.name;
 }
 
-const placeOf = (s: Story) => s.place ?? s.title;
+/**
+ * In the Agent a risk is called what the Risks list calls it ("Shipping through the Taiwan Strait"): two risks in
+ * one country would otherwise both read "China". The map panel names the place, as its design board does.
+ */
+export const AppNames = createContext(false);
+/** The app's name for a risk. A card stored before the server sent one builds it here. */
+const appName = (s: Story) => s.name ?? placePhrase(s.category, s.where, { fallback: s.title });
 
 /** One story as a row: ring, place, what it reaches, chevron. Opens the risk. */
 export function StoryRow({ s }: { s: Story }) {
+  const app = useContext(AppNames);
+  const name = app ? appName(s) : s.place ?? s.title;
   return (
-    <Link to={`/risks/${s.id}`} className="arow" aria-label={`${placeOf(s)}, score ${scoreText(s.score)}, ${LEVEL_NAME[s.level]}. Reaches ${reachText(s)}.`}>
+    <Link to={`/risks/${s.id}`} className="arow" aria-label={`${name}, score ${scoreText(s.score)}, ${LEVEL_NAME[s.level]}. Reaches ${reachText(s)}.`}>
       <ScoreRing score={s.score} level={s.level} />
       <span className="at">
-        <span className="ap">{placeOf(s)}</span>
+        <span className="ap">{name}</span>
         <span className="ar">{reachText(s)}</span>
       </span>
       <Icon name="chev" size={16} stroke={2} className="ach" />
@@ -103,6 +112,7 @@ function ReportRow({ title, meta, url }: { title: string; meta: string; url: str
 
 function RiskView({ c }: { c: RiskCard }) {
   const r = c.risk;
+  const app = useContext(AppNames);
   const spend = spendOf(r.entity.annual_spend);
   const annual = spend != null && r.entity.spend_currency ? `, ${money(spend, r.entity.spend_currency)} a year` : '';
   const steps = (r.advice ?? '').split('\n').map((t) => t.trim()).filter(Boolean).slice(0, 3);
@@ -110,7 +120,7 @@ function RiskView({ c }: { c: RiskCard }) {
     <article className="acard aanswer" aria-label="Risk answer">
       <Link to={`/risks/${r.id}`} className="arow">
         <ScoreRing score={r.score} level={r.level} size={38} />
-        <span className="at"><span className="ap">{r.title}</span>
+        <span className="at"><span className="ap">{app ? appName(r) : r.title}</span>
           <span className="ar">{LEVEL_NAME[r.level]} · {r.entity.name}{annual}</span>
         </span>
         <Icon name="chev" size={14} className="ach" />
