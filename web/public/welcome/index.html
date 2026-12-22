@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RiskPredict: supply chain risk for small and mid-size companies</title>
+<meta name="description" content="Bring your supplier list. RiskPredict checks 20 public sources every 30 minutes and tells you which storms, port closures, sanctions and price moves touch your orders.">
+<meta name="theme-color" content="#0A1922">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/welcome/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/welcome/welcome.css">
+<script src="/welcome/welcome.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="notice">
+  <p>RiskPredict is free to start. No card and no sales call. <a href="/sign-up">Create your workspace</a></p>
+</div>
+
+<header class="top" id="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/welcome/" aria-label="RiskPredict home">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="currentColor"/><g transform="translate(4 4)" fill="none" stroke="#0A1922" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="1.75" fill="#0A1922" stroke="none"/><path d="M8.1 15.9a5.5 5.5 0 0 1 0-7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.3 18.7a9.5 9.5 0 0 1 0-13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"/></g></svg>
+      <span>RiskPredict</span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Page sections">
+      <a href="#how">How it works</a>
+      <a href="#watch">What we watch</a>
+      <a href="#who">Who it's for</a>
+      <a href="#faq">Questions</a>
+      <a class="nav-signin" href="/sign-in">Sign in</a>
+    </nav>
+    <div class="top-actions">
+      <a class="btn btn-quiet" href="/sign-in">Sign in</a>
+      <a class="btn btn-solid" href="/sign-up">Start free</a>
+      <button class="menu" type="button" aria-expanded="false" aria-controls="nav"><span class="sr">Menu</span><span class="menu-bars" aria-hidden="true"></span></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+  <!-- Hero: headline left, the looping story panel right -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1>Supply chain risk, sized for companies that run on a spreadsheet.</h1>
+        <p class="lede">Bring your supplier list from a sheet, a file or your accounting tool. RiskPredict checks 20 public sources every 30 minutes and tells you which storms, port closures, sanctions and price moves touch your orders.</p>
+        <div class="hero-actions">
+          <a class="btn btn-solid btn-lg" href="/sign-up">Start free</a>
+          <a class="btn btn-line btn-lg" href="#how"><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.25" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6.5 5.2v5.6L11 8z" fill="currentColor"/></svg>See how it works</a>
+        </div>
+      </div>
+
+      <figure class="story" aria-labelledby="story-cap">
+        <figcaption id="story-cap" class="sr">An example: a typhoon heads for the port of Kaohsiung. RiskPredict knows your only circuit board supplier ships from there, and shows it as a high risk with a score of 64.</figcaption>
+        <svg class="chart" viewBox="0 0 560 520" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+          <g class="chart-grid">
+            <path d="M0 70H560M0 150H560M0 230H560M0 310H560M0 390H560M0 470H560"/>
+            <path d="M70 0V520M170 0V520M270 0V520M370 0V520M470 0V520"/>
+          </g>
+          <path class="coast" d="M0 0H150C138 40 172 80 152 122C132 164 184 196 172 244C160 292 118 322 140 372C162 422 120 472 132 520H0Z"/>
+          <path class="isle" d="M458 26c20 8 30 40 26 74-4 34-22 64-40 76-14 8-24 0-24-18 0-30 8-62 16-92 6-24 12-44 22-40z"/>
+          <g class="routes">
+            <path d="M428 160C470 196 520 208 560 212"/>
+            <path d="M428 160C404 260 366 400 336 520"/>
+            <path d="M428 160C330 250 200 330 0 420"/>
+          </g>
+          <g class="storm">
+            <circle r="40" class="storm-halo"/>
+            <path class="storm-arms" d="M0-26c19 0 30 16 26 30M0 26c-19 0-30-16-26-30M-26 0c0-19 14-28 26-26M26 0c0 19-14 28-26 26"/>
+            <circle r="5"/>
+          </g>
+          <g class="port" transform="translate(428 160)">
+            <circle r="26" class="ring"/>
+            <circle r="26" class="ring ring-2"/>
+            <circle r="7" class="pin"/>
+            <text x="-16" y="5" text-anchor="end" class="port-name">Kaohsiung</text>
+          </g>
+          <g class="others">
+            <circle cx="80" cy="470" r="4"/><circle cx="250" cy="455" r="4"/><circle cx="520" cy="330" r="4"/><circle cx="210" cy="380" r="4"/>
+          </g>
+        </svg>
+
+        <div class="story-lines" aria-hidden="true">
+          <p class="line l1"><span class="typed" data-text="A typhoon is heading for Kaohsiung."></span></p>
+          <p class="line l2"><span class="swap"><span class="old typed" data-text="You'd have to know"></span><span class="new typed" data-text="RiskPredict already knows"></span></span> <span class="typed rest" data-text="your circuit boards ship from there."></span><span class="caret"></span></p>
+        </div>
+
+        <div class="risk-card" aria-hidden="true">
+          <div class="rc-head">
+            <span class="sev sev-high">High</span>
+            <span class="rc-score">64</span>
+          </div>
+          <p class="rc-name">Tainan Board Works</p>
+          <p class="rc-sub">Your only supplier of main circuit boards</p>
+          <dl class="rc-facts">
+            <div><dt>Ships through</dt><dd>Kaohsiung</dd></div>
+            <div><dt>Next delivery</dt><dd>In 9 days</dd></div>
+            <div><dt>Score</dt><dd>80% likely × 80% impact</dd></div>
+          </dl>
+          <p class="rc-note">Ask Tainan whether the next order can leave from Taipei instead.</p>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <!-- Source marquee -->
+  <section class="sources" aria-labelledby="sources-h">
+    <div class="wrap">
+      <h2 id="sources-h" class="sources-h">Watching 20 public sources for you</h2>
+    </div>
+    <div class="marquee" data-marquee>
+      <ul class="marquee-track">
+        <li>GDACS disaster alerts</li>
+        <li>USGS earthquakes</li>
+        <li>NASA EONET</li>
+        <li>IMF PortWatch</li>
+        <li>OFAC sanctions lists</li>
+        <li>CISA exploited flaws</li>
+        <li>NIST vulnerability database</li>
+        <li>OSV</li>
+        <li>FIRST EPSS</li>
+        <li>AlienVault OTX</li>
+        <li>UN Comtrade</li>
+        <li>FRED</li>
+        <li>EIA energy prices</li>
+        <li>World Bank</li>
+        <li>GDELT</li>
+        <li>ECB exchange rates</li>
+        <li>Tiingo markets</li>
+        <li>NewsData.io</li>
+        <li>Currents news</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Proof: the problem, told as three things that happen -->
+  <section class="block" aria-labelledby="proof-h">
+    <div class="wrap">
+      <div class="pair-row">
+        <h2 id="proof-h" class="pair">Large companies pay for this kind of watch. <span>Smaller ones find out when the delivery is late.</span></h2>
+      </div>
+      <div class="cards3">
+        <article class="pic-card">
+          <div class="pic">
+            <svg viewBox="0 0 400 260" aria-hidden="true" class="ill ill-port">
+              <path class="i-sea" d="M0 190c40-10 80 10 120 0s80-10 120 0 80 10 120 0 40-6 40-6V260H0z"/>
+              <rect class="i-crane" x="70" y="70" width="10" height="120"/><path class="i-crane" d="M60 70h110v8H60zM150 78v40"/>
+              <g class="i-boxes"><rect x="190" y="140" width="46" height="24"/><rect x="238" y="140" width="46" height="24"/><rect x="214" y="114" width="46" height="24"/><rect x="286" y="140" width="46" height="24"/></g>
+              <path class="i-hull" d="M176 166h176l-18 26H192z"/>
+              <path class="i-bar" d="M40 210h320"/>
+              <circle class="i-stop" cx="330" cy="70" r="26"/><path class="i-stop-x" d="M318 70h24"/>
+            </svg>
+          </div>
+          <h3>A port closes for a storm</h3>
+          <p>You see which of your suppliers ship through it, and which open orders are on the way.</p>
+        </article>
+        <article class="pic-card">
+          <div class="pic">
+            <svg viewBox="0 0 400 260" aria-hidden="true" class="ill ill-list">
+              <rect class="i-sheet" x="120" y="34" width="160" height="200" rx="6"/>
+              <path class="i-lines" d="M144 72h112M144 98h112M144 124h80M144 150h112M144 176h96M144 202h112"/>
+              <path class="i-hit" d="M136 120h132v12H136z"/>
+              <circle class="i-lens" cx="262" cy="130" r="40"/><path class="i-lens-h" d="M290 158l40 40"/>
+            </svg>
+          </div>
+          <h3>A supplier appears on a sanctions list</h3>
+          <p>We compare new listings with the names in your list, so a match reaches you before the payment does.</p>
+        </article>
+        <article class="pic-card">
+          <div class="pic">
+            <svg viewBox="0 0 400 260" aria-hidden="true" class="ill ill-flaw">
+              <rect class="i-win" x="90" y="50" width="220" height="150" rx="8"/>
+              <path class="i-win-bar" d="M90 76h220"/>
+              <circle class="i-dot" cx="106" cy="63" r="4"/><circle class="i-dot" cx="120" cy="63" r="4"/>
+              <path class="i-code" d="M114 104h70M114 124h110M114 144h56M114 164h90"/>
+              <path class="i-crack" d="M228 96l-14 30 22 8-18 40"/>
+              <circle class="i-alert" cx="300" cy="60" r="20"/><path class="i-alert-mark" d="M300 50v12M300 68v1"/>
+            </svg>
+          </div>
+          <h3>A flaw is found in software you rely on</h3>
+          <p>Name the tools your business runs on, and we tell you when a known flaw in one of them starts being used in attacks.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Numbers on a light band -->
+  <section class="block light" aria-labelledby="nums-h">
+    <div class="wrap">
+      <div class="nums-head">
+        <div>
+          <h2 id="nums-h" class="pair pair-light">The same early warning, without a risk team. <span>RiskPredict does the reading and the matching. You decide what to do.</span></h2>
+        </div>
+        <a class="btn btn-ink" href="/sign-up">Start free</a>
+      </div>
+      <ul class="nums">
+        <li><span class="num" data-count="20">20</span><span class="num-label">public sources checked</span></li>
+        <li><span class="num" data-count="30">30</span><span class="num-label">minutes between checks</span></li>
+        <li><span class="num" data-count="15">15</span><span class="num-label">seconds for a new risk to reach your dashboard</span></li>
+        <li><span class="num">$0</span><span class="num-label">to start, with no card</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- How it works: three steps, alternating sides -->
+  <section class="block" id="how" aria-labelledby="how-h">
+    <div class="wrap">
+      <div class="pair-row">
+        <h2 id="how-h" class="pair">How it works <span>Three steps, and the first one takes a few minutes.</span></h2>
+      </div>
+
+      <div class="split">
+        <div class="split-copy">
+          <p class="step">Step 1</p>
+          <h3>Bring the supplier list you already keep</h3>
+          <p>Pick a Google Sheet, upload a CSV or Excel file, or connect QuickBooks, Xero, Zoho, Excel on OneDrive or Airtable. You can also drop in invoices and purchase orders, and RiskPredict reads the suppliers off them.</p>
+          <p>You tell us which column holds what once. After that, changes in your sheet show up on their own.</p>
+          <a class="btn btn-solid" href="/sign-up">Connect your list</a>
+        </div>
+        <div class="frame">
+          <div class="mock mock-sources">
+            <p class="mock-title">Add your suppliers</p>
+            <ul class="src-list">
+              <li class="is-on"><span>Google Sheets</span><span class="chip chip-ok">Reading 48 rows</span></li>
+              <li><span>Upload a file</span><span class="chip">CSV, Excel, invoices</span></li>
+              <li><span>QuickBooks</span><span class="chip">Suppliers, bills, orders</span></li>
+              <li><span>Xero</span><span class="chip">Suppliers, bills, orders</span></li>
+              <li><span>Zoho Books</span><span class="chip">Suppliers, bills, orders</span></li>
+              <li><span>Excel on OneDrive</span><span class="chip">Workbooks</span></li>
+              <li><span>Airtable</span><span class="chip">Bases and tables</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="split split-flip">
+        <div class="split-copy">
+          <p class="step">Step 2</p>
+          <h3>We match the world's news to your names and places</h3>
+          <p>Every 30 minutes RiskPredict reads disaster alerts, port activity, sanctions lists, security advisories, prices and the news. It keeps only what touches a supplier, a site or a route of yours.</p>
+          <p>Most of what happens in the world has nothing to do with you. You never see that part.</p>
+        </div>
+        <div class="frame">
+          <div class="mock mock-match">
+            <p class="mock-title">Matched in the last check</p>
+            <ul class="match-list">
+              <li><span class="ev">Typhoon warning for Kaohsiung</span><span class="to">Tainan Board Works</span></li>
+              <li><span class="ev">Earthquake near Adana</span><span class="to">Mersin Cotton Mills</span></li>
+              <li><span class="ev">Euro down 2% against the dollar</span><span class="to">3 suppliers paid in euros</span></li>
+              <li class="no"><span class="ev">New sanctions listing</span><span class="to">No match in your list</span></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="split-copy">
+          <p class="step">Step 3</p>
+          <h3>You get a short list, ranked, in plain words</h3>
+          <p>Each risk gets a score from 0 to 100: how likely it is to hit you, times how much it would hurt. The brief puts the few that matter at the top.</p>
+          <p>Ask the assistant why something ranks where it does, or what to do about it, and it answers from your own data.</p>
+          <a class="btn btn-solid" href="/sign-up">See your first brief</a>
+        </div>
+        <div class="frame">
+          <div class="mock mock-brief">
+            <p class="mock-title">This week's risks</p>
+            <ol class="rank">
+              <li><span class="r-name">Tainan Board Works</span><span class="r-bar"><i class="b-high" style="--w:64%"></i></span><span class="r-num">64</span></li>
+              <li><span class="r-name">Mersin Cotton Mills</span><span class="r-bar"><i class="b-med" style="--w:41%"></i></span><span class="r-num">41</span></li>
+              <li><span class="r-name">Northgate Packaging</span><span class="r-bar"><i class="b-low" style="--w:22%"></i></span><span class="r-num">22</span></li>
+            </ol>
+            <div class="ask">
+              <p class="q">Why is Tainan first?</p>
+              <p class="a">It's your only board supplier, its port is closing for the storm, and your next delivery is due in 9 days.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Who it's for: three roles, one highlighted -->
+  <section class="block" id="who" aria-labelledby="who-h">
+    <div class="wrap">
+      <div class="pair-row">
+        <h2 id="who-h" class="pair">Made for small teams where one person wears three hats. <span>Each of them gets the part they care about.</span></h2>
+      </div>
+      <div class="roles" data-roles>
+        <article class="role" tabindex="0">
+          <svg class="role-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M12 52V24l20-12 20 12v28"/><path d="M24 52V36h16v16"/><path d="M8 52h48"/></svg>
+          <div><h3>Owners and founders</h3>
+            <p>Read one short brief a week and know which three things could stop you shipping, without following the news yourself.</p></div>
+        </article>
+        <article class="role is-active" tabindex="0">
+          <svg class="role-icon" viewBox="0 0 64 64" aria-hidden="true"><rect x="10" y="22" width="30" height="22"/><path d="M40 30h8l8 8v6H40"/><circle cx="20" cy="48" r="4"/><circle cx="48" cy="48" r="4"/></svg>
+          <div><h3>Operations and purchasing</h3>
+            <p>See which orders sit behind a closed port or a new sanction, while there's still time to reroute or order from someone else.</p></div>
+        </article>
+        <article class="role" tabindex="0">
+          <svg class="role-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M10 50l14-16 10 8 20-22"/><path d="M42 20h12v12"/><path d="M10 56h44"/></svg>
+          <div><h3>Finance</h3>
+            <p>Watch currency swings and price jumps against what you actually buy, and in the currency you pay each supplier in.</p></div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Industries: vertical tabs with a picture panel -->
+  <section class="block" aria-labelledby="ind-h">
+    <div class="wrap">
+      <div class="pair-row">
+        <h2 id="ind-h" class="pair">What we watch depends on what you make. <span>A few examples from the kinds of companies we built this for.</span></h2>
+      </div>
+      <div class="tabs" data-tabs>
+        <div class="tab-list" role="tablist" aria-label="Industries">
+          <button role="tab" id="tab-el" aria-controls="pan-el" aria-selected="true">Electronics</button>
+          <button role="tab" id="tab-fd" aria-controls="pan-fd" aria-selected="false" tabindex="-1">Food and drink</button>
+          <button role="tab" id="tab-ap" aria-controls="pan-ap" aria-selected="false" tabindex="-1">Clothing and textiles</button>
+          <button role="tab" id="tab-hm" aria-controls="pan-hm" aria-selected="false" tabindex="-1">Furniture and home goods</button>
+        </div>
+        <div class="tab-panels">
+          <div role="tabpanel" id="pan-el" aria-labelledby="tab-el" class="panel">
+            <svg class="panel-art" viewBox="0 0 480 300" aria-hidden="true"><rect class="pa-board" x="90" y="50" width="300" height="200" rx="10"/><rect class="pa-chip" x="200" y="110" width="80" height="80" rx="4"/><path class="pa-trace" d="M90 90h60v40h50M390 120h-60v30h-50M280 170h70v50h40M200 170h-60v60h-50M240 50v60M240 190v60"/><circle class="pa-hot" cx="350" cy="220" r="10"/></svg>
+            <ul class="panel-list">
+              <li>Storms and port activity along the routes your parts travel</li>
+              <li>Export controls and sanctions on the companies you buy from</li>
+              <li>Known flaws in the firmware and software your products use</li>
+            </ul>
+          </div>
+          <div role="tabpanel" id="pan-fd" aria-labelledby="tab-fd" class="panel" hidden>
+            <svg class="panel-art" viewBox="0 0 480 300" aria-hidden="true"><path class="pa-field" d="M40 250c60-40 140-60 200-60s140 20 200 60"/><path class="pa-row" d="M80 250c40-24 100-38 160-38s120 14 160 38M130 250c30-14 70-22 110-22s80 8 110 22"/><circle class="pa-sun" cx="360" cy="90" r="34"/><path class="pa-rain" d="M152 82v22M178 86v22M204 82v22M230 86v22"/><path class="pa-cloud" d="M130 70c0-18 18-28 34-22 8-14 34-16 44 0 18-4 32 8 30 22z"/></svg>
+            <ul class="panel-list">
+              <li>Floods, drought and wildfires near the farms and plants you rely on</li>
+              <li>Energy and fuel prices that move your cost of cold storage and transport</li>
+              <li>Trade data that shows when an exporting country starts shipping less</li>
+            </ul>
+          </div>
+          <div role="tabpanel" id="pan-ap" aria-labelledby="tab-ap" class="panel" hidden>
+            <svg class="panel-art" viewBox="0 0 480 300" aria-hidden="true"><path class="pa-thread" d="M80 220C140 80 200 260 260 120s120 60 140-40"/><circle class="pa-spool" cx="120" cy="90" r="40"/><circle class="pa-spool-in" cx="120" cy="90" r="14"/><path class="pa-shirt" d="M300 150l40-24 20 12 20-12 40 24-16 26-18-10v74h-52v-74l-18 10z"/></svg>
+            <ul class="panel-list">
+              <li>Earthquakes and floods in the regions where your mills and factories sit</li>
+              <li>Cotton and fibre trade flows, and the currencies you pay suppliers in</li>
+              <li>Sanctions that cover materials from certain regions</li>
+            </ul>
+          </div>
+          <div role="tabpanel" id="pan-hm" aria-labelledby="tab-hm" class="panel" hidden>
+            <svg class="panel-art" viewBox="0 0 480 300" aria-hidden="true"><path class="pa-chair" d="M170 70h70v110h-70zM160 180h90v20h-90zM170 200v60M240 200v60"/><path class="pa-lamp" d="M330 80h60l-14 50h-32zM360 130v110M330 240h60"/><path class="pa-grain" d="M60 260h360"/></svg>
+            <ul class="panel-list">
+              <li>Port slowdowns that hold up bulky shipments for weeks</li>
+              <li>Price moves in timber, metals and energy that change what you pay</li>
+              <li>Currency swings on suppliers paid in euros, yuan or lira</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- What we watch: a slider of risk kinds -->
+  <section class="block" id="watch" aria-labelledby="watch-h">
+    <div class="wrap">
+      <div class="pair-row">
+        <h2 id="watch-h" class="pair">What we watch <span>Six kinds of risk, checked every 30 minutes.</span></h2>
+        <div class="slide-ctrl">
+          <button type="button" class="arrow" data-slide="-1" aria-label="Previous"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4.5L7 10l5.5 5.5"/></svg></button>
+          <button type="button" class="arrow" data-slide="1" aria-label="Next"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4.5L13 10l-5.5 5.5"/></svg></button>
+        </div>
+      </div>
+    </div>
+    <div class="slider" data-slider>
+      <ul class="slides" tabindex="0" aria-label="Kinds of risk">
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 44h48l-6 10H14z"/><path d="M18 44V30h28v14M28 30V18h8v12"/></svg></div>
+          <div class="slide-body"><h3>Ports and shipping</h3><p>Slowdowns and closures at the ports your goods pass through.</p></div>
+        </li>
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 40l10-6 6 10 8-22 8 26 6-12 10 4"/><path d="M8 52h48"/></svg></div>
+          <div class="slide-body"><h3>Storms and earthquakes</h3><p>Disaster alerts near your suppliers' plants and warehouses.</p></div>
+        </li>
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><rect x="16" y="10" width="32" height="44" rx="3"/><path d="M24 22h16M24 30h16M24 38h10"/><path d="M40 40l8 8"/></svg></div>
+          <div class="slide-body"><h3>Sanctions lists</h3><p>New listings checked against every name in your supplier list.</p></div>
+        </li>
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 8l20 8v14c0 12-8 20-20 26-12-6-20-14-20-26V16z"/><path d="M32 24v12M32 42v1"/></svg></div>
+          <div class="slide-body"><h3>Flaws in your software</h3><p>Known security flaws in the tools you run, and whether attackers use them.</p></div>
+        </li>
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="24" cy="32" r="14"/><circle cx="40" cy="32" r="14"/></svg></div>
+          <div class="slide-body"><h3>Currency and prices</h3><p>Exchange rates, energy and commodity prices that change what you pay.</p></div>
+        </li>
+        <li class="slide">
+          <div class="slide-top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 16h44v28H30l-10 10V44H10z"/><path d="M20 26h24M20 34h14"/></svg></div>
+          <div class="slide-body"><h3>Ask the assistant</h3><p>Questions about any risk, answered in plain words from your own data.</p></div>
+        </li>
+      </ul>
+    </div>
+    <div class="wrap">
+      <div class="dots" role="group" aria-label="Slide position" data-dots></div>
+    </div>
+  </section>
+
+  <!-- Questions -->
+  <section class="block" id="faq" aria-labelledby="faq-h">
+    <div class="wrap faq-grid">
+      <h2 id="faq-h" class="pair">Questions <span>If yours isn't here, ask the assistant once you're in.</span></h2>
+      <div class="faq">
+        <details>
+          <summary>Who is RiskPredict for?</summary>
+          <p>Small and mid-size companies that buy from suppliers in other countries and keep track of them in a spreadsheet or an accounting tool. If you have a risk team and a six-figure software budget, the large platforms are built for you. If you don't, this is.</p>
+        </details>
+        <details>
+          <summary>What do I need to start?</summary>
+          <p>A list of your suppliers with their names and where they are. A Google Sheet, a CSV or Excel file, or QuickBooks, Xero, Zoho or Airtable all work. Invoices and purchase orders help too.</p>
+        </details>
+        <details>
+          <summary>Where does the risk information come from?</summary>
+          <p>From 20 public sources, including disaster alerts, earthquake and port activity data, sanctions lists, security advisories, exchange rates, energy and market prices, trade data and the news. They're named in the list near the top of this page.</p>
+        </details>
+        <details>
+          <summary>How is the score worked out?</summary>
+          <p>Each risk is scored from 0 to 100: how likely it is to affect you, times how much it would hurt if it did. 40 and up is medium, 60 and up is high, and 80 and up is critical.</p>
+        </details>
+        <details>
+          <summary>What does it cost?</summary>
+          <p>Nothing to start, and we don't ask for a card.</p>
+        </details>
+        <details>
+          <summary>What happens to my supplier data?</summary>
+          <p>We read only what you choose to share and use it only to find your risks. The <a href="/privacy.html">privacy policy</a> says what we keep, who processes it and how to remove it.</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <!-- Closing call to action -->
+  <section class="closer" aria-labelledby="close-h">
+    <div class="wrap">
+      <h2 id="close-h" class="closer-h">Your suppliers are in the news more often than you think. <span>Find out which stories are about them.</span></h2>
+      <a class="btn btn-solid btn-lg" href="/sign-up">Start free</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-cols">
+      <div class="foot-brand">
+        <a class="brand" href="/welcome/">
+          <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="16" fill="currentColor"/><g transform="translate(4 4)" fill="none" stroke="#0A1922" stroke-width="1.75" stroke-linecap="round"><circle cx="12" cy="12" r="1.75" fill="#0A1922" stroke="none"/><path d="M8.1 15.9a5.5 5.5 0 0 1 0-7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8M5.3 18.7a9.5 9.5 0 0 1 0-13.4M18.7 5.3a9.5 9.5 0 0 1 0 13.4"/></g></svg>
+          <span>RiskPredict</span>
+        </a>
+        <p>Supply chain risk for companies without a risk team.</p>
+      </div>
+      <nav aria-label="Product">
+        <h3>Product</h3>
+        <ul><li><a href="#how">How it works</a></li><li><a href="#watch">What we watch</a></li><li><a href="#faq">Questions</a></li></ul>
+      </nav>
+      <nav aria-label="Account">
+        <h3>Account</h3>
+        <ul><li><a href="/sign-up">Create a workspace</a></li><li><a href="/sign-in">Sign in</a></li></ul>
+      </nav>
+      <nav aria-label="Company">
+        <h3>Company</h3>
+        <ul><li><a href="/privacy.html">Privacy policy</a></li><li><a href="https://github.com/abdurraheem0528/riskpredict-ai">Source code</a></li></ul>
+      </nav>
+    </div>
+    <div class="legal">
+      <p>© 2026 RiskPredict AI</p>
+      <a href="#top">Back to top</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
