@@ -164,7 +164,7 @@ def decide(ctx: Ctx, message_id: UUID, index: int, decision: str, items: list[in
                 if p.status == 403:
                     raise Problem(403, "forbidden", "Your account can look at risks but not change them.") from None
                 raise
-            for item, (state, note) in zip(card.get("items") or [], done or []):
+            for item, (state, note) in zip(card.get("items") or [], done or [], strict=False):
                 item.update(state=state, note=note)
             changed = _record_words(card)
         card["state"] = "done" if decision == "confirm" else "dismissed"
