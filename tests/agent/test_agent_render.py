@@ -17,7 +17,7 @@ from psycopg.types.json import Jsonb
 from test_agent_changes import World
 
 from api.agent import naming, render, snapshot
-from api.agent.render import fonts, words
+from api.agent.render import arabic, fonts, words
 
 NOW = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
 SIZES = ("empty", "one", "sixty")
@@ -219,7 +219,7 @@ def test_pdfs_carry_their_font(company):
                 font = font.get_object()
                 used[font["/BaseFont"]] = "/FontDescriptor" in font and "/FontFile2" in font["/FontDescriptor"].get_object()
         embedded = [name for name, inside in used.items() if inside]
-        assert embedded and all("Inter" in name for name in embedded)
+        assert embedded and all("Inter" in name or "NotoSansArabic" in name for name in embedded)  # Arabic has its own
         # only the readers' own Chinese font may be missing, and Helvetica, which reportlab always declares
         assert all(name in ("/Helvetica", "/STSong-Light") for name in used if name not in embedded), used
 
@@ -296,13 +296,13 @@ def test_filenames_are_readable_and_safe():
 
 
 @pytest.mark.parametrize(("text", "drawn"), [
-    ("Łódź – “Kraków” €", "Łódź – “Kraków” €"), ("ﬁne ①", "fine 1"), ("شركة", "shrka"), ("삼성", "삼성"), ("🚢 Harbour", "Harbour"),
+    ("Łódź – “Kraków” €", "Łódź – “Kraków” €"), ("ﬁne ①", "fine 1"), ("شركة", "شركة"), ("שלום", "shlvm"), ("삼성", "삼성"), ("🚢 Harbour", "Harbour"),
     ("a\u200bb\u00adc\tx\ny", "abc x y"), ("टाटा", "ttaattaa"), ("💥", ""),
 ])  # fmt: skip
 def test_a_letter_outside_the_font_is_never_a_box(text, drawn):
     known = fonts.characters()
     assert fonts.clean(text) == drawn
-    assert all(ord(c) in known or fonts._CJK.match(c) for c in fonts.clean(text))
+    assert all(ord(c) in known or fonts._CJK.match(c) or arabic.PRESENT.match(c) for c in fonts.clean(text))  # Arabic has a font of its own
     assert "<font" in fonts.markup("台積電 TSMC") and fonts.markup("A & <B>") == "A &amp; &lt;B&gt;"
 
 

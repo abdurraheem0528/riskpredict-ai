@@ -17,7 +17,7 @@ from typing import NamedTuple
 
 from api.agent import shape
 from api.agent.render import words
-from api.agent.render.paint import office, par, set_height
+from api.agent.render.paint import office, par, right_to_left, set_height
 from api.agent.render.words import GREY, HAIR, INK, PALE, TINT, level_name
 
 
@@ -405,7 +405,8 @@ def _write(cell, value, kind: str) -> None:
         cell.data_type = "s"  # never a formula, whatever it starts with
         cell.quotePrefix = value[:1] in "=+-@"
     cell.font = _font(underline="single") if url else _font()
-    cell.alignment = Alignment(vertical="center", wrap_text=kind in WRAPS, horizontal="right" if kind in NUMBERS else "left", indent=1)
+    cell.alignment = Alignment(vertical="center", wrap_text=kind in WRAPS, horizontal="right" if kind in NUMBERS else "left", indent=1,
+                               readingOrder=2 if isinstance(value, str) and right_to_left(value) else 0)  # fmt: skip
     if kind in FORMATS:
         cell.number_format = FORMATS[kind]
     if url:

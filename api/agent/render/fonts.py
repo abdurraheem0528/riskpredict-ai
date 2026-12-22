@@ -4,8 +4,10 @@
 (@fontsource-variable/inter 5, SIL Open Font License: fonts/OFL.txt). Regular and SemiBold have figures of
 one width, so columns of numbers line up; Bold is cut for display sizes. They cover Latin, Vietnamese,
 Greek and Cyrillic, and five marks added for these files: ● ■ → ▲ ▼. Office files use Arial instead.
+Two fonts made from Noto Sans Arabic (@fontsource/noto-sans-arabic 5, fonts/OFL-NotoSansArabic.txt) set
+Arabic, Urdu and Persian (``arabic.py``).
 
-A character outside the font never becomes an empty box: Chinese, Japanese and Korean are set in the
+A character outside the fonts never becomes an empty box: Chinese, Japanese and Korean are set in the
 fonts every PDF reader brings for them, another script is spelled in Latin letters, and a symbol with no
 equivalent is left out.
 """
@@ -18,9 +20,13 @@ import unicodedata
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from api.agent.render import arabic
+
 REGULAR, SEMIBOLD, BOLD = "Inter", "Inter-SemiBold", "Inter-Bold"
 _FILES = {REGULAR: "Inter-Regular.ttf", SEMIBOLD: "Inter-SemiBold.ttf", BOLD: "Inter-Bold.ttf"}
 _CJK = re.compile("[\u1100-\u11ff\u2e80-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\U00020000-\U0003ffff]+")
+_OTHER = re.compile(f"({_CJK.pattern}|{arabic.RUN.pattern})")  # what Inter does not set
+_ARABIC = {False: ("NotoSansArabic", "NotoSansArabic-Regular.ttf"), True: ("NotoSansArabic-SemiBold", "NotoSansArabic-SemiBold.ttf")}
 
 
 @functools.lru_cache(maxsize=1)
@@ -47,12 +53,26 @@ def _cjk_font(name: str) -> str:
     return name
 
 
-def markup(text: str) -> str:
+@functools.lru_cache(maxsize=2)
+def _arabic_font(bold: bool) -> tuple[str, frozenset[int]]:
+    """Registers an Arabic font, once, when a text first needs it: its name and the characters it draws."""
+    from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.ttfonts import TTFont
+
+    name, file = _ARABIC[bold]
+    pdfmetrics.registerFont(TTFont(name, str(Path(__file__).parent / "fonts" / file)))
+    pdfmetrics.registerFontFamily(name, normal=name, bold=name, italic=name, boldItalic=name)
+    return name, frozenset(pdfmetrics.getFont(name).face.charToGlyph)
+
+
+def markup(text: str, *, bold: bool = False) -> str:
     """``text`` for a reportlab ``Paragraph``: escaped, and with a font for every character. A run may
-    begin or end with a space, which is kept."""
+    begin or end with a space, which is kept. Arabic comes out joined: ``arabic.paragraph_class`` draws it."""
     out, text = [], drawable(text)
-    for part in re.split(f"({_CJK.pattern})", text):
-        if part and _CJK.fullmatch(part):
+    for part in _OTHER.split(text):
+        if part and arabic.RUN.fullmatch(part):
+            out.append(f'<font name="{_arabic_font(bold)[0]}">{escape(arabic.shape(part))}</font>')
+        elif part and _CJK.fullmatch(part):
             japanese, korean = re.search("[\u3040-\u30ff]", text), re.search("[\u1100-\u11ff\uac00-\ud7ff]", text)
             face = "HeiseiKakuGo-W5" if japanese else "HYGothic-Medium" if korean else "STSong-Light"
             out.append(f'<font name="{_cjk_font(face)}">{escape(part)}</font>')
@@ -65,8 +85,15 @@ def width(text: str, font: str, size: float) -> float:
     from reportlab.pdfbase.pdfmetrics import stringWidth
 
     characters()
-    return sum(size * len(part) if _CJK.fullmatch(part) else stringWidth(part, font, size)
-               for part in re.split(f"({_CJK.pattern})", clean(text)) if part)  # fmt: skip
+    total = 0.0
+    for part in _OTHER.split(clean(text)):
+        if part and _CJK.fullmatch(part):
+            total += size * len(part)
+        elif part and arabic.RUN.fullmatch(part):
+            total += stringWidth(arabic.shape(part), _arabic_font(font != REGULAR)[0], size)
+        elif part:
+            total += stringWidth(part, font, size)
+    return total
 
 
 def clean(text: str) -> str:
@@ -79,7 +106,16 @@ def drawable(text: str) -> str:
     for ch in unicodedata.normalize("NFC", str(text or "")):
         kind = unicodedata.category(ch)
         if kind == "Cf":  # joiners, direction marks, soft hyphens
+            if ch == arabic.NON_JOINER and out and arabic.PRESENT.match(out[-1]):
+                out.append(ch)
             continue
+        if arabic.PRESENT.match(ch):
+            # A name typed in joined forms goes back to plain letters, to be joined and ordered like any other.
+            plain = unicodedata.normalize("NFKC", ch) if ch >= "\ufb50" else ch
+            plain = plain.translate(arabic.AS_WRITTEN)
+            if all(ord(c) in _arabic_font(False)[1] for c in plain):
+                out.append(plain)
+                continue
         if ord(ch) in known or _CJK.match(ch):
             out.append(ch)
         elif kind in ("Zs", "Zl", "Zp", "Cc"):
@@ -99,6 +135,8 @@ def arial(text: str) -> str:
     """The text in letters Helvetica's metrics know (Arial has the same widths): for measuring only."""
     out = []
     for ch in drawable(text):
+        if unicodedata.category(ch) in ("Mn", "Cf"):  # marks and joiners take no width
+            continue
         if not ch.encode("cp1252", "ignore"):
             base = unicodedata.normalize("NFKD", ch)[:1]
             ch = "\u2014" if _CJK.match(ch) else base if base.encode("cp1252", "ignore") else "n"
