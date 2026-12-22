@@ -161,7 +161,8 @@ CHAT_RETENTION_DAYS = 90  # the same interval is in the prune policy on biz.chat
 
 def housekeeping(ctx: Ctx, ws: UUID) -> None:
     """Prune handled webhook rows after 30 days, Google sign-ins never finished after a day,
-    live-update events after 24 hours, and assistant chats not updated for 90 days."""
+    live-update events after 24 hours, assistant chats not updated for 90 days, and files
+    attached in a chat box but never sent after a day."""
     with ctx.db.workspace_tx(ws) as conn:
         events.prune(conn, ws)
         # No WHERE on purpose: chats are private to their user, so this transaction (a workspace,
@@ -173,6 +174,10 @@ def housekeeping(ctx: Ctx, ws: UUID) -> None:
             "DELETE FROM biz.connections WHERE provider = 'google_sheets' AND status = 'pending'"
             " AND created_at < now() - interval '1 day'"
         )
+    with ctx.db.workspace_tx(ws) as conn:
+        # No WHERE, for the same reason: the policy `prune` (093) picks the files. On its own, so a
+        # database that has not had 093 yet still gets the clean-up above.
+        conn.execute("DELETE FROM biz.agent_files")
 
 
 # --- Drive watch channels ---------------------------------------------------------------
