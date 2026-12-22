@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import threading
 import time
@@ -331,6 +332,28 @@ def test_trouble_with_due_tasks_never_breaks_the_page(client, owner_db, me, monk
     monkeypatch.setattr(tasks, "_run_one", boom)
     assert len(tasks_of(client, me)["items"]) == 1
     assert client.get("/v1/agent/home", headers=hdr(me)).status_code == 200
+
+
+def test_no_request_needs_two_connections_at_once(settings, owner_db, fake_http):
+    """The live API has two per instance, shared by its requests. With one, a request that wanted two would never end."""
+    from fastapi.testclient import TestClient
+
+    from api.main import create_app
+
+    app = create_app(dataclasses.replace(settings, db_max_connections=1))
+    app.state.rp.db._pool.timeout = 2  # rather than 20 seconds
+    with TestClient(app, base_url="https://api.example.test") as client:
+        me = sign_up(client)
+        t = make(client, me, report=DAILY)
+        overdue(owner_db, t["id"])
+        assert tasks_of(client, me)["unread"] == 1
+        overdue(owner_db, t["id"], "1 minute")
+        assert client.get("/v1/agent/home", headers=hdr(me)).json()["unread"] == 2
+        at = f"{TASKS}/{t['id']}"
+        assert client.post(f"{at}/run", headers=hdr(me)).json()["document_version"] == 3
+        assert client.patch(at, json={"state": "paused"}, headers=hdr(me)).status_code == 200
+        assert client.post("/v1/agent/results/read", json={}, headers=hdr(me)).status_code == 204
+        assert client.delete(at, headers=hdr(me)).status_code == 204
 
 
 def test_pause_resume_and_change(client, owner_db, me):
