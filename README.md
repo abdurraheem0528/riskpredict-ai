@@ -105,9 +105,9 @@ platform were on, so a GitHub hiccup never stops it silently.
    their evidence, scenarios and alerts. Live updates are rows in `biz.events`, which the
    dashboard polls (`GET /v1/events`) about every 15 s, only while its tab is visible.
 6. **Assistant.** The dashboard's AI chat and opening briefing (`/v1/assistant/*`) explain
-   what the engine found: Groq words the answer from the engine's own results through
+   what the engine found: the model (Azure OpenAI when set up, otherwise Groq) words the answer from the engine's own results through
    read-only tools, and every number it writes is checked in code against that data
-   ([`api/README.md`](api/README.md#the-assistant)). **Privacy: chat text is sent to Groq**,
+   ([`api/README.md`](api/README.md#the-assistant)). **Privacy: chat text is sent to that model**,
    with the workspace's risk data needed to answer it. Chats are private to the user who
    started them and deleted 90 days after their last message.
 7. **The Agent.** The third view, at `/agent` ([`docs/agent.md`](docs/agent.md)): the same assistant, able to do the

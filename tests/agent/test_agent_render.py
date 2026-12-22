@@ -21,7 +21,7 @@ from api.agent.render import arabic, fonts, words
 
 NOW = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
 SIZES = ("empty", "one", "sixty")
-WRITTEN = {"research_report"}  # written from pages the Agent read (test_agent_research.py), not built from the workspace's rows
+WRITTEN = {"research_report", "risk_heatmap", "dashboard", "supplier_email"}  # these have files of their own: test_agent_research.py and test_agent_interactive.py
 EVERY = [(kind, fmt) for kind, info in snapshot.KINDS.items() if kind not in WRITTEN for fmt in info.formats]
 LONG = "Société Générale de Fabrication de Composants Électroniques et Connecteurs Industriels du Sud-Ouest S.A.R.L."
 NAMES = ["Formosa Microcircuits", LONG, "=HYPERLINK(\"http://evil.test\")", "台積電 Taiwan Semiconductor", "شركة الخليج للبوليمر", "Kowalski & Sons <Łódź>",
@@ -290,7 +290,7 @@ def test_filenames_are_readable_and_safe():
     snap = {"kind": "board_deck", "title": "Q1: Board/risk update?", "company": 'Kestrel "Components" & Co.', "date": "2026-12-22"}
     assert render.filename(snap, "pptx") == "Q1 Board risk update - Kestrel Components & Co - 2026-12-22.pptx"
     assert render.filename(snap | {"title": "Résumé des risques"}, "pdf").startswith("Résumé des risques - ")
-    assert set(render.MIME) == set(render.FORMAT_NAMES) == {"pdf", "docx", "pptx", "xlsx", "csv"}
+    assert set(render.MIME) == set(render.FORMAT_NAMES) == {"pdf", "docx", "pptx", "xlsx", "csv", "png"}
     with pytest.raises(ValueError, match="not made as csv"):
         render.render(snap, "csv")
 

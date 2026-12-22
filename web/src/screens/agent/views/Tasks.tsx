@@ -11,6 +11,7 @@ import { documentTo, KIND_NAME, ProposalCard, taskTo } from '../../../assistant/
 import { Said } from '../../../assistant/say';
 import { scoreText } from '../../../lib/format';
 import { Link, navigate, useLocation } from '../../../lib/router';
+import { viewTo } from '../place';
 import { refreshAgent, timeZone, useBoard, useTask, useTaskActions, useTasks, useUpdates, type Board, type Result, type Run, type Task, type TaskDetail, type TaskInput, type Updates } from '../api';
 import { Btn, Choose, Confirm, FormError, IconBtn, Level, LimitScale, Nothing, SkeletonRows, Spin, Sym, Trouble, scrollerOf, usePhone, useWide, type Choice, type SymbolName } from './kit';
 import { TaskSheet, type Start } from './TaskSheet';
@@ -97,7 +98,10 @@ export function TasksView() {
       <header className="ak-head">
         <div><h1>Tasks</h1>{!!items.length && <p>{unread ? `${unread} new ${unread === 1 ? 'result' : 'results'}` : 'Work you have given the Agent'}
           {!!unread && <> <button type="button" className="lnk" onClick={() => act.read.mutate(undefined)}>Mark all read</button></>}</p>}</div>
-        {!!items.length && <Btn pri icon="plus" onClick={() => setSheet({})}>New task</Btn>}
+        <div className="ak-acts">
+          <Btn onClick={() => navigate(viewTo('activity'))}>Activity</Btn>
+          {!!items.length && <Btn pri icon="plus" onClick={() => setSheet({})}>New task</Btn>}
+        </div>
       </header>
       {phone && filters.length > 2 && (
         <div className="tsk-filter"><Choose label="Show" value={filter} options={filters.map((value) => ({ value, label: value }))} onChange={(v: string) => setOnly(v)} /></div>

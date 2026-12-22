@@ -225,6 +225,9 @@ class TurnResult:
     failed: bool = False  # there is no answer and nothing was done
 
 
+BLOCKED = "I can't help with that one. Ask me about your risks, suppliers, tasks or documents instead."
+
+
 def _newest(notes: list[str], chars: int) -> list[str]:
     """The last of ``notes`` (oldest first) that fit in ``chars``."""
     kept: list[str] = []
@@ -527,6 +530,10 @@ class Turn:
             try:
                 msg = self._call(messages, choice)
             except groq.GroqUnavailable as exc:
+                if "content_filter" in str(exc) and not self.cards and not self.did:  # the model's own safety check, not an outage
+                    log_notes.append("content filter")
+                    text = BLOCKED
+                    continue
                 if not self.cards and not self.did and not (self.desk and self.desk.findings):  # nothing to show: the caller answers 503
                     raise
                 log_notes.append(f"groq: {exc}")

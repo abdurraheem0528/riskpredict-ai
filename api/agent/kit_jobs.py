@@ -148,5 +148,7 @@ KIT = Kit(
     ),
     instructions="""
 - Work the person wants done later, again and again, when something happens, or while they are away: give_task, at once, \
-without asking them to confirm. When they want it now and are waiting, just do it yourself.""",
+without asking them to confirm. When they want it now and are waiting, just do it yourself.
+- “Any supplier”, “a supplier's score” or “whenever something goes above 60” is any_risk, which covers every supplier: set it, \
+without asking which one.""",
 )

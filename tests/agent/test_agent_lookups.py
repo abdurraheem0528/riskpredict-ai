@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -26,7 +27,7 @@ def look(client, fake_http, me, tool: str, args: dict | None = None):
 def test_the_teams_tasks_of_both_kinds_with_what_is_late(client, team, fake_http):
     me = team["sana"]
     risk = client.get("/v1/risks", headers=hdr(me), params={"group": "story"}).json()["items"][0]["id"]
-    late = (date.today() - timedelta(days=4)).isoformat()
+    late = (datetime.now(ZoneInfo("Asia/Karachi")).date() - timedelta(days=4)).isoformat()  # the day it is where they ask from
     client.post(f"/v1/risks/{risk}/tasks", headers=hdr(me), json={"title": "Call them", "assignee_name": "Bilal Khan", "due_date": late})
     client.post("/v1/compliance/tasks", headers=hdr(me), json={"title": "File the report"})
     client.post("/v1/compliance/tasks", headers=hdr(me), json={"title": "Old one", "status": "complete", "evidence_note": "filed"})
