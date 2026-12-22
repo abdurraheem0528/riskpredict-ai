@@ -34,8 +34,9 @@ export function ChatSearch({ onClose, onNewChat }: { onClose: () => void; onNewC
   }, []);
   const found = useChatList(workspace.id, { q: asked });
   const chats = (found.data?.pages.flatMap((p) => p.items) ?? []).slice(0, 12);
-  const rows = [...chats.map((c) => ({ key: c.id, label: c.title, hint: ago(c.updated_at), icon: c.pinned ? ('pin' as const) : ('chats' as const), go: () => navigate(chatTo(c.id)) })),
-    ...(q ? [] : [{ key: 'new', label: 'New chat', hint: '', icon: 'compose' as const, go: onNewChat }])];
+  const rows = [...chats.map((c) => ({ key: c.id, label: c.title, said: c.match?.snippet, hint: ago(c.updated_at), icon: c.pinned ? ('pin' as const) : ('chats' as const),
+    go: () => navigate(c.match ? `${chatTo(c.id)}&m=${encodeURIComponent(c.match.message_id)}` : chatTo(c.id)) })),
+    ...(q ? [] : [{ key: 'new', label: 'New chat', said: undefined, hint: '', icon: 'compose' as const, go: onNewChat }])];
   const on = Math.min(at, Math.max(0, rows.length - 1));
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [on]);
   const busy = found.isPending || q !== asked || (found.isFetching && found.isPlaceholderData);
@@ -68,7 +69,7 @@ export function ChatSearch({ onClose, onNewChat }: { onClose: () => void; onNewC
           {rows.map((r, i) => (
             <button key={r.key} id={`chat-found-${i}`} type="button" role="option" aria-selected={i === on} tabIndex={-1} className="mi" onMouseMove={() => i !== on && setAt(i)} onClick={() => pick(i)}>
               <AgentIcon name={r.icon} />
-              <span className="mt"><span><Marked text={r.label} find={q} /></span></span>
+              <span className="mt"><span><Marked text={r.label} find={q} /></span>{r.said && <small><Marked text={r.said} find={q} /></small>}</span>
               {r.hint && <small>{r.hint}</small>}
             </button>
           ))}

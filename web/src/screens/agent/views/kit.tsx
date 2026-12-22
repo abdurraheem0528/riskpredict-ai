@@ -18,6 +18,8 @@ import './kit.css';
 // --- symbols ---------------------------------------------------------------------------------------
 // The Agent's own (screens/agent/icons.tsx), and the few only these screens need, drawn the same way.
 const MORE = {
+  folder: 'M3.8 6.6a1.6 1.6 0 0 1 1.6-1.6h4l2 2.4h7.2a1.6 1.6 0 0 1 1.6 1.6v8.4a1.6 1.6 0 0 1-1.6 1.6H5.4a1.6 1.6 0 0 1-1.6-1.6z',
+  branch: 'M7 4.5v15M7 13.5c0-3.5 10-2.5 10-7v-2M14 7.2l3-2.9 3 2.9',
   reply: 'M9.5 6.5L4.5 11.5l5 5M4.5 11.5H13a6.5 6.5 0 0 1 6.5 6.5v.5',
   back: 'M14.2 6.5L8.7 12l5.5 5.5',
   updown: 'M8 9.8l4-4 4 4M8 14.2l4 4 4-4',

@@ -14,6 +14,7 @@ import {
   documentPath, saveFile, useMemory, useMemoryActions, useTaskActions, useTasks,
   type Change, type DocKind, type Format, type Result, type Task,
 } from '../screens/agent/api';
+import { exportChat } from '../screens/agent/chats';
 import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
 import { MenuButton } from '../screens/agent/views/kit';
 import { decideProposal, refreshAfter, type Message } from './api';
@@ -266,7 +267,8 @@ export function ProposalCard({ c, message, index, onMessage }: {
         <span className="gc-tile"><AgentIcon name={icon} /></span>
         <div className="gc-tx"><h3 className="gc-t">{now.title}</h3>
           {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
-            : now.detail && <p className="gc-detail">{now.detail}</p>}</div>
+            : now.detail && <p className="gc-detail">{now.detail}</p>}
+          {now.state === 'elsewhere' && <p className="gc-s">This is still waiting in the original chat.</p>}</div>
       </div>
       {decide.isError && <Problem>{errorText(decide.error)}</Problem>}
       {open ? (
@@ -290,6 +292,15 @@ export function ProposalCard({ c, message, index, onMessage }: {
 
 export function OpenCard({ c }: { c: S['AssistantOpenCard'] }) {
   const shown = useContext(ShownContext)(c.link.to);
+  const { workspace } = useSession();
+  const [failed, setFailed] = useState<string | null>(null);
+  const file = new URL(c.link.to, window.location.origin).searchParams;
+  const format = file.get('export') as 'pdf' | 'docx' | 'txt' | null;
+  const chat = file.get('chat');
+  if (format && chat) {
+    return <><p className="gc-open"><button type="button" className="gc-btn gc-pri" onClick={() => { setFailed(null); exportChat(workspace.id, chat, format).catch((e) => setFailed(errorText(e))); }}>{c.link.label}<AgentIcon name="download" size={16} stroke={2} /></button></p>
+      {failed && <Problem>{failed}</Problem>}</>;
+  }
   return <p className="gc-open">
     <Link to={c.link.to} className={shown ? 'gc-btn gc-shown' : 'gc-btn gc-pri'}>{shown ? 'Showing on the right' : c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link>
   </p>;

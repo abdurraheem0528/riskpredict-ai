@@ -6,13 +6,14 @@ import type { UseQueryResult } from '@tanstack/react-query';
 import { ApiError, errorText } from '../../api/errors';
 import type { ChatDetail } from '../../assistant/api';
 import { useSession } from '../../app/Session';
-import { navigate } from '../../lib/router';
+import { Link, navigate, useLocation } from '../../lib/router';
 import { useAgentHome } from './api';
 import { Working } from './ChatMotion';
 import { Composer, type ComposerHandle } from './Composer';
 import { useFollowUps, useRun, type Conversations, type Run } from './conversations';
 import { AgentIcon } from './icons';
 import { Answer, Question } from './Message';
+import { chatTo } from './place';
 import { useChatMotion } from './useChatMotion';
 import { Btn } from './views/kit';
 import { stamp } from './views/words';
@@ -112,6 +113,22 @@ export function Chat({ talk, chat, id, thread, onAnswer }: {
   const lost = !!id && !thread.data && thread.isError;
   const blank = !id && !run;
   useKeepPlace(scroll);
+  // A search result leads to the message that holds the words: it is scrolled to and marked for a moment.
+  const found = useLocation().query.get('m');
+  const loaded = !!thread.data;
+  useEffect(() => {
+    if (!found || !id || !loaded) return;
+    const frame = requestAnimationFrame(() => {
+      const el = scroll.current?.querySelector<HTMLElement>(`[data-m="${CSS.escape(found)}"]`);
+      if (el) {
+        el.scrollIntoView({ block: 'center' });
+        el.classList.add('ag-found');
+        setTimeout(() => el.classList.remove('ag-found'), 2400);
+      }
+      navigate(chatTo(id), { replace: true, keepState: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [found, id, loaded]);
   const last = messages.at(-1);
   useEffect(() => { if (last?.role === 'assistant' && talk.arrived === last.id) onAnswer?.(last); }, [last, talk, onAnswer]);
 
@@ -193,11 +210,12 @@ export function Chat({ talk, chat, id, thread, onAnswer }: {
                 : <><p>{errorText(thread.error)}</p><Btn pri onClick={() => void thread.refetch()}>Try again</Btn></>}
             </div>
           )}
+          {!!id && thread.data?.branched_from && <p className="ag-day ag-branched">Branched from <Link to={chatTo(thread.data.branched_from.id)}>{thread.data.branched_from.title}</Link></p>}
           {messages.map((m, i) => {
             return (
               <Fragment key={m.id}>
                 {late(m.created_at) && <p className="ag-day">{stamp(m.created_at)}</p>}
-                {m.role === 'user' ? <Question text={m.text} files={m.files} asked={i === lastAsked && !run} />
+                {m.role === 'user' ? <Question id={m.id} text={m.text} files={m.files} asked={i === lastAsked && !run} />
                   : <Answer m={m} ws={workspace.id} chat={chat} arriving={talk.arrived === m.id} onArrive={motion.arrive} />}
               </Fragment>
             );

@@ -1,5 +1,8 @@
 // The Agent's symbols, drawn like the sidebar's (24 × 24, one 1.7 stroke, round ends; exec/Frame.tsx).
 const paths = {
+  folder: 'M3.8 6.6a1.6 1.6 0 0 1 1.6-1.6h4l2 2.4h7.2a1.6 1.6 0 0 1 1.6 1.6v8.4a1.6 1.6 0 0 1-1.6 1.6H5.4a1.6 1.6 0 0 1-1.6-1.6z',
+  branch: 'M7 4.5v15M7 13.5c0-3.5 10-2.5 10-7v-2M14 7.2l3-2.9 3 2.9',
+  share: 'M12 14.8V4M7.6 8.2L12 3.8l4.4 4.4M5.2 12v7.7h13.6V12',
   compose: 'M11 4.5H6.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V13M17.6 4.9a1.6 1.6 0 0 1 2.3 2.3L12.5 14.6l-3 .9.9-3z',
   tasks: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M8.2 12.3l2.6 2.6 5-5.4',
   documents: 'M9 3.5h6.5L19 7v9.5H9zM15 3.5v4h4M5.5 7.5v13H15',

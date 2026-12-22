@@ -18,7 +18,8 @@ import { useChatActions, useChatList, useThread } from './chats';
 import { useConversations, useNewKey, useOverview } from './conversations';
 import { AgentIcon, type AgentIconName } from './icons';
 import { chatTo, lastPlace, placeOf, rememberPlace, viewTo, type ViewName } from './place';
-import { chatMenu, Sidebar, type ChatAsk, type SidebarOpen } from './Sidebar';
+import { ChatSheet, FolderSheet } from './Organise';
+import { chatMenu, Sidebar, type ChatAsk, type FolderAsk, type SidebarOpen } from './Sidebar';
 import { ShownContext, sideKey, sideOf, sideOfLink, withSide, type Side } from './side';
 import { BESIDE, SidePanel, useMedia } from './SidePanel';
 import { ChannelView, NewChannelDialog } from './views/Channel';
@@ -92,7 +93,7 @@ export function Agent() {
   const [collapsed, setCollapsed] = useState(false);
   const [drawer, setDrawer] = useState(false);
   const [open, setOpen] = useState<SidebarOpen>(null);
-  const [sheet, setSheet] = useState<ChatAsk | { ask: 'search' | 'channel' | 'mfa' } | null>(null);
+  const [sheet, setSheet] = useState<ChatAsk | FolderAsk | { ask: 'search' | 'channel' | 'mfa' } | null>(null);
   const rail = useRef<HTMLElement>(null);
   const back = useRef<HTMLElement | null>(null); // what opened the drawer
 
@@ -133,6 +134,16 @@ export function Agent() {
   const onAnswer = useCallback((m: ChatDetail['messages'][number]) => {
     if (talk.looked.has(m.id)) return;
     talk.looked.add(m.id);
+    // "Branch this and assume …": the branch opens and its question is asked there.
+    const branch = m.cards?.find((c) => c.kind === 'open' && c.ask);
+    if (branch?.kind === 'open' && branch.ask) {
+      const id = new URL(branch.link.to, window.location.origin).searchParams.get('chat');
+      if (id) {
+        navigate(branch.link.to);
+        talk.say(id, branch.ask);
+        return;
+      }
+    }
     if (!window.matchMedia?.(BESIDE).matches || talk.closedSides.has(conversation)) return;
     const next = sideOfCards(m.cards);
     if (next) showSide(next, null);
@@ -196,6 +207,16 @@ export function Agent() {
     if (href === '/agent') setDrawer(false);
     navigate('/agent');
   };
+  const branch = (from: { id: string }) => void actions.branch(from.id).then((c) => navigate(chatTo(c.id)), (e) => toast({ text: errorText(e) }));
+  // The browser tab says how many chats hold something not yet opened.
+  const news = useChatList(ws, { unread: true });
+  const fresh = news.data?.pages.flatMap((p) => p.items).filter((c) => c.id !== chatId).length ?? 0;
+  useEffect(() => {
+    if (!fresh) return;
+    const before = document.title;
+    document.title = `(${fresh}) ${before}`;
+    return () => { document.title = before; };
+  }, [fresh, href]);
   const pin = (chat: ChatInfo) => void actions.pin(chat.id, !chat.pinned).catch((e) => toast({ text: errorText(e) }));
   const remove = async (id: string) => {
     await actions.remove(id);
@@ -227,7 +248,7 @@ export function Agent() {
       <Sidebar ref={rail} place={place} open={open} onOpen={setOpen} drawer={drawer} unseen={unseen} working={working} away={away}
         onNewChat={newChat} onNewChannel={() => setSheet({ ask: 'channel' })} onSearch={search} onLists={() => openDrawer(true)}
         onComeBack={(key) => { talk.comeBack(key); setDrawer(false); navigate('/agent'); }}
-        onMfa={() => { setOpen(null); setSheet({ ask: 'mfa' }); }} onPin={pin} onAsk={setSheet} />
+        onMfa={() => { setOpen(null); setSheet({ ask: 'mfa' }); }} onPin={pin} onAsk={setSheet} onBranch={branch} />
       <div className="hmain" inert={drawer}>
         <header className="htb">
           <div className="tg1">
@@ -241,7 +262,7 @@ export function Agent() {
               <Glyph name="search" size={15} /><span>Search chats</span><kbd>{COMMAND}</kbd>
             </button>
             <button type="button" className="hib srch-ic" aria-label="Search chats" title="Search chats" onClick={search}><Glyph name="search" /></button>
-            {chat && <MenuButton label="Options for this chat" className="hib" items={chatMenu({ ...chat }, { pin: () => pin(chat), ask: setSheet })} />}
+            {chat && <MenuButton label="Options for this chat" className="hib" items={chatMenu({ ...chat }, { pin: () => pin(chat), ask: setSheet, branch: () => branch(chat) })} />}
             <button type="button" className="hib ag-phone" aria-label="Chats" title="Chats" onClick={() => openDrawer(true)}><AgentIcon name="history" size={20} /></button>
             <button type="button" className="hib ag-phone" aria-label="New chat" title="New chat" onClick={newChat}><AgentIcon name="compose" size={20} /></button>
           </div>
@@ -271,6 +292,8 @@ export function Agent() {
     {sheet?.ask === 'channel' && <NewChannelDialog onClose={() => setSheet(null)} />}
     {sheet?.ask === 'mfa' && <MfaDialog onClose={() => setSheet(null)} />}
     {sheet?.ask === 'rename' && <RenameChat chat={sheet.chat} rename={(name) => actions.rename(sheet.chat.id, name)} onClose={() => setSheet(null)} />}
+    {(sheet?.ask === 'move' || sheet?.ask === 'export' || sheet?.ask === 'share') && <ChatSheet sheet={sheet} onClose={() => setSheet(null)} />}
+    {(sheet?.ask === 'folder' || sheet?.ask === 'unfolder') && <FolderSheet sheet={sheet} onClose={() => setSheet(null)} />}
     {sheet?.ask === 'delete' && <Confirm title="Delete this chat?" text={`“${sheet.chat.title}” and the files in it are removed for good. Documents and tasks it made stay.`} action="Delete"
       run={() => remove(sheet.chat.id)} onClose={() => setSheet(null)} />}
   </ShownContext.Provider></AppNames.Provider>;
