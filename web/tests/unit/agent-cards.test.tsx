@@ -8,11 +8,12 @@ import { http, HttpResponse } from 'msw';
 import { makeQueryClient } from '../../src/App';
 import { __resetAuth, refresh } from '../../src/api/auth';
 import { SessionProvider } from '../../src/app/Session';
-import { CardView } from '../../src/assistant/cards';
+import { AppNames, CardView } from '../../src/assistant/cards';
 import { dayWords, taskNow } from '../../src/assistant/agent-cards';
 import type { Message } from '../../src/assistant/api';
 import * as agent from '../../src/screens/agent/api';
 import { API, WS, risks } from '../fixtures/data';
+import { story } from '../fixtures/assistant';
 import { agentHandlers, cards, deck, formosa, longChat, weekly } from '../fixtures/agent-chat';
 import { server } from '../setup';
 
@@ -121,6 +122,18 @@ describe('the Agent’s cards', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open Risks' })).toHaveAttribute('href', '/register');
   });
+});
+
+it('calls a risk what the app calls it in the Agent; the map panel keeps the place', async () => {
+  const item = { ...story(risks[0]), name: 'Shipping through Bab el-Mandeb', place: 'Bab el-Mandeb' };
+  const card = { kind: 'risks' as const, items: [item], total: 1, left_out: 0, left_out_by_category: [] };
+  // a card stored before the server sent the name builds it from where the risk is
+  const older = { ...card, items: [{ ...item, id: risks[1].id, name: undefined }] };
+  await show(<><AppNames.Provider value><CardView card={card} /><CardView card={older} /></AppNames.Provider><CardView card={card} /><CardView card={cards.open} /></>);
+  const titles = [...document.querySelectorAll('.arow .ap')].map((e) => e.textContent);
+  expect(titles[0]).toBe('Shipping through Bab el-Mandeb');
+  expect(titles[1]).not.toBe('Bab el-Mandeb');
+  expect(titles[2]).toBe('Bab el-Mandeb');
 });
 
 it('says when, and where a watch stands, in words', () => {
