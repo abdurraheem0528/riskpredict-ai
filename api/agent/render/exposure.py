@@ -72,6 +72,12 @@ def _bars(sheet, *, title: str, anchor: str, names_in: int, first: int, last: in
 # --- the comparison ----------------------------------------------------------------------------------------------
 
 
+def _one_page(sheet, rows: int) -> None:
+    """A short table and its chart print on one page, so the chart is not cut in two."""
+    if rows <= 25:
+        sheet.one_page = True
+
+
 def _riskiest(values: list, best=max) -> set[int]:
     """Which columns hold the riskier value: none when there is nothing to tell apart."""
     known = [v for v in values if v is not None]
@@ -189,6 +195,8 @@ def sheet_summary(book, snap: dict, part: dict) -> None:
 
     totals, rows = snap["supplier_totals"], by_currency(snap)
     sheet = xl._sheet_of_lines(book, "Summary", snap)
+    for picture in sheet._images:
+        picture.anchor = "E1"  # clear of the date line, which runs over the first columns
     for j, width in enumerate((34, 18, 26, 16, 20, 22), 1):
         sheet.column_dimensions[get_column_letter(j)].width = width
     if not totals["suppliers"]:
@@ -246,6 +254,8 @@ def sheet_supplier(book, snap: dict, part: dict) -> None:
             _bars(sheet, title=f"Yearly spend reached, {currency}", anchor=f"A{anchor}", names_in=1, first=at[0], last=min(at[-1], at[0] + 14),
                   columns=(4,), head=1, colour=words.accent(snap) or words.INK)  # fmt: skip
             anchor += 25 if i < 3 else 0
+    if len(_currencies(snap)) == 1:
+        _one_page(sheet, len(rows))
 
 
 def _grouped(snap: dict, keys) -> list[list]:
@@ -278,6 +288,8 @@ def _grouped_sheet(book, snap: dict, name: str, label: str, rows: list[list], *,
             _bars(sheet, title=f"{name}, {currency}", anchor=f"A{anchor}", names_in=2, first=at[0], last=min(at[-1], at[0] + 14),
                   columns=(3, 4) if both else (3,), head=1, colour=words.accent(snap) or words.INK)  # fmt: skip
             anchor += 25
+    if len(_currencies(snap)) == 1:
+        _one_page(sheet, len(table))
 
 
 def sheet_country(book, snap: dict, part: dict) -> None:
