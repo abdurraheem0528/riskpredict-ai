@@ -479,7 +479,10 @@ def _run_one(db, who, task_id: UUID, now: datetime, before: datetime, *, wait: b
     except Exception as exc:
         log.warning("agent task failed (%s)", type(exc).__name__)
         if t is not None and t["kind"] == "report":
-            _record_failure(db, who, task_id, exc, now, due_at=t["next_run_at"])
+            try:
+                _record_failure(db, who, task_id, exc, now, due_at=t["next_run_at"])
+            except Exception as again:  # still due then; the person's other tasks go on
+                log.warning("agent task failure not recorded (%s)", type(again).__name__)
     return False
 
 
@@ -495,6 +498,8 @@ def _record_failure(db, who, task_id: UUID, exc: Exception, now: datetime, due_a
         if due_at is not None:
             later = _move_on(conn, t, now)
             why += f" The next one is due {moment(later, t['timezone'], now)}." if later else " Use Run now to try again."
+        elif not isinstance(exc, Problem):
+            why += " Try again in a minute."
         what = "This report could not be made." if t["kind"] == "report" else "This could not be checked."
         return _add_result(conn, t, now, what, detail=why, due_at=due_at, status="failed", read=due_at is None)
 
@@ -526,6 +531,15 @@ MEASURE = {
 }  # fmt: skip
 
 
+# A failed sync stamps last_synced_at too (worker/sync.py), so a source in error is as old as the rows it last wrote.
+SOURCE_AGE = """
+SELECT s.name, s.status, s.status_reason, coalesce(CASE WHEN s.status = 'error' THEN
+           (SELECT max(e.updated_at) FROM biz.entities e WHERE e.workspace_id = s.workspace_id AND e.source_id = s.id)
+       ELSE s.last_synced_at END, s.created_at) AS updated_at
+FROM biz.sources s WHERE s.id = %s
+"""
+
+
 def _risk(conn, risk_id: UUID) -> dict | None:
     row = conn.execute(ser.RISK_SELECT + " WHERE r.id = %s", (risk_id,)).fetchone()
     return ser.risk(row) if row else None
@@ -552,8 +566,7 @@ def _check(conn, t: dict, now: datetime, *, manual: bool = False) -> dict | None
     ``manual`` always answers."""
     source = t["target"] == "source"
     if source:
-        m = conn.execute("SELECT s.name, s.status, s.status_reason, coalesce(s.last_synced_at, s.created_at) AS updated_at"
-                         " FROM biz.sources s WHERE s.id = %s", (t["target_id"],)).fetchone()  # fmt: skip
+        m = conn.execute(SOURCE_AGE, (t["target_id"],)).fetchone()
         value = max(0.0, (now - m["updated_at"]).total_seconds() / 3600) if m else None
     else:
         sql = MEASURE.get(t["target"]) or MEASURE["entity"]
@@ -563,7 +576,7 @@ def _check(conn, t: dict, now: datetime, *, manual: bool = False) -> dict | None
         conn.execute("UPDATE biz.agent_tasks SET state = 'paused', current_value = NULL, above = NULL, checked_at = %s"
                      " WHERE id = %s", (now, t["id"]))  # fmt: skip
         gone = f"{t['target_name']} is no longer {TARGETS[t['target']][1]}, so this watch is paused."
-        return _add_result(conn, t, now, gone, read=manual)
+        return _add_result(conn, t, now, gone, detail="Edit it to watch something else, or delete it.", read=manual)
     name = m["name"] or t["target_name"]
     limit = t["stale_hours"] if source else t["threshold"]
     above = value is not None and value >= limit
@@ -590,13 +603,13 @@ def _score_words(target: str, name: str | None, risk: dict | None, score: float 
     if not above and int(shown) >= limit:
         shown = str(score)  # 59.6 is under a limit of 60, and "60" would not look it
     at = f"{shown} ({LEVEL_NAMES[level(score)]})"
-    who, why = (story, []) if target in ("any_risk", "risk") else (name, [f"Its highest risk is {story}."])
+    subject, why = (story, []) if target in ("any_risk", "risk") else (name, [f"Its highest risk is {story}."])
     detail = " ".join([*why, risk["reason"] or ""]).strip() or None
     if not above:
-        now = f"The highest is {who} at" if target == "any_risk" else f"{who} is at"
-        return f"{now} {at}, below your limit of {limit}.", detail
+        stands = f"The highest is {subject} at" if target == "any_risk" else f"{subject} is at"
+        return f"{stands} {at}, below your limit of {limit}.", detail
     verb = {"now": "is at", "already": "is already at", "reached": "reached"}[how]
-    return f"{who} {verb} {at}. Your limit is {limit}.", detail
+    return f"{subject} {verb} {at}. Your limit is {limit}.", detail
 
 
 def _source_words(name: str, hours: float, limit: int, above: bool, how: str) -> str:

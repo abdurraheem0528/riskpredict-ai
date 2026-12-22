@@ -318,9 +318,30 @@ def test_a_report_that_cannot_be_made_says_so_and_the_schedule_moves_on(client, 
     # By hand: the failure is the answer, not an error page.
     r = client.post(f"{TASKS}/{t['id']}/run", headers=hdr(me))
     assert r.status_code == 201 and r.json()["status"] == "failed" and r.json()["read_at"]
+    assert r.json()["detail"] == "Something went wrong on our side. Try again in a minute."
     # A reason meant for people is passed on.
     monkeypatch.setattr(documents, "create", lambda *a, **k: (_ for _ in ()).throw(Problem(422, "validation_failed", "You have 200 documents")))
     assert client.post(f"{TASKS}/{t['id']}/run", headers=hdr(me)).json()["detail"] == "You have 200 documents."
+
+
+def test_one_task_in_trouble_does_not_hold_up_the_others(client, owner_db, me, monkeypatch, caplog):
+    first, second = make(client, me, report=DAILY, title="First"), make(client, me, report=DAILY, title="Second")
+    overdue(owner_db, first["id"], "9 minutes")
+    overdue(owner_db, second["id"], "2 minutes")
+    real = documents.create
+
+    def broken_for_the_first(conn, who, kind, *, title=None, **rest):
+        if title == "First":
+            raise RuntimeError
+        return real(conn, who, kind, title=title, **rest)
+
+    monkeypatch.setattr(documents, "create", broken_for_the_first)
+    monkeypatch.setattr(tasks, "_record_failure", lambda *a, **k: (_ for _ in ()).throw(psycopg.OperationalError("gone")))
+    made = {t["title"]: t["last_result"] for t in tasks_of(client, me)["items"]}
+    assert made["First"] is None and made["Second"]["status"] == "done"
+    assert "agent task failure not recorded (OperationalError)" in caplog.text
+    monkeypatch.undo()
+    assert tasks_of(client, me)["items"][1]["last_result"]["status"] == "done"  # it was still due
 
 
 def test_trouble_with_due_tasks_never_breaks_the_page(client, owner_db, me, monkeypatch):
@@ -515,8 +536,10 @@ def test_a_source_is_watched_by_its_last_update(client, owner_db, atlas):
     source = owner_db.execute("SELECT id FROM biz.sources WHERE name = 'Suppliers'").fetchone()["id"]
 
     def updated(ago: str, status: str = "active", reason: str | None = None) -> None:
-        owner_db.execute("UPDATE biz.sources SET last_synced_at = now() - %s::interval, status = %s, status_reason = %s"
-                         " WHERE id = %s", (ago, status, reason, source))  # fmt: skip
+        # As worker/sync.py leaves it: a sync that fails for good is stamped too, but writes no rows.
+        owner_db.execute("UPDATE biz.sources SET last_synced_at = CASE WHEN %s = 'error' THEN now() ELSE now() - %s::interval END,"
+                         " status = %s, status_reason = %s WHERE id = %s", (status, ago, status, reason, source))  # fmt: skip
+        owner_db.execute("UPDATE biz.entities SET updated_at = now() - %s::interval WHERE source_id = %s", (ago, source))
 
     updated("3 hours 10 minutes")
     t = make(client, atlas, watch={"target": "source", "target_id": str(source), "stale_hours": 24})
@@ -524,6 +547,10 @@ def test_a_source_is_watched_by_its_last_update(client, owner_db, atlas):
     assert (t["watch"]["current"], t["watch"]["threshold"], t["last_result"]) == (3.2, None, None)
     r = client.post(f"{TASKS}/{t['id']}/run", headers=hdr(atlas)).json()
     assert r["headline"] == "Suppliers was updated 3 hours ago, within your limit of 24 hours." and r["risk_id"] is None
+    updated("5 hours", "error", "the sheet was deleted")
+    r = client.post(f"{TASKS}/{t['id']}/run", headers=hdr(atlas)).json()  # not "just now": that was a failure
+    assert r["headline"] == "Suppliers was updated 5 hours ago, within your limit of 24 hours."
+    assert r["detail"] == "It could not be read: the sheet was deleted."
     updated("26 hours 50 minutes", "error", "the sheet was deleted")
     result = look(client, owner_db, atlas)["items"][0]["last_result"]
     assert result["headline"] == "Suppliers has gone 26 hours without an update. Your limit is 24 hours."
@@ -542,6 +569,7 @@ def test_a_watch_whose_target_is_gone_pauses_and_says_so(client, owner_db, atlas
     task = look(client, owner_db, atlas)["items"][0]
     assert (task["state"], task["unread"]) == ("paused", 1)
     assert task["last_result"]["headline"] == "Kaohsiung to Rotterdam is no longer in your data, so this watch is paused."
+    assert task["last_result"]["detail"] == "Edit it to watch something else, or delete it."
     assert look(client, owner_db, atlas)["unread"] == 1
     r = client.patch(f"{TASKS}/{t['id']}", json={"state": "active"}, headers=hdr(atlas))
     assert r.status_code == 409 and r.json()["detail"].endswith("Choose something else to watch.")
