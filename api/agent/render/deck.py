@@ -38,7 +38,7 @@ def _draw(snap: dict, on: Pages | Slides) -> bytes:
         _scenarios(on, snap)
     else:
         _stand(on, snap)
-        if snap["risks"]:
+        if snap["totals"]["risks"] > 1:  # one risk is all on the slide before
             _top_risks(on, snap)
         if snap["kind"] == "board_deck":
             if snap["risks"]:
@@ -175,8 +175,7 @@ def _top_risks(on, snap: dict) -> None:
         rows.append(cells)
         used += tall
     shown = len(rows) - 1
-    title = f"The top {shown} risks, highest score first" if 1 < shown < total else "The top risk" if shown < total else (
-        "The open risk" if total == 1 else f"All {total} open risks, highest score first")  # fmt: skip
+    title = f"All {total} open risks, highest score first" if shown == total else f"The top {shown} risks, highest score first"
     y = _page(on, snap, title)
     y = on.table(M, y - 8, widths, rows, "The highest open risks with their scores and why they matter")
     if shown < total and y < BOTTOM - 8:
@@ -223,7 +222,7 @@ def _map(on, snap: dict) -> None:
         on.text(left + k * cell_w, top + 5 * cell_h + 1, cell_w - gap, 14, [par(str(k + 1), 10, colour=GREY, align="center")])
         on.text(left - 18, top + (4 - k) * cell_h, 12, cell_h - gap, [par(str(k + 1), 10, colour=GREY, align="right")], anchor="middle")
     on.text(left, top + 5 * cell_h + 16, 5 * cell_w - gap, 16, [par("Likelihood, 1 to 5", 11, align="center")])
-    _upright(on, M - 2, top, 5 * cell_h - gap, "Impact, 1 to 5")
+    on.text(M - 2, top, 16, 5 * cell_h - gap, [par("Impact, 1 to 5", 11, align="center")], turn=True)
 
     x, w = left + 5 * cell_w + 34, W - M - (left + 5 * cell_w + 34)
     row = min((BOTTOM - y) / max(len(snap["risks"]), 1), 38.0)
@@ -237,20 +236,18 @@ def _map(on, snap: dict) -> None:
         on.text(x, y + len(snap["risks"]) * row + 2, w, 16, [par(f"+ marks {plural(rest, 'more open risk')} with lower scores.", 11, colour=GREY)])
 
 
-def _upright(on, x: float, y: float, tall: float, text: str) -> None:
-    """A label reading upwards beside the box from ``y`` to ``y + tall``."""
-    wide = 16.0
-    on.text(x + wide / 2 - tall / 2, y + tall / 2 - wide / 2, tall, wide, [par(text, 11, align="center")], turn=True)
-
-
 # --- suppliers -----------------------------------------------------------------------------------------------------------
 
 
 def money_format(currency: str) -> str:
     """The chart's own number format: "$4.2M", "$380K"."""
-    symbol = naming.money(0, currency)[:-1].strip()
-    q = f'"{symbol}"' if len(symbol) < 3 else f'"{symbol} "'
-    return f'[>=999950]{q}#,##0.0,,"M";[>=1000]{q}#,##0,"K";{q}0'
+    symbol = naming.money(0, currency)[:-1]
+    return f'[>=999500]"{symbol}"#,##0.0,,"M";[>=1000]"{symbol}"#,##0,"K";"{symbol}"0'
+
+
+def bar_money(amount: float, currency: str) -> str:
+    """As ``money_format`` writes it, so the PDF and the chart say the same: whole thousands."""
+    return money(round(amount, -3) if 1000 <= amount < 999_500 else max(amount, 1_000_000) if amount >= 999_500 else round(amount), currency)
 
 
 def _suppliers(on, snap: dict) -> None:
@@ -258,13 +255,13 @@ def _suppliers(on, snap: dict) -> None:
     totals, facts = snap["supplier_totals"], words.supplier_facts(snap)
     spend = totals["spend"][0] if totals["spend"] else None
     listed = [s for s in snap["suppliers"] if spend and s["spend"] and s["currency"] == spend["currency"]]
-    if listed:
-        bars = [Bar(s["name"], s["spend"], money(s["spend"], s["currency"]), INK if s["risks"] else QUIET) for s in listed]
+    if len(listed) > 1:
+        bars = [Bar(s["name"], s["spend"], bar_money(s["spend"], s["currency"]), INK if s["risks"] else QUIET) for s in listed]
         mixed = any(b.colour == QUIET for b in bars) and any(b.colour == INK for b in bars)
         what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else f"The {len(bars)} largest suppliers by yearly spend"
         if len(totals["spend"]) > 1:
             what += f", of those paid in {spend['currency']}"
-        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * len(bars))
+        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * max(len(bars), 4))
         on.text(M, y, 560, 18, [par(what, 12, weight="semibold")])
         on.bars(M, y + 26, 560, tall, bars, money_format(spend["currency"]), "Yearly spend", f"Bar chart. {what}")
         if mixed:
@@ -274,7 +271,7 @@ def _suppliers(on, snap: dict) -> None:
         x, w = M + 600, CW - 600
     else:
         x, w = M, 640
-        facts = facts + [f"{plural(totals['suppliers'], 'supplier')} added. None has a yearly spend yet."]
+        facts = facts + ([] if spend else [f"{plural(totals['suppliers'], 'supplier')} added, and none has a yearly spend yet."])
     for fact in facts:
         cells = [par(fact, 13.5)]
         tall = height(cells, w)
@@ -288,16 +285,18 @@ def _suppliers(on, snap: dict) -> None:
 
 def _recommend(on, snap: dict) -> None:
     y = _page(on, snap, "What we recommend")
-    w, rows = CW - 40, []
+    w, rows, told = CW - 40, [], set()
     for step, risk in words.actions(snap, 5):
         about = [Run(f"{risk['name']}, {risk['entity']}{SP * 3}", colour=GREY), *score_runs(risk["score"], risk["level"])]
         cells = [par(fit(step, w, 16, rows=2), 16, after=4), par(about, 12, after=1)]
         task = next((t for t in risk["tasks"] if not t["done"]), None)
-        if task:
-            who = ", ".join(x for x in (task["who"], f"due {words.day(task['due'])}" if task["due"] else "") if x)
+        if task and risk["rank"] not in told:
+            told.add(risk["rank"])
+            due = f"{'was due' if task['late'] else 'due'} {words.day(task['due'])}" if task["due"] else ""
+            who = ", ".join(x for x in (task["who"], due) if x)
             cells.append(par(fit(f"Under way: {task['title']}" + (f" ({who})" if who else ""), w, 12), 12, colour=GREY))
         rows.append((cells, height(cells, w)))
-    space = min((BOTTOM - y - sum(tall for _, tall in rows)) / len(rows), 36.0)
+    space = min((BOTTOM - y - sum(tall for _, tall in rows)) / len(rows), 40.0)
     for i, (cells, tall) in enumerate(rows, 1):
         on.line(M, y, W - M, y, HAIR)
         on.text(M, y + space * 0.4, 30, 24, [par(str(i), 16, colour=GREY)])

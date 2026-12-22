@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from api.agent.render import pages, pdf, words
-from api.agent.render.paint import INDENT, Par, office, par
+from api.agent.render.paint import INDENT, Par, office, par, shrink
 from api.agent.render.words import GREY, HAIR, INK
 
 SIDE, TOP, BOTTOM = 54.0, 52.0, 58.0
@@ -183,7 +183,7 @@ def _figures(doc, figures: list) -> None:
     w = (pages.PORTRAIT - gap * (n - 1)) / n
     widths = [x for i in range(n) for x in ([w, gap] if i < n - 1 else [w])]
     table = _blank_table(doc, 1, widths, pad=0)
-    size = min(20 if len(f.value) <= 9 else 15 if len(f.value) <= 14 else 12 for f in figures)
+    size = min(shrink(f.value, w - 2, (20, 17, 15, 13, 11), rows=1)[1] for f in figures)
     for i, f in enumerate(figures):
         cell, pars = table.rows[0].cells[2 * i], [par(f.value, size, weight="bold", after=2)]
         if f.label:
@@ -194,7 +194,7 @@ def _figures(doc, figures: list) -> None:
             pars.append(par(f.note, 9, colour=GREY))
         _cell(cell, pars, None)
         _borders(cell, top=HAIR, bottom=None)
-        _padding(cell, top=8, bottom=0)
+        _padding(cell, top=8, bottom=0, right=0)
     _after(doc, 10)
 
 
@@ -235,12 +235,12 @@ def _borders(cell, *, top: str | None, bottom: str | None) -> None:
     cell._tc.get_or_add_tcPr().append(borders)
 
 
-def _padding(cell, *, top: float | None, bottom: float | None) -> None:
+def _padding(cell, *, top: float | None, bottom: float | None, right: float | None = None) -> None:
     from docx.oxml import OxmlElement
     from docx.oxml.ns import qn
 
     margins = OxmlElement("w:tcMar")
-    for side, value in (("top", top), ("bottom", bottom)):
+    for side, value in (("top", top), ("bottom", bottom), ("right", right)):
         if value is not None:
             edge = OxmlElement(f"w:{side}")
             edge.set(qn("w:w"), str(round(value * 20)))

@@ -8,6 +8,7 @@ measured in both, so a line that fits in one fits in the other.
 from __future__ import annotations
 
 import io
+import re
 from collections.abc import Sequence
 from typing import NamedTuple
 from xml.sax.saxutils import escape
@@ -81,8 +82,9 @@ def height(pars: Sequence[Par], width: float) -> float:
 
 
 def fit(text: str, width: float, size: float, *, rows: int = 1, weight: str = "regular") -> str:
-    """The text cut with "…" to at most ``rows`` lines of ``width``."""
-    text = fonts.clean(text)
+    """The text cut with "…" to at most ``rows`` lines of ``width``. It keeps its own script: only the
+    PDF spells letters its font lacks."""
+    text = " ".join(str(text or "").split())
 
     def fits(t: str) -> bool:
         return height([par(t, size, weight=weight)], width) <= par(t, size).leading * rows + 0.1
@@ -100,10 +102,11 @@ def fit(text: str, width: float, size: float, *, rows: int = 1, weight: str = "r
 def shrink(text: str, width: float, sizes: Sequence[float], *, rows: int, weight: str = "bold") -> tuple[str, float]:
     """The text in as few lines as one of ``sizes`` allows, up to ``rows``, at the largest size that does;
     cut when even the smallest is too long."""
+    text = " ".join(str(text or "").split())
     for lines in range(1, rows + 1):
         for size in sizes:
             if height([par(text, size, weight=weight)], width) <= par("", size).leading * lines + 0.1:
-                return fonts.clean(text), size
+                return text, size
     return fit(text, width, sizes[-1], rows=rows, weight=weight), sizes[-1]
 
 
@@ -117,6 +120,10 @@ def inner(widths: Sequence[float]) -> list[float]:
 
 def row_height(cells: Sequence[Sequence[Par]], widths: Sequence[float], pad: float = PAD) -> float:
     return max(height(c, w) for c, w in zip(cells, inner(widths))) + 2 * pad
+
+
+def bar_thickness(step: float) -> float:
+    return min(step * 0.62, 28.0)
 
 
 # --- PDF -----------------------------------------------------------------------------------------------------
@@ -143,13 +150,13 @@ class Pages:
 
     def text(self, x: float, y: float, w: float, h: float, pars: Sequence[Par], *, anchor: str = "top", turn: bool = False,
              title: bool = False) -> None:  # fmt: skip
-        used = set_height(pars, w)
         self._c.saveState()
         self._c.translate(x, H - y)
-        if turn:  # a quarter turn to the left, reading upwards; x, y is the box before turning
-            self._c.translate(w / 2, -h / 2)
+        if turn:  # reads upwards: a quarter turn to the left about the box's lower left corner
+            self._c.translate(0, -h)
             self._c.rotate(90)
-            self._c.translate(-w / 2, h / 2)
+            w, h = h, w
+        used = set_height(pars, w)
         top = {"top": 0.0, "middle": (h - used) / 2, "bottom": h - used}[anchor]
         for p in pars:
             drawn = paragraph(p)
@@ -190,7 +197,7 @@ class Pages:
         label, step = w * LABELS, h / len(bars)
         room, most = w * PLOT, max(b.value for b in bars)
         for i, b in enumerate(bars):
-            mid, thick = y + step * (i + 0.5), min(step * 0.62, 30)
+            mid, thick = y + step * (i + 0.5), bar_thickness(step)
             self.text(x, mid - 10, label - 10, 20, [par(fit(b.label, label - 10, 11), 11, align="right")], anchor="middle")
             long = max(room * b.value / (most * HEADROOM), 0.5)
             self.rect(x + label, mid - thick / 2, long, thick, b.colour)
@@ -245,9 +252,9 @@ class Slides:
         box = self._title if title else self._slide.shapes.add_textbox(Pt(x), Pt(y), Pt(w), Pt(h))
         if title:
             box.left, box.top, box.width, box.height = Pt(x), Pt(y), Pt(w), Pt(h)
-        if turn:
-            box.rotation = -90
         frame = box.text_frame
+        if turn:
+            frame._txBody.bodyPr.set("vert", "vert270")
         frame.word_wrap, frame.auto_size = True, MSO_AUTO_SIZE.NONE
         frame.margin_left = frame.margin_right = frame.margin_top = frame.margin_bottom = 0
         frame.vertical_anchor = {"top": MSO_ANCHOR.TOP, "middle": MSO_ANCHOR.MIDDLE, "bottom": MSO_ANCHOR.BOTTOM}[anchor]
@@ -333,7 +340,9 @@ class Slides:
         amounts.visible, amounts.has_major_gridlines = False, False
         amounts.minimum_scale, amounts.maximum_scale = 0, max(b.value for b in bars) * HEADROOM
         plot = chart.plots[0]
-        plot.gap_width, plot.vary_by_categories, plot.has_data_labels = 60, False, True
+        step = h / len(bars)
+        plot.gap_width = round(100 * (step / bar_thickness(step) - 1))
+        plot.vary_by_categories, plot.has_data_labels = False, True
         tags = plot.data_labels
         tags.number_format, tags.number_format_is_linked, tags.position = money_format, False, XL_LABEL_POSITION.OUTSIDE_END
         tags.font.bold, tags.font.size, tags.font.name = True, Pt(11), "Arial"
@@ -392,9 +401,14 @@ def _write(frame, pars: Sequence[Par]) -> None:
             run.font.bold, run.font.color.rgb = r.weight != "regular", _rgb(r.colour)
 
 
+_RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[ \u200c-\u200f]+[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+)*")
+
+
 def office(text: str) -> str:
-    """Text for an Office file: any script, but no control characters (XML does not allow them)."""
-    return "".join(" " if c in "\t\n\r\x0b" else c for c in text if c in "\t\n\r\x0b" or c >= " ")
+    """Text for an Office file: any script, but no control characters (XML does not allow them). A name
+    in Arabic or Hebrew is closed with a mark, so the score after it stays on its right."""
+    text = "".join(" " if c in "\t\n\r\x0b" else c for c in text if c in "\t\n\r\x0b" or c >= " " and c not in "\ufffe\uffff")
+    return _RIGHT_TO_LEFT.sub(lambda m: m[0] + "\u200e", text)
 
 
 def _underline(cell, colour: str) -> None:
