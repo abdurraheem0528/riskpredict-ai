@@ -5,7 +5,8 @@ import { Icon } from '../ui/Icon';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
 import { KINDS, ago, fmtInt, levelOf, listWords, plural, scoreText, type EntityKind } from '../lib/format';
-import type { Card, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
+import { ChangesCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard } from './agent-cards';
+import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
 const LEVEL_VAR: Record<ReturnType<typeof levelOf>, string> = { low: 'var(--tx2)', med: 'var(--med-fill)', high: 'var(--high-fill)', crit: 'var(--crit-fill)' };
 const LEVEL_NAME = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' } as const;
@@ -251,7 +252,13 @@ function WebView({ c }: { c: WebCard }) {
   );
 }
 
-export function CardView({ card, limit, more }: { card: Card; limit?: number; more?: boolean }) {
+/**
+ * One card. A proposal can only be confirmed where it was made: pass the message's id, the card's position in its
+ * `cards`, and `onMessage` to keep the message as it is after the decision.
+ */
+export function CardView({ card, limit, more, message, index, onMessage }: {
+  card: Card; limit?: number; more?: boolean; message?: string; index?: number; onMessage?: (m: Message) => void;
+}) {
   switch (card.kind) {
     case 'risks':
       return <RisksView c={card} limit={limit} more={more} />;
@@ -263,6 +270,18 @@ export function CardView({ card, limit, more }: { card: Card; limit?: number; mo
       return <SourcesView c={card} />;
     case 'web':
       return <WebView c={card} />;
+    case 'document':
+      return <DocumentCard c={card} />;
+    case 'task':
+      return <TaskCard c={card} />;
+    case 'note':
+      return <NoteCard c={card} />;
+    case 'changes':
+      return <ChangesCard c={card} />;
+    case 'proposal':
+      return <ProposalCard c={card} message={message} index={index} onMessage={onMessage} />;
+    case 'open':
+      return <OpenCard c={card} />;
     default:
       return null;
   }

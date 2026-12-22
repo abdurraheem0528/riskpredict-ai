@@ -1,0 +1,289 @@
+// The cards for what the Agent did (docs/agent.md): a document it made, a task it scheduled, a note it saved, what
+// changed, a change it proposes, and a page to open. They are drawn in the Agent's conversation, in the Risk
+// manager's chat panel and in channel posts, so they read the workspace from hooks and size themselves to the room
+// they get. A card is stored with its message, so where the thing can have changed since, it shows it as it is now.
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useSession } from '../app/Session';
+import { ApiError, errorText } from '../api/errors';
+import { fmtDate, levelOf, scoreText } from '../lib/format';
+import { Link } from '../lib/router';
+import { SevGlyph, SEV } from '../screens/exec/parts';
+import {
+  documentPath, saveFile, useMemory, useMemoryActions, useTaskActions, useTasks,
+  type Change, type DocKind, type Format, type Result, type Task,
+} from '../screens/agent/api';
+import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
+import { Menu } from '../screens/agent/Menu';
+import { decideProposal, refreshAfter, type Message } from './api';
+import type { S } from '../api/queries';
+import './agent-cards.css';
+
+export const FORMAT_NAME: Record<Format, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV' };
+export const KIND_NAME: Record<DocKind, string> = {
+  executive_brief: 'Executive brief', board_deck: 'Board deck', risk_register: 'Risk register', supplier_report: 'Supplier report',
+  mitigation_plan: 'Mitigation plan', compliance_report: 'Compliance report', scenario_report: 'Scenario report',
+};
+export const documentTo = (id: string) => `/agent?view=documents&id=${id}`;
+export const taskTo = (id: string) => `/agent?view=tasks&id=${id}`;
+
+const longDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+/** "today", "tomorrow", "Monday 28 December". */
+export function dayWords(iso: string, now = new Date()): string {
+  const d = new Date(iso);
+  const midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((midnight(d) - midnight(now)) / 86_400_000);
+  return days === 0 ? 'today' : days === 1 ? 'tomorrow' : longDay.format(d).replace(',', '');
+}
+
+function Card({ label, icon, title, sub, actions, children, quiet }: {
+  label: string; icon: AgentIconName; title: ReactNode; sub?: ReactNode; actions?: ReactNode; children?: ReactNode; quiet?: boolean;
+}) {
+  return (
+    <article className={`gc${quiet ? ' gc-quiet' : ''}`} aria-label={label}>
+      <div className="gc-head">
+        <span className="gc-tile"><AgentIcon name={icon} /></span>
+        <div className="gc-tx"><h3 className="gc-t">{title}</h3>{sub && <p className="gc-s">{sub}</p>}</div>
+        {actions && <div className="gc-acts">{actions}</div>}
+      </div>
+      {children}
+    </article>
+  );
+}
+
+const Problem = ({ children }: { children: ReactNode }) => <p className="gc-line" role="alert"><AgentIcon name="close" size={15} />{children}</p>;
+
+// --- a document ----------------------------------------------------------------------------------
+
+/** Downloads in the usual format; the others are one step away. */
+export function DownloadButton({ formats, path }: { formats: Format[]; path: (format: Format) => string }) {
+  const { workspace } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = async (format: Format) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await saveFile(workspace.id, path(format));
+    } catch (e) {
+      setProblem(e instanceof ApiError && e.status === 404 ? 'This document is no longer there.' : `The file did not download. ${errorText(e)}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [usual, ...others] = formats;
+  return (
+    <>
+      <span className="gc-split">
+        <button type="button" className="gc-btn" disabled={busy} aria-busy={busy} aria-label={`Download as ${FORMAT_NAME[usual]}`} onClick={() => void save(usual)}>
+          {busy ? <span className="gc-spin" /> : <AgentIcon name="download" size={16} />}{FORMAT_NAME[usual]}
+        </button>
+        {others.length > 0 && (
+          <Menu label="Other formats" className="gc-btn gc-more" disabled={busy} button={<AgentIcon name="down" size={16} />}
+            items={others.map((f) => ({ label: FORMAT_NAME[f], icon: 'download' as const, run: () => void save(f) }))} />
+        )}
+      </span>
+      {problem && <span className="gc-problem" role="alert">{problem}</span>}
+    </>
+  );
+}
+
+export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
+  const d = c.document;
+  return (
+    <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={d.summary}
+      actions={<>
+        <Link to={documentTo(d.id)} className="gc-btn">Open</Link>
+        {/* The version this answer is about: its summary is the one shown here. */}
+        <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
+      </>} />
+  );
+}
+
+// --- a task --------------------------------------------------------------------------------------
+
+/** What a task will do next, or where a watch stands now. */
+export function taskNow(t: Task): string | null {
+  if (t.state === 'done') return 'Finished';
+  if (t.state === 'paused') return 'Paused';
+  if (t.kind === 'report') return t.next_run_at ? `Next: ${dayWords(t.next_run_at)}` : null;
+  const w = t.watch;
+  if (w?.current == null) return null;
+  if (w.target === 'source') return w.current < 1 ? 'Updated within the hour' : `Updated ${Math.round(w.current)} ${Math.round(w.current) === 1 ? 'hour' : 'hours'} ago`;
+  return `Now ${scoreText(w.current)}`;
+}
+
+export function TaskCard({ c }: { c: S['AssistantTaskCard'] }) {
+  const { workspace } = useSession();
+  const list = useTasks(workspace.id);
+  const act = useTaskActions(workspace.id);
+  const [result, setResult] = useState<Result | null>(null);
+  const now = list.data?.items.find((t) => t.id === c.task.id);
+  const gone = list.isSuccess && !list.isFetching && !now;
+  const t = now ?? c.task;
+  const icon = t.kind === 'report' ? 'calendar' : 'watch';
+  if (gone) return <Card quiet label={`Task: ${t.title}`} icon={icon} title={t.title} sub="This task was deleted." />;
+  const run = () => act.run.mutate(t.id, {
+    onSuccess: (r) => {
+      setResult(r);
+      act.read.mutate([r.id]); // it is on screen: not news any more
+    },
+  });
+  const error = act.run.error ?? act.update.error;
+  return (
+    <Card label={`Task: ${t.title}`} icon={icon} title={t.title} sub={[t.summary, taskNow(t)].filter(Boolean).join(' · ')}
+      actions={<>
+        {t.state !== 'done' && <>
+          <button type="button" className="gc-btn" onClick={run} disabled={act.run.isPending} aria-busy={act.run.isPending}>
+            {act.run.isPending && <span className="gc-spin" />}{act.run.isPending ? 'Running' : t.kind === 'watch' ? 'Check now' : 'Run now'}
+          </button>
+          <button type="button" className="gc-btn" disabled={act.update.isPending}
+            onClick={() => act.update.mutate({ id: t.id, state: t.state === 'paused' ? 'active' : 'paused' })}>{t.state === 'paused' ? 'Resume' : 'Pause'}</button>
+        </>}
+        <Link to={taskTo(t.id)} className="gc-btn">Open</Link>
+      </>}>
+      {error && !act.run.isPending && <Problem>{errorText(error)}</Problem>}
+      {result && !error && (
+        <p className="gc-line" role="status">
+          <AgentIcon name={result.status === 'done' ? 'check' : 'close'} size={15} />
+          <span>{result.headline}</span>
+          {result.document_id ? <Link to={documentTo(result.document_id)}>Open document</Link> : result.risk_id ? <Link to={`/risks/${result.risk_id}`}>Open risk</Link> : null}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+// --- a note --------------------------------------------------------------------------------------
+
+export function NoteCard({ c }: { c: S['AssistantNoteCard'] }) {
+  const { workspace } = useSession();
+  const memory = useMemory(workspace.id);
+  const act = useMemoryActions(workspace.id);
+  // What the person just did here, until the list says the same.
+  const [mine, setMine] = useState<boolean | null>(null);
+  const kept = memory.data?.items.find((n) => n.id === c.note.id || n.text === c.note.text);
+  const saved = mine ?? (memory.data && !memory.isFetching ? !!kept : !c.removed);
+  const busy = act.add.isPending || act.remove.isPending;
+  const error = act.add.error ?? act.remove.error;
+  const save = () => act.add.mutate(c.note.text, { onSuccess: () => setMine(true) });
+  const forget = () => act.remove.mutate(kept?.id ?? c.note.id, { onSuccess: () => setMine(false) });
+  const title = saved ? (c.removed ? 'Remembered again' : 'Remembered') : c.removed ? 'Forgotten' : 'No longer remembered';
+  return (
+    <Card quiet={!saved} label={`${title}: ${c.note.text}`} icon="memory" title={title} sub={c.note.text}
+      actions={saved === !c.removed
+        ? <button type="button" className="gc-btn" disabled={busy} onClick={c.removed ? save : forget}>Undo</button>
+        : !saved && <button type="button" className="gc-btn" disabled={busy} onClick={save}>Remember</button>}>
+      {error && <Problem>{errorText(error)}</Problem>}
+      {saved && memory.data && !memory.data.enabled && (
+        <p className="gc-line"><span>Memory is off, so this is not used yet.</span><Link to="/agent?view=memory">Open Memory</Link></p>
+      )}
+    </Card>
+  );
+}
+
+// --- what changed --------------------------------------------------------------------------------
+
+function Score({ score }: { score: number }) {
+  return <span className="gc-score"><SevGlyph level={levelOf(score)} size={15} /><span>{scoreText(score)}</span></span>;
+}
+
+const step = (x: Change) => Math.abs(Math.round(x.after ?? 0) - Math.round(x.before ?? 0));
+const CHANGE = {
+  new: () => 'New', up: (x: Change) => (step(x) ? `Up ${step(x)}` : 'Up slightly'), down: (x: Change) => (step(x) ? `Down ${step(x)}` : 'Down slightly'), closed: () => 'Closed',
+} as const;
+
+function ChangeRow({ kind, x }: { kind: keyof typeof CHANGE; x: Change }) {
+  const what = CHANGE[kind](x);
+  const words = (n: number) => `${scoreText(n)} ${SEV[levelOf(n)].word}`;
+  const said = x.before != null && x.after != null ? `from ${words(x.before)} to ${words(x.after)}` : x.after != null ? `now ${words(x.after)}` : x.before != null ? `was ${words(x.before)}` : '';
+  return (
+    <li>
+      <Link to={`/risks/${x.risk_id}`} className="gc-row" aria-label={`${x.name}, ${x.entity}. ${[what, said].filter(Boolean).join(', ')}.`}>
+        <span className="gc-tx"><b>{x.name}</b><small>{what} · {x.entity}</small></span>
+        <span className="gc-move">
+          {x.before != null && <Score score={x.before} />}
+          {x.before != null && x.after != null && <AgentIcon name="arrow" size={14} />}
+          {x.after != null && <Score score={x.after} />}
+        </span>
+        <AgentIcon name="right" size={16} />
+      </Link>
+    </li>
+  );
+}
+
+export function ChangesCard({ c }: { c: S['AssistantChangesCard'] }) {
+  const x = c.changes;
+  const rows = (['new', 'up', 'down', 'closed'] as const).flatMap((kind) => x[kind].map((item) => ({ kind, item })));
+  const rest = x.total - rows.length;
+  return (
+    <article className="gc" aria-label={`What changed since ${fmtDate(x.since)}`}>
+      <h3 className="gc-lead">{x.text}</h3>
+      {rows.length > 0 && (
+        <ul className="gc-rows">
+          {rows.map(({ kind, item }) => <ChangeRow key={`${kind}:${item.risk_id}`} kind={kind} x={item} />)}
+          {rest > 0 && <li><Link to="/register" className="gc-row gc-rest"><span className="gc-tx"><b>{rest} more {rest === 1 ? 'change' : 'changes'}</b></span><AgentIcon name="right" size={16} /></Link></li>}
+        </ul>
+      )}
+    </article>
+  );
+}
+
+// --- a proposal ----------------------------------------------------------------------------------
+
+/**
+ * A change other people see. Nothing happens until Confirm. `message` and `index` say where the card is stored;
+ * without them (a card shown away from its conversation) it only says what was proposed.
+ */
+export function ProposalCard({ c, message, index, onMessage }: {
+  c: S['AssistantProposalCard']; message?: string; index?: number; onMessage?: (m: Message) => void;
+}) {
+  const { workspace } = useSession();
+  const qc = useQueryClient();
+  const [now, setNow] = useState(c);
+  useEffect(() => setNow(c), [c]);
+  const outcome = useRef<HTMLDivElement & HTMLParagraphElement>(null);
+  const decide = useMutation({
+    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision),
+    onSuccess: (m) => {
+      const card = m.cards?.[index!];
+      if (card?.kind === 'proposal') setNow(card);
+      onMessage?.(m);
+      if (card?.kind === 'proposal' && card.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
+      requestAnimationFrame(() => outcome.current?.focus());
+    },
+  });
+  const pending = decide.isPending ? decide.variables : null;
+  const icon = now.action === 'channel_post' ? 'channel' : now.action === 'risk_task' ? 'tasks' : 'approve';
+  const open = now.state === 'proposed' && message !== undefined && index !== undefined;
+  return (
+    <article className={`gc gc-ask${now.state === 'dismissed' ? ' gc-quiet' : ''}`} aria-label={`${now.state === 'proposed' ? 'To confirm' : now.state === 'done' ? now.done_label : 'Not done'}: ${now.title}`}>
+      <div className="gc-head">
+        <span className="gc-tile"><AgentIcon name={icon} /></span>
+        <div className="gc-tx"><h3 className="gc-t">{now.title}</h3>
+          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
+            : now.detail && <p className="gc-detail">{now.detail}</p>}</div>
+      </div>
+      {decide.isError && <Problem>{errorText(decide.error)}</Problem>}
+      {open ? (
+        <div className="gc-foot">
+          <button type="button" className="gc-btn gc-pri" disabled={!!pending} aria-busy={pending === 'confirm'} onClick={() => decide.mutate('confirm')}>
+            {pending === 'confirm' && <span className="gc-spin" />}{decide.isError && decide.variables === 'confirm' ? 'Try again' : now.confirm_label}
+          </button>
+          <button type="button" className="gc-btn" disabled={!!pending} onClick={() => decide.mutate('dismiss')}>Not now</button>
+        </div>
+      ) : now.state === 'done' && (
+        <div className="gc-foot" ref={outcome} tabIndex={-1} role="status">
+          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}</span>
+          {now.link && <Link to={now.link.to} className="gc-btn">{now.link.label}</Link>}
+        </div>
+      )}
+    </article>
+  );
+}
+
+// --- a page to open ------------------------------------------------------------------------------
+
+export function OpenCard({ c }: { c: S['AssistantOpenCard'] }) {
+  return <p className="gc-open"><Link to={c.link.to} className="gc-btn gc-pri">{c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link></p>;
+}
