@@ -1,0 +1,51 @@
+"""A document's snapshot as a file: PDF, Word, PowerPoint, Excel or CSV.
+
+Drawing takes a second or two and holds no database connection: load the snapshot, end the
+transaction, then call ``render``. The file libraries are imported inside the functions that use them.
+"""
+
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from api.agent.snapshot import KINDS
+
+MIME: dict[str, str] = {
+    "pdf": "application/pdf",
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "csv": "text/csv; charset=utf-8",
+}
+FORMAT_NAMES = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV"}
+
+
+def formats(snapshot: dict) -> tuple[str, ...]:
+    """What this document can be downloaded as, the usual one first."""
+    return KINDS[snapshot["kind"]].formats
+
+
+def filename(snapshot: dict, fmt: str) -> str:
+    """"Board risk update - Kestrel Components - 2026-12-22.pptx": readable, and safe on every system."""
+    parts = [_plain(snapshot["title"], 80), _plain(snapshot["company"], 60), snapshot["date"]]
+    return " - ".join(p for p in parts if p) + f".{fmt}"
+
+
+def _plain(text: str, limit: int) -> str:
+    text = unicodedata.normalize("NFC", text or "")
+    text = "".join(" " if unicodedata.category(c) in ("Cc", "Zl", "Zp") else c for c in text if unicodedata.category(c) != "Cf")
+    text = " ".join(re.sub(r'[\\/:*?"<>|]+', " ", text).split())
+    return text[:limit].strip(" .-")
+
+
+def render(snapshot: dict, fmt: str) -> bytes:
+    """The file. ``ValueError`` when this kind of document does not come in ``fmt``."""
+    if fmt not in formats(snapshot):
+        raise ValueError(f"{snapshot['kind']} is not made as {fmt}")
+    from api.agent.render import deck, pdf, sheets, word
+
+    if fmt == "pptx" or (fmt == "pdf" and snapshot["kind"] == "board_deck"):
+        return getattr(deck, fmt)(snapshot)
+    draw = {"pdf": pdf.draw, "docx": word.draw, "xlsx": sheets.xlsx, "csv": sheets.csv}[fmt]
+    return draw(snapshot)
