@@ -24,7 +24,7 @@ export const KIND_NAME: Record<DocKind, string> = {
   executive_brief: 'Executive brief', board_deck: 'Board deck', risk_register: 'Risk register', supplier_report: 'Supplier report',
   mitigation_plan: 'Mitigation plan', compliance_report: 'Compliance report', scenario_report: 'Scenario report',
   continuity_plan: 'Continuity plan', incident_playbook: 'Incident playbook', supplier_comparison: 'Supplier comparison',
-  financial_exposure: 'Financial exposure',
+  financial_exposure: 'Financial exposure', research_report: 'Research report',
 };
 export const documentTo = (id: string) => `/agent?view=documents&id=${id}`;
 export const taskTo = (id: string) => `/agent?view=tasks&id=${id}`;

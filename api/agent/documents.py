@@ -202,6 +202,7 @@ def detail(conn, document_id: UUID, version: int | None = None) -> tuple[dict, d
     return {
         **as_json(latest), "title": row["title"], "note": row["note"], "summary": row["summary"], "as_of": ser.ts(row["as_of"]),
         "shown": row["version"], "look_differs": not look.same(data, now_look),
+        **({"question": data["research"]["question"]} if data.get("research") else {}),
         "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"]),
                       "change": v["change"] or ("Made" if v["version"] == 1 else "Updated")} for v in versions],
     }, data  # fmt: skip

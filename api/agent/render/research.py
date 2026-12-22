@@ -45,7 +45,7 @@ def _findings(snap: dict, part: dict, **_) -> pg.Section:
     for i, f in enumerate(snap["research"]["findings"], 1):
         rows.append([pg.cell(str(i), colour=GREY, size=10.5),
                      [par(f["heading"], 11, weight="semibold", after=2), par(f["text"], 10, after=3),
-                      _small(f"{_cites(f['sources'])}. {f['strength']}.")]])  # fmt: skip
+                      _small(f"{_cites(f['sources'])}. {f['strength']}." if f["sources"] != ["riskpredict"] else f"{f['strength']}.")]])  # fmt: skip
     return pg.Section([pg.Heading("Key findings"), pg.Table([24.0, 463.0], rows, head=False, after=10, pad=7)])
 
 
