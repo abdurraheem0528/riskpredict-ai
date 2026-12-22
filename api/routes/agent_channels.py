@@ -16,6 +16,7 @@ from pydantic_core import PydanticCustomError
 
 from api.agent import channels
 from api.context import WsCtx
+from api.routes.agent_documents import Format, file_response, limit_downloads
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
@@ -134,3 +135,11 @@ def delete_post(channel_id: UUID, post_id: UUID, ctx: WsCtx) -> Response:
 def decide(channel_id: UUID, post_id: UUID, body: DecisionInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
         return channels.decide(conn, ctx, channel_id, post_id, body.decision, body.note)
+
+
+@router.get("/channels/{channel_id}/posts/{post_id}/document")
+def download_shared(channel_id: UUID, post_id: UUID, ctx: WsCtx, format: Format) -> Response:
+    limit_downloads(ctx)
+    with ctx.tx() as conn:
+        snapshot = channels.shared(conn, ctx, channel_id, post_id, format)
+    return file_response(snapshot, format)

@@ -425,6 +425,22 @@ def post(ctx, channel_id: UUID | str, *, body: str = "", reply_to: UUID | str | 
     return _answered(ctx, channel["name"], mine, earlier) if asked else {"post": mine, "reply": None}
 
 
+def shared(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, fmt: str) -> dict:
+    """The frozen copy in a post, for anyone who can see the channel. Draw the file after the transaction has ended."""
+    from api.agent import render
+
+    _seen(conn, channel_id)
+    _row(conn, channel_id, post_id)
+    snapshot = conn.execute("SELECT document -> 'snapshot' AS copy FROM biz.agent_posts WHERE channel_id = %s AND id = %s",
+                            (channel_id, post_id)).fetchone()["copy"]  # fmt: skip
+    if snapshot is None:
+        raise not_found("There is no document on this post.")
+    if fmt in render.formats(snapshot):  # otherwise drawing it answers which ones there are
+        audit(conn, who.workspace_id, who.user_id, "agent.document_downloaded", "agent_post", str(post_id),
+              {"channel_id": str(channel_id), "format": fmt})  # fmt: skip
+    return snapshot
+
+
 def set_pinned(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, pinned: bool) -> dict:
     """Anyone on the channel may pin or unpin."""
     _seen(conn, channel_id)
