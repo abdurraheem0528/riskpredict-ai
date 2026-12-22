@@ -56,8 +56,11 @@ jobs:
         run: |
           python -m jobs.migrate | tail -n 2
           python infra/scripts/create_login_roles.py --role riskpredict_app:rp_app | tail -n 1
-          echo "JWT_SIGNING_KEY=$(openssl rand -base64 48 | tr -d '\n')" >> "$GITHUB_ENV"
-          echo "TOKEN_ENCRYPTION_KEYS=k1:$(openssl rand -base64 32 | tr -d '\n')" >> "$GITHUB_ENV"
+          for pair in "JWT_SIGNING_KEY:" "TOKEN_ENCRYPTION_KEYS:k1:"; do  # new ones for this run, and hidden all the same
+            value="${pair#*:}$(openssl rand -base64 32 | tr -d '\n')"
+            echo "::add-mask::$value"
+            echo "${pair%%:*}=$value" >> "$GITHUB_ENV"
+          done
       - name: Start the API, with the model and web search
         env:
           AZURE_OPENAI_BASE_URL: ${{ secrets.AZURE_OPENAI_BASE_URL }}

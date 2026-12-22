@@ -22,6 +22,7 @@ function nextAt(weekday: number): string {
 }
 
 // --- what the Agent makes ------------------------------------------------------------------------
+const ONE_BLANK_PAGE = '%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 320 180]>>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000052 00000 n \n0000000101 00000 n \ntrailer<</Size 4/Root 1 0 R>>\nstartxref\n164\n%%EOF';
 export const deck: S['AgentDocument'] = {
   id: id(101), kind: 'board_deck', title: 'Board risk update', note: '', summary: '18 open risks, highest 61 (High)', version: 1, origin: 'chat',
   formats: ['pptx', 'pdf'], as_of: F.iso(2 * M), created_at: F.iso(2 * M), updated_at: F.iso(2 * M),
@@ -210,8 +211,12 @@ export function agentHandlers(opts: AgentOptions = {}) {
       return new HttpResponse(null, { status: 204 });
     }),
     http.get(u('/v1/agent/documents'), () => HttpResponse.json({ items: [deck, brief] })),
-    // A card's first page: there is no file here, so nothing is drawn.
-    http.get(u('/v1/agent/documents/:id/preview'), () => new HttpResponse(null, { status: 404 })),
+    http.get(u('/v1/agent/documents/:id'), ({ params }) => {
+      const d = [deck, brief].find((x) => x.id === params.id);
+      return d ? HttpResponse.json({ ...d, versions: [{ version: d.version, as_of: d.as_of, created_at: d.created_at, change: 'Made' }], parts: [], add: [], shown: d.version, look_differs: false } satisfies S['AgentDocumentDetail']) : new HttpResponse(null, { status: 404 });
+    }),
+    http.get(u('/v1/agent/documents/:id/preview'), () => new HttpResponse(ONE_BLANK_PAGE, { headers: { 'Content-Type': 'application/pdf' } })),
+    http.get(u('/v1/agent/folders'), () => HttpResponse.json({ items: [] })),
     http.get(u('/v1/agent/channels'), () => HttpResponse.json({ items: channels })),
     http.get(u('/v1/workspaces/:id/members'), () => HttpResponse.json({ items: people.map((p) => ({ user: { ...sana, id: p.id, display_name: p.name }, role: 'editor', joined_at: F.iso(20 * D) })) })),
     http.post(u('/v1/agent/files'), async ({ request }) => {

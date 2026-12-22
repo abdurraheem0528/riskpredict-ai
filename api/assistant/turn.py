@@ -262,6 +262,7 @@ class Turn:
         if self.asked.seconds:
             self.max_rounds, self.deadline = AZURE_RESEARCH_ROUNDS, clock() + self.asked.seconds
         self.cards: list[dict] = []
+        self.person: str | None = None  # their name, to sign what is written for them
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
         self.latest = ""  # this message and the one before it
@@ -423,6 +424,9 @@ class Turn:
             if self.private:
                 from api.agent import files, memory
 
+                me = conn.execute("SELECT nullif(btrim(display_name), '') AS name FROM biz.users WHERE id = %s", (self.ctx.user_id,)).fetchone()
+                self.person = me["name"] if me else None
+
                 notes = memory.for_prompt(conn)
                 earlier = next((m["text"] for m in reversed(history) if m["role"] == "user"), "")
                 room = FILE_CHARS
@@ -441,6 +445,8 @@ class Turn:
         system += agent_tools.instructions(offered)
         if self.private:
             system += roles.prompt(getattr(self.ctx, "role", None), getattr(self.ctx, "portal_role", None))
+            if self.person and self.provider != groq.GROQ:  # no room there, and it writes nothing to sign
+                system += f" Their name is {json.dumps(self.person, ensure_ascii=False)}: sign what you write for them with it."
         if self.mode == "ask":
             system += ASK
         if self.research and self.private:

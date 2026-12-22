@@ -91,6 +91,8 @@ def draft_email(ctx, args: DraftEmail, asked: Asking) -> tuple[dict, dict]:
         rows = conn.execute("SELECT id, name FROM biz.entities WHERE kind = 'supplier' ORDER BY name, id LIMIT 2000").fetchall()
         row = pick("supplier", args.supplier, rows, lambda r: r["name"])
     words = f"{args.subject}\n{args.body}"
+    if re.search(r"\[[^\]\n]{2,40}\]", args.body):
+        raise ToolError(f"no gaps in brackets: sign it as {_name(ctx)}, and leave out what you do not know")
     sourced(asked, words, "email")
     _only_them(words, row, rows, asked)
     about = {"supplier_id": str(row["id"]), "purpose": args.purpose, "language": args.language, "subject": args.subject,
@@ -106,6 +108,13 @@ def draft_email(ctx, args: DraftEmail, asked: Asking) -> tuple[dict, dict]:
     result = {"done": f"The email to {email['to_name']} is ready to check and send yourself. Nothing was sent.", "title": doc["title"],
               "kind": "supplier email", "to": email["to"] or f"No address on file for {email['to_name']}", "where": "Documents"}  # fmt: skip
     return result, {"kind": "document", "document": doc, **({"change": "Rewrote the email"} if last else {})}
+
+
+def _name(ctx) -> str:
+    with ctx.tx() as conn:
+        row = conn.execute("SELECT coalesce(nullif(btrim(u.display_name), ''), u.email) AS name, w.name AS company FROM biz.users u,"
+                           " biz.workspaces w WHERE u.id = %s AND w.id = %s", (ctx.user_id, ctx.workspace_id)).fetchone()  # fmt: skip
+    return f"{row['name']}, {row['company']}"
 
 
 def _only_them(words: str, row: dict, rows: list[dict], asked: Asking) -> None:

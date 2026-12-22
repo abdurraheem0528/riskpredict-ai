@@ -127,7 +127,7 @@ KIT = Kit(
                    time="HH:MM, 24-hour; default 09:00", weekday={"type": "string", "enum": list(DAYS), "description": "for weekly"},
                    month_day={"type": "integer", "description": "for monthly"}, date="for once: YYYY-MM-DD, 'tomorrow' or a weekday",
                    watch={"type": "string", "enum": ["any_risk", "risk", "supplier", "route"], "description": "for when_limit"},
-                   watch_name="which risk, supplier or route", limit={"type": "integer", "description": "for when_limit; default 60"},
+                   watch_name="which risk, supplier or route", limit={"type": "integer", "description": "for when_limit: “above 60” is 60; default 60"},
                    research={"type": "boolean", "description": "it needs the web"},
                    only_new={"type": "boolean", "description": "only when they want to hear just what is new"},
                    post_to="channel to post the result in, only if they asked",

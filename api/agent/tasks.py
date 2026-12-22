@@ -107,7 +107,7 @@ def _summary(t: dict) -> str:
         return describe(_schedule(t))
     if t["kind"] == "job":
         return "Once, right away"
-    then = ", then does your task" if t.get("instruction") else ""
+    then = ", then your task runs" if t.get("instruction") else ""
     if t["target"] == "source":
         return f"When {t['target_name']} has no update for {_hours(t['stale_hours'])}{then}"
     return f"When {t['target_name'] or 'any risk'} reaches {t['threshold']}{then}"

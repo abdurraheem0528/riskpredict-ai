@@ -55,6 +55,11 @@ def add(cards: list[dict], card: dict) -> list[dict]:
             once.setdefault(p["url"], p)
         first["results"] = list(once.values())[:MAX_PAGES]
         return cards
+    if card["kind"] == "document":  # changed twice in one answer: its card once, as it is now, with both changes
+        was = next((c for c in cards if c["kind"] == "document" and c["document"]["id"] == card["document"]["id"]), None)
+        if was is not None:
+            both = "; ".join(x for x in (was.get("change"), card.get("change")) if x)
+            return [{**card, **({"change": both[:300]} if both else {})} if c is was else c for c in cards]
     if len(cards) < MAX_CARDS:
         return [*cards, card]
     spare = next((i for i, c in enumerate(cards) if c["kind"] not in KEPT), None)

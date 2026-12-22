@@ -315,7 +315,7 @@ def test_a_watch_that_fires_does_its_job_once(client, team, fake_http, owner_db)
     owner_db.execute("UPDATE biz.risks SET likelihood = 0.1, impact = 1")
     t = make(client, me, watch={"target": "supplier", "target_id": str(formosa), "threshold": 60},
              job={"instruction": "Look into it and draft a plan"})  # fmt: skip
-    assert t["run"] is None and t["summary"].endswith("reaches 60, then does your task")
+    assert t["run"] is None and t["summary"].endswith("reaches 60, then your task runs")
     owner_db.execute("UPDATE biz.risks SET likelihood = 0.7 WHERE entity_id = %s", (formosa,))
     budget = type("B", (), {"spent": False})()
     for _ in range(2):

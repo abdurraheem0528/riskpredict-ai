@@ -180,7 +180,7 @@ SCHEMAS: list[dict] = [
     schema("watch", "Tell the person when a score reaches a limit, or a source stops updating. Checked at every data update.",
             ("target",), target={"type": "string", "enum": ["any_risk", "risk", "supplier", "route", "source"]},
             name="which risk (id or name), supplier, route or source",
-            limit={"type": "integer", "minimum": 1, "maximum": 100, "description": "the score; default 60, where High starts"},
+            limit={"type": "integer", "minimum": 1, "maximum": 100, "description": "the score, as they said it; default 60"},
             hours={"type": "integer", "minimum": 1, "maximum": 720, "description": "for a source: hours without an update"}),
     schema("list_tasks", "The person's tasks (scheduled reports, watches, work they gave you), when they run and their last result."),
     schema("change_task", "Run, stop, pause, resume or delete one of the person's tasks.", ("task", "action"),

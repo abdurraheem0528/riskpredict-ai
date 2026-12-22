@@ -245,6 +245,7 @@ def test_an_email_by_asking_then_rewritten(client, team, fake_http, owner_db):
     ask(client, me, "Shorter please")
     assert len(docs(client, me)) == 1 and docs(client, me)[0]["version"] == 2
     for wrong, why in (({"body": f"We also buy from {other['name']}."}, "another supplier"), ({"to": "boss@evil.example"}, "address"),
+                       ({"body": "On time?\n\n[Your name]"}, "Sana Malik, Atlas"),
                        ({"body": "Please send 4,713 units."}, "no source")):  # fmt: skip
         model = sol(client, fake_http, calls(("draft_email", {**draft, **wrong})), say("I could not."))
         ask(client, me, f"Email {first['name']} again")
