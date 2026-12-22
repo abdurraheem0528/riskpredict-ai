@@ -30,15 +30,19 @@ class Par(NamedTuple):
     size: float = 12
     after: float = 0  # space below
     align: str = "left"
+    bullet: str = ""  # hangs to the left of the lines: "1."
 
     @property
     def leading(self) -> float:
         return round(self.size * (1.16 if self.size >= 24 else 1.28 if self.size >= 16 else 1.38), 1)
 
 
+INDENT = 15  # of a line with a bullet
+
+
 def par(text: str | Sequence[Run], size: float = 12, *, weight: str = "regular", colour: str = INK, after: float = 0,
-        align: str = "left") -> Par:  # fmt: skip
-    return Par((Run(text, weight, colour),) if isinstance(text, str) else tuple(text), size, after, align)
+        align: str = "left", bullet: str = "") -> Par:  # fmt: skip
+    return Par((Run(text, weight, colour),) if isinstance(text, str) else tuple(text), size, after, align, bullet)
 
 
 class Bar(NamedTuple):
@@ -57,13 +61,14 @@ def paragraph(p: Par, *, arial: bool = False):
     from reportlab.platypus import Paragraph
 
     fonts.characters()
-    style = ParagraphStyle("p", fontName=fonts.REGULAR, fontSize=p.size, leading=p.leading,
-                           alignment={"left": 0, "center": 1, "right": 2}[p.align])  # fmt: skip
+    style = ParagraphStyle("p", fontName=fonts.REGULAR, fontSize=p.size, leading=p.leading, spaceAfter=p.after,
+                           alignment={"left": 0, "center": 1, "right": 2}[p.align], leftIndent=INDENT if p.bullet else 0,
+                           bulletFontName=fonts.REGULAR, bulletFontSize=p.size)  # fmt: skip
     text = ""
     for r in p.runs:
         face = ("Helvetica" if r.weight == "regular" else "Helvetica-Bold") if arial else FACES[r.weight]
         text += f'<font name="{face}" color="{r.colour}">{escape(fonts.arial(r.text)) if arial else fonts.markup(r.text)}</font>'
-    return Paragraph(text if any(r.text for r in p.runs) else "&nbsp;", style)
+    return Paragraph(text if any(r.text for r in p.runs) else "&nbsp;", style, bulletText=p.bullet or None)
 
 
 def set_height(pars: Sequence[Par], width: float, *, arial: bool = False) -> float:

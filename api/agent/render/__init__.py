@@ -43,8 +43,10 @@ def render(snapshot: dict, fmt: str) -> bytes:
     """The file. ``ValueError`` when this kind of document does not come in ``fmt``."""
     if fmt not in formats(snapshot):
         raise ValueError(f"{snapshot['kind']} is not made as {fmt}")
-    from api.agent.render import deck, plain
+    from api.agent.render import deck, pdf, plain
 
     if fmt == "pptx" or (fmt == "pdf" and snapshot["kind"] == "board_deck"):
         return getattr(deck, fmt)(snapshot)
+    if fmt == "pdf":
+        return pdf.draw(snapshot)
     return getattr(plain, fmt)(snapshot)
