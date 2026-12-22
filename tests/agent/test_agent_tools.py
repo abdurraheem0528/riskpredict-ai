@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -58,6 +59,25 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
     sol = ScriptedGroq(fake_http, say("Nothing to add."), prefix="riskpredict-test.openai.azure.com/openai/v1/responses")
     assistant.answer(ctx, history, "Why is Taiwan so high?")
     assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"}
+
+
+def test_groqs_prompt_still_fits_with_long_notes_and_a_file(client, atlas, fake_http):  # noqa: F811
+    from api.assistant.turn import Asked
+    from api.routes import assistant
+
+    for i in range(20):
+        note = f"Rule {i}. " + "keep the answers short and in dollars. " * 9
+        assert client.post("/v1/agent/memory", headers=hdr(atlas), json={"text": note}).status_code == 201
+    upload = {**hdr(atlas), "Content-Type": "application/octet-stream"}
+    terms = client.post("/v1/agent/files", headers=upload, params={"file_name": "terms.txt"}, content=b"Payment is due in 45 days.\n" * 800)
+    history = [{"role": r, "text": "Taiwan and the strait. " * 60, "cards": []} for r in ("user", "assistant") * 3]
+    groq = ScriptedGroq(fake_http, say("Nothing to add."), say("Nothing to add."))
+    for question in ("Make a board deck from this", "What does it say about payment?"):
+        assistant.answer(ctx_of(client, atlas), history, question, asked=Asked(file_ids=(UUID(terms.json()["id"]),)))
+        body = groq.bodies[-1]
+        assert (len(json.dumps(body["messages"])) + len(json.dumps(body["tools"]))) // 3 + body["max_completion_tokens"] < 8000
+        assert "Rule 19. " in body["messages"][0]["content"] and "Rule 0. " not in body["messages"][0]["content"]
+        assert "Payment is due" in body["messages"][-2]["content"]
 
 
 # --- each tool, through a whole turn --------------------------------------------------------------------

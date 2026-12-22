@@ -68,7 +68,8 @@ RESEARCH_SEARCHES = 2  # at least this many differently worded web searches
 MAX_ACTIONS = 3  # things made or proposed per question, so one message can never create dozens
 FILE_CHARS = 40_000
 # Groq's free plan takes 8,000 tokens a minute, in one call or many: less of a file, and a shorter history.
-GROQ_FILE_CHARS = 6_000
+GROQ_FILE_CHARS = 6_000  # half of it when the tools that do things are offered too: they take the room
+GROQ_NOTE_CHARS = 900  # the newest notes that fit; the rest stay in Memory
 GROQ_CALL_TOKENS = 7_600
 
 SYSTEM = """You are the RiskPredict assistant. You explain the risks that RiskPredict's risk engine \
@@ -164,6 +165,17 @@ class TurnResult:
     model: str
     tool_calls: int = 0
     notes: list[str] = field(default_factory=list)  # counts and reasons only (safe to log)
+
+
+def _newest(notes: list[str], chars: int) -> list[str]:
+    """The last of ``notes`` (oldest first) that fit in ``chars``."""
+    kept: list[str] = []
+    for note in reversed(notes):
+        chars -= len(note) + 4
+        if chars < 0:
+            break
+        kept.insert(0, note)
+    return kept
 
 
 class Turn:
@@ -278,8 +290,12 @@ class Turn:
 
                 notes = memory.for_prompt(conn)
                 earlier = next((m["text"] for m in reversed(history) if m["role"] == "user"), "")
-                attached = files.for_prompt(conn, self.asked.chat_id, f"{question} {earlier}",
-                                            FILE_CHARS if self.provider == groq.AZURE else GROQ_FILE_CHARS,
+                room = FILE_CHARS
+                if self.provider == groq.GROQ:
+                    doing = agent_tools.ACTIONS & agent_tools.for_small_model(tools.TOOLS, history, question, True)
+                    room = GROQ_FILE_CHARS // 2 if doing else GROQ_FILE_CHARS
+                    notes = _newest(notes, GROQ_NOTE_CHARS)
+                attached = files.for_prompt(conn, self.asked.chat_id, f"{question} {earlier}", room,
                                             ids=list(self.asked.file_ids))  # fmt: skip
         return snap, notes, attached, has_entities
 
