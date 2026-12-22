@@ -26,7 +26,7 @@
 .gc-btn.gc-pri { background:#fff; color:#000 }
 .gc-btn.gc-pri:hover { background:#e5e5ea }
 .gc-btn.gc-pri:active { background:#d1d1d6 }
-.gc a.gc-btn.gc-pri, .gc-open a.gc-btn { color:#000 }
+.gc a.gc-btn.gc-pri, .gc-open a.gc-btn.gc-pri { color:#000 }
 .gc-btn:focus-visible, .gc-row:focus-visible, .gc-line a:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
 /* one capsule: the usual format, a hairline, the other formats */
 .gc-split > .gc-btn:not(:only-child):first-child { border-radius:16px 0 0 16px; padding-right:11px }

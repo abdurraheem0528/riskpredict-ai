@@ -57,7 +57,7 @@ function Unanswered({ run, retry }: { run: Run; retry: () => void }) {
     <div className="ag-unanswered" role={stopped ? 'status' : 'alert'}>
       {!stopped && <span className="ag-warn"><AgentIcon name="warning" /></span>}
       <p><b>{stopped ? 'You stopped this' : 'No answer yet'}</b><span>{stopped ? 'If it was already finished, it will still show here.' : run.problem}</span></p>
-      <Seconds until={run.until ?? 0}>{(left) => <Btn disabled={left > 0} onClick={retry}>{left ? `Try again in ${left} s` : stopped ? 'Ask again' : 'Try again'}</Btn>}</Seconds>
+      <Seconds until={run.until ?? 0}>{(left) => <Btn disabled={left > 0} onClick={retry}>{left > 90 ? 'Try again later' : left ? `Try again in ${left} s` : stopped ? 'Ask again' : 'Try again'}</Btn>}</Seconds>
     </div>
   );
 }

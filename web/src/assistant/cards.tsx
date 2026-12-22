@@ -170,6 +170,7 @@ export function worseText(by: Record<string, number>, total: number): string {
 const arrow = (a: number | null, b: number | null, f: (n: number) => string = fmtInt) => `${a == null ? '–' : f(a)} → ${b == null ? '–' : f(b)}`;
 
 function ScenarioView({ c }: { c: ScenarioCard }) {
+  const app = useContext(AppNames);
   if (c.status === 'failed') {
     return (
       <div className="acard">
@@ -202,9 +203,10 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
             <li key={`${t.entity_id}:${i}`}>
               <span className="at">
                 <span className="ap">{t.entity_name}</span>
-                <span className="ar">{t.before == null || t.after == null ? t.title : `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`}</span>
+                <span className="ar">{t.before != null && t.after != null ? `${KEY_NAME[levelOf(t.before)]} → ${KEY_NAME[levelOf(t.after)]}`
+                  : app && t.after != null ? `New risk, ${KEY_NAME[levelOf(t.after)]}` : t.title}</span>
               </span>
-              <span className="tnum asc-value">{arrow(t.before, t.after, (n) => scoreText(n))}</span>
+              <span className="tnum asc-value">{app && t.before == null ? scoreText(t.after) : arrow(t.before, t.after, (n) => scoreText(n))}</span>
             </li>
           ))}
         </ul>

@@ -61,6 +61,12 @@ export function unreadable(file: { name: string; size: number }): string | null 
   return file.size > MAX_FILE_BYTES ? 'This file is over 4 MB.' : null;
 }
 
+/** The button counts the wait down, so the line does not repeat a number that goes stale. A day's limit says so. */
+function limitText(e: ApiError, wait = 0) {
+  if (!e.detail || wait <= 90) return 'Too many questions in a short time.';
+  return `${e.detail.replace(/^./, (c) => c.toUpperCase()).replace(/\.$/, '')}.`;
+}
+
 export class Conversations {
   private listeners = new Set<() => void>();
   private composers = new Map<string, Composer>();
@@ -229,7 +235,10 @@ export class Conversations {
         this.emit();
         if (await this.look(key, run, [1500, 3000, 6000, 12_000]) || !this.same(key, run) || !this.busy(key)) return;
         this.fail(key, run, 'The connection was lost before the answer arrived. If something was already made, it is in Documents or Tasks.');
-      } else this.fail(key, run, errorText(e), e instanceof ApiError ? e.retryAfter : undefined);
+      } else {
+        const wait = e instanceof ApiError ? e.retryAfter : undefined;
+        this.fail(key, run, e instanceof ApiError && e.code === 'rate_limited' ? limitText(e, wait) : errorText(e), wait);
+      }
     }
   }
   private same = (key: string, run: Run) => this.runs.get(key)?.at === run.at;
