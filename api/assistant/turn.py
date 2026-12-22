@@ -250,6 +250,8 @@ class Turn:
             return "there is no time left for this; tell the person what is done and what they can ask for next"
         if name == "run_scenario" and self.scenario_runs >= 1:
             return "only one what-if per question; answer with the one already run"
+        if name == "propose_tasks" and any(c.get("action") == "tasks" for c in self.cards):
+            return "the tasks are on one card already; tell the person what is left and that they can ask for it next"
         if name in agent_tools.ACTIONS:
             if (name, raw) in self.taken:
                 return "this was already done in this turn; don't do it again"

@@ -3916,6 +3916,8 @@ components:
         - {$ref: "#/components/schemas/AssistantChangesCard"}
         - {$ref: "#/components/schemas/AssistantProposalCard"}
         - {$ref: "#/components/schemas/AssistantOpenCard"}
+        - {$ref: "#/components/schemas/AssistantTeamTasksCard"}
+        - {$ref: "#/components/schemas/AssistantComparisonCard"}
       discriminator:
         propertyName: kind
         mapping:
@@ -3930,6 +3932,55 @@ components:
           changes: "#/components/schemas/AssistantChangesCard"
           proposal: "#/components/schemas/AssistantProposalCard"
           open: "#/components/schemas/AssistantOpenCard"
+          team_tasks: "#/components/schemas/AssistantTeamTasksCard"
+          comparison: "#/components/schemas/AssistantComparisonCard"
+    AssistantTeamTasksCard:
+      type: object
+      description: "Mitigation and compliance tasks together, the soonest due first"
+      required: [kind, title, total, rows]
+      properties:
+        kind: {type: string, enum: [team_tasks]}
+        title: {type: string}
+        total: {type: integer}
+        rows:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [title, person, day, late, about, link]
+            properties:
+              title: {type: string}
+              person: {type: string, description: "\"Nobody yet\" when it is not given to anyone"}
+              day: {type: string, description: "In words: \"4 days late\", \"Due Friday 26 December\", \"No day set\", \"Done\""}
+              late: {type: boolean}
+              about: {type: string, description: "The risk's name, or the regulation's code"}
+              link: {$ref: "#/components/schemas/AgentLink"}
+    AssistantComparisonCard:
+      type: object
+      description: "Suppliers side by side, one column each. No verdict: only stored figures"
+      required: [kind, columns, rows]
+      properties:
+        kind: {type: string, enum: [comparison]}
+        columns:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items:
+            type: object
+            required: [name, link]
+            properties:
+              name: {type: string}
+              link: {$ref: "#/components/schemas/AgentLink"}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [label, values, marked, word]
+            properties:
+              label: {type: string}
+              values: {type: array, items: {type: string}, description: "One for each column; \"Not set\" when it is not stored"}
+              marked: {type: array, items: {type: integer}, description: "The columns with the riskier value"}
+              word: {type: [string, "null"], description: "What a marked value is called, so it is not told by colour alone"}
     AssistantFocus:
       type: object
       description: What the globe should ring, derived from the cards (each list at most 25)
@@ -4188,6 +4239,11 @@ components:
       required: [decision]
       properties:
         decision: {type: string, enum: [confirm, dismiss]}
+        items:
+          type: array
+          maxItems: 16
+          items: {type: integer, minimum: 0}
+          description: "For a card with `items`: the rows to do, by their position. Left out, all of them"
     AssistantDocumentCard:
       type: object
       required: [kind, document]
@@ -4219,7 +4275,7 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, risk_task, channel_post]}
+        action: {type: string, enum: [risk_status, tasks, task_change, channel_post]}
         state: {type: string, enum: [proposed, done, dismissed]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
@@ -4227,6 +4283,19 @@ components:
         done_label: {type: string, examples: ["Acknowledged", "Task added", "Posted"]}
         link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}], description: "Where to see it once done"}
         payload: {type: object, additionalProperties: true, description: "What the server will carry out (shown for transparency; the stored copy is what counts)"}
+        items:
+          type: array
+          maxItems: 8
+          description: "A card that does several things has one row each, which the person can untick. All ticked ones are done, or none"
+          items:
+            type: object
+            required: [title, detail, link]
+            properties:
+              title: {type: string}
+              detail: {type: [string, "null"]}
+              link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}]}
+              state: {type: string, enum: [done, skipped, already], description: "After the click: added, left out, or someone had added it already"}
+              note: {type: string, description: "The same in words"}
     AssistantOpenCard:
       type: object
       required: [kind, link]

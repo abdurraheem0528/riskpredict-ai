@@ -16,12 +16,13 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
+from api.agent import activity, teamwork
 from api.agent.kits import ALL as KITS
 from api.context import Ctx
 from api.core import serialize as ser
-from api.core.errors import Problem, conflict, not_found
+from api.core.errors import Problem, conflict, invalid, not_found
 from api.ratelimit import RateLimiter
-from api.routes import collaboration, data
+from api.routes import collaboration, compliance, data
 
 # A new status covers the risk as the app shows it: every supplier it reaches, except those already further along.
 COVERS = {"acknowledged": ("open",), "mitigating": ("open", "acknowledged"), "dismissed": ser.OPEN_STATUSES}
@@ -47,21 +48,8 @@ def _inside(ctx: Ctx, conn) -> Ctx:
     return Ctx(state, ctx.principal, ctx.workspace_id)
 
 
-def _story(conn, risk_id: str) -> list[dict]:
-    """The rows of one risk as the app shows it (a kind of risk at one place), the given one first."""
-    key = ser.place_key_sql
-    return conn.execute(
-        f"SELECT r.id, r.status FROM biz.risks r JOIN biz.entities e ON e.workspace_id = r.workspace_id AND e.id = r.entity_id"
-        f" JOIN (SELECT a.category, {key('a', 'b')} AS key FROM biz.risks a JOIN biz.entities b"
-        "        ON b.workspace_id = a.workspace_id AND b.id = a.entity_id WHERE a.id = %(id)s) s"
-        f"   ON s.category = r.category AND s.key = {key('r', 'e')}"
-        " ORDER BY r.id = %(id)s DESC, r.score DESC, r.id",
-        {"id": risk_id},
-    ).fetchall()
-
-
 def _risk_status(ctx: Ctx, conn, p: dict) -> None:
-    rows = _story(conn, p["risk_id"])
+    rows = teamwork.story_rows(conn, p["risk_id"])
     if not rows or str(rows[0]["id"]) != p["risk_id"]:
         raise not_found("This risk is no longer here.")
     now, status = rows[0]["status"], p["status"]
@@ -75,11 +63,49 @@ def _risk_status(ctx: Ctx, conn, p: dict) -> None:
             data.update_risk(r["id"], data.RiskPatch(status=status), ctx)
 
 
-def _risk_task(ctx: Ctx, conn, p: dict) -> None:
-    if conn.execute("SELECT 1 FROM biz.risks WHERE id = %s", (p["risk_id"],)).fetchone() is None:
-        raise not_found("This risk is no longer here.")
-    body = collaboration.MitigationTaskCreate(title=p["title"], assignee_name=p["assignee_name"], due_date=p["due_date"])
-    collaboration.create_risk_task(p["risk_id"], body, ctx)
+def _tasks(ctx: Ctx, conn, p: dict) -> list[tuple[str, str]]:
+    """Add the ticked tasks (``p["rows"]``), all of them or none; what happened to each row of the card."""
+    out: list[tuple[str, str]] = []
+    open_now = teamwork.load(conn)
+    for i, t in enumerate(p["tasks"]):
+        if i not in p["rows"]:
+            out.append(("skipped", "Left out"))
+            continue
+        gone = f"so none were added. Untick “{t['title']}” and add the rest."
+        if t["kind"] == "risk" and conn.execute("SELECT 1 FROM biz.risks WHERE id = %s", (t["risk_id"],)).fetchone() is None:
+            raise not_found(f"A risk here is no longer there, {gone}")
+        if t["regulation_id"] and conn.execute("SELECT 1 FROM biz.compliance_regulations WHERE id = %s",
+                                               (t["regulation_id"],)).fetchone() is None:  # fmt: skip
+            raise not_found(f"A regulation here was removed, {gone}")
+        if found := teamwork.already(conn, open_now, t):  # added by someone else since this was written
+            out.append(("already", f"Already on the list: {teamwork.has_it(found)}"))
+            continue
+        common = {"title": t["title"], "assignee_name": t["assignee_name"], "due_date": t["due_date"]}
+        if t["kind"] == "risk":
+            collaboration.create_risk_task(t["risk_id"], collaboration.MitigationTaskCreate(**common), ctx)
+        else:
+            body = compliance.ComplianceTaskCreate(**common, regulation_id=t["regulation_id"], priority=t["priority"] or "medium")
+            compliance.create_compliance_task(body, ctx)
+        out.append(("done", "Added"))
+    return out
+
+
+def _task_change(ctx: Ctx, conn, p: dict) -> None:
+    risk = p["kind"] == "risk"
+    table = "biz.mitigation_tasks" if risk else "biz.compliance_tasks"
+    row = conn.execute(f"SELECT * FROM {table} WHERE id = %s FOR UPDATE", (p["task_id"],)).fetchone()
+    if row is None:
+        raise not_found("This task was deleted since, so there is nothing to change.")
+    now = {k: (row[k].isoformat() if k == "due_date" and row[k] else row[k]) for k in p["patch"]}
+    patch = {k: v for k, v in p["patch"].items() if now[k] != v}
+    if not patch:
+        return  # someone else did it in the meantime
+    if any(now[k] != p["before"][k] for k in patch):
+        raise conflict(f"“{p['title']}” changed after this was written. Ask me again if you still want it.")
+    if risk:
+        collaboration.update_mitigation_task(UUID(p["task_id"]), collaboration.MitigationTaskPatch(**patch), ctx)
+    else:
+        compliance.update_compliance_task(UUID(p["task_id"]), compliance.ComplianceTaskPatch(**patch), ctx)
 
 
 def _channel_post(ctx: Ctx, conn, p: dict) -> None:
@@ -94,17 +120,29 @@ def _channel_post(ctx: Ctx, conn, p: dict) -> None:
     channels.post(ctx, p["channel_id"], body=p["body"], document_id=p["document_id"], approver_id=p["approver_id"])
 
 
-RUN: dict[str, Callable[[Ctx, object, dict], None]] = {
+# ``run(ctx, conn, payload)``. A card with ``items`` also gets ``payload["rows"]`` and returns what became of each row.
+RUN: dict[str, Callable[[Ctx, object, dict], list[tuple[str, str]] | None]] = {
     "risk_status": _risk_status,
-    "risk_task": _risk_task,
+    "tasks": _tasks,
+    "task_change": _task_change,
     "channel_post": _channel_post,
     **{action: run for kit in KITS for action, run in kit.confirmed.items()},
 }
 
 
-def decide(ctx: Ctx, message_id: UUID, index: int, decision: str) -> dict:
-    """Confirm or dismiss the card at ``index``: the message row as it is now. Clicking again changes nothing;
-    ``409`` only when a dismissed card is confirmed."""
+def _ticked(card: dict, items: list[int] | None) -> list[int]:
+    """The rows to do: all of them when none are named."""
+    rows = card.get("items")
+    if items is None:
+        return list(range(len(rows or [])))
+    if not rows or not items or any(i < 0 or i >= len(rows) for i in items):
+        raise invalid([{"field": "/items", "message": "tick at least one row of the card"}], "Tick at least one.")
+    return sorted(set(items))
+
+
+def decide(ctx: Ctx, message_id: UUID, index: int, decision: str, items: list[int] | None = None) -> dict:
+    """Confirm or dismiss the card at ``index``: the message row as it is now. ``items``: the ticked rows of a card that has
+    rows. Clicking again changes nothing; ``409`` only when a dismissed card is confirmed."""
     with ctx.tx() as conn:
         row = conn.execute("SELECT * FROM biz.chat_messages WHERE id = %s AND role = 'assistant' FOR UPDATE",
                            (message_id,)).fetchone()  # fmt: skip
@@ -116,13 +154,32 @@ def decide(ctx: Ctx, message_id: UUID, index: int, decision: str) -> dict:
             raise conflict("You chose not to do this. Ask me again if you want it after all.")
         if card["state"] != "proposed":
             return row
+        changed = None
         if decision == "confirm":
+            rows = _ticked(card, items)
+            payload = {**card["payload"], "rows": rows} if card.get("items") else card["payload"]
             try:
-                RUN[card["action"]](_inside(ctx, conn), conn, card["payload"])
+                done = RUN[card["action"]](_inside(ctx, conn), conn, payload)
             except Problem as p:
                 if p.status == 403:
                     raise Problem(403, "forbidden", "Your account can look at risks but not change them.") from None
                 raise
+            for item, (state, note) in zip(card.get("items") or [], done or []):
+                item.update(state=state, note=note)
+            changed = _record_words(card)
         card["state"] = "done" if decision == "confirm" else "dismissed"
+        proposals = [c["state"] for c in cards if c["kind"] == "proposal"]
+        outcome = "waiting" if "proposed" in proposals else "done" if "done" in proposals else "declined"
+        me = conn.execute("SELECT coalesce(nullif(display_name, ''), email) AS name FROM biz.users WHERE id = %s",
+                          (ctx.user_id,)).fetchone()  # fmt: skip
+        activity.decided(conn, message_id, changed=changed, by=me["name"], outcome=outcome)
         return conn.execute("UPDATE biz.chat_messages SET cards = %s WHERE id = %s RETURNING *",
                             (Jsonb(cards), message_id)).fetchone()  # fmt: skip
+
+
+def _record_words(card: dict) -> str:
+    """What a confirmed card changed, as the record says it."""
+    added = [i["title"] for i in card.get("items") or [] if i.get("state") == "done"]
+    if card.get("items"):
+        return f"Added {len(added)} task{'' if len(added) == 1 else 's'}: {'; '.join(added)}" if added else "No task added: all were there already"
+    return f"{card['done_label']}: {card['title']}"
