@@ -20,7 +20,7 @@ def home(client, auth: dict) -> dict:
     r = client.get("/v1/agent/home", headers=hdr(auth))
     assert r.status_code == 200, r.text
     matches("AgentHome", r.json())
-    return r.json()
+    return {k: v for k, v in r.json().items() if k != "opening"}  # what it says about all this: test_agent_opening.py
 
 
 def away(db, auth: dict, how_long: str) -> datetime:

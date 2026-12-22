@@ -8,6 +8,10 @@ saved (the chat turn and the briefing):
 * list starts ``* `` and ``• `` become ``- `` (the one list form the dashboard draws);
 * everything else stays exactly as written.
 
+``plain(text, rich=True)`` (a chat reply) keeps two marks the conversation draws: a short ``**label**``, and a line of
+``---`` between two messages (``web/src/assistant/say.tsx``). ``bare`` removes both, for the checks and for places that
+show plain words.
+
 The dashboard strips the same markers when it shows a reply (``web/src/assistant/text.ts``), for
 replies saved before this ran.
 """
@@ -24,14 +28,27 @@ ITALIC = re.compile(r"(?<![\w*])\*(?=[^\s*])([^*\n]+?)(?<=[^\s*])\*(?![\w*])")
 ITALIC_U = re.compile(r"(?<!\w)_(?=[^\s_])([^_\n]+?)(?<=[^\s_])_(?!\w)")
 CODE = re.compile(r"(`+)([^`\n]+?)\1")
 STRAY_BOLD = re.compile(r"\*\*")
+BREAK = re.compile(r"\s*^[ \t]*(?:-{3,}|\*{3,}|_{3,})[ \t]*$\s*", re.M)
+BETWEEN = "\n---\n"  # two messages in one reply
+LABEL_CHARS = 90
+_ON, _OFF = "\x02", "\x03"
 
 
-def plain(text: str) -> str:
+def plain(text: str, *, rich: bool = False) -> str:
+    text = BREAK.sub("\n\x04\n", text)
     text = HEADING.sub("", text)
     text = BULLET.sub(r"\1- ", text)
     text = CODE.sub(r"\2", text)
-    text = BOLD.sub(r"\1", text)
-    text = BOLD_U.sub(r"\1", text)
+    keep = (lambda m: f"{_ON}{m[1]}{_OFF}" if len(m[1]) <= LABEL_CHARS else m[1]) if rich else r"\1"
+    text = BOLD.sub(keep, text)
+    text = BOLD_U.sub(keep, text)
     text = ITALIC.sub(r"\1", text)
     text = ITALIC_U.sub(r"\1", text)
-    return STRAY_BOLD.sub("", text)  # an unpaired "**" (a reply cut short) is a marker too
+    text = STRAY_BOLD.sub("", text)  # an unpaired "**" (a reply cut short) is a marker too
+    text = text.replace(_ON, "**").replace(_OFF, "**")
+    return BETWEEN.join(part.strip() for part in text.split("\x04") if part.strip()) if rich else text.replace("\n\x04\n", "\n\n")
+
+
+def bare(text: str) -> str:
+    """The words alone: what a check reads, and what is read aloud."""
+    return text.replace(BETWEEN, "\n").replace("**", "")

@@ -218,8 +218,10 @@ SCHEMAS: list[dict] = [
 INSTRUCTIONS = """
 - You can also do the work. When this person asks for something a tool does, do it with the tool at once instead of \
 explaining how. Ask one short question only when something essential is missing, e.g. which risk or who.
-- Documents, schedules, alerts and notes are private to this person and happen at once: say what was done, using only the \
-tool's result, and where it is (Documents or Tasks). Nothing is emailed; reports and alerts appear in Tasks.
+- Documents, schedules, alerts and notes are private to this person and happen at once: say what is ready or set, using \
+only the tool's result. Nothing is emailed; reports and alerts appear in Tasks.
+- A big request ("look into it, make a plan and give the team tasks") is several steps: do them one after the other in \
+this turn, then report once. Don't stop after the first step to ask whether to go on.
 - What colleagues see, or what changes a risk, you only propose: the card waits for this person's click. Say it is ready \
 to confirm, never that it is done. If a tool answers "view only", say that plainly."""
 

@@ -4002,7 +4002,15 @@ components:
       properties:
         id: {type: string, format: uuid}
         role: {type: string, enum: [user, assistant]}
-        text: {type: string, maxLength: 4000}
+        text:
+          type: string
+          maxLength: 4000
+          description: "Plain words, with three marks on assistant messages: a short **label** in bold, lists (`- ` or `1. ` lines), and a line of `---` between two messages of one reply"
+        links:
+          type: array
+          maxItems: 4
+          description: "Names in the text that open something. Each `text` appears in the message exactly as written here"
+          items: {$ref: "#/components/schemas/AssistantLink"}
         cards: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantCard"}}
         focus:
           oneOf: [{$ref: "#/components/schemas/AssistantFocus"}, {type: "null"}]
@@ -4018,6 +4026,14 @@ components:
               id: {type: string, format: uuid}
               name: {type: string}
         created_at: {type: string, format: date-time}
+    AssistantLink:
+      type: object
+      required: [text, to, kind]
+      properties:
+        text: {type: string}
+        to: {type: string, description: "A path in the app, or for `web` an https address"}
+        kind: {type: string, enum: [risk, document, task, scenario, supplier, channel, page, web]}
+        level: {type: string, enum: [low, medium, high, critical], description: "For a risk"}
     AssistantTurn:
       type: object
       required: [chat_id, user_message, assistant_message]
@@ -4156,6 +4172,7 @@ components:
         mode: {type: string, enum: [chat, research], description: "Default `chat`; `research` reads more sources and takes longer"}
         file_ids: {type: array, maxItems: 5, items: {type: string, format: uuid}, description: "Attachments (`POST /v1/agent/files`) that belong to this message"}
         timezone: {type: string, maxLength: 64, description: "The person's IANA time zone, so \"Monday at 9\" means their 9", examples: ["Asia/Karachi"]}
+        opening: {type: boolean, description: "With no `chat_id`: the new chat begins with what the Agent last said on opening (`AgentHome.opening`), and this message answers it"}
     AssistantStreamLine:
       type: object
       required: [type]
@@ -4424,13 +4441,21 @@ components:
         total: {type: integer, description: "All changes, also those beyond the ones listed"}
     AgentHome:
       type: object
-      required: [last_seen_at, changes, results, unread, approvals]
+      required: [last_seen_at, changes, results, unread, approvals, opening]
       properties:
         last_seen_at: {type: [string, "null"], format: date-time, description: "The visit before this one; null on the first"}
         changes: {oneOf: [{$ref: "#/components/schemas/AgentChanges"}, {type: "null"}], description: "Since then; null on the first visit"}
         results: {type: array, maxItems: 3, items: {$ref: "#/components/schemas/AgentResult"}, description: "Unread, newest first"}
         unread: {type: integer}
         approvals: {type: integer, description: "Shared documents waiting for this person's approval"}
+        opening:
+          type: object
+          description: "What the Agent says when it is opened, from what is really in the workspace (no model writes it)"
+          required: [messages, replies, links]
+          properties:
+            messages: {type: array, maxItems: 3, items: {type: string}, description: "One to three short messages, marked up as AssistantMessage.text"}
+            replies: {type: array, maxItems: 3, items: {type: string}, description: "Answers to offer; each works as a message of its own"}
+            links: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantLink"}}
     AgentPerson:
       type: object
       required: [id, name]

@@ -401,7 +401,7 @@ def test_a_level_word_that_does_not_match_the_score_is_retried_once_then_replace
 
     groq = ScriptedGroq(fake_http, calls(("run_scenario", BAB_CLOSURE)), say(wrong), say(wrong))
     reply = ask(client, atlas, "What if Bab el-Mandeb closes?").json()["assistant_message"]
-    assert reply["source"] == "template" and reply["text"].startswith("Here's what I found:")
+    assert reply["source"] == "template" and reply["text"].startswith("This is what I found.")
     assert len(groq.bodies) == 3  # the first answer and one retry, no more
     retry = groq.bodies[2]["messages"][-1]["content"]
     assert retry.startswith("Check failed") and "level words don't match a score" in retry and " range" in retry
@@ -422,7 +422,7 @@ def test_the_same_reply_with_the_level_beside_the_right_score_is_kept_as_worded(
     assert reply["text"] == f"The risk index goes from {fmt(idx['before'])} to {fmt(idx['after'])} ({level(idx['after']).capitalize()})."
 
 
-def test_markdown_in_a_reply_is_saved_as_plain_text(client, atlas, fake_http):
+def test_only_short_bold_labels_of_the_markdown_in_a_reply_are_kept(client, atlas, fake_http):
     def bold(body):
         idx = tool_results(body)[0]["index"]
         return (f"## What changes\nThe overall risk index would jump from **{fmt(idx['before'])} to "
@@ -433,10 +433,10 @@ def test_markdown_in_a_reply_is_saved_as_plain_text(client, atlas, fake_http):
     reply = out["assistant_message"]
     idx = tool_results(groq.bodies[1])[0]["index"]
     assert reply["source"] == "groq"
-    assert reply["text"] == (f"What changes\nThe overall risk index would jump from {fmt(idx['before'])} to "
-                             f"{fmt(idx['after'])}.\n- Bab el-Mandeb closes\n- bab_el_mandeb is the only shock")  # fmt: skip
+    assert reply["text"] == (f"What changes\nThe overall risk index would jump from **{fmt(idx['before'])} to "
+                             f"{fmt(idx['after'])}**.\n- **Bab el-Mandeb** closes\n- bab_el_mandeb is the only shock")  # fmt: skip
     saved = client.get(f"/v1/assistant/chats/{out['chat_id']}", headers=hdr(atlas)).json()["messages"][1]["text"]
-    assert saved == reply["text"] and "*" not in saved and "#" not in saved and "`" not in saved
+    assert saved == reply["text"] and "*" not in saved.replace("**", "") and "#" not in saved and "`" not in saved
 
 
 def test_a_briefing_with_markdown_or_a_wrong_level_word(client, atlas, fake_http, owner_db):
@@ -457,7 +457,7 @@ def test_a_made_up_number_is_retried_once_then_replaced_by_the_template(client, 
     r = ask(client, atlas, "How long are ships delayed?")
     assert r.status_code == 201, r.text
     reply = r.json()["assistant_message"]
-    assert reply["source"] == "template" and reply["text"].startswith("Here's what I found:")
+    assert reply["source"] == "template" and reply["text"].startswith("This is what I found.")
     assert "12" not in reply["text"] and "Bab el-Mandeb" in reply["text"]
     retry = groq.bodies[2]["messages"][-1]["content"]
     assert retry.startswith("Check failed") and "12" in retry and "$4.2M" in retry

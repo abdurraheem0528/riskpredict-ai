@@ -4,12 +4,15 @@ openapi.yaml tag ``agent``). Private to the person; any member may have tasks, v
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
+from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from api.agent import changes, tasks
+from api.agent import changes, opening, tasks
+from api.assistant.plain import BETWEEN
 from api.context import Ctx, WsCtx
 from api.core import serialize as ser
 from api.core.errors import invalid
@@ -67,8 +70,15 @@ def _home(conn, ctx: Ctx, timezone: str | None) -> dict:
     results, unread = tasks.unread(conn, HOME_RESULTS)
     waiting = conn.execute("SELECT count(*) AS n FROM biz.agent_approvals WHERE approver_id = %s AND decision IS NULL",
                            (ctx.user_id,)).fetchone()["n"]  # fmt: skip
-    since = changes.since(conn, ctx.workspace_id, last, timezone=timezone or tasks.person_zone(conn)) if last else None
-    return {"last_seen_at": ser.ts(last), "changes": since, "results": results, "unread": unread, "approvals": int(waiting)}
+    tz = changes.zone(timezone or tasks.person_zone(conn))
+    moved = changes.measure(conn, ctx.workspace_id, last, timezone=tz.key) if last else None
+    me = conn.execute("SELECT display_name FROM biz.users WHERE id = %s", (ctx.user_id,)).fetchone()
+    said = opening.compose(conn, ctx, name=me and me["display_name"], now=datetime.now(tz), moved=moved, results=results, unread=unread)
+    conn.execute("UPDATE biz.agent_prefs SET opening = %s WHERE user_id = %s",
+                 (Jsonb({"text": BETWEEN.join(said["messages"]), "links": said["links"]}), ctx.user_id))  # fmt: skip
+    since = moved and {k: v for k, v in moved.items() if k not in ("counts", "when")}
+    return {"last_seen_at": ser.ts(last), "changes": since, "results": results, "unread": unread, "approvals": int(waiting),
+            "opening": said}  # fmt: skip
 
 
 # --- tasks ------------------------------------------------------------------------------------------

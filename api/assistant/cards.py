@@ -20,6 +20,7 @@ import functools
 import itertools
 
 from api.assistant import names
+from api.assistant.plain import BETWEEN
 
 MAX_FOCUS = 25
 MAX_CARDS = 4
@@ -166,23 +167,23 @@ def suggestions(stories: list[dict], *, asked: str | None = None, limit: int = 3
 
 def _story_line(s: dict) -> str:
     where = f" ({s['place']})" if s.get("place") and s["place"] not in s["title"] else ""
-    return f"- {s['title']}{where}: {num(s['score'])}, {names.LEVEL_NAMES[s['level']]}"
+    return f"- **{s['title']}{where}:** {num(s['score'])} ({names.LEVEL_NAMES[s['level']]})"
 
 
 def _done_line(c: dict) -> str:
     """One sentence for something made, removed or proposed, from its card."""
     if c["kind"] == "document":
         d = c["document"]
-        return f"I made “{d['title']}” ({d['summary']}). It is in Documents."
+        return f"**{d['title']}** is ready: {d['summary'][:1].lower()}{d['summary'][1:]}."
     if c["kind"] == "task":
         t = c["task"]
         if t["state"] == "paused":
-            return f"“{t['title']}” is paused."
+            return f"**{t['title']}** is paused."
         now = f" {t['last_result']['headline']}" if t["kind"] == "watch" and t["last_result"] else ""
-        return f"“{t['title']}” is set: {t['summary'][:1].lower()}{t['summary'][1:]}.{now} You will find it in Tasks."
+        return f"**{t['title']}** is set: {t['summary'][:1].lower()}{t['summary'][1:]}.{now}"
     if c["kind"] == "note":
-        return f"I {'removed' if c['removed'] else 'saved'} the note “{c['note']['text']}”."
-    return f"Ready for you to confirm below: {c['title']}."
+        return f"{'Forgotten' if c['removed'] else 'Noted'}: “{c['note']['text']}”."
+    return f"{c['title']}: ready for your OK below. Nothing happens until you confirm."
 
 
 def _moved(x: dict) -> str:
@@ -197,13 +198,13 @@ def _moved(x: dict) -> str:
 def template_text(cards: list[dict], did: list[str] | tuple[str, ...] = ()) -> str:
     """The reply when the model's text failed the check, the turn ran out of time, or the model stopped
     answering. First what was done or proposed, so that nobody asks for it twice (``did``: also what has no
-    card, e.g. a deleted task); then "Here's what I found:" and one short line per card, from its own numbers."""
+    card, e.g. a deleted task); then "This is what I found." and one short line per card, from its own numbers."""
     done = [_done_line(c) for c in cards if c["kind"] in KEPT]
     if len(did) > sum(1 for c in cards if c["kind"] in KEPT and c["kind"] != "proposal"):
         done = [*did, *(_done_line(c) for c in cards if c["kind"] == "proposal")]
     cards = [c for c in cards if c["kind"] not in KEPT]
     if done:
-        return "\n".join([*done, *([_found(cards)] if cards else [])])
+        return BETWEEN.join(["\n".join(done), *([_found(cards)] if cards else [])])
     return _found(cards)
 
 
@@ -211,7 +212,7 @@ def _found(cards: list[dict]) -> str:
     if not cards:
         return ("I couldn't put together an answer I could check against your data this time. "
                 "Try asking about a specific risk, place or supplier.")  # fmt: skip
-    lines = ["Here's what I found:"]
+    lines = ["This is what I found."]
     for c in cards:
         if c["kind"] == "risks":
             lines.extend(_story_line(s) for s in c["items"][:5])

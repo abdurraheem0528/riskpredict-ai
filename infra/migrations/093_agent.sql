@@ -19,6 +19,8 @@ DROP POLICY prune ON biz.chats;
 CREATE POLICY prune ON biz.chats FOR DELETE
     USING (workspace_id = biz.current_workspace_id() AND biz.current_user_id() IS NULL
            AND NOT pinned AND updated_at < now() - interval '90 days');
+-- The names in a reply that open something (AssistantLink[] in openapi.yaml), found by the server.
+ALTER TABLE biz.chat_messages ADD COLUMN links jsonb NOT NULL DEFAULT '[]';
 -- Confirming a proposal card records that it was done, on the card (policy "owner" already limits it).
 GRANT UPDATE (cards) ON biz.chat_messages TO rp_app;
 
@@ -151,6 +153,7 @@ CREATE TABLE biz.agent_prefs (
     memory_on    boolean     NOT NULL DEFAULT true,
     seen_at      timestamptz,               -- this visit
     prev_seen_at timestamptz,               -- the visit before it: "since you were last here"
+    opening      jsonb,                     -- what the Agent said when it was last opened: a chat can begin with it
     PRIMARY KEY (workspace_id, user_id),
     FOREIGN KEY (workspace_id, user_id) REFERENCES biz.memberships (workspace_id, user_id) ON DELETE CASCADE
 );

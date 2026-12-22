@@ -289,7 +289,7 @@ def test_whatever_goes_wrong_after_an_action_the_reply_says_what_was_done(client
     assert r.status_code == 201, r.text
     reply = r.json()["assistant_message"]
     doc = reply["cards"][0]["document"]
-    assert reply["source"] == "template" and reply["text"] == f"I made “{doc['title']}” ({doc['summary']}). It is in Documents."
+    assert reply["source"] == "template" and reply["text"] == f"**{doc['title']}** is ready: {doc['summary']}."
     assert backup.bodies == [] and len(model.bodies) >= 2  # the other model never runs the turn again
     assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 1
 
@@ -323,7 +323,8 @@ def test_claiming_something_that_did_not_happen_is_corrected(client, team, fake_
     model = sol(client, fake_http, calls(("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})), lie, lie)
     reply = ask(client, me, "Acknowledge the Taiwan risk").json()["assistant_message"]
     assert "waits for this person's click" in model.bodies[2]["input"][-1]["content"]
-    assert reply["source"] == "template" and reply["text"] == "Ready for you to confirm below: Acknowledge Trade policy in Taiwan."
+    assert reply["source"] == "template" and reply["text"] == (
+        "Acknowledge Trade policy in Taiwan: ready for your OK below. Nothing happens until you confirm.")
 
 
 def test_a_later_turn_knows_what_was_made_and_confirmed(client, team, fake_http):

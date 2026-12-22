@@ -77,7 +77,7 @@ def test_the_agent_answers_in_the_thread_for_everyone(sara, bilal, omar, fake_ht
     post, reply = mention(bilal, channel, "@RiskPredict what is our biggest risk?")
     assert post["body"] == "@RiskPredict what is our biggest risk?" and post["from_agent"] is False and post["replies"] == 1
     assert reply["from_agent"] is True and reply["reply_to"] == post["id"] and reply["author"] == {"id": bilal.id, "name": "Bilal Ahmed"}
-    assert "is the highest, at" in reply["body"] and "*" not in reply["body"]  # plain text, as in the chat
+    assert "** is the highest, at" in reply["body"] and "#" not in reply["body"]  # marked up as in the chat, and no more
     assert [c["kind"] for c in reply["cards"]] == ["risks"] and len(reply["cards"][0]["items"]) >= 1
     assert len(groq.bodies) == 2
 

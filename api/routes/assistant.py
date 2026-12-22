@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from api import pagination
 from api.agent import files, proposals
 from api.assistant import briefing
+from api.assistant import cards as cardmod
 from api.assistant.turn import Asked, Turn
 from api.context import WsCtx
 from api.core import groq
@@ -75,6 +76,7 @@ class NewMessage(BaseModel):
     mode: Literal["chat", "research"] = "chat"
     file_ids: list[UUID] = Field(default_factory=list, max_length=MAX_FILES)
     timezone: str = Field(default="UTC", max_length=64)
+    opening: bool = False  # a new chat that answers what the Agent said when it was opened
 
     @field_validator("text")
     @classmethod
@@ -97,7 +99,7 @@ class NewMessage(BaseModel):
 def message(row: dict) -> dict:
     out = {"id": str(row["id"]), "role": row["role"], "text": row["text"], "created_at": ser.ts(row["created_at"])}
     if row["role"] == "assistant":
-        out.update(cards=row["cards"] or [], focus=row["focus"], source=row["source"], model=row["model"])
+        out.update(cards=row["cards"] or [], links=row["links"], focus=row["focus"], source=row["source"], model=row["model"])
     else:
         out["files"] = row["cards"] or []  # a question has no cards: the column keeps what was attached, {id, name}
     return out
@@ -151,6 +153,7 @@ class Question:
 
     body: NewMessage
     history: list[dict]
+    opening: dict | None = None  # {text, links}: what the chat begins with
 
 
 def _accept(body: NewMessage, ctx) -> Question:
@@ -160,6 +163,7 @@ def _accept(body: NewMessage, ctx) -> Question:
     limiter = ctx.state.limiter
     limiter.hit(f"assistant-user-min:{ctx.user_id}", USER_PER_MINUTE, 60, "too many questions; wait a minute")
     limiter.hit(f"assistant-user-day:{ctx.user_id}", USER_PER_DAY, 86400, f"you have asked today's {USER_PER_DAY} questions")
+    said = None
     with ctx.tx() as conn:  # membership checked here, before the workspace's own counter
         history: list[dict] = []
         if body.chat_id is not None:
@@ -170,10 +174,14 @@ def _accept(body: NewMessage, ctx) -> Question:
                 " ORDER BY created_at DESC, id DESC LIMIT %s) m ORDER BY created_at, id",
                 (body.chat_id, HISTORY_READ),
             ).fetchall()
+        elif body.opening:
+            kept = conn.execute("SELECT opening FROM biz.agent_prefs WHERE user_id = %s", (ctx.user_id,)).fetchone()
+            said = kept and kept["opening"]
+            history = [{"role": "assistant", "text": said["text"], "cards": []}] if said else []
         files.usable(conn, body.chat_id, body.file_ids)
     limiter.hit(f"assistant-ws-day:{ctx.workspace_id}", WORKSPACE_PER_DAY, 86400,
                 f"this workspace has asked today's {WORKSPACE_PER_DAY} questions")  # fmt: skip
-    return Question(body, history)
+    return Question(body, history, said)
 
 
 def _turn(q: Question, ctx, on_step: Callable[[str, str], None] | None = None) -> dict:
@@ -197,11 +205,14 @@ def _turn(q: Question, ctx, on_step: Callable[[str, str], None] | None = None) -
         elif conn.execute("UPDATE biz.chats SET updated_at = now() WHERE id = %s RETURNING id", (chat_id,)).fetchone() is None:
             raise not_found("chat not found")  # deleted while the turn ran
         attached = files.attach(conn, ctx, chat_id, body.file_ids)
-        insert = ("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text, cards, focus, model, source)"
-                  " VALUES (%s, %s, %s, %s, %s, %s, %s, %s) RETURNING *")  # fmt: skip
-        mine = conn.execute(insert, (ctx.workspace_id, chat_id, "user", body.text, Jsonb(attached), None, None, None)).fetchone()
+        insert = ("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text, cards, focus, model, source, links)"
+                  " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *")  # fmt: skip
+        if q.opening:
+            conn.execute(insert, (ctx.workspace_id, chat_id, "assistant", q.opening["text"], Jsonb([]), Jsonb(cardmod.focus([])), None,
+                                  "template", Jsonb(q.opening["links"])))  # fmt: skip
+        mine = conn.execute(insert, (ctx.workspace_id, chat_id, "user", body.text, Jsonb(attached), None, None, None, Jsonb([]))).fetchone()
         reply = conn.execute(insert, (ctx.workspace_id, chat_id, "assistant", result.text, Jsonb(result.cards),
-                                      Jsonb(result.focus), result.model, result.source)).fetchone()  # fmt: skip
+                                      Jsonb(result.focus), result.model, result.source, Jsonb(result.links))).fetchone()  # fmt: skip
     return {"chat_id": str(chat_id), "user_message": message(mine),
             "assistant_message": {**message(reply), "suggestions": result.suggestions}}  # fmt: skip
 
