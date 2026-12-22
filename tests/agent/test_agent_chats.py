@@ -10,7 +10,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
-from agent_world import ScriptedGroq, ask, say, snapshot, sol  # noqa: E402
+from agent_world import ScriptedGroq, ask, matches, say, snapshot, sol  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 
@@ -54,6 +54,7 @@ def test_a_file_is_read_by_its_message_and_every_later_one(client, team, fake_ht
     assert later.json()["assistant_message"]["source"] == "groq" and later.json()["user_message"]["files"] == []
     assert [f["name"] for f in files_in(model.bodies[1])] == ["invoice.txt"]
     chat = client.get(f"/v1/assistant/chats/{turn['chat_id']}", headers=hdr(me)).json()
+    matches("AssistantChatDetail", chat)
     assert [f["id"] for f in chat["files"]] == [invoice] and chat["files"][0]["chat_id"] == turn["chat_id"]
     assert chat["messages"][0]["files"] == [{"id": invoice, "name": "invoice.txt"}]
     # deleting the chat deletes the file's text
@@ -161,6 +162,7 @@ def test_rename_pin_and_search(client, team, fake_http, owner_db):
 
     before = client.get(at(0), headers=hdr(me)).json()
     r = client.patch(at(0), headers=hdr(me), json={"title": "  Red Sea \n watch ", "pinned": True})
+    matches("AssistantChat", r.json())
     assert r.status_code == 200 and (r.json()["title"], r.json()["pinned"]) == ("Red Sea watch", True)
     assert r.json()["updated_at"] == before["updated_at"]  # the order of recent chats does not change
     assert titles() == ["100% sure_thing?", "Any cyber news?", "Red Sea watch"]

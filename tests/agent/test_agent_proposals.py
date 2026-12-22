@@ -11,7 +11,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
-from agent_world import ask, calls, last_result, say, sol  # noqa: E402
+from agent_world import ask, calls, last_result, matches, say, sol  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import event_names, hdr  # noqa: E402
 
@@ -28,7 +28,10 @@ def propose(client, fake_http, me, tool: str, args: dict, text: str = "Please do
 
 
 def decide(client, me, message: str, index: int = 0, decision: str = "confirm"):
-    return client.post(f"/v1/assistant/messages/{message}/proposals/{index}", headers=hdr(me), json={"decision": decision})
+    r = client.post(f"/v1/assistant/messages/{message}/proposals/{index}", headers=hdr(me), json={"decision": decision})
+    if r.status_code == 200:
+        matches("AssistantMessage", r.json())
+    return r
 
 
 def story(client, me, category: str) -> dict:

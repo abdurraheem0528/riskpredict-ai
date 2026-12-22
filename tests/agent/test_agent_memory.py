@@ -6,6 +6,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
+from agent_tasks_world import matches  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr, sign_up  # noqa: E402
 
@@ -22,7 +23,9 @@ def test_notes_are_kept_listed_newest_first_and_forgotten(client, owner_db):
     r = add(client, me, "Please remember that I want spend in US dollars")
     assert r.status_code == 201 and r.json()["text"] == "I want spend in US dollars"
     second = add(client, me, "Formosa Microcircuits comes first").json()
-    items = client.get("/v1/agent/memory", headers=hdr(me)).json()["items"]
+    kept = client.get("/v1/agent/memory", headers=hdr(me)).json()
+    matches("AgentMemory", kept)
+    items = kept["items"]
     assert [n["text"] for n in items] == ["Formosa Microcircuits comes first", "I want spend in US dollars"]
     assert client.delete(f"/v1/agent/memory/{second['id']}", headers=hdr(me)).status_code == 204
     assert client.delete(f"/v1/agent/memory/{second['id']}", headers=hdr(me)).status_code == 404

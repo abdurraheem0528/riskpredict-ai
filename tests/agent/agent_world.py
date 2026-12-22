@@ -6,10 +6,11 @@ from dataclasses import replace
 from uuid import UUID
 
 import pytest
+from agent_tasks_world import matches
 from apiservice_helpers import hdr, sign_up
 from test_assistant import ScriptedGroq, atlas, calls, say, snapshot, tool_results
 
-__all__ = ["ScriptedGroq", "answer_from", "ask", "atlas", "calls", "colleague", "ctx_of", "last_result", "on_azure", "say", "snapshot",
+__all__ = ["ScriptedGroq", "answer_from", "ask", "atlas", "calls", "colleague", "ctx_of", "last_result", "matches", "on_azure", "say", "snapshot",
            "sol", "team", "tool_results"]  # fmt: skip
 
 SOL = "riskpredict-test.openai.azure.com/openai/v1/responses"
@@ -39,8 +40,12 @@ def answer_from(key: str):
 
 
 def ask(client, me, text: str, chat_id: str | None = None, **more):
+    """A message, as the web app sends it. Every answer is checked against the contract."""
     body = {"text": text, "timezone": "Asia/Karachi", **more, **({"chat_id": chat_id} if chat_id else {})}
-    return client.post("/v1/assistant/messages", headers=hdr(me), json=body)
+    r = client.post("/v1/assistant/messages", headers=hdr(me), json=body)
+    if r.status_code == 201:
+        matches("AssistantTurn", r.json())
+    return r
 
 
 def ctx_of(client, me):
