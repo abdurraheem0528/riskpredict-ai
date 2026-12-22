@@ -54,7 +54,7 @@ assumed when it matters, and finish the work with your tools in this turn."""
 AGAIN = " Earlier messages in this chat are your earlier runs of this task: say what is new or different since the last one."
 ONLY_NEW = (f" They only want to hear about it when something is new since your last run. When nothing is, reply with exactly: {NOTHING}")
 LOOK_ONLY = " They asked you only to look and tell them: do not make, change or propose anything."
-TEAM_TASKS = " Where something needs doing by someone, propose it as a task with propose_risk_task."
+TEAM_TASKS = " Where something needs doing by someone, propose it as a task with propose_tasks, all on one card."
 
 RUN_SELECT = """
 SELECT r.*, EXISTS (SELECT 1 FROM biz.chat_messages m WHERE m.id = r.message_id

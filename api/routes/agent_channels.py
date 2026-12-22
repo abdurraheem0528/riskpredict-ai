@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel
+from fastapi import APIRouter, Path, Query, Response
+from pydantic import BaseModel, Field, field_validator
 
-from api.agent import channels
+from api.agent import catchup, channel_agent, channels
 from api.context import WsCtx
+from api.core.errors import invalid
 from api.routes.agent_documents import Format, file_response, limit_downloads
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
@@ -27,12 +29,14 @@ class ChannelInput(BaseModel):
     name: str
     visibility: Visibility
     member_ids: list[UUID] = []
+    purpose: str = ""
 
 
 class ChannelPatch(BaseModel):
     """Only what was sent is changed. ``null`` is not a value for any of them."""
 
     name: str = ""
+    purpose: str = ""
     visibility: Visibility = "workspace"
     member_ids: list[UUID] = []
 
@@ -42,10 +46,34 @@ class PostInput(BaseModel):
     reply_to: UUID | None = None
     document_id: UUID | None = None
     approver_id: UUID | None = None
+    timezone: str = Field(default="UTC", max_length=64)  # for dates in what RiskPredict does when asked
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, v: str) -> str:
+        try:
+            ZoneInfo(v)
+        except (KeyError, ValueError, OSError):  # an unknown name must not cost the person their post
+            return "UTC"
+        return v
 
 
 class PostPatch(BaseModel):
     pinned: bool
+
+
+class ApproverInput(BaseModel):
+    approver_id: UUID
+
+
+class CatchUpInput(BaseModel):
+    scope: Literal["unread", "day", "week", "thread"] = "unread"
+    post_id: UUID | None = None
+
+
+class CardDecision(BaseModel):
+    decision: Literal["confirm", "dismiss"]
+    items: list[int] | None = Field(default=None, max_length=16)  # the ticked rows of a card that has rows; none: all
 
 
 class DecisionInput(BaseModel):
@@ -62,7 +90,7 @@ def list_channels(ctx: WsCtx) -> dict:
 @router.post("/channels", status_code=201)
 def create_channel(body: ChannelInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
-        return channels.create(conn, ctx, body.name, body.visibility, body.member_ids)
+        return channels.create(conn, ctx, body.name, body.visibility, body.member_ids, body.purpose)
 
 
 @router.get("/channels/{channel_id}")
@@ -89,6 +117,13 @@ def read_channel(channel_id: UUID, ctx: WsCtx) -> Response:
     with ctx.tx() as conn:
         channels.mark_read(conn, ctx, channel_id)
     return Response(status_code=204)
+
+
+@router.post("/channels/{channel_id}/catchup")
+def catch_up(channel_id: UUID, body: CatchUpInput, ctx: WsCtx) -> dict:
+    if body.scope == "thread" and body.post_id is None:
+        raise invalid([{"field": "/post_id", "message": "say which thread"}])
+    return catchup.catch_up(ctx, channel_id, body.scope, body.post_id)
 
 
 @router.get("/channels/{channel_id}/posts")
@@ -120,6 +155,17 @@ def delete_post(channel_id: UUID, post_id: UUID, ctx: WsCtx) -> Response:
 def decide(channel_id: UUID, post_id: UUID, body: DecisionInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
         return channels.decide(conn, ctx, channel_id, post_id, body.decision, body.note)
+
+
+@router.patch("/channels/{channel_id}/posts/{post_id}/approval")
+def reassign(channel_id: UUID, post_id: UUID, body: ApproverInput, ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return channels.reassign(conn, ctx, channel_id, post_id, body.approver_id)
+
+
+@router.post("/channels/{channel_id}/posts/{post_id}/proposals/{index}")
+def decide_card(channel_id: UUID, post_id: UUID, index: Annotated[int, Path(ge=0, le=7)], body: CardDecision, ctx: WsCtx) -> dict:
+    return channel_agent.decide(ctx, channel_id, post_id, index, body.decision, body.items)
 
 
 @router.get("/channels/{channel_id}/posts/{post_id}/document")

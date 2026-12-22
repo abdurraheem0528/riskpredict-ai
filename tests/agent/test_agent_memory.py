@@ -17,9 +17,13 @@ def add(client, me, text: str):
     return client.post("/v1/agent/memory", headers=hdr(me), json={"text": text})
 
 
+def own(response) -> dict:
+    """One's own part of the answer (the company's and the channels' notes are in test_agent_team_memory)."""
+    return {k: v for k, v in response.json().items() if k in ("enabled", "items")}
+
 def test_notes_are_kept_listed_newest_first_and_forgotten(client, owner_db):
     me = sign_up(client)
-    assert client.get("/v1/agent/memory", headers=hdr(me)).json() == {"enabled": True, "items": []}
+    assert own(client.get("/v1/agent/memory", headers=hdr(me))) == {"enabled": True, "items": []}
     r = add(client, me, "Please remember that I want spend in US dollars")
     assert r.status_code == 201 and r.json()["text"] == "I want spend in US dollars"
     second = add(client, me, "Formosa Microcircuits comes first").json()
@@ -60,6 +64,6 @@ def test_memory_can_be_switched_off_and_is_private(client):
     off = client.patch("/v1/agent/memory", headers=hdr(me), json={"enabled": False}).json()
     assert off["enabled"] is False and len(off["items"]) == 1  # kept, but not read
     them = hdr(other["access_token"], me["workspace_id"])
-    assert client.get("/v1/agent/memory", headers=them).json() == {"enabled": True, "items": []}
+    assert own(client.get("/v1/agent/memory", headers=them)) == {"enabled": True, "items": []}
     assert client.delete(f"/v1/agent/memory/{note['id']}", headers=them).status_code == 404
     assert client.patch("/v1/agent/memory", headers=hdr(me), json={"enabled": True}).json()["enabled"] is True

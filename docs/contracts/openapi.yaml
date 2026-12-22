@@ -2627,6 +2627,28 @@ paths:
         "422": {$ref: "#/components/responses/Unprocessable"}
 
   /v1/agent/memory/{note_id}:
+    patch:
+      tags: [agent]
+      operationId: changeAgentNote
+      summary: Change a note, or move it between your own and the company's
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: note_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentNotePatch"}
+      responses:
+        "200":
+          description: Memory as it is now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemory"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
     delete:
       tags: [agent]
       operationId: deleteAgentNote
@@ -2744,6 +2766,32 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /v1/agent/channels/{channel_id}/catchup:
+    post:
+      tags: [agent]
+      operationId: catchUpAgentChannel
+      summary: What was missed in a channel, for the caller only
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                scope: {type: string, enum: [unread, day, week, thread]}
+                post_id: {type: [string, "null"], format: uuid}
+      responses:
+        "200":
+          description: The points, each with the post it comes from
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentCatchUp"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
   /v1/agent/channels/{channel_id}/posts:
     get:
       tags: [agent]
@@ -2856,6 +2904,58 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
+  /v1/agent/channels/{channel_id}/posts/{post_id}/approval:
+    patch:
+      tags: [agent]
+      operationId: reassignAgentApproval
+      summary: Ask someone else, when the approver has left the channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentApproverInput"}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
+  /v1/agent/channels/{channel_id}/posts/{post_id}/proposals/{index}:
+    post:
+      tags: [agent]
+      operationId: decideAgentPostProposal
+      summary: Confirm or dismiss a card on a post in a channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: index, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 7}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AssistantProposalInput"}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
   /v1/agent/channels/{channel_id}/posts/{post_id}/document:
     get:
       tags: [agent]
@@ -4801,7 +4901,7 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, tasks, task_change, channel_post, chat_share, company_look, share_template]}
+        action: {type: string, enum: [risk_status, risk_task, tasks, task_change, channel_post, channel_approval, channel_scenario, company_note, chat_share, company_look, share_template]}
         state: {type: string, enum: [proposed, done, dismissed, elsewhere]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
@@ -4822,6 +4922,7 @@ components:
               link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}]}
               state: {type: string, enum: [done, skipped, already], description: "After the click: added, left out, or someone had added it already"}
               note: {type: string, description: "The same in words"}
+        by: {type: string, description: "On a card in a channel: who confirmed or dismissed it"}
     AssistantOpenCard:
       type: object
       required: [kind, link]
@@ -5289,6 +5390,7 @@ components:
       type: object
       required: [id, text, created_at]
       properties:
+        heading: {type: string}
         id: {type: string, format: uuid}
         text: {type: string, maxLength: 400}
         created_at: {type: string, format: date-time}
@@ -5296,6 +5398,9 @@ components:
       type: object
       required: [text]
       properties:
+        where: {type: string, enum: [you, company, channel]}
+        channel_id: {type: [string, "null"], format: uuid}
+        heading: {type: string}
         text: {type: string, minLength: 1, maxLength: 400}
     AgentMemory:
       type: object
@@ -5303,6 +5408,33 @@ components:
       properties:
         enabled: {type: boolean, description: "The assistant reads these notes when it answers"}
         items: {type: array, items: {$ref: "#/components/schemas/AgentNote"}, description: Newest first}
+        company: {type: array, items: {$ref: "#/components/schemas/AgentSharedNote"}, description: "The company's notes, newest first"}
+        can_change_company: {type: boolean}
+        channels:
+          type: array
+          items:
+            type: object
+            required: [id, name, notes]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              notes: {type: array, items: {$ref: "#/components/schemas/AgentSharedNote"}}
+    AgentSharedNote:
+      type: object
+      required: [id, text, heading, created_at, added_by, from_channel]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string, maxLength: 400}
+        heading: {type: string}
+        created_at: {type: string, format: date-time}
+        added_by: {type: string}
+        from_channel: {type: [string, "null"], format: uuid}
+    AgentNotePatch:
+      type: object
+      properties:
+        text: {type: [string, "null"], maxLength: 400}
+        heading: {type: [string, "null"]}
+        where: {type: [string, "null"], enum: [you, company, null]}
     AgentMemoryPatch:
       type: object
       required: [enabled]
@@ -5380,7 +5512,10 @@ components:
         id: {type: string, format: uuid}
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
         visibility: {type: string, enum: [workspace, private]}
-        manage: {type: boolean, description: "This person made the channel, so can change or delete it"}
+        manage: {type: boolean, description: "This person may rename, open, close or delete it: its maker, a workspace admin for one everyone is on, or someone on it once its maker has left"}
+        purpose: {type: string, maxLength: 200, description: "One line: what it is for"}
+        builtin: {type: boolean, description: "#riskpredict-ai, which every workspace has"}
+        mentions: {type: integer, description: "Unread posts that mention this person by name"}
         people: {type: integer, description: "How many people can see it"}
         unread: {type: integer}
         last_post_at: {type: [string, "null"], format: date-time}
@@ -5405,11 +5540,13 @@ components:
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
         visibility: {type: string, enum: [workspace, private]}
         member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}, description: "private: who else is on it"}
+        purpose: {type: string, maxLength: 200}
     AgentChannelPatch:
       type: object
       minProperties: 1
       properties:
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
+        purpose: {type: string, maxLength: 200}
         visibility: {type: string, enum: [workspace, private]}
         member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
     AgentSharedDocument:
@@ -5432,6 +5569,8 @@ components:
         note: {type: [string, "null"]}
         decided_at: {type: [string, "null"], format: date-time}
         can_decide: {type: boolean, description: "This person is the approver and has not decided yet"}
+        gone: {type: boolean, description: "Still waiting, and the approver is no longer on the channel"}
+        can_reassign: {type: boolean, description: "gone, and this person may ask someone else"}
     AgentPost:
       type: object
       required: [id, channel_id, author, from_agent, mine, body, reply_to, replies, cards, document, approval, pinned, created_at]
@@ -5448,7 +5587,25 @@ components:
         document: {oneOf: [{$ref: "#/components/schemas/AgentSharedDocument"}, {type: "null"}]}
         approval: {oneOf: [{$ref: "#/components/schemas/AgentApproval"}, {type: "null"}]}
         pinned: {type: boolean}
+        working: {type: boolean, description: "RiskPredict is still looking into it; the body says so until the answer replaces it"}
+        mentions_me: {type: boolean}
         created_at: {type: string, format: date-time}
+    AgentCatchUp:
+      type: object
+      required: [count, points, source]
+      properties:
+        count: {type: integer, description: "How many posts were read"}
+        source: {type: string, enum: [model, posts], description: "posts: the plain list of main posts"}
+        points:
+          type: array
+          items:
+            type: object
+            required: [group, text, post_id, thread_id]
+            properties:
+              group: {type: string, enum: [about, decided, open, todo]}
+              text: {type: string}
+              post_id: {type: string, format: uuid}
+              thread_id: {type: string, format: uuid}
     AgentPostList:
       type: object
       required: [items, more]
@@ -5463,6 +5620,7 @@ components:
         reply_to: {type: [string, "null"], format: uuid}
         document_id: {type: [string, "null"], format: uuid}
         approver_id: {type: [string, "null"], format: uuid}
+        timezone: {type: string, maxLength: 64, description: "The poster's, for dates in what RiskPredict does when asked"}
     AgentPosted:
       type: object
       required: [post, reply]
@@ -5474,6 +5632,11 @@ components:
       required: [pinned]
       properties:
         pinned: {type: boolean}
+    AgentApproverInput:
+      type: object
+      required: [approver_id]
+      properties:
+        approver_id: {type: string, format: uuid}
     AgentDecisionInput:
       type: object
       required: [decision]

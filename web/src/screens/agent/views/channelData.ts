@@ -10,6 +10,9 @@ import { agentKeys, useChannelActions, type Doc, type Person, type Post, type Po
 /** The same test as the server's (api/agent/channels.py). */
 const MENTION = /(^|[^\w.+-])@riskpredict\b/i;
 export const asksAgent = (body: string) => MENTION.test(body);
+/** A short yes may be answering what RiskPredict offered, so it is waited on too. */
+const YES = /^\W*(yes|yeah|yep|yup|sure|ok(ay)?|go ahead|please do|do it|go for it|sounds good)\b/i;
+export const mayAskAgent = (body: string) => MENTION.test(body) || YES.test(body);
 
 type List = { items: Post[]; more: boolean };
 export const fetchPosts = (ws: string, id: string, query: { thread?: string; before?: string }): Promise<List> =>
@@ -36,14 +39,17 @@ export const answerTo = (root: Post, thread: Post[] | undefined) =>
 const ANSWERS_SHOWN = 20;
 /** The answers to show under their questions, by the question's id. */
 export function useAnswers(ws: string, id: string, roots: Post[]): Map<string, Post> {
-  const asked = roots.filter((p) => !p.from_agent && p.replies > 0 && asksAgent(p.body)).slice(-ANSWERS_SHOWN);
+  const asked = roots.filter((p) => !p.from_agent && p.replies > 0 && mayAskAgent(p.body)).slice(-ANSWERS_SHOWN);
   const threads = useQueries({
     queries: asked.map((root) => ({
       queryKey: agentKeys.posts(ws, id, root.id),
       queryFn: () => fetchPosts(ws, id, { thread: root.id }),
       staleTime: 60_000,
       // Once the answer is here it does not change on its own.
-      refetchInterval: (q: { state: { data?: List } }) => (answerTo(root, q.state.data?.items) ? (false as const) : 20_000),
+      refetchInterval: (q: { state: { data?: List } }) => {
+        const found = answerTo(root, q.state.data?.items);
+        return found ? (found.working ? 3_000 : (false as const)) : 20_000;
+      },
     })),
   });
   const out = new Map<string, Post>();
@@ -91,8 +97,10 @@ export function useOutbox(ws: string, user: string, id: string) {
 
   const go = async (o: Outgoing) => {
     const input: PostInput = {
-      body: o.body.trim(), ...(o.replyTo ? { reply_to: o.replyTo } : {}), ...(o.doc ? { document_id: o.doc.id } : {}), ...(o.approver ? { approver_id: o.approver.id } : {}),
+      body: o.body.trim(), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, ...(o.replyTo ? { reply_to: o.replyTo } : {}), ...(o.doc ? { document_id: o.doc.id } : {}), ...(o.approver ? { approver_id: o.approver.id } : {}),
     };
+    // The answer can take a minute: meanwhile the posts are fetched again, so "looking into it" shows.
+    const tick = mayAskAgent(input.body ?? '') ? window.setInterval(() => void qc.invalidateQueries({ queryKey: agentKeys.posts(ws, id).slice(0, -1) }), 3_000) : 0;
     try {
       const { post, reply } = await send.mutateAsync({ id, ...input });
       const made = reply ? [post, reply] : [post];
@@ -104,6 +112,8 @@ export function useOutbox(ws: string, user: string, id: string) {
       set(scope, (l) => l.filter((x) => x.key !== o.key));
     } catch (error) {
       set(scope, (l) => l.map((x) => (x.key === o.key ? { ...x, error } : x)));
+    } finally {
+      window.clearInterval(tick);
     }
   };
 

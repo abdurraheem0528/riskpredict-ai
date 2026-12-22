@@ -1,9 +1,11 @@
-// A channel's sheets: make one, rename it, change who is on it, and share a document into it.
+// A channel's sheets: make one, name it and say what it is for, change who is on it, and share a document into it.
 import { useRef, useState } from 'react';
+import { useRisks } from '../../../api/queries';
+import { placeWords } from '../../../lib/format';
 import { useSession } from '../../../app/Session';
 import { ApiError } from '../../../api/errors';
 import { navigate } from '../../../lib/router';
-import { useChannelActions, useDocuments, usePeople, type Channel, type ChannelDetail, type Doc, type Person } from '../api';
+import { useChannelActions, useChannels, useDocuments, usePeople, type Channel, type ChannelDetail, type Doc, type Person } from '../api';
 import { channelTo, viewTo } from '../place';
 import { Btn, Face, Field, Finder, FormError, Nothing, Seg, Sheet, SkeletonRows, Sym, Trouble, useGrow } from './kit';
 import { ChooseApprover, NOBODY } from './Share';
@@ -66,17 +68,68 @@ function NameField({ value, onChange, error, onEnter }: { value: string; onChang
   );
 }
 
+/** What it is for, in one line. */
+function PurposeField({ value, onChange, onEnter }: { value: string; onChange: (v: string) => void; onEnter: () => void }) {
+  return (
+    <Field label="What it is for" hint="One line, shown at the top of the channel. You can leave it empty.">
+      {(p) => <input {...p} className="ak-input" type="text" value={value} maxLength={200} autoComplete="off"
+        onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); onEnter(); } }} />}
+    </Field>
+  );
+}
+
+type Start = { name: string; purpose: string; who?: Who };
+/** Channels teams usually want, ready to make. */
+const STARTS: Start[] = [
+  { name: 'supply-chain', purpose: 'Supplier and supply chain discussions' },
+  { name: 'geopolitical', purpose: 'Political developments and exposure' },
+  { name: 'cybersecurity', purpose: 'Cyber risks and incidents' },
+  { name: 'compliance', purpose: 'Regulations, audits and obligations' },
+  { name: 'executive', purpose: 'Management-level discussions', who: 'private' },
+  { name: 'supplier-monitoring', purpose: 'Supplier intelligence and updates' },
+];
+const INCIDENT = 'Dedicated incident investigation';
+
+/** The open risk an incident channel is for; its place (or what it is about) names the channel. */
+function PickRisk({ onPick }: { onPick: (s: Start) => void }) {
+  const { workspace } = useSession();
+  const risks = useRisks(workspace.id, { group: 'story', limit: 50 });
+  const list = risks.data?.pages.flatMap((p) => p.items) ?? [];
+  const [chosen, setChosen] = useState<string | null>(null);
+  const risk = list.find((r) => r.id === chosen);
+  if (risks.isSuccess && !list.length) return <p className="ch-none">There is no open risk yet. Name the channel yourself below.</p>;
+  return (
+    <div className="ak-field ch-docpick">
+      <span className="ak-lbl">The risk</span>
+      <Finder label="The risk" text={risk?.title ?? 'Choose a risk'} picked={chosen} placeholder="Search open risks" none="No open risk matches."
+        busy={risks.isPending} failed={risks.isError ? { error: risks.error, retry: () => void risks.refetch() } : null}
+        groups={[{ rows: list.map((r) => ({ id: r.id, label: r.title, note: r.entity.name })) }]}
+        onPick={(row) => {
+          const r = list.find((x) => x.id === row.id);
+          if (!r) return;
+          setChosen(r.id);
+          onPick({ name: `${finalName((r.where ? placeWords(r.where).replace(/^the /i, '') : r.entity.name)).slice(0, 33).replace(/-$/, '')}-crisis`, purpose: `${INCIDENT}: ${r.title}`.slice(0, 200) });
+        }} />
+    </div>
+  );
+}
+
 export function NewChannelDialog({ onClose, onMade }: { onClose: () => void; onMade?: (c: Channel) => void }) {
   const { workspace } = useSession();
   const { create } = useChannelActions(workspace.id);
+  const channels = useChannels(workspace.id);
   const [name, setName] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [start, setStart] = useState<string | null>(null);
   const [who, setWho] = useState<Who>('workspace');
   const [chosen, setChosen] = useState<string[]>([]);
   const ready = finalName(name).length >= 2;
   const error = create.isError ? nameProblem(create.error) : null;
+  const has = new Set(channels.data?.items.map((c) => c.name));
+  const use = (s: Start) => { setName(s.name); setPurpose(s.purpose); setWho(s.who ?? 'workspace'); create.reset(); };
   const make = () => {
     if (!ready || create.isPending) return;
-    create.mutate({ name: finalName(name), visibility: who, member_ids: who === 'private' ? chosen : [] }, {
+    create.mutate({ name: finalName(name), visibility: who, member_ids: who === 'private' ? chosen : [], purpose: purpose.trim() }, {
       onSuccess: (c) => {
         if (onMade) return onMade(c);
         onClose();
@@ -87,7 +140,22 @@ export function NewChannelDialog({ onClose, onMade }: { onClose: () => void; onM
   return (
     <Sheet title="New channel" sub="A place for your team to talk about risks, share documents and approve them." onClose={onClose} busy={create.isPending}
       foot={<><Btn onClick={onClose} disabled={create.isPending}>Cancel</Btn><Btn pri busy={create.isPending} disabled={!ready} onClick={make}>Create</Btn></>}>
+      <div className="ak-field">
+        <span className="ak-lbl">Start from</span>
+        <ul className="ch-pick ch-starts" aria-label="Start from">
+          {[...STARTS.filter((s) => !has.has(s.name)), null].map((s) => (
+            <li key={s?.name ?? 'incident'}>
+              <button type="button" aria-pressed={start === (s?.name ?? 'incident')} onClick={() => { setStart(s?.name ?? 'incident'); if (s) use(s); }}>
+                <Sym name="channel" size={15} />
+                <span><b>{s?.name ?? 'An incident'}</b><small>{s ? `${s.purpose}${s.who ? ', private' : ''}` : 'One risk you pick, such as red-sea-crisis'}</small></span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      {start === 'incident' && <PickRisk onPick={use} />}
       <NameField value={name} error={error} onChange={(v) => { setName(v); create.reset(); }} onEnter={make} />
+      <PurposeField value={purpose} onChange={setPurpose} onEnter={make} />
       <WhoIsIn who={who} onWho={setWho} chosen={chosen} onChosen={setChosen} />
       {create.isError && !error && <FormError error={create.error} />}
     </Sheet>
@@ -98,17 +166,23 @@ export function RenameSheet({ channel, onClose }: { channel: Channel; onClose: (
   const { workspace } = useSession();
   const { update } = useChannelActions(workspace.id);
   const [name, setName] = useState(channel.name);
+  const [purpose, setPurpose] = useState(channel.purpose ?? '');
   const error = update.isError ? nameProblem(update.error) : null;
   const ready = finalName(name).length >= 2;
   const save = () => {
     if (!ready || update.isPending) return;
-    if (finalName(name) === channel.name) return onClose();
-    update.mutate({ id: channel.id, name: finalName(name) }, { onSuccess: onClose });
+    const changed = {
+      ...(finalName(name) === channel.name ? {} : { name: finalName(name) }),
+      ...(purpose.trim() === (channel.purpose ?? '') ? {} : { purpose: purpose.trim() }),
+    };
+    if (!Object.keys(changed).length) return onClose();
+    update.mutate({ id: channel.id, ...changed }, { onSuccess: onClose });
   };
   return (
-    <Sheet size="s" title="Rename channel" onClose={onClose} busy={update.isPending}
-      foot={<><Btn onClick={onClose} disabled={update.isPending}>Cancel</Btn><Btn pri busy={update.isPending} disabled={!ready} onClick={save}>Rename</Btn></>}>
+    <Sheet size="s" title="Name and purpose" onClose={onClose} busy={update.isPending}
+      foot={<><Btn onClick={onClose} disabled={update.isPending}>Cancel</Btn><Btn pri busy={update.isPending} disabled={!ready} onClick={save}>Save</Btn></>}>
       <NameField value={name} error={error} onChange={(v) => { setName(v); update.reset(); }} onEnter={save} />
+      <PurposeField value={purpose} onChange={(v) => { setPurpose(v); update.reset(); }} onEnter={save} />
       {update.isError && !error && <FormError error={update.error} />}
     </Sheet>
   );

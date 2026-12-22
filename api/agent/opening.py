@@ -129,6 +129,12 @@ def _waiting(conn, user_id: UUID, results: list[dict], unread: int) -> tuple[lis
         rest = f", and {asked['n'] - 1} more wait for you" if asked["n"] > 1 else ""
         lines.append(f"**{asked['title']}:** {asked['who']} is waiting for your approval{rest}.")
         named.append((asked["title"], {"to": f"/agent?channel={asked['channel_id']}", "kind": "channel"}))
+    from api.agent import channels
+
+    if at := channels.mentioned(conn, user_id):
+        times = "once" if at["n"] == 1 else f"{at['n']} times"
+        lines.append(f"**#{at['name']}:** you were mentioned {times}.")
+        named.append((f"#{at['name']}", {"to": f"/agent?channel={at['id']}", "kind": "channel"}))
     for r in results[:SHOWN]:
         lines.append(f"**{r['task_title']}:** {r['headline']}")
         named.append((r["task_title"], links.document(r["document_id"]) if r["document_id"] else links.task(r["task_id"])))

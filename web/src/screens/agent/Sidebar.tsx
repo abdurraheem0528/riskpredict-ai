@@ -113,7 +113,7 @@ export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChan
               {list.map((c) => (
                 <li key={c.id}>
                   <Link className={`si${c.unread ? ' ag-unread' : ''}`} to={channelTo(c.id)} title={c.visibility === 'private' ? `${c.name}, private` : c.name} aria-current={here(place.at === 'channel' && place.id === c.id)}>
-                    <AgentIcon name={c.visibility === 'private' ? 'lock' : 'channel'} size={16} /><span>{c.name}{c.visibility === 'private' && <span className="vh"> private</span>}</span><Count n={c.unread} what="unread" />
+                    <AgentIcon name={c.visibility === 'private' ? 'lock' : 'channel'} size={16} /><span>{c.name}{c.visibility === 'private' && <span className="vh"> private</span>}</span>{!!c.mentions && <span className="ag-at" title="Mentioned you">@<span className="vh"> mentioned you</span></span>}<Count n={c.unread} what="unread" />
                   </Link>
                 </li>
               ))}

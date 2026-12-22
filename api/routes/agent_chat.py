@@ -49,6 +49,9 @@ def delete_file(file_id: UUID, ctx: WsCtx) -> Response:
 
 class NoteInput(BaseModel):
     text: str = Field(min_length=1, max_length=memory.MAX_CHARS)
+    where: Literal["you", "company", "channel"] = "you"
+    channel_id: UUID | None = None
+    heading: str = Field(default="", max_length=30)
 
     @field_validator("text")
     @classmethod
@@ -62,6 +65,12 @@ class MemoryPatch(BaseModel):
     enabled: bool
 
 
+class NotePatch(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=memory.MAX_CHARS)
+    heading: str | None = Field(default=None, max_length=30)
+    where: Literal["you", "company"] | None = None
+
+
 @router.get("/memory")
 def get_memory(ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
@@ -71,7 +80,11 @@ def get_memory(ctx: WsCtx) -> dict:
 @router.post("/memory", status_code=201)
 def add_note(body: NoteInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
-        return memory.add(conn, ctx, body.text)
+        if body.where == "you":
+            return memory.add(conn, ctx, body.text, body.heading)
+        if body.where == "channel" and body.channel_id is None:
+            raise invalid([{"field": "/channel_id", "message": "say which channel"}])
+        return memory.add_shared(conn, ctx, body.text, body.heading, body.channel_id if body.where == "channel" else None)
 
 
 @router.patch("/memory")
@@ -81,10 +94,17 @@ def set_memory(body: MemoryPatch, ctx: WsCtx) -> dict:
         return memory.view(conn)
 
 
+@router.patch("/memory/{note_id}")
+def change_note(note_id: UUID, body: NotePatch, ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        memory.change(conn, ctx, note_id, **body.model_dump())
+        return memory.view(conn)
+
+
 @router.delete("/memory/{note_id}", status_code=204)
 def delete_note(note_id: UUID, ctx: WsCtx) -> Response:
     with ctx.tx() as conn:
-        if memory.remove(conn, note_id) is None:
+        if memory.remove(conn, note_id) is None and memory.remove_shared(conn, ctx, note_id) is None:
             raise not_found("note not found")
     return Response(status_code=204)
 

@@ -285,8 +285,10 @@ export function ChangesCard({ c }: { c: S['AssistantChangesCard'] }) {
  * A change other people see. Nothing happens until Confirm. `message` and `index` say where the card is stored;
  * without them (a card shown away from its conversation) it only says what was proposed.
  */
-export function ProposalCard({ c, message, index, onMessage }: {
+export function ProposalCard({ c, message, index, onMessage, decideWith }: {
   c: S['AssistantProposalCard']; message?: string; index?: number; onMessage?: (m: Message) => void;
+  /** A card that is not on a chat message (a channel's post) says how it is decided. */
+  decideWith?: (decision: 'confirm' | 'dismiss', items?: number[]) => Promise<S['AssistantProposalCard']>;
 }) {
   const { workspace } = useSession();
   const qc = useQueryClient();
@@ -303,20 +305,24 @@ export function ProposalCard({ c, message, index, onMessage }: {
     return next;
   });
   const decide = useMutation({
-    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision,
-      decision === 'confirm' && items.length ? ticked : undefined),
-    onSuccess: (m) => {
+    mutationFn: async (decision: 'confirm' | 'dismiss') => {
+      const rows = decision === 'confirm' && items.length ? ticked : undefined;
+      if (decideWith) return { card: await decideWith(decision, rows), m: undefined };
+      const m = await decideProposal(workspace.id, message!, index!, decision, rows);
       const card = m.cards?.[index!];
-      if (card?.kind === 'proposal') setNow(card);
-      onMessage?.(m);
-      if (card?.kind === 'proposal' && card.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
+      return { card: card?.kind === 'proposal' ? card : undefined, m };
+    },
+    onSuccess: ({ card, m }) => {
+      if (card) setNow(card);
+      if (m) onMessage?.(m);
+      if (card?.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
       requestAnimationFrame(() => outcome.current?.focus());
     },
   });
   const pending = decide.isPending ? decide.variables : null;
   const tasks = now.action === 'tasks' || now.action === 'task_change';
   const icon = now.action === 'channel_post' ? 'channel' : tasks ? 'tasks' : 'approve';
-  const open = now.state === 'proposed' && message !== undefined && index !== undefined;
+  const open = now.state === 'proposed' && (!!decideWith || (message !== undefined && index !== undefined));
   // The button says how many are ticked.
   const confirm = now.action === 'tasks' && items.length ? (ticked.length > 1 ? `Add ${ticked.length} tasks` : ticked.length ? 'Add task' : 'Add tasks') : now.confirm_label;
   return (
@@ -324,7 +330,7 @@ export function ProposalCard({ c, message, index, onMessage }: {
       <div className="gc-head">
         <span className="gc-tile"><AgentIcon name={icon} /></span>
         <div className="gc-tx"><h3 className="gc-t">{now.title}</h3>
-          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
+          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done{now.by ? `, dismissed by ${now.by}` : ''}. Nothing was changed.</p>
             : now.detail && <p className="gc-detail">{now.detail}</p>}
           {now.state === 'elsewhere' && <p className="gc-s">This is still waiting in the original chat.</p>}</div>
       </div>
@@ -345,7 +351,7 @@ export function ProposalCard({ c, message, index, onMessage }: {
         </div>
       ) : now.state === 'done' && (
         <div className="gc-foot" ref={outcome} tabIndex={-1} role="status">
-          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}</span>
+          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}{now.by ? ` by ${now.by}` : ''}</span>
           {now.link && <Link to={now.link.to} className="gc-btn">{now.link.label}</Link>}
         </div>
       )}

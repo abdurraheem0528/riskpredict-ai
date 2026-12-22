@@ -10,8 +10,9 @@ import { navigate, useLocation } from '../../../lib/router';
 import { agentKeys, useChannel, useChannelActions, useChannels, usePosts, type ChannelDetail, type Post } from '../api';
 import { channelTo, viewTo } from '../place';
 import { ChannelComposer, type ComposerHandle } from './ChannelComposer';
-import { asksAgent, fetchEarlier, savedAs, useAnswers, useOutbox, type Outbox, type Outgoing } from './channelData';
+import { asksAgent, fetchEarlier, keepDraft, savedAs, useAnswers, useOutbox, type Outbox, type Outgoing } from './channelData';
 import { Answering, OutgoingRow, PostRow, type PostActions } from './ChannelPost';
+import { CatchUp } from './CatchUp';
 import { PeopleSheet, RenameSheet, SharePostSheet } from './ChannelSheets';
 import { Btn, Confirm, Face, IconBtn, MenuButton, Nothing, Popover, Sym, Trouble, usePhone, useWide } from './kit';
 import { dayName, shortWhen } from './words';
@@ -27,6 +28,9 @@ const TRY = '@RiskPredict what are our biggest risks today?';
 
 const missing = (e: unknown) => e instanceof ApiError && e.status === 404;
 const dayOf = (iso: string) => new Date(iso).toDateString();
+/** Whether `p` carries on what `prev` was saying: the same voice, a moment later, the same day. */
+const sameVoice = (prev: Post, p: Post) => prev.from_agent === p.from_agent && prev.author.id === p.author.id && !p.pinned
+  && dayOf(prev.created_at) === dayOf(p.created_at) && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
 
 /**
  * Keeps a list of posts where the person has it: at the end while they are there, so what comes in is seen,
@@ -152,6 +156,10 @@ export function ChannelView({ id }: { id: string }) {
   const unread = listed?.unread ?? 0;
   const marked = useRef('');
   const { mutate: markRead } = act.read;
+  // How much they had missed when they came: looking marks it read, and the offer to catch up should stay.
+  const [missed, setMissed] = useState(0);
+  if (unread > missed) setMissed(unread);
+  const [catching, setCatching] = useState<{ thread?: string } | null>(null);
   useEffect(() => {
     if (!newest) return;
     const read = () => {
@@ -178,6 +186,18 @@ export function ChannelView({ id }: { id: string }) {
     pin: (p) => act.pin.mutate({ id, postId: p.id, pinned: !p.pinned }, { onError: (e) => toast({ text: errorText(e) }) }),
     remove: setRemoving,
     copy: (p) => void copy(p),
+    ask: (p) => { const root = p.reply_to ?? p.id; keepDraft(`${user.id}:${id}:${root}`, '@RiskPredict '); toThread(root); },
+    task: (p) => {
+      const root = p.reply_to ?? p.id;
+      const about = p.body.length > 200 ? `${p.body.slice(0, 200)}…` : p.body;
+      outbox.send({ body: `@RiskPredict make a task of this: “${about}”`, replyTo: root, doc: null, approver: null, known: known() });
+      toThread(root);
+    },
+    link: (p) => {
+      const to = `${window.location.origin}${channelTo(id)}&thread=${p.reply_to ?? p.id}`;
+      void navigator.clipboard.writeText(to).then(() => toast({ text: 'Link copied' }), () => toast({ text: 'The link could not be copied' }));
+    },
+    summary: (p) => setCatching({ thread: p.reply_to ?? p.id }),
   };
   const known = () => new Set(items.map((p) => p.id));
 
@@ -204,15 +224,17 @@ export function ChannelView({ id }: { id: string }) {
         {phone && <IconBtn name="back" size={22} label="All channels" className="ch-back" onClick={() => navigate(viewTo('channels'))} />}
         <div className="ch-title">
           <h1>{info?.visibility === 'private' && <Sym name="lock" size={16} pen={2} />}<span>{name ?? 'Channel'}</span>{info?.visibility === 'private' && <span className="vh">, private</span>}</h1>
-          {info ? <People channel={info} onChange={() => setSheet('people')} /> : <i className="ak-bone" style={{ width: 90 }} />}
+          {info ? <div className="ch-sub"><People channel={info} onChange={() => setSheet('people')} />{info.purpose && <p className="ch-purpose" title={info.purpose}>{info.purpose}</p>}</div>
+            : <i className="ak-bone" style={{ width: 90 }} />}
         </div>
         {info && info.pinned.length > 0 && <Pinned pinned={info.pinned} onPick={(p) => {
           if (p.reply_to) toThread(p.reply_to);
           else if (!follow.to(p.id)) toThread(p.id);
           else if (!wide) closeThread();
         }} />}
+        {info && missed > 5 && <Btn onClick={() => setCatching({})}>Catch me up</Btn>}
         {info?.manage && <MenuButton label="Options for this channel" items={[
-          { label: 'Rename', icon: 'pencil', run: () => setSheet('rename') },
+          { label: 'Name and purpose', icon: 'pencil', run: () => setSheet('rename') },
           { label: 'Change people', icon: 'people', run: () => setSheet('people') },
           { label: 'Delete channel', icon: 'trash', line: true, run: () => setSheet('delete') },
         ]} />}
@@ -239,13 +261,12 @@ export function ChannelView({ id }: { id: string }) {
                 const day = !prev || dayOf(prev.created_at) !== dayOf(p.created_at);
                 const answer = answers.get(p.id);
                 const others = p.replies - (answer ? 1 : 0);
-                const joined = !day && !p.from_agent && !prev.from_agent && !p.pinned && !p.document && prev.author.id === p.author.id && !prev.replies
-                  && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
+                const joined = !day && sameVoice(prev, p) && !prev.replies;
                 return (
                   <div key={p.id} className="ch-item">
-                    {day && <h2 className="ch-day"><span>{dayName(p.created_at)}</span></h2>}
+                    {day && <h2 className="ag-day">{dayName(p.created_at)}</h2>}
                     <PostRow p={p} joined={joined} people={info?.members ?? []} channel={id} can={{ ...can, reply: (x) => toThread(x.id) }}>
-                      {answer && <div className="cm-answer"><PostRow p={answer} people={[]} channel={id} can={can} /></div>}
+                      {answer && <div className="cm-answer"><PostRow p={answer} people={info?.members ?? []} channel={id} can={can} /></div>}
                       {!answer && answering.has(p.id) && <Answering />}
                       {others > 0 && (
                         <button type="button" className="cm-replies" aria-expanded={open === p.id} onClick={() => toThread(p.id)}>
@@ -269,6 +290,7 @@ export function ChannelView({ id }: { id: string }) {
     <div className={`hxp agv chan${thread && wide ? ' threaded' : ''}`}>
       {(wide || !thread) && main}
       {thread && <Thread key={open} ws={ws} id={id} root={open} channel={info} listed={items} outbox={outbox} can={can} wide={wide} onClose={closeThread} />}
+      {catching && info && <CatchUp ws={ws} channel={id} name={info.name} thread={catching.thread} onOpen={toThread} onClose={() => setCatching(null)} />}
       {sheet === 'share' && info && (
         <SharePostSheet ws={ws} channel={info.name} people={people} thread={false} start={composer.current?.text() ?? ''} onClose={() => setSheet(null)}
           onShare={(doc, text, approver) => { composer.current?.clear(); follow.toEnd(); outbox.send({ body: text, replyTo: null, doc, approver, known: known() }); }} />
@@ -397,9 +419,9 @@ function Thread({ ws, id, root, channel, listed, outbox, can, wide, onClose }: {
             {replies.length > 0 && <div className="ch-count">{plural(replies.length, 'reply', 'replies')}</div>}
             {replies.map((p, i) => {
               const prev = replies[i - 1];
-              const joined = !!prev && !p.from_agent && !prev.from_agent && !p.pinned && !p.document && prev.author.id === p.author.id && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
+              const joined = !!prev && sameVoice(prev, p);
               return <div key={p.id} className="ch-item">
-                {prev && dayOf(prev.created_at) !== dayOf(p.created_at) && <h3 className="ch-day"><span>{dayName(p.created_at)}</span></h3>}
+                {prev && dayOf(prev.created_at) !== dayOf(p.created_at) && <h3 className="ag-day">{dayName(p.created_at)}</h3>}
                 <PostRow p={p} joined={joined} people={members} channel={id} can={can} />
               </div>;
             })}
