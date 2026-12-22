@@ -18,6 +18,7 @@ rapidfuzz==3.14.6
 # The Agent's documents (api/agent/render) and the files attached to its chats (api/agent/files.py). Imported
 # only when a document is downloaded or a file is read, so they add nothing to a cold start.
 reportlab==4.4.10
+pillow==13.0.0
 python-docx==1.2.0
 python-pptx==1.0.2
 openpyxl==3.1.5

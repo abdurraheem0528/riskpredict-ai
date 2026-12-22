@@ -3402,7 +3402,7 @@ export interface components {
             id: string;
             name: string;
             /** @enum {string} */
-            kind: "pdf" | "docx" | "xlsx" | "pptx" | "csv" | "txt";
+            kind: "pdf" | "docx" | "xlsx" | "pptx" | "csv" | "txt" | "image";
             size_bytes: number;
             /** @description Characters of text read from it */
             chars: number;

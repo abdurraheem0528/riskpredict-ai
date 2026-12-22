@@ -34,7 +34,7 @@ def upload_file(
         pass  # membership is checked before the file is read
     limit = f"You can attach {FILES_PER_HOUR} files an hour. Try again a little later."
     ctx.state.limiter.hit(f"agent-file:{ctx.user_id}", FILES_PER_HOUR, 3600, limit)
-    read = files.read(file_name, file)  # takes seconds, so no connection is held
+    read = files.read(file_name, file, ctx.settings)  # takes seconds, so no connection is held
     with ctx.tx() as conn:
         return files.save(conn, ctx, read)
 

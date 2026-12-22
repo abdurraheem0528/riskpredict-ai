@@ -4584,7 +4584,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        kind: {type: string, enum: [pdf, docx, xlsx, pptx, csv, txt]}
+        kind: {type: string, enum: [pdf, docx, xlsx, pptx, csv, txt, image]}
         size_bytes: {type: integer}
         chars: {type: integer, description: "Characters of text read from it"}
         partial: {type: boolean, description: "Longer than what is kept: only the first part was read"}

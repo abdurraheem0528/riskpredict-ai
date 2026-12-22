@@ -11,7 +11,7 @@ import { ABOUT, aKind, KINDS } from './views/words';
 import { canDictate, canSpeak, stopSpeaking, useDictation, useSpokenChat } from './voice';
 
 const SCHEDULE = ['Every ', 'Monday at 9:00 am', ', make me an executive brief'] as const;
-const FILE_KIND = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', txt: 'Text' } as const;
+const FILE_KIND = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', txt: 'Text', image: 'Picture' } as const;
 const touch = () => !!window.matchMedia?.('(pointer:coarse)').matches;
 
 function FileChip({ f, onRemove }: { f: Attachment; onRemove: () => void }) {
