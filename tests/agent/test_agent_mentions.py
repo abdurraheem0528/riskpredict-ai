@@ -218,6 +218,53 @@ def test_nothing_private_to_the_asker_reaches_the_channel(sara, private, fake_ht
     assert "3 days" not in everything and "prev_seen" not in everything  # nor when she was last here
 
 
+def test_the_database_keeps_private_things_back_whatever_tool_asks(sara, private, fake_http, monkeypatch, owner_db):
+    """Even if every tool were let into channels by mistake, there would be nothing private for it to find."""
+    from api.assistant import tools
+
+    monkeypatch.setattr(mod, "CHANNEL_TOOLS", tuple(tools.TOOLS))
+    channel = sara.channel()
+    owner_db.execute("UPDATE biz.agent_prefs SET prev_seen_at = '2026-11-30T10:00:00Z'")
+    groq = ScriptedGroq(
+        fake_http,
+        calls(("list_tasks", {}), ("what_changed", {"since": "last visit"}), ("change_task", {"task": "zebra", "action": "pause"})),
+        calls(("forget", {"note": "leaving in March"}), ("open_page", {"page": "documents"}),
+              ("propose_channel_post", {"channel": "supply-chain", "text": "Hi", "document": "zebra"})),
+        say("Nothing to show."),
+    )  # fmt: skip
+    _, reply = mention(sara, channel, "@RiskPredict when was I last here, and what are my tasks?")
+    everything = sent(groq) + json.dumps(reply)
+    assert [w for w in private["words"].values() if w in everything] == [] and "30 Nov" not in everything
+    tasks, changed, paused, forgotten, _, proposed = tool_results(groq.bodies[-1])
+    assert "zebra" not in json.dumps(tasks) and "no earlier visit" in changed["error"]
+    assert all("error" in r for r in (paused, forgotten, proposed))  # none of it is there to find
+    # Nor can anything be written in her name.
+    before = {k: rows(owner_db, k) for k in ("agent_documents", "agent_notes", "agent_tasks")}
+    for tool, args in (("make_document", {"kind": "risk_register"}), ("remember", {"text": "Short answers please"}),
+                       ("watch", {"target": "any_risk", "limit": 50})):  # fmt: skip
+        refused = []
+        monkeypatch.setattr(mod.log, "error", lambda text, *args: refused.append(args))
+        ScriptedGroq(fake_http, calls((tool, args)), say("Hm."))
+        assert mention(sara, channel, f"@RiskPredict try {tool}")[1]["body"] == mod.FAILED
+        assert refused == [("InsufficientPrivilege",)] and before == {k: rows(owner_db, k) for k in before}, tool
+
+
+def test_what_changed_is_for_everyone(sara, bilal, fake_http):
+    channel = sara.channel()
+    groq = ScriptedGroq(fake_http, calls(("what_changed", {"since": "7 days"})), say(lambda body: tool_results(body)[0]["summary"]))
+    _, reply = mention(bilal, channel, "@RiskPredict what changed this week?")
+    assert [c["kind"] for c in reply["cards"]] == ["changes"] and reply["cards"][0]["changes"]["total"] > 0
+    assert reply["body"] == tool_results(groq.bodies[1])[0]["summary"]
+
+
+@pytest.mark.parametrize("claim", ["Done. I've acknowledged the Taiwan risk.", "I have posted it in #board-prep.",
+                                   "I've made the board deck. It is in Documents."])  # fmt: skip
+def test_it_never_says_it_did_something_here(sara, fake_http, claim):
+    channel = sara.channel()
+    ScriptedGroq(fake_http, say(claim))
+    assert mention(sara, channel, "@RiskPredict please do it")[1]["body"] == mod.NOT_HERE
+
+
 def test_only_tools_that_look_things_up_are_offered(sara, private, fake_http, settings):
     from api.assistant import tools
 

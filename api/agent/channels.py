@@ -13,14 +13,16 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Iterator
+from contextlib import contextmanager
 from uuid import UUID
 
 import psycopg
 from psycopg.types.json import Jsonb
 
-from api.context import audit
+from api.context import Ctx, audit
 from api.core import serialize as ser
+from api.core.db import set_user
 from api.core.errors import conflict, forbidden, invalid, not_found
 
 log = logging.getLogger("riskpredict.agent")
@@ -36,7 +38,7 @@ NO_POST = "This post is not here. It may have been deleted."
 NAME_TAKEN = "That name is taken. Choose another one."
 NOT_YOURS = "Only the person who made this channel can change it."
 
-NOBODY = UUID(int=0)  # the author of a post whose account is gone
+NOBODY = UUID(int=0)  # no one's id: the author of a post whose account is gone, and who the Agent looks things up as
 
 # "@RiskPredict" on its own, in any case: not the end of an email address, nor the start of a longer word.
 MENTION = re.compile(r"(?<![\w.+-])@riskpredict\b", re.IGNORECASE)
@@ -63,6 +65,9 @@ DOWN = "I can't reach my language model right now, so I couldn't answer this. Me
 BUSY = "I'm busy right now, so I couldn't answer this. Mention me again in a minute."
 DAY = "I've used all of today's allowance, so I couldn't answer this. Mention me again tomorrow."
 FAILED = "Something went wrong and I couldn't answer this. Mention me again in a minute."
+# In place of an answer that says it did something: here it cannot have.
+NOT_HERE = ("I can only look things up in a channel, so nothing has been changed, made or sent. "
+            "Ask me for that in your own chat and I can help with it there.")  # fmt: skip
 
 
 def _name(user: str, kept: str) -> str:
@@ -485,6 +490,19 @@ def decide(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, decis
 # --- the Agent in a channel ----------------------------------------------------------------------------------
 
 
+class _ForEveryone(Ctx):
+    """The asker's request, for an answer that other people read. Their session and membership are checked as always;
+    then the transaction goes on as nobody, so the database itself keeps back what belongs to one person (notes, files,
+    documents, tasks, chats, when they were last here), whichever tool asks for it. Nobody, not "no user": that is
+    how the worker's clean-up runs, and it may delete."""
+
+    @contextmanager
+    def tx(self, min_role: str = "viewer") -> Iterator[psycopg.Connection]:
+        with super().tx(min_role) as conn:
+            set_user(conn, NOBODY)
+            yield conn
+
+
 def _said(body: str, document: dict | None) -> str:
     """A post in words. A shared document counts as its title and its one line: what the channel sees of it."""
     if not document:
@@ -537,6 +555,7 @@ def _answered(ctx, channel_name: str, asked: dict, earlier: list[dict]) -> dict:
 def _ask(ctx, question: str, earlier: list[dict]) -> tuple[str, list[dict]]:
     """The answer and its cards, or in plain words why there is none. Questions here count against the same limits as
     the person's own chat. No transaction is open while the model works."""
+    from api.agent.tools import untrue_claim
     from api.assistant.cards import MAX_CARDS
     from api.core import groq
     from api.routes import assistant
@@ -555,7 +574,8 @@ def _ask(ctx, question: str, earlier: list[dict]) -> tuple[str, list[dict]]:
         for key, limit, window, reached in limits:
             if ctx.state.limiter.wait(key, limit, window):
                 return reached, []
-        result = assistant.answer(ctx, earlier, question, allowed_tools=CHANNEL_TOOLS)
+        result = assistant.answer(_ForEveryone(ctx.state, ctx.principal, ctx.workspace_id), earlier, question,
+                                  allowed_tools=CHANNEL_TOOLS)  # fmt: skip
     except groq.GroqUnavailable as exc:
         log.warning("no answer in a channel: assistant unavailable (%s)", exc)
         reason = assistant.unavailable(exc).detail
@@ -564,4 +584,8 @@ def _ask(ctx, question: str, earlier: list[dict]) -> tuple[str, list[dict]]:
         log.error("no answer in a channel (%s)", type(exc).__name__)
         return FAILED, []
     log.info("channel answer: %d tool calls, %d cards, source %s", result.tool_calls, len(result.cards), result.source)
-    return result.text.replace("\x00", "").strip()[:BODY_CHARS] or FAILED, result.cards[:MAX_CARDS]
+    text = result.text.replace("\x00", "").strip()[:BODY_CHARS]
+    if untrue_claim(text, did=[], proposed=[], before=[]):
+        log.info("channel answer claimed an action; replaced")
+        text = NOT_HERE
+    return text or FAILED, result.cards[:MAX_CARDS]
