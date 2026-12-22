@@ -687,6 +687,21 @@ for _kit in KITS:
         OUTSIDE |= {_name} if _tool.outside else set()
 assert [s["function"]["name"] for s in SCHEMAS] == list(TOOLS) and TOOLS.keys() >= ACTIONS and LABELS.keys() == TOOLS.keys()
 
+SLIM = {"make_document": {"parts", "slides", "audience", "branding", "template"}}  # what that model is not told a tool can take
+
+
+def slim(schemas: list[dict]) -> list[dict]:
+    """The same tools with fewer arguments, for a model with little room."""
+    out = []
+    for s in schemas:
+        f, drop = s["function"], SLIM.get(s["function"]["name"])
+        if drop:
+            p = f["parameters"]
+            kept = {k: v for k, v in p["properties"].items() if k not in drop}
+            s = {**s, "function": {**f, "parameters": {**p, "properties": kept}}}
+        out.append(s)
+    return out
+
 
 def instructions(offered: Collection[str]) -> str:
     """What the model is told about these tools: the lines of each part that has a tool on offer."""

@@ -326,7 +326,8 @@ def steps(advice: str | None) -> list[str]:
 
 
 def _country(row: dict) -> str | None:
-    return naming.country_words(row["countries"][0]) if row["countries"] else None
+    """As a table or a chart says it: "United Arab Emirates", without the article a sentence needs."""
+    return naming.country_words(row["countries"][0]).removeprefix("the ") if row["countries"] else None
 
 
 def _supplier(row: dict, reached: list[dict]) -> dict:

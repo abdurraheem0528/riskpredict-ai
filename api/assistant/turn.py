@@ -258,7 +258,7 @@ class Turn:
         out = [t for t in tools.schemas(self.ctx.settings, self.allowed_tools) if t["function"]["name"] not in self.asked.without]
         if self.mode == "ask":
             out = [t for t in out if t["function"]["name"] not in agent_tools.ACTIONS]
-        return out
+        return out if self.provider == groq.AZURE else agent_tools.slim(out)
 
     def _call(self, messages: list[dict], tool_choice: str) -> dict:
         left = self.left()

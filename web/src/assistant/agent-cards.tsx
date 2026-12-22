@@ -129,7 +129,7 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>}>
-      <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
+      {d.formats.includes('pdf') && <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />}
     </Card>
   );
 }
