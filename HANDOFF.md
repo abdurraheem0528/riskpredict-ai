@@ -193,6 +193,18 @@ over other rows, returns focus on Escape, and retains the existing Undo behavior
 tab focuses the composer; its navigation marker is not sent as a question.
 
 
+## The Agent (third view, `/agent`)
+
+Read [`docs/agent.md`](docs/agent.md) first: what it does, its rules, the code map and how to test it. It replaces the
+branch `codex/agent-preview`, which is not merged and should not be: its chat could not use any of its features, and it
+needed its own hosting. The new one is part of this app and uses the same deploy.
+
+- The chat does the work; the Tasks, Documents, Memory and Channels screens show the result.
+- It uses this file's design rules. The only change to the approved Executive and Risk manager views is one more entry,
+  Agent, in their view switch.
+- Merging it to `main` also applies `infra/migrations/093_agent.sql` to the live database within about 30 minutes, because
+  `feeds.yml` runs the migrations. The migration only adds; the version of the app before it keeps working.
+
 ## Consolidated Risk Manager review candidate (draft, no merge or deployment)
 
 One isolated snapshot against `design/rm-shell` combines the finished lanes below. The 53 authoritative
