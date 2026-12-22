@@ -202,6 +202,7 @@ class Settings:
             composio_trigger_slugs=parse_pairs(_env("COMPOSIO_TRIGGER_SLUGS")),
             groq_api_key=_env("GROQ_API_KEY"),
             parallel_api_key=_env("PARALLEL_API_KEY"),
+            parallel_base_url=(_env("PARALLEL_BASE_URL") or "https://api.parallel.ai").rstrip("/"),
             azure_openai_base_url=azure_base_url(_env("AZURE_OPENAI_BASE_URL")),
             azure_openai_api_key=_env("AZURE_OPENAI_API_KEY"),
             azure_openai_chat_model=_env("AZURE_OPENAI_CHAT_MODEL")
