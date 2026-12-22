@@ -13,11 +13,21 @@ TOP, FOOT = 52, 54
 
 
 def draw(snap: dict) -> bytes:
+    return _best(snap)[0]
+
+
+def tight(snap: dict) -> bool:
+    """Whether the brief is set closer, to end on the page it starts on."""
+    return snap["kind"] == "executive_brief" and _best(snap)[1]
+
+
+def _best(snap: dict) -> tuple[bytes, bool]:
     data, count = _draw(snap)
-    if snap["kind"] == "executive_brief" and count == 2:  # one page when it can be
+    if snap["kind"] == "executive_brief" and count == 2:
         closer, count = _draw(snap, tight=True)
-        data = closer if count == 1 else data
-    return data
+        if count == 1:
+            return closer, True
+    return data, False
 
 
 def _draw(snap: dict, *, tight: bool = False) -> tuple[bytes, int]:
