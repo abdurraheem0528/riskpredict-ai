@@ -14,7 +14,7 @@ import {
   type Change, type DocKind, type Format, type Result, type Task,
 } from '../screens/agent/api';
 import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
-import { Menu } from '../screens/agent/Menu';
+import { MenuButton } from '../screens/agent/views/kit';
 import { decideProposal, refreshAfter, type Message } from './api';
 import type { S } from '../api/queries';
 import './agent-cards.css';
@@ -79,8 +79,10 @@ export function DownloadButton({ formats, path }: { formats: Format[]; path: (fo
           {busy ? <span className="gc-spin" /> : <AgentIcon name="download" size={16} />}{FORMAT_NAME[usual]}
         </button>
         {others.length > 0 && (
-          <Menu label="Other formats" className="gc-btn gc-more" disabled={busy} button={<AgentIcon name="down" size={16} />}
-            items={others.map((f) => ({ label: FORMAT_NAME[f], icon: 'download' as const, run: () => void save(f) }))} />
+          <MenuButton label="Other formats" className="gc-btn gc-more" disabled={busy}
+            items={others.map((f) => ({ label: FORMAT_NAME[f], icon: 'download', run: () => void save(f) }))}>
+            <AgentIcon name="down" size={16} /><span className="vh">Other formats</span>
+          </MenuButton>
         )}
       </span>
       {problem && <span className="gc-problem" role="alert">{problem}</span>}

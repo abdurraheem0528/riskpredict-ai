@@ -41,7 +41,7 @@ describe('the Agent’s cards', () => {
     await userEvent.click(within(card).getByRole('button', { name: 'Download as PowerPoint' }));
     expect(save).toHaveBeenLastCalledWith(WS, `/v1/agent/documents/${deck.id}/download?format=pptx&version=1`);
     await userEvent.click(within(card).getByRole('button', { name: 'Other formats' }));
-    expect(within(card).getByRole('menuitem', { name: 'PDF' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'PDF' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     expect(save).toHaveBeenLastCalledWith(WS, `/v1/agent/documents/${deck.id}/download?format=pdf&version=1`);
     save.mockRejectedValueOnce(new Error('x'));
