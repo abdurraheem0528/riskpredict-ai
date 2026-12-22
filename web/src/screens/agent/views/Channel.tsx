@@ -207,7 +207,8 @@ export function ChannelView({ id }: { id: string }) {
         {phone && <IconBtn name="back" size={22} label="All channels" className="ch-back" onClick={() => navigate(viewTo('channels'))} />}
         <div className="ch-title">
           <h1>{info?.visibility === 'private' && <Sym name="lock" size={16} pen={2} />}<span>{name ?? 'Channel'}</span>{info?.visibility === 'private' && <span className="vh">, private</span>}</h1>
-          {info ? <People channel={info} onChange={() => setSheet('people')} /> : <i className="ak-bone" style={{ width: 90 }} />}
+          {info ? <div className="ch-sub"><People channel={info} onChange={() => setSheet('people')} />{info.purpose && <p className="ch-purpose" title={info.purpose}>{info.purpose}</p>}</div>
+            : <i className="ak-bone" style={{ width: 90 }} />}
         </div>
         {info && info.pinned.length > 0 && <Pinned pinned={info.pinned} onPick={(p) => {
           if (p.reply_to) toThread(p.reply_to);
@@ -215,7 +216,7 @@ export function ChannelView({ id }: { id: string }) {
           else if (!wide) closeThread();
         }} />}
         {info?.manage && <MenuButton label="Options for this channel" items={[
-          { label: 'Rename', icon: 'pencil', run: () => setSheet('rename') },
+          { label: 'Name and purpose', icon: 'pencil', run: () => setSheet('rename') },
           { label: 'Change people', icon: 'people', run: () => setSheet('people') },
           { label: 'Delete channel', icon: 'trash', line: true, run: () => setSheet('delete') },
         ]} />}
@@ -247,7 +248,7 @@ export function ChannelView({ id }: { id: string }) {
                   <div key={p.id} className="ch-item">
                     {day && <h2 className="ag-day">{dayName(p.created_at)}</h2>}
                     <PostRow p={p} joined={joined} people={info?.members ?? []} channel={id} can={{ ...can, reply: (x) => toThread(x.id) }}>
-                      {answer && <div className="cm-answer"><PostRow p={answer} people={[]} channel={id} can={can} /></div>}
+                      {answer && <div className="cm-answer"><PostRow p={answer} people={info?.members ?? []} channel={id} can={can} /></div>}
                       {!answer && answering.has(p.id) && <Answering />}
                       {others > 0 && (
                         <button type="button" className="cm-replies" aria-expanded={open === p.id} onClick={() => toThread(p.id)}>

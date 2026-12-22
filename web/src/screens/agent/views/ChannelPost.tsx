@@ -8,7 +8,7 @@ import { CardView } from '../../../assistant/cards';
 import { Said } from '../../../assistant/say';
 import { agentKeys, postDocumentPath, useChannelActions, type Doc, type Person, type Post } from '../api';
 import { asksAgent, type Outgoing } from './channelData';
-import { AgentFace, Btn, Field, FormError, MenuButton, Sheet, Spin, Sym, useGrow, type MenuItem } from './kit';
+import { AgentFace, Btn, Choose, Face, Field, FormError, MenuButton, Sheet, Spin, Sym, useGrow, type MenuItem } from './kit';
 import { Preview } from './Preview';
 import { clock, inSentence, theKind, when } from './words';
 
@@ -78,7 +78,7 @@ export function PostRow({ p, joined, people, can, channel, children }: {
             {p.cards.map((c, i) => <CardView key={i} card={c} />)}
           </div>
         ) : p.body ? <Words text={p.body} people={people} /> : null}
-        {p.document && <DocCard p={p} channel={channel} />}
+        {p.document && <DocCard p={p} channel={channel} people={people} />}
       </>}>
       {children}
     </Row>
@@ -99,7 +99,24 @@ function DocHead({ d }: { d: Shown }) {
   </>;
 }
 
-function DocCard({ p, channel }: { p: Post; channel: string }) {
+/** The person asked to approve has gone: whoever may, asks someone else. */
+function HandOn({ channel, post, approver, may, people }: { channel: string; post: string; approver: string; may: boolean; people: Person[] }) {
+  const { workspace } = useSession();
+  const { handOn } = useChannelActions(workspace.id);
+  const [who, setWho] = useState('');
+  if (!may) return <p className="cd-said">{approver} can’t see this channel any more. Whoever shared it, or an admin, can ask someone else.</p>;
+  return (
+    <div className="cd-decide">
+      <p>{approver} can’t see this channel any more. Who should approve it instead?</p>
+      <Choose label="Who approves it" value={who} onChange={setWho}
+        options={[{ value: '', label: 'Choose a person' }, ...people.map((x) => ({ value: x.id, label: x.name, lead: <Face name={x.name} small /> }))]} />
+      <Btn pri disabled={!who} busy={handOn.isPending} onClick={() => handOn.mutate({ id: channel, postId: post, approver_id: who })}>Ask them</Btn>
+      {handOn.isError && <FormError error={handOn.error} />}
+    </div>
+  );
+}
+
+function DocCard({ p, channel, people }: { p: Post; channel: string; people: Person[] }) {
   const { workspace } = useSession();
   const ws = workspace.id;
   const d = p.document!;
@@ -139,6 +156,7 @@ function DocCard({ p, channel }: { p: Post; channel: string }) {
               <Btn pri busy={decide.isPending && !back} onClick={() => send('approved')}>Approve</Btn>
             </div>
           )}
+          {a.gone && <HandOn channel={channel} post={p.id} approver={a.approver.name} may={!!a.can_reassign} people={people.filter((x) => x.id !== a.approver.id)} />}
           {decide.isError && !back && <FormError error={decide.error} />}
         </div>
       )}

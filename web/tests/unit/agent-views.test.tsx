@@ -217,12 +217,12 @@ describe('a channel', () => {
       await user().click(await screen.findByRole('button', { name: 'Options for this channel' }));
       await user().click(screen.getByRole('menuitem', { name }));
     };
-    await pick('Rename');
-    const rename = screen.getByRole('dialog', { name: 'Rename channel' });
+    await pick('Name and purpose');
+    const rename = screen.getByRole('dialog', { name: 'Name and purpose' });
     const name = within(rename).getByRole('textbox', { name: 'Name' });
     await user().clear(name);
     await user().type(name, 'Logistics');
-    await user().click(within(rename).getByRole('button', { name: 'Rename' }));
+    await user().click(within(rename).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(data.channels[0].name).toBe('logistics'));
     await pick('Change people');
     const who = screen.getByRole('dialog', { name: /^People in/ });

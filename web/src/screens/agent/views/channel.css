@@ -21,6 +21,8 @@
 .ch-faces .ak-face+.ak-face { margin-left:-2px }
 .hxp .ch-pins { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--t2); font-size:13px; font-variant-numeric:tabular-nums; cursor:pointer }
 .hxp .ch-pins:hover, .hxp .ch-pins[aria-expanded=true] { background:rgba(235,235,245,.10); color:#fff }
+.ch-sub { display:flex; align-items:center; gap:10px; min-width:0; max-width:100% }
+.ch-purpose { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; color:var(--t2) }
 .ch-who { padding:8px; display:flex; flex-direction:column; gap:8px; outline:none }
 .ch-who ul { list-style:none; margin:0; padding:0 }
 .ch-who li { display:flex; align-items:center; gap:10px; min-height:36px; padding:0 6px; font-size:14px }
@@ -142,6 +144,12 @@
 .ch-pick button span:not(.ak-face) { flex:1; min-width:0; overflow-wrap:anywhere }
 .ch-pick button i { flex:none; width:20px; height:20px; display:grid; place-items:center; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--t3) }
 .ch-pick button[aria-checked=true] i { background:#fff; color:#000; box-shadow:none }
+.ch-starts { max-height:204px }
+.ch-starts button { padding-block:6px }
+.ch-starts button span b { display:block; font-weight:600 }
+.ch-starts button span small { display:block; font-size:12px; color:var(--t2) }
+.ch-starts button[aria-pressed=true] { background:var(--g4); box-shadow:inset 0 0 0 1.5px var(--t2) }
+.ch-none { font-size:13px; color:var(--t2) }
 .ch-docpick .ak-choose { justify-content:space-between }
 /* on a menu's or a list's grey, a face needs a lighter ground to stay a circle */
 .ak-pop .ak-face:not(.agent), .cc-at .ak-face:not(.agent), .ch-pick .ak-face { background:var(--g5) }
@@ -186,6 +194,7 @@
   .cc-at .ak-mi { min-height:48px }
   .ch-end { width:44px; height:44px; margin-left:-22px }
   .ch-pick button { min-height:48px; font-size:16px }
+  .ch-sub { gap:8px }
   .hxp .cd-decide .ak-btn { flex:1 1 0 }
   .cd-decide p { flex-basis:100% }
 }

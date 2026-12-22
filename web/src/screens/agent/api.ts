@@ -182,6 +182,7 @@ export function useChannelActions(ws: string) {
     send: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & PostInput) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts', { params: at(id), body })) }),
     pin: useMutation({ onSuccess, mutationFn: ({ id, postId, pinned }: { id: string; postId: string; pinned: boolean }) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId), body: { pinned } })) }),
     unsend: useMutation({ onSuccess, mutationFn: ({ id, postId }: { id: string; postId: string }) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId) })) }),
+    handOn: useMutation({ onSuccess, mutationFn: ({ id, postId, ...body }: { id: string; postId: string } & S['AgentApproverInput']) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}/approval', { params: post(id, postId), body })) }),
     decide: useMutation({ onSuccess: () => refreshAgent(qc, ws), mutationFn: ({ id, postId, ...body }: { id: string; postId: string } & S['AgentDecisionInput']) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts/{post_id}/decision', { params: post(id, postId), body })) }),
   };
 }
