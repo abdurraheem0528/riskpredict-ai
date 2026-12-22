@@ -19,9 +19,17 @@ export const ABOUT: Record<DocKind, string> = {
   supplier_comparison: 'Two to eight suppliers side by side, with the riskier value in each row marked',
   financial_exposure: 'The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet',
   research_report: 'What an investigation found, with its sources',
+  risk_heatmap: 'Open risks by likelihood and impact, on screen and as a picture',
+  dashboard: 'Tiles you choose: figures, charts and lists that show today’s data',
+  supplier_email: 'An email to a supplier, ready for your mail app',
 };
-/** The kinds a person makes with one click. A research report is written by asking. */
-export const KINDS = (Object.keys(ABOUT) as DocKind[]).filter((k) => k !== 'research_report');
+/** The kinds a person makes with one click. A research report and an email are written by asking. */
+export const KINDS = (Object.keys(ABOUT) as DocKind[]).filter((k) => k !== 'research_report' && k !== 'supplier_email');
+/** The kinds that are looked at and used on screen. The first two show today's data each time. */
+export const isLive = (k: DocKind) => k === 'risk_heatmap' || k === 'dashboard';
+export const onScreen = (k: DocKind) => isLive(k) || k === 'supplier_email';
+/** The kinds that can be made on a schedule: one that is always today's has no need of it. */
+export const SCHEDULED = KINDS.filter((k) => !isLive(k));
 /** "an executive brief", "a board deck" */
 export const aKind = (k: DocKind) => `${/^[aeiou]/i.test(KIND_NAME[k]) ? 'an' : 'a'} ${KIND_NAME[k].toLowerCase()}`;
 /** "the board deck" */
@@ -43,6 +51,9 @@ export function dayGap(d: Date, now = new Date()): number {
   const midnight = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
   return Math.round((midnight(d) - midnight(now)) / 86_400_000);
 }
+
+/** "2026-12-22", to "22 Dec". */
+export const shortDate = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
 /** "9:00 am" */
 export function clock(d: Date | string): string {

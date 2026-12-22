@@ -1,7 +1,7 @@
 // The Agent's API (docs/agent.md; docs/contracts/openapi.yaml, tag `agent`): react-query hooks and calls, all typed
 // from the contract. Both the chat and the screens use these, so a change made in one shows in the other.
 import { useEffect } from 'react';
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, authedFetch, unwrap } from '../../api/client';
 import { API_URL } from '../../api/config';
 import { problemFrom } from '../../api/errors';
@@ -112,6 +112,28 @@ export function useDocumentEdits(ws: string, id: string) {
     change: useMutation({ scope, onSuccess, mutationFn: (changes: S['AgentPartChange'][]) => unwrap(api.POST('/v1/agent/documents/{document_id}/changes', { params, body: { changes } })) }),
     restore: useMutation({ scope, onSuccess, mutationFn: (version: number | null) => unwrap(api.POST('/v1/agent/documents/{document_id}/restore', { params, body: version ? { version } : {} })) }),
   };
+}
+/** What a heat map, dashboard or email shows. The latest one of a live kind is today's data, looked up again every five
+ * minutes while it is seen. */
+export type Screen = S['AgentScreen'];
+export type Tile = S['AgentTile'];
+const screenKey = (ws: string, id: string, version?: number) => [...keys.doc(ws, id), 'screen', version ?? 'now'] as const;
+export const useScreen = (ws: string, id: string, version?: number) => useQuery({
+  queryKey: screenKey(ws, id, version), refetchInterval: (q) => (q.state.data?.live ? 5 * 60_000 : false), placeholderData: keepPreviousData,
+  queryFn: () => unwrap(api.GET('/v1/agent/documents/{document_id}/screen', { params: { ...header(ws), path: { document_id: id }, query: { timezone: timeZone(), ...(version ? { version } : {}) } } })),
+});
+export const screenFilePath = (id: string, format: 'png' | 'pdf', q: { version?: number; theme?: 'light' | 'dark'; category?: string; country?: string }) =>
+  `/v1/agent/documents/${id}/screen/file?${new URLSearchParams(Object.entries({ format, timezone: timeZone(), ...q, version: q.version ? String(q.version) : undefined }).filter((e): e is [string, string] => e[1] !== undefined))}`;
+export function useEmailEdit(ws: string, id: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    scope: { id: `agent-document-${id}` },
+    mutationFn: (body: { to?: string; subject?: string; body?: string }) => unwrap(api.PATCH('/v1/agent/documents/{document_id}/email', { params: { ...header(ws), path: { document_id: id } }, body })),
+    onSuccess: (s) => {
+      qc.setQueryData(screenKey(ws, id), s);
+      void qc.invalidateQueries({ queryKey: keys.docs(ws), predicate: (q) => !q.queryKey.includes('screen') });
+    },
+  });
 }
 export const previewPath = (id: string, version?: number) => `/v1/agent/documents/${id}/preview${version ? `?version=${version}` : ''}`;
 

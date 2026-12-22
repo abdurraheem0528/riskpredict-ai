@@ -10,7 +10,7 @@ import { getChat } from '../../../assistant/api';
 import { placePhrase, scoreText } from '../../../lib/format';
 import { timeZone, useBoard, useChannels, useDocument, useTaskActions, type DocKind, type Job, type Report, type Task, type TaskInput, type Watch } from '../api';
 import { Btn, ChooseDay, Choose, Field, Finder, FormError, Level, LimitScale, Seg, Sheet, Switch, Sym, type Choice, type Found } from './kit';
-import { ABOUT, KINDS, WEEKDAYS, aKind, clockText, dayText, hoursText, isoDay, limitText, localDay, nextRun, ordinal, scheduleText, watchText } from './words';
+import { ABOUT, SCHEDULED, WEEKDAYS, aKind, clockText, dayText, hoursText, isoDay, limitText, localDay, nextRun, ordinal, scheduleText, watchText } from './words';
 
 type Cadence = Report['cadence'];
 const CADENCES: Choice<Cadence>[] = [
@@ -181,7 +181,7 @@ export function TaskSheet({ ws, task, start, onClose, onSaved }: { ws: string; t
               <>
                 <span>Make </span>
                 <Choose inline first label="Document" value={report.document} text={aKind(report.document)} onChange={(document: DocKind) => set({ document })}
-                  options={KINDS.map((k) => ({ value: k, label: KIND_NAME[k], lead: <Sym name={k} size={18} /> }))} />{' '}
+                  options={SCHEDULED.map((k) => ({ value: k, label: KIND_NAME[k], lead: <Sym name={k} size={18} /> }))} />{' '}
               </>
             )}
             <Choose inline label="How often" value={report.cadence} options={CADENCES} onChange={(cadence: Cadence) => set({ cadence })} />{' '}

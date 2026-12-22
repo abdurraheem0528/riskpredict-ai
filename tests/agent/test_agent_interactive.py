@@ -150,6 +150,18 @@ def test_a_new_company_is_told_why_a_tile_is_empty(client):
             assert client.get(f"{URL}/{doc['id']}/download?format={fmt}", headers=hdr(auth)).status_code == 200
 
 
+def test_figures_are_set_beside_what_they_were_a_week_ago(client, world, owner_db):
+    owner_db.execute("SET session_replication_role = replica")  # the history is append-only; this is a test database
+    owner_db.execute("UPDATE biz.risk_history SET recorded_at = now() - interval '9 days' WHERE workspace_id = %s", (world["workspace_id"],))
+    owner_db.execute("SET session_replication_role = DEFAULT")
+    owner_db.execute("UPDATE biz.risks SET first_seen_at = now() - interval '9 days' WHERE workspace_id = %s", (world["workspace_id"],))
+    doc = make(client, world, kind="dashboard", title="Supplier dashboard")
+    tiles = {t["type"]: t for t in screen(client, world, doc["id"])["tiles"]}
+    for t in ("d_levels", "d_highest", "d_exposed", "d_spend"):
+        assert tiles[t]["empty"] or tiles[t]["was"].startswith("A week ago: "), tiles[t]
+    assert tiles["d_levels"]["was"] == f"A week ago: {tiles['d_levels']['value']}"
+
+
 def test_only_the_person_sees_theirs_and_a_viewer_can_make_one(client, world, owner_db):
     doc = make(client, world, kind="dashboard")
     viewer = join(client, owner_db, world, "viewer", "executive")
@@ -221,7 +233,8 @@ def test_a_dashboard_for_the_board_then_changed_by_asking(client, team, fake_htt
 
 def test_an_email_by_asking_then_rewritten(client, team, fake_http, owner_db):
     me = team["sana"]
-    owner_db.execute("INSERT INTO biz.entities (workspace_id, source_id, kind, name) SELECT workspace_id, source_id, 'supplier',"
+    owner_db.execute("INSERT INTO biz.entities (workspace_id, source_id, mapping_id, source_row_key, source_row_hash, kind, name)"
+                     " SELECT workspace_id, source_id, mapping_id, 'zenith', 'h', 'supplier',"
                      " 'Zenith Coatings' FROM biz.entities WHERE workspace_id = %s LIMIT 1", (me["workspace_id"],))
     first, other = suppliers(owner_db, me)[:2]
     draft = {"supplier": first["name"], "purpose": "delivery", "subject": "Your delivery", "body": WORDS}

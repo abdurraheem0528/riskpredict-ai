@@ -141,8 +141,16 @@ def _next_steps(cards) -> list[str]:
     kinds = {c["kind"] for c in cards}
     out: list[str] = []
     if "document" in kinds:
-        title = next(c["document"]["title"] for c in cards if c["kind"] == "document")
-        out += [f"Make “{title}” every Monday at 9:00", f"Share “{title}” in a channel"]
+        made = next(c["document"] for c in cards if c["kind"] == "document")
+        title, kind = made["title"], made["kind"]
+        if kind == "supplier_email":
+            out += ["Make the email shorter", "Make the email firmer"]
+        elif kind == "dashboard":  # always today's: there is nothing to schedule
+            out += ["Add the next deliveries to the dashboard", f"Share “{title}” in a channel"]
+        elif kind == "risk_heatmap":
+            out.append(f"Share “{title}” in a channel")
+        else:
+            out += [f"Make “{title}” every Monday at 9:00", f"Share “{title}” in a channel"]
     if "task" in kinds:
         out.append("What else have I scheduled?")
     if "changes" in kinds:

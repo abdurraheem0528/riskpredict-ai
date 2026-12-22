@@ -24,16 +24,18 @@ const FORMATS: Record<S['AgentDocumentKind'], S['AgentFormat'][]> = {
   board_deck: ['pptx', 'pdf'], executive_brief: ['pdf', 'docx', 'pptx', 'xlsx'], risk_register: ['xlsx', 'csv', 'pdf'], supplier_report: ['pdf', 'xlsx', 'docx'],
   mitigation_plan: ['docx', 'pdf', 'xlsx'], compliance_report: ['pdf', 'xlsx', 'docx'], scenario_report: ['pdf', 'pptx', 'xlsx'],
   continuity_plan: ['docx', 'pdf'], incident_playbook: ['pdf', 'docx'], supplier_comparison: ['xlsx'], financial_exposure: ['xlsx'], research_report: ['pdf', 'docx'],
+  risk_heatmap: ['png', 'pdf'], dashboard: ['pdf'], supplier_email: ['docx'],
 };
 const TITLES: Record<S['AgentDocumentKind'], string> = {
   board_deck: 'Board risk update', executive_brief: 'Executive brief', risk_register: 'Risk register', supplier_report: 'Supplier report',
   mitigation_plan: 'Mitigation plan', compliance_report: 'Compliance report', scenario_report: 'Scenario report',
-  continuity_plan: 'Business continuity plan', incident_playbook: 'Incident response playbook', supplier_comparison: 'Supplier comparison', financial_exposure: 'Financial exposure', research_report: 'Research report',
+  continuity_plan: 'Business continuity plan', incident_playbook: 'Incident response playbook', supplier_comparison: 'Supplier comparison', financial_exposure: 'Financial exposure', research_report: 'Research report', risk_heatmap: 'Risk heat map', dashboard: 'Dashboard', supplier_email: 'Email to Formosa Microcircuits',
 };
 const SUMMARY: Record<S['AgentDocumentKind'], string> = {
   board_deck: '18 open risks, highest 61 (High)', executive_brief: '18 open risks, highest 61 (High)', risk_register: '18 open risks across 8 suppliers',
   supplier_report: '8 suppliers, $15.4M a year', mitigation_plan: '5 risks with a plan', compliance_report: 'Index 82%, 6 open gaps', scenario_report: '3 what-ifs',
   continuity_plan: '8 suppliers, 3 your only source', incident_playbook: 'Sanctions in China, score 61 (High)', supplier_comparison: '3 suppliers side by side', financial_exposure: '$9.1M of $15.4M yearly spend reached', research_report: '5 findings from 6 sources',
+  risk_heatmap: '18 open risks, highest 61 (High)', dashboard: '18 open risks, highest 61 (High)', supplier_email: 'To Formosa Microcircuits: Your delivery',
 };
 
 export type Options = {

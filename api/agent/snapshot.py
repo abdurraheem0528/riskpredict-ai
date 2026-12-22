@@ -354,7 +354,7 @@ def _supplier(row: dict, reached: list[dict]) -> dict:
     sole, value, top = attrs.get("sole_source"), attrs.get("next_delivery_value"), reached[0]["score"] if reached else None
     importance = ser.entity_importance(row)
     return {
-        "name": row["name"], "place": ser.entity_place(row), "country": _country(row), "makes": makes or None,
+        "id": str(row["id"]), "name": row["name"], "place": ser.entity_place(row), "country": _country(row), "makes": makes or None,
         "spend": float(row["annual_spend"]) if row["annual_spend"] is not None else None, "currency": row["spend_currency"],
         "sole": sole if isinstance(sole, bool) else None,
         "due": _iso_day(attrs.get("next_delivery_due")),

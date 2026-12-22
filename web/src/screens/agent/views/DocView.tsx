@@ -5,15 +5,18 @@ import { useToast } from '../../../app/Toast';
 import { ApiError, errorText } from '../../../api/errors';
 import { DownloadButton } from '../../../assistant/agent-cards';
 import { navigate } from '../../../lib/router';
-import { documentPath, previewPath, useDocument, useDocumentActions, useDocumentEdits, type Doc, type DocDetail } from '../api';
+import { documentPath, previewPath, saveFile, screenFilePath, useDocument, useDocumentActions, useDocumentEdits, useScreen, type Doc, type DocDetail, type Format } from '../api';
+import { Dashboard } from './Dashboard';
 import { DocEdit } from './DocEdit';
 import { SaveTemplateSheet } from './DocSheets';
-import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Trouble, useGrow, useWide, type MenuItem } from './kit';
+import { EmailDraft } from './EmailDraft';
+import { HeatMap, usual, type Narrow } from './HeatMap';
+import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Spin, Trouble, useGrow, useWide, type MenuItem } from './kit';
 import { Preview } from './Preview';
 import { lookAgain } from './research';
 import { SheetPreview } from './SheetPreview';
 import { ShareSheet } from './Share';
-import { ORIGIN, inSentence, theKind, when } from './words';
+import { ORIGIN, inSentence, isLive, onScreen, theKind, when } from './words';
 import './docedit.css';
 
 type Props = { ws: string; id: string; version?: number; onVersion: (v: number | undefined) => void; base?: Doc; onDelete?: (d: Doc) => void; gone?: ReactNode };
@@ -26,6 +29,7 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
   const edits = useDocumentEdits(ws, id);
   const [sheet, setSheet] = useState<'name' | 'share' | 'template' | null>(null);
   const [mode, setMode] = useState<'view' | 'edit'>('view');
+  const [narrow, setNarrow] = useState<Narrow | null>(null); // how a heat map is narrowed on screen: its file is too
   const latest: DocDetail | undefined = detail.data;
   const d: Doc | undefined = latest && base && base.version > latest.version ? base : (latest ?? base);
   const old = d && version && version < d.version ? version : undefined;
@@ -43,7 +47,17 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
   // A research report is not refreshed with new data: the same question is asked again.
   const question = d.kind === 'research_report' ? (latest?.question ?? '') : null;
   const again = () => question && lookAgain(`Look again: ${question}`);
-  const more: MenuItem[] = [
+  const screen = onScreen(d.kind);
+  const live = isLive(d.kind);
+  const file = (f: Format, theme?: 'dark') => d.kind === 'risk_heatmap'
+    ? screenFilePath(id, f as 'png' | 'pdf', { version: old, theme, category: narrow?.category, country: narrow?.country })
+    : live ? screenFilePath(id, 'pdf', { version: old }) : documentPath(id, f, old ?? d.version);
+  const dark = () => void saveFile(ws, file('png', 'dark')).catch((e: unknown) => toast({ text: errorText(e) }));
+  const more: MenuItem[] = screen ? [
+    ...(d.kind === 'risk_heatmap' ? [{ label: 'Download a dark picture', icon: 'download' as const, run: dark }] : []),
+    { label: live ? 'Name and note' : 'Name', icon: 'pencil', run: () => setSheet('name') },
+    ...(onDelete ? [{ label: 'Delete', icon: 'trash' as const, line: true, run: () => onDelete(d) }] : []),
+  ] : [
     ...(wide || question !== null ? [] : [{ label: 'Update with today’s data', icon: 'refresh' as const, run: update }]),
     ...(question !== null && !wide ? [{ label: 'Look again', icon: 'refresh' as const, run: again }] : []),
     { label: 'Name and note', icon: 'pencil', run: () => setSheet('name') },
@@ -61,19 +75,19 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
       <div className="what">
         <h2>{d.title}</h2>
         {/* The summary and the note are the latest version's; an earlier one had its own. */}
-        <p>{old ? 'An earlier version' : d.summary}</p>
+        <p>{old ? 'An earlier version' : live ? 'Shows today’s data each time it is opened' : d.summary}</p>
         {d.note && !old && <p className="dnote">{d.note}</p>}
       </div>
       <div className="ak-acts">
-        <span className="dl-pri"><DownloadButton formats={d.formats} path={(f) => documentPath(id, f, old ?? d.version)} /></span>
-        <Btn icon="share" onClick={() => setSheet('share')}>Share</Btn>
-        {wide && question === null && <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>}
+        <span className="dl-pri"><DownloadButton formats={d.formats} path={(f) => file(f)} /></span>
+        {d.kind !== 'supplier_email' && <Btn icon="share" onClick={() => setSheet('share')}>Share</Btn>}
+        {wide && !screen && question === null && <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>}
         {wide && question !== null && <Btn icon="refresh" disabled={!question} title="Ask the same question again" onClick={again}>Look again</Btn>}
         <MenuButton label="More for this document" items={more} />
       </div>
       <p className="dmeta">
-        {!old && <Seg label="Pages or parts" value={mode} onChange={setMode} options={[{ value: 'view', label: 'Preview' }, { value: 'edit', label: 'Edit' }]} />}
-        <span>Data from {asOf ? inSentence(when(asOf)) : 'an earlier day'}</span>
+        {!old && (!screen || d.kind === 'dashboard') && <Seg label="Pages or parts" value={mode} onChange={setMode} options={[{ value: 'view', label: 'Preview' }, { value: 'edit', label: 'Edit' }]} />}
+        {d.kind !== 'supplier_email' && (!live || old) && <span>Data from {asOf ? inSentence(when(asOf)) : 'an earlier day'}</span>}
         {versions.length > 1 ? (
           <Choose label="Version" value={old ?? d.version} text={`Version ${old ?? d.version}`} onChange={(v) => onVersion(v === d.version ? undefined : v)}
             options={versions.map((v) => ({ value: v.version, label: `Version ${v.version}`, note: `${v.change}, ${inSentence(when(v.created_at))}` }))} />
@@ -82,16 +96,34 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
         {old && <button type="button" className="lnk" onClick={() => onVersion(undefined)}>Show the latest</button>}
       </p>
     </header>
-    <div className={editing ? 'dwork editing' : 'dwork'}>
+    {screen ? <OnScreen ws={ws} id={id} version={old} d={latest} edits={editing ? edits : undefined} narrow={narrow} onNarrow={setNarrow} />
+    : <div className={editing ? 'dwork editing' : 'dwork'}>
       {editing && latest && <DocEdit d={latest} edits={edits} />}
       <Preview ws={ws} path={d.formats.includes('pdf') ? previewPath(id, old ?? d.version) : null} title={d.title} busy={updating || edits.change.isPending || edits.restore.isPending}
         instead={d.formats.includes('xlsx') ? <SheetPreview ws={ws} id={id} version={old ?? d.version} /> : undefined}
         wait={updating ? `Updating ${theKind(d.kind)} with today’s data` : 'Opening the document'} />
-    </div>
+    </div>}
     {sheet === 'name' && <NameSheet ws={ws} d={d} onClose={() => setSheet(null)} />}
     {sheet === 'share' && <ShareSheet ws={ws} doc={d} onClose={() => setSheet(null)} />}
     {sheet === 'template' && <SaveTemplateSheet ws={ws} d={d} onClose={() => setSheet(null)} />}
   </>);
+}
+
+/** What is looked at and used rather than read: today's heat map or dashboard, or an email to finish. */
+function OnScreen({ ws, id, version, d, edits, narrow, onNarrow }: { ws: string; id: string; version?: number; d?: DocDetail; edits?: ReturnType<typeof useDocumentEdits>; narrow: Narrow | null; onNarrow: (n: Narrow) => void }) {
+  const found = useScreen(ws, id, version);
+  const s = found.data;
+  return (
+    <div className="lv">
+      {!s ? found.isError ? <Trouble error={found.error} retry={() => void found.refetch()} title="This did not load" /> : <p className="lv-none" role="status"><Spin size={16} /> Opening it</p>
+        : <>
+          {s.email ? <EmailDraft key={version ?? 'now'} ws={ws} id={id} email={s.email} fixed={!!version} />
+            : s.tiles ? <Dashboard screen={s} d={d} edits={edits} />
+              : s.heatmap && <HeatMap heat={s.heatmap} narrow={narrow ?? usual(s.heatmap)} onNarrow={onNarrow} />}
+          {!s.email && <p className="lv-key"><span>{s.live ? 'Today’s data' : 'Data'} as of {inSentence(when(s.as_of))}</span></p>}
+        </>}
+    </div>
+  );
 }
 
 function NameSheet({ ws, d, onClose }: { ws: string; d: Doc; onClose: () => void }) {

@@ -16,17 +16,19 @@ import {
 } from '../screens/agent/api';
 import { exportChat } from '../screens/agent/chats';
 import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
+import { EmailInCard } from '../screens/agent/views/EmailDraft';
 import { MenuButton } from '../screens/agent/views/kit';
 import { decideProposal, refreshAfter, type Message } from './api';
 import type { S } from '../api/queries';
 import './agent-cards.css';
 
-export const FORMAT_NAME: Record<Format, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV' };
+export const FORMAT_NAME: Record<Format, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV', png: 'Picture (PNG)' };
 export const KIND_NAME: Record<DocKind, string> = {
   executive_brief: 'Executive brief', board_deck: 'Board deck', risk_register: 'Risk register', supplier_report: 'Supplier report',
   mitigation_plan: 'Mitigation plan', compliance_report: 'Compliance report', scenario_report: 'Scenario report',
   continuity_plan: 'Continuity plan', incident_playbook: 'Incident playbook', supplier_comparison: 'Supplier comparison',
   financial_exposure: 'Financial exposure', research_report: 'Research report',
+  risk_heatmap: 'Risk heat map', dashboard: 'Dashboard', supplier_email: 'Supplier email',
 };
 export const documentTo = (id: string) => `/agent?view=documents&id=${id}`;
 export const taskTo = (id: string) => `/agent?view=tasks&id=${id}`;
@@ -132,6 +134,7 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>}>
+      {d.kind === 'supplier_email' && <EmailInCard ws={workspace.id} id={d.id} version={d.version} />}
       {d.formats.includes('pdf') && <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />}
     </Card>
   );

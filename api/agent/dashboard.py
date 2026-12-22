@@ -246,7 +246,7 @@ def _then(conn, ws: dict, follows: list[str], moment: datetime) -> dict:
     return {
         "risks": len({r["key"] for r in was_open.values()}),
         "highest": ser.r1(max(scores)) if scores else None,
-        "reached": {r["id"] for r in reached},
+        "reached": {str(r["id"]) for r in reached},
     }
 
 
