@@ -136,7 +136,8 @@ export function useMemoryActions(ws: string) {
   const qc = useQueryClient();
   const onSuccess = () => qc.invalidateQueries({ queryKey: keys.memory(ws) });
   return {
-    add: useMutation({ onSuccess, mutationFn: (text: string) => unwrap(api.POST('/v1/agent/memory', { params: header(ws), body: { text } })) }),
+    add: useMutation({ onSuccess, mutationFn: (v: string | S['AgentNoteInput']) => unwrap(api.POST('/v1/agent/memory', { params: header(ws), body: typeof v === 'string' ? { text: v } : v })) }),
+    change: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & S['AgentNotePatch']) => unwrap(api.PATCH('/v1/agent/memory/{note_id}', { params: { ...header(ws), path: { note_id: id } }, body })) }),
     remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/memory/{note_id}', { params: { ...header(ws), path: { note_id: id } } })) }),
     enable: useMutation({ onSuccess, mutationFn: (enabled: boolean) => unwrap(api.PATCH('/v1/agent/memory', { params: header(ws), body: { enabled } })) }),
   };

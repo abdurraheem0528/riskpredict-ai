@@ -57,6 +57,7 @@ ASKED_FOR = {
     "channel_risk_status": re.compile(r"\b(acknowledge\w*|mitigat\w*|dismiss\w*|reopen\w*|status|mark)\b", re.I),
     "channel_task": re.compile(r"\b(tasks?|assign\w*|ask \w+ to|actions?|to[- ]?do|follow[- ]?up|remind|someone to)\b", re.I),
     "channel_approval": re.compile(r"\b(approv\w*|sign[- ]?off)\b", re.I),
+    "channel_remember": re.compile(r"\b(remember|keep in mind|note that|from now on|don['’]?t forget)\b", re.I),
 }
 
 SCHEMAS = [
@@ -74,11 +75,14 @@ SCHEMAS = [
            assignee="a colleague's name, only as they said it, or 'me'", due="YYYY-MM-DD, 'tomorrow' or a weekday"),  # fmt: skip
     schema("channel_approval", "Put on a card a request that a colleague approve the document on this thread.",
            ("approver",), approver="the colleague's name"),  # fmt: skip
+    schema("channel_remember", "Put on a card something to remember for this channel (or the whole company, if they say so). "
+           "Only when they ask you to remember it.", ("text",), text="the note, in their words",
+           where={"type": "string", "enum": ["channel", "company"]}),  # fmt: skip
 ]
 NAMES = frozenset(s["function"]["name"] for s in SCHEMAS)
 LABELS = {"channel_document": "Making the document", "channel_what_if": "Running the what-if",
           "channel_risk_status": "Preparing the change", "channel_task": "Preparing the task",
-          "channel_approval": "Preparing the request"}  # fmt: skip
+          "channel_approval": "Preparing the request", "channel_remember": "Preparing the note"}  # fmt: skip
 
 RULES = """IN THIS CHANNEL
 - You are working for {name}, who asked. Do what they ask with the tools: look into it, run the what-if, make the \
@@ -308,6 +312,14 @@ class ChannelTurn(Turn):
         )  # fmt: skip
         return {"proposed": card["detail"], "waiting_for": "a click on the card"}, card
 
+    def _remember(self, given: dict) -> tuple[dict, dict]:
+        from api.agent import kit_team, memory
+
+        text = memory.checked(str(given.get("text") or ""))
+        room = None if given.get("where") == "company" else {"id": self.job.channel_id, "name": self.job.channel}
+        card = kit_team.note_card(text, channel=room, said_in=self.job.channel_id)
+        return {"proposed": f"{card['title']}: {card['detail']}", "waiting_for": "a click on the card"}, card
+
     def _untrue(self, text: str) -> str | None:
         # A document attached to this reply has been shared: "I've shared it below" is true.
         before = [*self.before, *([{"state": "done"}] if self.document else [])]
@@ -371,8 +383,13 @@ def _rules(ctx: Ctx, job: Job) -> str:
         pass
     editor = ROLE_RANK[ctx.role] >= ROLE_RANK["editor"] and ctx.portal_role != "executive"
     now = datetime.now(ZoneInfo(job.timezone))
+    from api.agent import memory
+
+    with ctx.tx() as conn:
+        notes = memory.for_channel(conn, job.channel_id)
     return (RULES.format(name=name, role=CAN if editor else VIEW_ONLY.format(name=name))
-            + f"\n- Today is {now:%A} {now.day} {now:%B %Y}.")  # fmt: skip
+            + f"\n- Today is {now:%A} {now.day} {now:%B %Y}."
+            + (agent_tools.NOTES + json.dumps(notes, ensure_ascii=False) if notes else ""))  # fmt: skip
 
 
 def _ask(ctx, job: Job, turn: list) -> tuple[str, list[dict]]:

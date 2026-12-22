@@ -14,6 +14,12 @@
 .mem .idea { height:32px; padding:0 14px; border:0; border-radius:16px; background:var(--g3); color:#fff; font-size:13px; font-weight:500; cursor:pointer }
 .mem .idea:hover { background:var(--g4) }
 .mem .ak-side { align-items:flex-start }
+.memwhere { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-bottom:12px }
+.memview { margin:0 0 12px; font-size:14px; color:var(--t2) }
+.hxp.mem .notes .row { gap:6px }
+.hxp.mem .memedit { flex-wrap:wrap }
+.mem .memedit textarea { flex:1 1 100%; min-width:0; resize:none }
+.mem .notes small a { color:#84B9F3 }
 .memuse { flex:1; padding:16px 20px 18px }
 .memsw { display:flex; align-items:center; justify-content:space-between; gap:16px }
 .memsw b { font-size:17px; font-weight:600 }

@@ -1407,7 +1407,8 @@ export interface paths {
         delete: operations["deleteAgentNote"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change a note, or move it between your own and the company's */
+        patch: operations["changeAgentNote"];
         trace?: never;
     };
     "/v1/agent/channels": {
@@ -3312,6 +3313,7 @@ export interface components {
             created_at: string;
         };
         AgentNote: {
+            heading?: string;
             /** Format: uuid */
             id: string;
             text: string;
@@ -3319,6 +3321,11 @@ export interface components {
             created_at: string;
         };
         AgentNoteInput: {
+            /** @enum {string} */
+            where?: "you" | "company" | "channel";
+            /** Format: uuid */
+            channel_id?: string | null;
+            heading?: string;
             text: string;
         };
         AgentMemory: {
@@ -3326,6 +3333,32 @@ export interface components {
             enabled: boolean;
             /** @description Newest first */
             items: components["schemas"]["AgentNote"][];
+            /** @description The company's notes, newest first */
+            company?: components["schemas"]["AgentSharedNote"][];
+            can_change_company?: boolean;
+            channels?: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                notes: components["schemas"]["AgentSharedNote"][];
+            }[];
+        };
+        AgentSharedNote: {
+            /** Format: uuid */
+            id: string;
+            text: string;
+            heading: string;
+            /** Format: date-time */
+            created_at: string;
+            added_by: string;
+            /** Format: uuid */
+            from_channel: string | null;
+        };
+        AgentNotePatch: {
+            text?: string | null;
+            heading?: string | null;
+            /** @enum {string|null} */
+            where?: "you" | "company" | null;
         };
         AgentMemoryPatch: {
             enabled: boolean;
@@ -6314,6 +6347,39 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    changeAgentNote: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentNotePatch"];
+            };
+        };
+        responses: {
+            /** @description Memory as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMemory"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
         };
     };
     listAgentChannels: {

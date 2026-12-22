@@ -2132,6 +2132,28 @@ paths:
         "422": {$ref: "#/components/responses/Unprocessable"}
 
   /v1/agent/memory/{note_id}:
+    patch:
+      tags: [agent]
+      operationId: changeAgentNote
+      summary: Change a note, or move it between your own and the company's
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: note_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentNotePatch"}
+      responses:
+        "200":
+          description: Memory as it is now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentMemory"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
     delete:
       tags: [agent]
       operationId: deleteAgentNote
@@ -4452,6 +4474,7 @@ components:
       type: object
       required: [id, text, created_at]
       properties:
+        heading: {type: string}
         id: {type: string, format: uuid}
         text: {type: string, maxLength: 400}
         created_at: {type: string, format: date-time}
@@ -4459,6 +4482,9 @@ components:
       type: object
       required: [text]
       properties:
+        where: {type: string, enum: [you, company, channel]}
+        channel_id: {type: [string, "null"], format: uuid}
+        heading: {type: string}
         text: {type: string, minLength: 1, maxLength: 400}
     AgentMemory:
       type: object
@@ -4466,6 +4492,33 @@ components:
       properties:
         enabled: {type: boolean, description: "The assistant reads these notes when it answers"}
         items: {type: array, items: {$ref: "#/components/schemas/AgentNote"}, description: Newest first}
+        company: {type: array, items: {$ref: "#/components/schemas/AgentSharedNote"}, description: "The company's notes, newest first"}
+        can_change_company: {type: boolean}
+        channels:
+          type: array
+          items:
+            type: object
+            required: [id, name, notes]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              notes: {type: array, items: {$ref: "#/components/schemas/AgentSharedNote"}}
+    AgentSharedNote:
+      type: object
+      required: [id, text, heading, created_at, added_by, from_channel]
+      properties:
+        id: {type: string, format: uuid}
+        text: {type: string, maxLength: 400}
+        heading: {type: string}
+        created_at: {type: string, format: date-time}
+        added_by: {type: string}
+        from_channel: {type: [string, "null"], format: uuid}
+    AgentNotePatch:
+      type: object
+      properties:
+        text: {type: [string, "null"], maxLength: 400}
+        heading: {type: [string, "null"]}
+        where: {type: [string, "null"], enum: [you, company, null]}
     AgentMemoryPatch:
       type: object
       required: [enabled]

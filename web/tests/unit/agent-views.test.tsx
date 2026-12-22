@@ -415,7 +415,7 @@ describe('Memory', () => {
     await user().click(await screen.findByRole('button', { name: 'Remove: Keep briefs to one page.' }));
     await user().click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(data.memory().items.some((n) => n.text === 'Keep briefs to one page.')).toBe(true));
-    await user().click(screen.getByRole('switch', { name: 'Use memory' }));
+    await user().click(screen.getByRole('switch', { name: 'Use my memory' }));
     await waitFor(() => expect(data.memory().enabled).toBe(false));
   });
 
