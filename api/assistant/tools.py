@@ -4,8 +4,9 @@ model's arguments: a risk id from another workspace is simply not found.
 
 Every tool reads (the feed tools in ``feedtools``: stored news, hazards, cyber, ports, sanctions,
 series and anomalies), except ``run_scenario``, which writes only its own ``biz.scenarios`` row, as
-``POST /v1/scenarios`` does (the same code, ``api.routes.scenarios.execute``; editor role). No
-tool can change risks, sources or settings. ``search_web`` (only when PARALLEL_API_KEY is set)
+``POST /v1/scenarios`` does (the same code, ``api.routes.scenarios.execute``; editor role), and the
+Agent's (``api/agent/tools.py``), which make things that are private to the person. No tool changes
+risks, sources or settings, or posts anywhere: those are proposed for the person to confirm. ``search_web`` (only when PARALLEL_API_KEY is set)
 sends the model's search words to Parallel's Search API and nothing else: no workspace data
 beyond what the model writes into the query.
 
@@ -18,12 +19,14 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Collection
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import Field, ValidationError
 
+from api.agent import tools as agent_tools
 from api.assistant import names, stories
+from api.assistant.toolkit import MAX_RESULT_CHARS, ToolError, _Args, fit  # noqa: F401  (part of this module)
 from api.core import serialize as ser
 from api.core import websearch
 from api.core.errors import Problem
@@ -31,22 +34,13 @@ from api.routes import data, scenarios
 
 log = logging.getLogger("riskpredict.assistant")
 
-MAX_RESULT_CHARS = 4800  # ~1,200 tokens
 EVIDENCE_ITEMS = 5
 CHOKEPOINTS = ("suez", "panama", "hormuz", "bab_el_mandeb", "malacca", "singapore", "bosporus", "gibraltar", "dover",
                "taiwan_strait", "cape_of_good_hope")  # fmt: skip
 CATEGORY_LIST = ", ".join(f"{c} ({names.CATEGORY_NAMES[c]})" for c in ser.CATEGORIES)
 
 
-class ToolError(Exception):
-    """A message for the model (safe: no row contents)."""
-
-
 # --- arguments ---------------------------------------------------------------------------
-
-
-class _Args(BaseModel):
-    model_config = ConfigDict(extra="ignore")
 
 
 class ListRisksArgs(_Args):
@@ -145,18 +139,6 @@ SCHEMAS: list[dict] = [
 
 
 # --- results ----------------------------------------------------------------------------------
-
-
-def fit(result: dict) -> dict:
-    """Trim the longest list until the JSON is within ``MAX_RESULT_CHARS``."""
-    while len(json.dumps(result, separators=(",", ":"))) > MAX_RESULT_CHARS:
-        lists = [(k, v) for k, v in result.items() if isinstance(v, list) and v]
-        if not lists:
-            break
-        k, v = max(lists, key=lambda kv: len(json.dumps(kv[1])))
-        result[k] = v[:-1]
-        result["trimmed"] = True
-    return result
 
 
 def _model_story(s: dict) -> dict:
@@ -341,6 +323,18 @@ def search_web(ctx, args: WebSearchArgs) -> tuple[dict, dict]:
     return fit(result), card
 
 
+def wrong(exc: ValidationError) -> str:
+    """Which arguments to correct (names and reasons, never a value)."""
+    return "; ".join(f"{'/'.join(str(x) for x in e['loc']) or 'arguments'}: {e['msg']}" for e in exc.errors()[:4])[:400]
+
+
+LABELS = {
+    "list_risks": "Checking your open risks", "get_risk": "Looking at that risk", "find_entities": "Looking up your suppliers and sites",
+    "run_scenario": "Running the what-if", "get_sources": "Checking your sources", "search_web": "Searching the web",
+    "search_events": "Searching the news and alerts", "get_series": "Reading the figures over time",
+    "recent_anomalies": "Checking for unusual movements", "check_sanctions": "Checking the sanctions lists",
+}  # fmt: skip
+
 TOOLS: dict[str, tuple[type[_Args], Callable]] = {
     "list_risks": (ListRisksArgs, list_risks),
     "get_risk": (GetRiskArgs, get_risk),
@@ -352,33 +346,53 @@ TOOLS: dict[str, tuple[type[_Args], Callable]] = {
 
 # The feed tools (news, hazards, cyber, ports, sanctions, series, anomalies) come before search_web,
 # so the model looks in what RiskPredict already holds before it goes to the web.
-from api.assistant import feedtools  # noqa: E402  (it imports ToolError, _Args and fit from here)
+from api.assistant import feedtools  # noqa: E402
 
 SCHEMAS[-1:-1] = feedtools.SCHEMAS
 TOOLS = {**{k: v for k, v in TOOLS.items() if k != "search_web"}, **feedtools.TOOLS, "search_web": TOOLS["search_web"]}
+
+# The Agent's tools (documents, schedules, notes, proposals): the same assistant everywhere it answers.
+SCHEMAS[-1:-1] = agent_tools.SCHEMAS
+TOOLS = {**{k: v for k, v in TOOLS.items() if k != "search_web"}, **agent_tools.TOOLS, "search_web": TOOLS["search_web"]}
 assert [s["function"]["name"] for s in SCHEMAS] == list(TOOLS)
 
 
-def schemas(settings) -> list[dict]:
-    """The tools this deployment offers the model: ``search_web`` only when web search is set up."""
-    return [s for s in SCHEMAS if s["function"]["name"] != "search_web" or websearch.enabled(settings)]
+def offered(settings, name: str, allowed: Collection[str] | None = None) -> bool:
+    """Whether a tool can be used here: ``search_web`` only when web search is set up, and with an
+    ``allowed`` list only what is on it."""
+    return (name in TOOLS and (allowed is None or name in allowed)
+            and (name != "search_web" or websearch.enabled(settings)))  # fmt: skip
 
 
-def call(ctx, name: str, raw_args: str) -> tuple[dict, dict | None]:
-    """Run one tool call. Errors come back to the model as ``{"error": ...}``, never raised."""
-    spec = TOOLS.get(name)
-    if name == "search_web" and not websearch.enabled(ctx.settings):
-        spec = None
+def schemas(settings, allowed: Collection[str] | None = None) -> list[dict]:
+    """The tools this deployment offers the model (with ``allowed``: only those)."""
+    return [s for s in SCHEMAS if offered(settings, s["function"]["name"], allowed)]
+
+
+def label(name: str, raw_args: str) -> str:
+    """What to show while a tool runs: "Checking your open risks", "Making the board deck"."""
+    if name in agent_tools.LABELS:
+        return agent_tools.label(name, raw_args)
+    return LABELS.get(name, "Looking that up")
+
+
+def call(ctx, name: str, raw_args: str, allowed: Collection[str] | None = None, *,
+         asked: agent_tools.Asking | None = None) -> tuple[dict, dict | None]:  # fmt: skip
+    """Run one tool call. Errors come back to the model as ``{"error": ...}``, never raised.
+    ``asked``: the question the call belongs to (the Agent's tools use its words and time zone)."""
+    spec = TOOLS[name] if offered(ctx.settings, name, allowed) else None
     if spec is None:
         return {"error": f"unknown tool {name[:40]}"}, None
     model, fn = spec
     try:
         parsed = json.loads(raw_args or "{}")
         args = model.model_validate(parsed if isinstance(parsed, dict) else {})
-    except (ValueError, ValidationError):
+    except ValidationError as exc:
+        return {"error": "the arguments do not match the tool's schema", "fix": wrong(exc)}, None
+    except ValueError:
         return {"error": "the arguments do not match the tool's schema"}, None
     try:
-        return fn(ctx, args)
+        return fn(ctx, args, asked) if name in agent_tools.TOOLS else fn(ctx, args)
     except ToolError as exc:
         return {"error": str(exc)}, None
 

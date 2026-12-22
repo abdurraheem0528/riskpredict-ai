@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from api.assistant.tools import ToolError, _Args, fit
+from api.assistant.toolkit import ToolError, _Args, fit
 
 KINDS = {"news": "news", "hazard": "hazard", "cyber": "cyber", "port": "port", "sanction": "sanction"}
 MAX_EVENTS = 15
