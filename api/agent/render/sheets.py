@@ -241,7 +241,7 @@ def _table(book, name: str, columns: Sequence[Column], rows: Sequence[Sequence],
         _write(sheet.cell(2, 1), empty, "text")
         return sheet
     for i, row in enumerate(rows, 2):
-        for j, (value, column) in enumerate(zip(row, columns), 1):
+        for j, (value, column) in enumerate(zip(row, columns, strict=False), 1):
             cell = sheet.cell(i, j)
             _write(cell, value, column.kind)
             cell.border = rule
@@ -336,7 +336,7 @@ def csv(snap: dict) -> bytes:
     writer = csvlib.writer(out)
     writer.writerow([*(c.name for c in columns), "Latest report", "Link"])
     for r in snap["risks"]:
-        cells = [_plain(v, c.kind) for v, c in zip(_risk(r), RISKS) if c.kind != "link"]
+        cells = [_plain(v, c.kind) for v, c in zip(_risk(r), RISKS, strict=False) if c.kind != "link"]
         writer.writerow([*cells, guard(r["headline"] or ""), r["url"] or ""])
     return ("\ufeff" + out.getvalue()).encode()
 

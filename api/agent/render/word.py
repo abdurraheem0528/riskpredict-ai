@@ -226,7 +226,7 @@ def _blank_table(doc, rows: int, widths: Sequence[float], *, pad: float):
         edge.set(qn("w:type"), "dxa")
         margins.append(edge)
     props.append(margins)
-    for column, width in zip(table.columns, widths):
+    for column, width in zip(table.columns, widths, strict=False):
         column.width = Pt(width)
         for cell in column.cells:
             cell.width = Pt(width)

@@ -303,7 +303,7 @@ def _add_tasks(conn, params: dict, risks: list[dict], rows: list[dict], today: d
             {"title": t["title"], "who": t["assignee_name"], "due": t["due_date"].isoformat() if t["due_date"] else None,
              "status": TASK_STATUS[t["status"]], "progress": int(t["progress"] or 0), "done": t["status"] == "complete",
              "late": bool(t["due_date"] and t["due_date"] < today and t["status"] != "complete")})  # fmt: skip
-    for risk, row in zip(risks, rows):
+    for risk, row in zip(risks, rows, strict=False):
         risk["tasks"] = found.get(row["place_key"], [])
 
 
@@ -369,7 +369,12 @@ def _scenarios(conn, ws: dict, tz) -> dict:
     known = {str(e["id"]): e["name"] for e in conn.execute(
         "SELECT id, name FROM biz.entities WHERE workspace_id = %s AND id = ANY(%s::uuid[])", (ws["id"], sorted(ids)),
     ).fetchall()} if ids else {}  # fmt: skip
-    items = [_scenario(r, known, ws["base_currency"], tz) for r in rows]
+    # One run again with the same answer is said once, as its latest run.
+    once: dict[tuple, dict] = {}
+    for r in rows:
+        s = _scenario(r, known, ws["base_currency"], tz)
+        once.setdefault((s["name"], s["about"], *s["assumes"], *s["index"], *s["highest"], s["changed"]), s)
+    items, total = list(once.values()), total - (len(rows) - len(once))
     items.sort(key=lambda s: (s["index"][0] or 0) - (s["index"][1] or 0))  # the one that hurts most first
     return {"total": int(total), "items": items}
 

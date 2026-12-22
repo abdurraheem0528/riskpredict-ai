@@ -13,7 +13,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from apiservice_fixtures import *
+from apiservice_fixtures import *  # noqa: F403
 from apiservice_helpers import hdr, sign_up
 from assistant_world import ATLAS_INTERESTS, add_atlas, add_feed_rows, score
 

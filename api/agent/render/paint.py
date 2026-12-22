@@ -119,7 +119,7 @@ def inner(widths: Sequence[float]) -> list[float]:
 
 
 def row_height(cells: Sequence[Sequence[Par]], widths: Sequence[float], pad: float = PAD) -> float:
-    return max(height(c, w) for c, w in zip(cells, inner(widths))) + 2 * pad
+    return max(height(c, w) for c, w in zip(cells, inner(widths), strict=False)) + 2 * pad
 
 
 def bar_thickness(step: float) -> float:
@@ -186,7 +186,7 @@ class Pages:
               pad: float = PAD, *, head: bool = True) -> float:  # fmt: skip
         for i, cells in enumerate(rows):
             tall, left = row_height(cells, widths, pad), x
-            for pars, w, room in zip(cells, widths, inner(widths)):
+            for pars, w, room in zip(cells, widths, inner(widths), strict=False):
                 self.text(left, y + pad, room, tall, pars)
                 left += w
             y += tall
@@ -308,9 +308,9 @@ class Slides:
         props = table._tbl.tblPr
         props.set("firstRow", "1" if head else "0"), props.set("bandRow", "0")
         props.find(qn("a:tableStyleId")).text = _NO_STYLE
-        for column, w in zip(table.columns, widths):
+        for column, w in zip(table.columns, widths, strict=False):
             column.width = Pt(w)
-        for i, (cells, tall) in enumerate(zip(rows, talls)):
+        for i, (cells, tall) in enumerate(zip(rows, talls, strict=False)):
             table.rows[i].height = Pt(tall)
             for j, pars in enumerate(cells):
                 cell = table.cell(i, j)

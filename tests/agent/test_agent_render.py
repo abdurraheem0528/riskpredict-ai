@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from apiservice_fixtures import *
+from apiservice_fixtures import *  # noqa: F403
 from psycopg.types.json import Jsonb
 from test_agent_changes import World
 
@@ -331,3 +331,14 @@ def test_the_map_and_the_steps_say_what_they_show(company):
     assert words.map_takeaway(deck) in titles and words.steps_title(len(words.actions(deck, 5)), deck["totals"]["risks"]) in titles
     hurt = sum(sum(row) for row in deck["grid"][3:])
     assert size != "sixty" or f"of {deck['totals']['risks']} open risks" in words.map_takeaway(deck) and hurt
+
+
+def test_the_same_scenario_run_twice_is_said_once(client, owner_db, settings):
+    world = World(client, owner_db, str(settings.database_url))
+    fill(world, "one")
+    owner_db.execute("INSERT INTO biz.scenarios (workspace_id, name, inputs, status, results, completed_at)"
+                     " SELECT workspace_id, name, inputs, status, results, completed_at FROM biz.scenarios")  # fmt: skip
+    report = snapshots(world)["scenario_report"]
+    world.pool.close()
+    owner_db.execute("SET session_replication_role = origin")
+    assert len(report["scenarios"]["items"]) == report["scenarios"]["total"] == 1

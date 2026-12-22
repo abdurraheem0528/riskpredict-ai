@@ -113,7 +113,7 @@ def about(snap: dict) -> list[Block]:
     return [Together([Heading("About these figures"), lines])]
 
 
-def closing(snap: dict, table: Table, *, heading: str = "", note: list[Block] = []) -> list[Block]:
+def closing(snap: dict, table: Table, *, heading: str = "", note: Sequence[Block] = ()) -> list[Block]:
     """The last table and the small print, so that no page holds the small print alone: a short table
     goes with it whole, a long one gives it its last two rows."""
     top = [Heading(heading)] if heading else []
