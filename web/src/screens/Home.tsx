@@ -29,10 +29,13 @@ import { ChatPanel, type Applied } from '../assistant/ChatPanel';
 import { KINDS, levelOf, plural, scoreText } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import { embedded } from '../lib/embed';
+import { askedOnMap, mapAsked, showAllOnMap } from './asked';
 import './home/rm-map-details.css';
 
 export const PANEL = 400;
-const pad = () => sheetPadding('right', PANEL);
+// Beside the Agent's conversation the map has no assistant panel of its own.
+const pad = () => sheetPadding('right', embedded() ? 0 : PANEL);
 const WHITE = '#ffffff';
 const ORANGE = '#ff9f0a';
 const CAPE = 'cape_of_good_hope';
@@ -63,7 +66,8 @@ function MapPointDetails({ title, onClose, children }: { title: string; onClose:
 export function Home() {
   const { workspace } = useSession();
   const ws = workspace.id;
-  const gate = useLocation().query.get('gate');
+  const { query } = useLocation();
+  const gate = query.get('gate');
   const aimed = useRef<string | null>(null);
   useGazetteer();
   const { map } = useMap();
@@ -87,7 +91,14 @@ export function Home() {
   // The camera: the opening move frames every entity (not only the densest group).
   const points = useMemo(() => placed?.fc.features.map((f) => f.geometry.coordinates as LonLat) ?? null, [placed]);
   const requestedGate = chokepoints.find((item) => item.id === gate);
-  useOpeningMove(map, requestedGate ? null : points, 'home', pad, true);
+  // What the address asks to be shown (the Agent's "show me our suppliers in China").
+  const filtered = mapAsked(query);
+  const askedKey = query.toString();
+  const asked = useMemo(() => askedOnMap(new URLSearchParams(askedKey), entities.data?.features), [askedKey, entities.data]);
+  useOpeningMove(map, requestedGate || filtered ? null : points, 'home', pad, true);
+  useEffect(() => {
+    if (asked?.select) setSelected(asked.select);
+  }, [asked?.select]);
   useEffect(() => {
     if (!gate) { aimed.current = null; return; }
     if (!map || !requestedGate || aimed.current === gate) return;
@@ -97,7 +108,7 @@ export function Home() {
     const [lon, lat] = requestedGate.at;
     fitTo(map, [[lon - .5, lat - .5], [lon + .5, lat + .5]], pad(), 4.5);
   }, [gate, map, requestedGate]);
-  useIdleRotation(map, !applied && !lit && !focus.hovered && !focus.selected);
+  useIdleRotation(map, !filtered && !applied && !lit && !focus.hovered && !focus.selected);
 
   // --- routes, suppliers and their ports ---
   const features = entities.data?.features;
@@ -208,9 +219,9 @@ export function Home() {
       for (const s of suppliers) if (s.port && ports.has(s.port)) keep.add(s.id);
       return keep;
     }
-    if (applied?.focus.entity_ids.length) return new Set(applied.focus.entity_ids);
-    return null;
-  }, [hoverIds, portOf, focus.hovered, focus.selected, suppliers, applied]);
+    const ids = (applied ?? asked)?.focus.entity_ids;
+    return ids?.length ? new Set(ids) : null;
+  }, [hoverIds, portOf, focus.hovered, focus.selected, suppliers, applied, asked]);
 
   // --- risk spots: where open stories sit ---
   const placedById = useMemo(
@@ -232,8 +243,8 @@ export function Home() {
 
   // --- an answer's focus: fit, ring, highlight ---
   const rings = useMemo<RiskSpot[]>(() => {
-    if (!applied) return [];
-    const f = applied.focus;
+    const f = (applied ?? asked)?.focus;
+    if (!f) return [];
     const pts: [string, LonLat | null][] = [
       ...f.entity_ids.map((id): [string, LonLat | null] => [`e:${id}`, placedById.get(id)?.at ?? null]),
       ...f.chokepoints.map((id): [string, LonLat | null] => [`c:${id}`, chokepoints.find((c) => c.id === id)?.at ?? net?.gates[id]?.at ?? null]),
@@ -241,7 +252,7 @@ export function Home() {
       ...(f.entity_ids.length || f.chokepoints.length || f.ports.length ? [] : f.countries.map((c): [string, LonLat | null] => [`k:${c}`, countryPoint(c)])),
     ];
     return pts.flatMap(([id, at]) => (at ? [{ id, at }] : [])).slice(0, 25);
-  }, [applied, placedById, chokepoints, net]);
+  }, [applied, asked, placedById, chokepoints, net]);
   const ringKey = rings.map((r) => r.id).join('|');
   useEffect(() => {
     if (!map || !rings.length) return;
@@ -286,6 +297,12 @@ export function Home() {
       <StraitCircles circles={circles} lit={lit} onHover={setHoveredStrait} onPick={pickChokepoint} />
       <RiskSpots spots={spots} onPick={(id) => navigate(`/risks/${id}`)} />
       <RiskSpots spots={rings} ring />
+      {asked && (
+        <div className="map-asked" role="status">
+          <span>{asked.label}</span>
+          <button type="button" onClick={showAllOnMap}>Show all</button>
+        </div>
+      )}
 
       {entity && (
         <MapPointDetails title={entity.name} onClose={() => setSelected(null)}>
@@ -304,8 +321,8 @@ export function Home() {
       )}
       <MapNote suppliers={suppliers.length} spend={totalSpend(suppliers)} open={summary.data?.story_count ?? null} />
       <HomeLegend />
-      <HomeControls panel={PANEL} />
-      <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />
+      <HomeControls panel={embedded() ? 0 : PANEL} />
+      {!embedded() && <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />}
     </>
   );
 }

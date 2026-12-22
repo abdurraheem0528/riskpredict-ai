@@ -610,3 +610,13 @@ def _ask(ctx, question: str, earlier: list[dict]) -> tuple[str, list[dict]]:
         log.info("channel answer claimed an action; replaced")
         text = NOT_HERE
     return text or FAILED, result.cards[:MAX_CARDS]
+
+
+def post_cards(conn: psycopg.Connection, who, channel_id: UUID, body: str, cards: list[dict]) -> str:
+    """A post that carries cards of the person's own (a shared conversation), inside the caller's transaction. Its id."""
+    _seen(conn, channel_id)
+    return str(conn.execute(
+        "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body, cards)"
+        " VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+        (who.workspace_id, channel_id, who.user_id, _my_name(conn, who), body.strip()[:BODY_CHARS] or " ", Jsonb(cards)),
+    ).fetchone()["id"])  # fmt: skip

@@ -28,7 +28,9 @@ describe('_headers', () => {
     expect(csp['child-src']).toContain('blob:');
     expect(csp['frame-src']).toContain('https://docs.google.com');
     expect(csp['img-src']).toEqual(expect.arrayContaining(["'self'", 'data:', 'blob:']));
-    expect(csp['frame-ancestors']).toEqual(["'none'"]);
+    // Only the app itself may frame it: its pages show beside the Agent's conversation.
+    expect(csp['frame-ancestors']).toEqual(["'self'"]);
+    expect(csp['frame-src']).toEqual(["'self'", 'https://docs.google.com', 'https://drive.google.com', 'https://accounts.google.com', 'https://content.googleapis.com']);
     expect(csp['object-src']).toEqual(["'none'"]);
     expect(csp['base-uri']).toEqual(["'self'"]);
     expect(csp['form-action']).toEqual(["'self'"]);
@@ -39,7 +41,7 @@ describe('_headers', () => {
   });
 
   it('keeps the other headers and the cache rules', () => {
-    expect(all['X-Frame-Options']).toBe('DENY');
+    expect(all['X-Frame-Options']).toBe('SAMEORIGIN');
     expect(all['X-Content-Type-Options']).toBe('nosniff');
     expect(headersFor(rules, '/assets/index-x.js')['Cache-Control']).toContain('immutable');
     expect(headersFor(rules, '/connect')['Cache-Control']).toBeUndefined();

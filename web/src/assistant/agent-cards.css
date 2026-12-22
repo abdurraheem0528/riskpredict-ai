@@ -134,3 +134,10 @@ button.gc-pick:disabled { cursor:default; opacity:.6 }
   .gc-line:has(a) { padding:0 }
 }
 @media (prefers-reduced-motion:reduce) { .gc-spin { animation-duration:2.4s } }
+
+/* A shared chat in a channel. */
+.gc-copy summary { cursor:pointer; min-height:32px; display:flex; align-items:center }
+.gc-said { padding:8px 14px; border-top:1px solid rgba(235,235,245,.14); overflow-wrap:anywhere }
+.gc-said p { margin:4px 0 0 }
+.gc .gc-said .say > * { background:none; padding:2px 0 0; max-width:none; border-radius:0 }
+@media (max-width:760px) { .gc-copy summary { min-height:44px } }

@@ -7,23 +7,30 @@ import { canAdmin, useSession } from '../../app/Session';
 import { PORTAL_META } from '../../api/portal';
 import type { Chat } from '../../assistant/api';
 import { initials } from '../../lib/format';
-import { Link } from '../../lib/router';
+import { Link, navigate } from '../../lib/router';
 import { useViews } from '../exec/Frame';
 import { useChannels, useTasks } from './api';
 import { useChatList } from './chats';
 import type { Overview } from './conversations';
 import { AgentIcon, type AgentIconName } from './icons';
+import { Folders } from './Organise';
 import { channelTo, chatTo, viewTo, type Place, type ViewName } from './place';
 import { MenuButton } from './views/kit';
 
-export type ChatAsk = { ask: 'rename' | 'delete'; chat: Pick<Chat, 'id' | 'title'> };
+export type ChatAsk = { ask: 'rename' | 'delete' | 'move' | 'export' | 'share'; chat: Pick<Chat, 'id' | 'title'> & { folder_id?: string | null } };
+export type FolderAsk = { ask: 'folder'; folder?: { id: string; name: string } } | { ask: 'unfolder'; folder: { id: string; name: string } };
 export type SidebarOpen = 'ws' | 'acct' | null;
 
 const PLACES: [ViewName, string, AgentIconName][] = [['tasks', 'Tasks', 'tasks'], ['documents', 'Documents', 'documents'], ['memory', 'Memory', 'memory']];
 
-export const chatMenu = (chat: Chat, act: { pin: () => void; ask: (x: ChatAsk) => void }) => [
+export const chatMenu = (chat: Chat, act: { pin: () => void; ask: (x: ChatAsk) => void; branch: () => void }) => [
   { label: 'Rename', icon: 'pencil' as const, run: () => act.ask({ ask: 'rename', chat }) },
   { label: chat.pinned ? 'Unpin' : 'Pin', icon: 'pin' as const, run: act.pin },
+  { label: 'Move to folder', icon: 'folder' as const, run: () => act.ask({ ask: 'move', chat }) },
+  { label: 'Branch', icon: 'branch' as const, line: true, run: act.branch },
+  { label: 'Export', icon: 'download' as const, run: () => act.ask({ ask: 'export', chat }) },
+  { label: 'Share to a channel', icon: 'share' as const, run: () => act.ask({ ask: 'share', chat }) },
+  { label: 'Repeat this', icon: 'refresh' as const, run: () => navigate(`/agent?view=tasks&new=job&chat=${chat.id}`) },
   { label: 'Delete', icon: 'trash' as const, line: true, run: () => act.ask({ ask: 'delete', chat }) },
 ];
 
@@ -35,7 +42,7 @@ function Group({ title, action, children }: { title: string; action: ReactNode; 
   return <section className="ag-group" aria-label={title}><header><h2 className="hsg">{title}</h2>{action}</header>{children}</section>;
 }
 
-export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChannel, onSearch, onLists, onMfa, onPin, onAsk, onComeBack, unseen, working, away }: Overview & {
+export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChannel, onSearch, onLists, onMfa, onPin, onAsk, onBranch, onComeBack, unseen, working, away }: Overview & {
   ref: Ref<HTMLElement>;
   place: Place;
   open: SidebarOpen;
@@ -48,7 +55,8 @@ export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChan
   onLists: () => void;
   onMfa: () => void;
   onPin: (chat: Chat) => void;
-  onAsk: (x: ChatAsk) => void;
+  onAsk: (x: ChatAsk | FolderAsk) => void;
+  onBranch: (chat: Chat) => void;
   /** To a new conversation that is still being answered, and so is not in the list yet. */
   onComeBack: (key: string) => void;
 }) {
@@ -58,13 +66,29 @@ export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChan
   const channels = useChannels(ws);
   const pinned = useChatList(ws, { pinned: true });
   const recent = useChatList(ws, { pinned: false });
+  const news = useChatList(ws, { unread: true }); // what the Agent began or added to stands on top until opened
   const others = useViews('agent').filter((v) => v.key !== 'agent');
   const list = channels.data?.items ?? [];
-  const chats = [pinned, recent].flatMap((q) => q.data?.pages.flatMap((p) => p.items) ?? []);
+  const top = news.data?.pages.flatMap((p) => p.items) ?? [];
+  const chats = [...top, ...[pinned, recent].flatMap((q) => q.data?.pages.flatMap((p) => p.items) ?? []).filter((c) => !top.some((t) => t.id === c.id) && (c.pinned || !c.folder_id))];
   const loading = pinned.isPending || recent.isPending;
   const failed = !loading && (pinned.isError || recent.isError);
   const unread = list.reduce((sum, c) => sum + c.unread, 0);
   const here = (on: boolean) => (on ? ('page' as const) : undefined);
+  const row = (c: Chat) => {
+    const fresh = unseen.has(c.id) || (c.unread && !(place.at === 'chat' && place.id === c.id));
+    return (
+      <li key={c.id} className="ag-chat" draggable onDragStart={(e) => { e.dataTransfer.setData('text/rp-chat', c.id); e.dataTransfer.effectAllowed = 'move'; }}>
+        <Link className={`si${fresh ? ' ag-unread' : ''}`} to={chatTo(c.id)} title={c.title} aria-current={here(place.at === 'chat' && place.id === c.id)}>
+          <span>{c.title}</span>
+          {working.has(c.id) ? <span className="gc-spin" role="img" aria-label="Working on an answer" />
+            : fresh ? <span className="ag-dot" role="img" aria-label={c.unread ? 'Not opened yet' : 'New answer'} />
+              : c.pinned && <><span className="vh">Pinned</span><AgentIcon name="pin" size={14} /></>}
+        </Link>
+        <MenuButton label={`Options for ${c.title}`} className="hib ag-opt" items={chatMenu(c, { pin: () => onPin(c), ask: onAsk, branch: () => onBranch(c) })} />
+      </li>
+    );
+  };
 
   return (
     <aside id="hx-sections" ref={ref} className="hside" aria-label={drawer ? 'Menu' : 'Sections'} role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
@@ -107,20 +131,11 @@ export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChan
                   </button>
                 </li>
               ))}
-              {chats.map((c) => (
-                <li key={c.id} className="ag-chat">
-                  <Link className={`si${unseen.has(c.id) ? ' ag-unread' : ''}`} to={chatTo(c.id)} title={c.title} aria-current={here(place.at === 'chat' && place.id === c.id)}>
-                    <span>{c.title}</span>
-                    {working.has(c.id) ? <span className="gc-spin" role="img" aria-label="Working on an answer" />
-                      : unseen.has(c.id) ? <span className="ag-dot" role="img" aria-label="New answer" />
-                        : c.pinned && <><span className="vh">Pinned</span><AgentIcon name="pin" size={14} /></>}
-                  </Link>
-                  <MenuButton label={`Options for ${c.title}`} className="hib ag-opt" items={chatMenu(c, { pin: () => onPin(c), ask: onAsk })} />
-                </li>
-              ))}
+              {chats.map(row)}
             </ul>
             {recent.hasNextPage && <button type="button" className="si ag-more" disabled={recent.isFetchingNextPage} onClick={() => void recent.fetchNextPage()}><span>{recent.isFetchingNextPage ? 'Loading' : 'Show more'}</span></button>}
           </Group>
+          <Folders row={row} onAsk={onAsk} />
         </div>
         <div className="ag-views">
           {others.map((v) => <button key={v.key} type="button" className="si" onClick={v.open}><AgentIcon name={v.key === 'manager' ? 'globe' : 'board_deck'} /><span>Open {v.label === 'Executive' ? 'Executive view' : v.label}</span></button>)}

@@ -1,6 +1,7 @@
 // A small History API router: the dashboard has eight routes and no nested layouts.
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 import { withTransition } from '../live/transitions';
+import { embedded, toAgent } from './embed';
 
 const EVT = 'rp:navigate';
 const snapshot = () => window.location.pathname + window.location.search;
@@ -88,13 +89,19 @@ export function destination(href: string) {
   return canonical(href);
 }
 
-export function navigate(href: string, opts: { replace?: boolean } = {}) {
+export function navigate(href: string, opts: { replace?: boolean; keepState?: boolean } = {}) {
   const to = destination(href);
+  // Beside the Agent's conversation: the Agent's own places open around the page, not inside it, and moving about
+  // adds nothing to the history, so Back leaves the panel as a whole.
+  if (embedded()) {
+    if (/^\/agent(\?|#|$)/.test(to)) return toAgent({ rp: 'agent-go', href: to });
+    opts = { ...opts, replace: true };
+  }
   const from = snapshot();
   if (to === from) return;
   // List ↔ risk morphs the title and slides the sheet; anything else swaps at once.
   withTransition(from, to, () => {
-    if (opts.replace) window.history.replaceState(null, '', to);
+    if (opts.replace) window.history.replaceState(opts.keepState ? window.history.state : null, '', to);
     else window.history.pushState(null, '', to);
     window.dispatchEvent(new Event(EVT));
   });

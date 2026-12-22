@@ -101,7 +101,7 @@ const it = (text: string, ago: number, ...list: S['AssistantCard'][]): S['Assist
 
 /** A long conversation that used every kind of card. */
 export const longChat: S['AssistantChatDetail'] = {
-  id: id(701), title: 'Board update and weekly brief', pinned: true, unread: false, created_at: F.iso(26 * H), updated_at: F.iso(5 * M), files: [],
+  id: id(701), title: 'Board update and weekly brief', pinned: true, unread: false, folder_id: null, created_at: F.iso(26 * H), updated_at: F.iso(5 * M), files: [],
   messages: [
     you('What changed since Friday?', 26 * H),
     it('One risk is new, one went up and one went down. The Taiwan Strait moved most: shipping through it is now High.', 26 * H, cards.changes),
@@ -125,7 +125,7 @@ export const longChat: S['AssistantChatDetail'] = {
     it('Here it is.', 5 * M, cards.open),
   ],
 };
-const summary = (n: number, title: string, ago: number, pinned = false): S['AssistantChat'] => ({ id: id(n), title, pinned, unread: false, created_at: F.iso(ago), updated_at: F.iso(ago) });
+const summary = (n: number, title: string, ago: number, pinned = false): S['AssistantChat'] => ({ id: id(n), title, pinned, unread: false, folder_id: null, created_at: F.iso(ago), updated_at: F.iso(ago) });
 export const chatList: S['AssistantChat'][] = [
   summary(701, longChat.title, 5 * M, true),
   summary(702, 'Supplier review for the audit', 9 * D, true),
@@ -180,7 +180,7 @@ export function agentHandlers(opts: AgentOptions = {}) {
     const user_message = you(q.text, 0, q.file_ids?.map((f) => ({ id: f, name: 'Pearl River invoice 2291.pdf' })));
     const assistant_message = { ...it(a.text, 0, ...a.cards), suggestions: a.suggestions };
     threads.set(chat.id, { ...chat, messages: [...chat.messages, user_message, assistant_message] });
-    if (!known) chats = [{ id: chat.id, title: chat.title, pinned: false, unread: false, created_at: chat.created_at, updated_at: chat.updated_at }, ...chats];
+    if (!known) chats = [{ id: chat.id, title: chat.title, pinned: false, unread: false, folder_id: null, created_at: chat.created_at, updated_at: chat.updated_at }, ...chats];
     return { chat_id: chat.id, user_message, assistant_message };
   };
   return [

@@ -532,7 +532,7 @@ def forget(ctx, args: Forget, asked: Asking) -> tuple[dict, dict]:
 
 
 PAGES = {
-    "map": ("Open the map", "/"), "scenarios": ("Open Scenarios", "/scenarios"), "sources": ("Open Sources", "/connect"),
+    "map": ("Open the map", "/dashboard"), "scenarios": ("Open Scenarios", "/scenarios"), "sources": ("Open Sources", "/connect"),
     "compliance": ("Open Compliance", "/compliance"), "admin": ("Open Admin", "/admin"),
     "executive_overview": ("Open the Executive overview", "/executive"), "tasks": ("Open Tasks", "/agent?view=tasks"),
     "executive_brief": ("Open the Executive brief", "/executive?panel=brief"), "memory": ("Open Memory", "/agent?view=memory"),

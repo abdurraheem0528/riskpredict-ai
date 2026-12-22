@@ -241,7 +241,7 @@ def test_open_page_leads_to_the_persons_own_view(client, team, fake_http):
     assert link(me, page="risks", search="formosa microcircuits")["to"] == f"/register?entity={formosa}"
     risk = link(me, page="risk", risk="Trade policy in Taiwan")
     assert risk["label"] == "Open Trade policy in Taiwan" and risk["to"].startswith("/risks/")
-    assert link(me, page="map")["to"] == "/" and link(me, page="admin")["to"] == "/admin"
+    assert link(me, page="map")["to"] == "/dashboard" and link(me, page="admin")["to"] == "/admin"
     assert link(omar, page="map")["to"] == "/executive" and link(omar, page="scenarios")["to"] == "/scenarios?view=executive"
     assert link(omar, page="documents")["to"] == "/agent?view=documents"
     _, result = do(client, fake_http, omar, "open_page", {"page": "admin"})

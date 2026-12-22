@@ -71,7 +71,9 @@ export function PostRow({ p, joined, people, can, channel, children }: {
           <ReplyText text={p.body} />
           {p.cards.map((c, i) => <CardView key={i} card={c} />)}
         </div>
-      ) : p.body ? <Said text={p.body} people={people} /> : null}
+      ) : p.body.trim() ? <Said text={p.body} people={people} /> : null}
+      {/* A person's post has cards only when they shared a chat (api/agent/chats.py): the copy is read here. */}
+      {!p.from_agent && p.cards.length > 0 && <div className="ag-answer">{p.cards.map((c, i) => <CardView key={i} card={c} />)}</div>}
       {p.document && <DocCard p={p} channel={channel} />}
       {children}
     </Row>

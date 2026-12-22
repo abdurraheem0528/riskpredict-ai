@@ -11,6 +11,7 @@ import { navigate } from '../../lib/router';
 import { attachFile, detachFile, FILE_TYPES, MAX_FILE_BYTES, refreshAgent, timeZone, type AttachedFile } from './api';
 import { chatsKey, threadKey } from './chats';
 import { chatTo } from './place';
+import { sideOf, withSide } from './side';
 
 export const MAX_FILES = 5;
 export const filled = (files: Attachment[]) => files.filter((f) => f.state !== 'failed').length;
@@ -61,7 +62,7 @@ let seq = 0;
 export function unreadable(file: { name: string; size: number }): string | null {
   const ext = /\.([^.]+)$/.exec(file.name)?.[1]?.toLowerCase() ?? '';
   if (['doc', 'xls', 'ppt'].includes(ext)) return `Save it as .${ext}x first. The older format cannot be read.`;
-  if (!(FILE_TYPES as readonly string[]).includes(ext)) return 'Only PDF, Word, Excel, PowerPoint, CSV and text files can be read.';
+  if (!(FILE_TYPES as readonly string[]).includes(ext)) return 'Only PDF, Word, Excel, PowerPoint, CSV, text and picture files (PNG, JPEG, WebP) can be read.';
   if (!file.size) return 'This file is empty.';
   return file.size > MAX_FILE_BYTES ? 'This file is over 4 MB.' : null;
 }
@@ -87,6 +88,9 @@ export class Conversations {
   newKey = `new:${++seq}`;
   /** The answer that has just arrived: it moves in, while the others are simply there. */
   arrived: string | null = null;
+  /** Answers whose panel was already opened or passed over, and conversations where the person closed it. */
+  readonly looked = new Set<string>();
+  readonly closedSides = new Set<string>();
   /** What a new conversation begins with. */
   opening: Opening | null = null;
 
@@ -282,7 +286,7 @@ export class Conversations {
     const said: ChatDetail['messages'] = opening ? [{ id: `opening:${id}`, role: 'assistant', cards: [], ...opening, created_at: turn.user_message.created_at }] : [];
     this.qc.setQueryData<ChatDetail>(threadKey(this.ws, id), (d) => {
       if (d) return { ...d, updated_at: answer.created_at, messages: [...d.messages.filter((m) => !mine.some((x) => x.id === m.id)), ...mine] };
-      return isNew(key) ? { id, title: turn.user_message.text.slice(0, 80), pinned: false, unread: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: [...said, ...mine], files: [] } : undefined;
+      return isNew(key) ? { id, folder_id: null, title: turn.user_message.text.slice(0, 80), pinned: false, unread: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: [...said, ...mine], files: [] } : undefined;
     });
     this.follow.set(id, suggestions.slice(0, 3));
     if (answer.cards?.some((c) => c.kind === 'scenario')) void this.qc.invalidateQueries({ queryKey: [this.ws, 'scenarios'] });
@@ -300,7 +304,8 @@ export class Conversations {
       this.composers.delete(key);
       if (this.newKey === key) this.newKey = `new:${++seq}`;
       this.pages.set(id, key);
-      if (watched && window.location.pathname === '/agent') navigate(chatTo(id), { replace: true });
+      // What is open beside it stays open.
+      if (watched && window.location.pathname === '/agent') navigate(withSide(chatTo(id), sideOf(new URLSearchParams(window.location.search))), { replace: true, keepState: true });
     }
     if (!watched) this.unseen.add(id);
     void this.qc.invalidateQueries({ queryKey: chatsKey(this.ws) });

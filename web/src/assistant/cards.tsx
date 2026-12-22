@@ -1,11 +1,14 @@
 // The assistant's cards, drawn from the card data only: the server builds them from the
 // engine's results, and nothing here reads a number out of the reply's text.
-import { createContext, useContext } from 'react';
+import { createContext, Fragment, useContext } from 'react';
+import { ShownContext } from '../screens/agent/side';
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import { AgentIcon } from '../screens/agent/icons';
+import { Said } from './say';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
-import { IMPACT, KINDS, LIKELIHOOD, ago, feedName, fmtInt, levelOf, listWords, outOf5, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
+import { IMPACT, KINDS, LIKELIHOOD, ago, feedName, fmtDate, fmtInt, levelOf, listWords, outOf5, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
 import { ChangesCard, ComparisonCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard, TeamTasksCard } from './agent-cards';
 import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
@@ -166,6 +169,11 @@ export function worseText(by: Record<string, number>, total: number): string {
 
 const arrow = (a: number | null, b: number | null, f: (n: number) => string = fmtInt) => `${a == null ? '–' : f(a)} → ${b == null ? '–' : f(b)}`;
 
+function WhatIfLink({ to }: { to: string }) {
+  const shown = useContext(ShownContext)(to);
+  return <Link to={to} className="b pri abtn">{shown ? 'Showing on the right' : 'Open what-if'}</Link>;
+}
+
 function ScenarioView({ c }: { c: ScenarioCard }) {
   const app = useContext(AppNames);
   if (c.status === 'failed') {
@@ -208,7 +216,7 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
           ))}
         </ul>
       )}
-      <Link to={`/scenarios?id=${c.scenario_id}`} className="b pri abtn">Open what-if</Link>
+      <WhatIfLink to={`/scenarios?id=${c.scenario_id}`} />
     </article>
   );
 }
@@ -264,6 +272,31 @@ function WebView({ c }: { c: WebCard }) {
   );
 }
 
+/** A chat or one answer, copied to a channel as it was then. */
+function ConversationView({ c }: { c: Extract<Card, { kind: 'conversation' }> }) {
+  const n = c.messages.length;
+  return (
+    <article className="gc">
+      <div className="gc-head">
+        <span className="gc-tile"><AgentIcon name="chats" /></span>
+        <div className="gc-tx"><h3 className="gc-t">{c.title}</h3><p className="gc-s">{n === 1 ? 'One answer' : `${n} messages`} shared by {c.by}, as it was {fmtDate(c.at)}</p></div>
+      </div>
+      <details className="gc-copy">
+        <summary>Read it</summary>
+        {c.left_out > 0 && <p className="gc-s">{c.left_out} earlier messages are not in this copy.</p>}
+        {c.messages.map((m, i) => (
+          <div key={i} className="gc-said">
+            <b>{m.who}</b>
+            {m.mine ? <p>{m.text}</p> : <Said text={m.text} />}
+            {m.notes.map((note) => <p key={note} className="gc-s">{note}</p>)}
+            {!!m.sources.length && <p className="gc-s">Sources: {m.sources.map((s, j) => <Fragment key={s.url}>{j > 0 && ', '}<a href={s.url} target="_blank" rel="noopener noreferrer">{s.title}</a></Fragment>)}</p>}
+          </div>
+        ))}
+      </details>
+    </article>
+  );
+}
+
 /**
  * One card. A proposal can only be confirmed where it was made: pass the message's id, the card's position in its
  * `cards`, and `onMessage` to keep the message as it is after the decision.
@@ -298,6 +331,8 @@ export function CardView({ card, limit, more, message, index, onMessage }: {
       return <ProposalCard c={card} message={message} index={index} onMessage={onMessage} />;
     case 'open':
       return <OpenCard c={card} />;
+    case 'conversation':
+      return <ConversationView c={card} />;
     default:
       return null;
   }

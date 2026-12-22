@@ -266,7 +266,7 @@ export function useMemoryActions(ws: string) {
 }
 
 // --- files attached to a chat --------------------------------------------------------------------
-export const FILE_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt'] as const;
+export const FILE_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'tsv', 'txt', 'md', 'png', 'jpg', 'jpeg', 'webp'] as const;
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export async function attachFile(ws: string, file: File, signal?: AbortSignal): Promise<AttachedFile> {
   const headers = new Headers(wsh(ws));

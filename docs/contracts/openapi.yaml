@@ -1495,6 +1495,143 @@ paths:
         "429": {$ref: "#/components/responses/RateLimited"}
         "503": {$ref: "#/components/responses/AssistantUnavailable"}
 
+  /v1/agent/folders:
+    get:
+      tags: [agent]
+      operationId: listAgentFolders
+      summary: The caller's chat folders, by name
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: "#/components/schemas/AgentFolder"}}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: addAgentFolder
+      summary: Make a folder, or get the one with this name
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60}
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentFolder"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/folders/{folder_id}:
+    parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: folder_id, in: path, required: true, schema: {type: string, format: uuid}}
+    patch:
+      tags: [agent]
+      operationId: renameAgentFolder
+      summary: Rename a folder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: {type: string, minLength: 1, maxLength: 60}
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentFolder"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentFolder
+      summary: Delete a folder; its chats stay
+      responses:
+        "204": {description: Deleted}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/chats/{chat_id}/branch:
+    post:
+      tags: [agent]
+      operationId: branchAgentChat
+      summary: A new chat with everything up to a message, its files too
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: chat_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                message_id: {type: string, format: uuid}
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AssistantChat"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/chats/{chat_id}/export:
+    get:
+      tags: [agent]
+      operationId: exportAgentChat
+      summary: The chat as a file
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: chat_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: format, in: query, required: true, schema: {type: string, enum: [pdf, docx, txt]}}
+        - {name: timezone, in: query, schema: {type: string, maxLength: 64}}
+      responses:
+        "200":
+          description: The file
+          content:
+            application/pdf: {schema: {type: string, format: binary}}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/chats/{chat_id}/share:
+    post:
+      tags: [agent]
+      operationId: shareAgentChat
+      summary: Post a frozen copy of the chat, or of one answer, to a channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: chat_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channel_id]
+              properties:
+                channel_id: {type: string, format: uuid}
+                message_id: {type: string, format: uuid}
+      responses:
+        "201":
+          description: OK
+          content:
+            application/json:
+              schema: {type: object, required: [channel_id, post_id], properties: {channel_id: {type: string, format: uuid}, post_id: {type: string, format: uuid}}}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /v1/assistant/chats:
     get:
       tags: [assistant]
@@ -1502,11 +1639,13 @@ paths:
       summary: The caller's chats in this workspace, most recently used first
       description: |
         Chats are private to the user who started them. Chats not used for 90 days are deleted by the worker,
-        except pinned ones.
+        except pinned ones and those in a folder.
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
         - {name: q, in: query, schema: {type: string, minLength: 1, maxLength: 100}, description: "Only chats whose title or messages contain this"}
         - {name: pinned, in: query, schema: {type: boolean}, description: "Only pinned (true) or unpinned (false) chats"}
+        - {name: unread, in: query, schema: {type: boolean}, description: "Only chats not opened yet (true), or opened (false)"}
+        - {name: folder_id, in: query, schema: {type: string, format: uuid}, description: "Only the chats in this folder"}
         - {$ref: "#/components/parameters/Limit"}
         - {$ref: "#/components/parameters/Cursor"}
       responses:
@@ -1554,6 +1693,7 @@ paths:
               properties:
                 title: {type: string, minLength: 1, maxLength: 120}
                 pinned: {type: boolean}
+                folder_id: {type: [string, "null"], format: uuid, description: "null takes it out of its folder"}
       responses:
         "200":
           description: OK
@@ -4273,6 +4413,7 @@ components:
         - {$ref: "#/components/schemas/AssistantOpenCard"}
         - {$ref: "#/components/schemas/AssistantTeamTasksCard"}
         - {$ref: "#/components/schemas/AssistantComparisonCard"}
+        - {$ref: "#/components/schemas/AssistantConversationCard"}
       discriminator:
         propertyName: kind
         mapping:
@@ -4286,6 +4427,7 @@ components:
           note: "#/components/schemas/AssistantNoteCard"
           changes: "#/components/schemas/AssistantChangesCard"
           proposal: "#/components/schemas/AssistantProposalCard"
+          conversation: "#/components/schemas/AssistantConversationCard"
           open: "#/components/schemas/AssistantOpenCard"
           team_tasks: "#/components/schemas/AssistantTeamTasksCard"
           comparison: "#/components/schemas/AssistantComparisonCard"
@@ -4459,9 +4601,17 @@ components:
                 suggestions: {type: array, maxItems: 3, items: {type: string}, description: "Deterministic follow-ups (not stored)"}
     AssistantChat:
       type: object
-      required: [id, title, pinned, unread, created_at, updated_at]
+      required: [id, title, pinned, unread, folder_id, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
+        folder_id: {type: [string, "null"], format: uuid}
+        match:
+          type: object
+          description: "In a search: the latest message that has the words"
+          required: [message_id, snippet]
+          properties:
+            message_id: {type: string, format: uuid}
+            snippet: {type: string}
         title: {type: string, maxLength: 120, description: "The first question, cut short, or the name the person gave it"}
         pinned: {type: boolean, description: "Kept at the top, and past the 90-day clean-up"}
         unread: {type: boolean, description: "The Agent began it, or added to it while nobody was looking. Opening the chat clears it"}
@@ -4475,6 +4625,22 @@ components:
           properties:
             messages: {type: array, items: {$ref: "#/components/schemas/AssistantMessage"}}
             files: {type: array, items: {$ref: "#/components/schemas/AgentFile"}, description: "Everything attached to this chat"}
+            branched_from:
+              description: "The chat this one was branched from, while it exists"
+              oneOf:
+                - type: object
+                  required: [id, title]
+                  properties:
+                    id: {type: string, format: uuid}
+                    title: {type: string}
+                - {type: "null"}
+    AgentFolder:
+      type: object
+      required: [id, name, chats]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 60}
+        chats: {type: integer}
 
     # --- alerts --------------------------------------------------------------------------------
     Alert:
@@ -4635,8 +4801,8 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, tasks, task_change, channel_post, company_look, share_template]}
-        state: {type: string, enum: [proposed, done, dismissed]}
+        action: {type: string, enum: [risk_status, tasks, task_change, channel_post, chat_share, company_look, share_template]}
+        state: {type: string, enum: [proposed, done, dismissed, elsewhere]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
         confirm_label: {type: string, examples: ["Acknowledge", "Add task", "Post to #supply-chain"]}
@@ -4662,6 +4828,36 @@ components:
       properties:
         kind: {type: string, enum: [open]}
         link: {$ref: "#/components/schemas/AgentLink"}
+        ask: {type: string, description: "A question the web app asks in the chat this opens (a branch)"}
+    AssistantConversationCard:
+      type: object
+      description: "A frozen copy of a chat, or of one answer, shared to a channel"
+      required: [kind, title, by, at, messages, left_out]
+      properties:
+        kind: {type: string, enum: [conversation]}
+        title: {type: string}
+        by: {type: string}
+        at: {type: string, format: date-time}
+        left_out: {type: integer, description: "Earlier messages of a very long chat that the copy leaves out"}
+        messages:
+          type: array
+          items:
+            type: object
+            required: [who, mine, at, text, notes, sources]
+            properties:
+              who: {type: string}
+              mine: {type: boolean}
+              at: {type: string, format: date-time}
+              text: {type: string}
+              notes: {type: array, items: {type: string}}
+              sources:
+                type: array
+                items:
+                  type: object
+                  required: [title, url]
+                  properties:
+                    title: {type: string}
+                    url: {type: string}
     AgentLink:
       type: object
       required: [label, to]
@@ -5081,7 +5277,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         name: {type: string}
-        kind: {type: string, enum: [pdf, docx, xlsx, pptx, csv, txt]}
+        kind: {type: string, enum: [pdf, docx, xlsx, pptx, csv, txt, image]}
         size_bytes: {type: integer}
         chars: {type: integer, description: "Characters of text read from it"}
         partial: {type: boolean, description: "Longer than what is kept: only the first part was read"}

@@ -227,3 +227,7 @@
   .ag-follow::-webkit-scrollbar { display:none }
   .ag-follow li { flex:none }
 }
+
+/* Where a chat came from, and the message a search led to. */
+.ag-branched a { color:inherit; text-decoration:underline }
+.ag-found { outline:1px solid var(--k5); outline-offset:6px; border-radius:10px; background:var(--k2) }

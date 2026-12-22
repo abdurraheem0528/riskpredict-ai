@@ -375,6 +375,34 @@ VISION_MAX_TOKENS = 4000
 VISION_IMAGE_TOKENS = 1600  # a page image, roughly, for pacing (Groq counts images as tokens too)
 
 
+def can_see(settings: Settings) -> bool:
+    """Whether a model here can look at a picture."""
+    return settings.azure_chat_enabled or bool(settings.groq_api_key and settings.groq_vision_model)
+
+
+def vision_text(settings: Settings, prompt: str, text: str, image: str, *, timeout: float = 60) -> str:
+    """What one picture (a ``data:image/...;base64,`` URL) holds, in words: the assistant's Azure model when it is
+    set up, otherwise Groq's vision model. The picture is sent and dropped."""
+    if settings.azure_chat_enabled:
+        content = [{"type": "input_text", "text": text}, {"type": "input_image", "image_url": image}]
+        body = {"model": settings.azure_openai_chat_model, "store": False, "reasoning": {"effort": "low"},
+                "input": [{"role": "system", "content": prompt}, {"role": "user", "content": content}]}  # fmt: skip
+        message, finish = _post(settings, settings.azure_openai_chat_model, body, timeout, AZURE, responses=True)
+    else:
+        model = settings.groq_vision_model
+        if not can_see(settings):
+            raise GroqUnavailable("not configured")
+        _pace(model, len(prompt + text) // 3 + VISION_IMAGE_TOKENS + VISION_MAX_TOKENS,
+              may_wait=True, purpose="mapping", max_wait=15)  # fmt: skip
+        content = [{"type": "text", "text": text}, {"type": "image_url", "image_url": {"url": image}}]
+        messages = [{"role": "system", "content": prompt}, {"role": "user", "content": content}]
+        message, finish = _post(settings, model, _body(model, messages, VISION_MAX_TOKENS), timeout)
+    reply = re.sub(r"(?s)<think>.*?</think>", "", message.get("content") or "").strip()
+    if not reply:
+        raise _empty(finish)
+    return reply
+
+
 def vision_json(settings: Settings, model: str, prompt: str, text: str, images: list[str], *,
                 timeout: float = 45) -> dict:  # fmt: skip
     """Read page images (``data:image/...;base64,`` URLs, at most 3: Groq's limit per request)
