@@ -11,6 +11,7 @@ import { navigate } from '../../lib/router';
 import { attachFile, detachFile, FILE_TYPES, MAX_FILE_BYTES, refreshAgent, timeZone, type AttachedFile } from './api';
 import { chatsKey, threadKey } from './chats';
 import { chatTo } from './place';
+import { sideOf, withSide } from './side';
 
 export const MAX_FILES = 5;
 export const filled = (files: Attachment[]) => files.filter((f) => f.state !== 'failed').length;
@@ -87,6 +88,9 @@ export class Conversations {
   newKey = `new:${++seq}`;
   /** The answer that has just arrived: it moves in, while the others are simply there. */
   arrived: string | null = null;
+  /** Answers whose panel was already opened or passed over, and conversations where the person closed it. */
+  readonly looked = new Set<string>();
+  readonly closedSides = new Set<string>();
   /** What a new conversation begins with. */
   opening: Opening | null = null;
 
@@ -300,7 +304,8 @@ export class Conversations {
       this.composers.delete(key);
       if (this.newKey === key) this.newKey = `new:${++seq}`;
       this.pages.set(id, key);
-      if (watched && window.location.pathname === '/agent') navigate(chatTo(id), { replace: true });
+      // What is open beside it stays open.
+      if (watched && window.location.pathname === '/agent') navigate(withSide(chatTo(id), sideOf(new URLSearchParams(window.location.search))), { replace: true, keepState: true });
     }
     if (!watched) this.unseen.add(id);
     void this.qc.invalidateQueries({ queryKey: chatsKey(this.ws) });

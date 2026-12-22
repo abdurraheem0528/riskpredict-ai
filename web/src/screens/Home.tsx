@@ -29,10 +29,12 @@ import { ChatPanel, type Applied } from '../assistant/ChatPanel';
 import { KINDS, levelOf, plural, scoreText } from '../lib/format';
 import { Link, navigate, useLocation } from '../lib/router';
 import { Icon } from '../ui/Icon';
+import { embedded } from '../lib/embed';
 import './home/rm-map-details.css';
 
 export const PANEL = 400;
-const pad = () => sheetPadding('right', PANEL);
+// Beside the Agent's conversation the map has no assistant panel of its own.
+const pad = () => sheetPadding('right', embedded() ? 0 : PANEL);
 const WHITE = '#ffffff';
 const ORANGE = '#ff9f0a';
 const CAPE = 'cape_of_good_hope';
@@ -304,8 +306,8 @@ export function Home() {
       )}
       <MapNote suppliers={suppliers.length} spend={totalSpend(suppliers)} open={summary.data?.story_count ?? null} />
       <HomeLegend />
-      <HomeControls panel={PANEL} />
-      <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />
+      <HomeControls panel={embedded() ? 0 : PANEL} />
+      {!embedded() && <ChatPanel onApply={setApplied} hasEntities={(features?.length ?? 0) > 0} />}
     </>
   );
 }

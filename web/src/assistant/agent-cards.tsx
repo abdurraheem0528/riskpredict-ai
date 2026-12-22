@@ -2,7 +2,8 @@
 // changed, a change it proposes, and a page to open. They are drawn in the Agent's conversation, in the Risk
 // manager's chat panel and in channel posts, so they read the workspace from hooks and size themselves to the room
 // they get. A card is stored with its message, so where the thing can have changed since, it shows it as it is now.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ShownContext } from '../screens/agent/side';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../app/Session';
 import { ApiError, errorText } from '../api/errors';
@@ -91,11 +92,12 @@ export function DownloadButton({ formats, path }: { formats: Format[]; path: (fo
 }
 
 export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
+  const beside = useContext(ShownContext);
   const d = c.document;
   return (
     <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={d.summary}
       actions={<>
-        <Link to={documentTo(d.id)} className="gc-btn">Open</Link>
+        <Link to={documentTo(d.id)} className="gc-btn">{beside(documentTo(d.id)) ? 'Showing on the right' : 'Open'}</Link>
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>} />
@@ -287,5 +289,8 @@ export function ProposalCard({ c, message, index, onMessage }: {
 // --- a page to open ------------------------------------------------------------------------------
 
 export function OpenCard({ c }: { c: S['AssistantOpenCard'] }) {
-  return <p className="gc-open"><Link to={c.link.to} className="gc-btn gc-pri">{c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link></p>;
+  const shown = useContext(ShownContext)(c.link.to);
+  return <p className="gc-open">
+    <Link to={c.link.to} className={shown ? 'gc-btn gc-shown' : 'gc-btn gc-pri'}>{shown ? 'Showing on the right' : c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link>
+  </p>;
 }

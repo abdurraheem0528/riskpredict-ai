@@ -1,6 +1,7 @@
 // The assistant's cards, drawn from the card data only: the server builds them from the
 // engine's results, and nothing here reads a number out of the reply's text.
 import { createContext, useContext } from 'react';
+import { ShownContext } from '../screens/agent/side';
 import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { money } from '../screens/exec/model';
@@ -166,6 +167,11 @@ export function worseText(by: Record<string, number>, total: number): string {
 
 const arrow = (a: number | null, b: number | null, f: (n: number) => string = fmtInt) => `${a == null ? '–' : f(a)} → ${b == null ? '–' : f(b)}`;
 
+function WhatIfLink({ to }: { to: string }) {
+  const shown = useContext(ShownContext)(to);
+  return <Link to={to} className="b pri abtn">{shown ? 'Showing on the right' : 'Open what-if'}</Link>;
+}
+
 function ScenarioView({ c }: { c: ScenarioCard }) {
   const app = useContext(AppNames);
   if (c.status === 'failed') {
@@ -208,7 +214,7 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
           ))}
         </ul>
       )}
-      <Link to={`/scenarios?id=${c.scenario_id}`} className="b pri abtn">Open what-if</Link>
+      <WhatIfLink to={`/scenarios?id=${c.scenario_id}`} />
     </article>
   );
 }

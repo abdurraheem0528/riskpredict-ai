@@ -64,7 +64,40 @@ function Unanswered({ run, retry }: { run: Run; retry: () => void }) {
   );
 }
 
-export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: string; id: string | null; thread: UseQueryResult<ChatDetail> }) {
+/** When the column narrows or widens (the panel beside it), the same words stay where the eyes are. */
+function useKeepPlace(scroll: React.RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    let mark: { node: Element; off: number } | 'end' | null = null;
+    const note = () => {
+      if (el.clientWidth !== width) return; // mid-change: keep what was noted before it
+      if (el.scrollHeight - el.clientHeight - el.scrollTop <= 8) { mark = 'end'; return; }
+      const top = el.getBoundingClientRect().top;
+      const node = [...(el.firstElementChild?.children ?? [])].find((n) => n.getBoundingClientRect().bottom > top + 8);
+      mark = node ? { node, off: node.getBoundingClientRect().top - top } : null;
+    };
+    const keep = () => {
+      if (el.clientWidth !== width) {
+        width = el.clientWidth;
+        if (mark === 'end') el.scrollTop = el.scrollHeight;
+        else if (mark?.node.isConnected) el.scrollTop += mark.node.getBoundingClientRect().top - el.getBoundingClientRect().top - mark.off;
+      }
+      note();
+    };
+    const watch = new ResizeObserver(keep);
+    watch.observe(el);
+    el.addEventListener('scroll', note, { passive: true });
+    return () => { watch.disconnect(); el.removeEventListener('scroll', note); };
+  }, [scroll]);
+}
+
+export function Chat({ talk, chat, id, thread, onAnswer }: {
+  talk: Conversations; chat: string; id: string | null; thread: UseQueryResult<ChatDetail>;
+  /** An answer has just arrived. */
+  onAnswer?: (m: ChatDetail['messages'][number]) => void;
+}) {
   const { workspace } = useSession();
   const run = useRun(talk, chat);
   const follow = useFollowUps(talk, chat);
@@ -77,6 +110,9 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
   const loading = !!id && !thread.data && thread.isPending;
   const lost = !!id && !thread.data && thread.isError;
   const blank = !id && !run;
+  useKeepPlace(scroll);
+  const last = messages.at(-1);
+  useEffect(() => { if (last?.role === 'assistant' && talk.arrived === last.id) onAnswer?.(last); }, [last, talk, onAnswer]);
 
   // The Agent speaks first in a new chat, and the chat then begins with what it said.
   const opening = useAgentHome(workspace.id).data?.opening;
