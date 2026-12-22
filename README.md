@@ -111,11 +111,13 @@ platform were on, so a GitHub hiccup never stops it silently.
    with the workspace's risk data needed to answer it. Chats are private to the user who
    started them and deleted 90 days after their last message.
 7. **The Agent.** The third view, at `/agent` ([`docs/agent.md`](docs/agent.md)): the same assistant, able to do the
-   work. It makes board decks, briefs and registers from the engine's results, runs reports on a schedule, watches a
-   risk or supplier, reads attached files, remembers preferences, and shares documents in team channels for
-   approval. Anything others see, or that changes a risk, is proposed first and happens only when the person confirms.
-   It needs no extra service: scheduled work runs in the worker job that already follows every feeds run, and when
-   the person opens the Agent.
+   work. It makes documents from the engine's results (decks, briefs, registers, plans, research reports, a heat map
+   and dashboard, supplier email drafts it never sends), runs reports and jobs on a schedule, watches a risk or
+   supplier, reads attached files, remembers preferences, and works with the team in channels. Anything others see,
+   or that changes a risk, is proposed first and happens only when the person confirms, except what they allowed
+   on a task beforehand in Auto mode. **Privacy:** what is typed and attached goes to the model (Azure OpenAI when
+   set up, otherwise Groq), and web searches go to Parallel. It needs no extra service: scheduled work runs in the
+   worker job that follows every feeds run, and when the person opens the Agent.
 8. **Isolation.** Every `biz` row is isolated by forced row-level security keyed on
    `app.workspace_id`. Roles and login setup: [`docs/database-roles.md`](docs/database-roles.md).
    The decisions every part follows: [`docs/contracts/README.md`](docs/contracts/README.md).
@@ -148,12 +150,14 @@ expose to the browser.
 | `GROQ_API_KEY` | | ✓ | ✓ | | Groq free tier |
 | `GROQ_MAPPING_MODEL` / `GROQ_ADVICE_MODEL` | | ✓ | ✓ | | Groq model ids; default `openai/gpt-oss-120b` / `openai/gpt-oss-20b` (the free plan's models; Llama was retired for free accounts). Configurable because Groq renames models |
 | `GROQ_CHAT_MODEL` | | ✓ | | | The assistant's Groq model; default `openai/gpt-oss-120b`; `off` switches the assistant off (the briefing uses its template, messages answer 503). A repository variable, not a secret |
-| `GROQ_VISION_MODEL` | | ✓ | | | Groq model that reads uploaded invoices and purchase orders; default `qwen/qwen3.8-27b` (takes images). A repository variable, not a secret |
+| `GROQ_VISION_MODEL` | | ✓ | | | Groq model that reads pictures when Azure is not set (uploaded invoices and purchase orders, pictures attached in the Agent); default `qwen/qwen3.8-27b` (takes images). A repository variable, not a secret |
+| `AZURE_OPENAI_BASE_URL` / `AZURE_OPENAI_API_KEY` / `AZURE_OPENAI_CHAT_MODEL` | | optional | optional | | When the first two are set, the assistant and the Agent use this model, with Groq as the fallback. The worker uses it for the Agent's jobs. The model name is a repository variable |
+| `PARALLEL_API_KEY` | | optional | optional | | Live web search for the assistant and the Agent's research; without it they use RiskPredict's own data and feeds |
 | `WORKER_DB_INTERVAL_SECONDS` / `SOURCE_RECHECK_SECONDS` | | | optional | | The loop's database pass (default 1800) and re-read (default 900), docker compose only |
-| `WORKER_ONCE_BUDGET_SECONDS` | | | optional | | Time budget of `python -m worker --once` (default 480; the job's timeout is 10 min) |
+| `WORKER_ONCE_BUDGET_SECONDS` | | | optional | | Time budget of `python -m worker --once` (default 480; the job's timeout is 22 min, which covers the Agent's jobs after it) |
 | `INLINE_BUDGET_SECONDS` / `WEBHOOK_BUDGET_SECONDS` | | optional | | | Work done inside a request: sync and scoring (default 240, under Vercel's 300 s) and webhook processing (default 20) |
 | `ADVICE_PER_RUN` | | | optional | | Groq advice calls per engine run (default 20); on the worker's runs, advice of an older prompt version is worded again in the calls left |
-| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default `093_agent`); pool size (default 5) |
+| `EXPECTED_SCHEMA_VERSION` / `DB_MAX_CONNECTIONS` | | optional | | | Lazy schema check on an instance's first database use (default: the newest migration the code needs, in `api/core/config.py`); pool size (default 5) |
 | `VITE_API_URL` | | | | ✓ (public) | The API base URL baked into the dashboard build (the older name `VITE_API_BASE_URL` also works) |
 
 ## Public sources (step 1, no API keys)
