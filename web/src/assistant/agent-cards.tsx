@@ -123,8 +123,10 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>}>
-      <p className="gc-s">{c.change ? `Version ${d.version}: ${c.change}` : `Version ${d.version}`}</p>
-      <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
+      <div style={{ display: 'grid', gap: 8, padding: '8px 12px 12px', justifyItems: 'start' }}>
+        <p className="gc-s">{c.change ? `Version ${d.version}: ${c.change}` : `Version ${d.version}`}</p>
+        <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
+      </div>
     </Card>
   );
 }

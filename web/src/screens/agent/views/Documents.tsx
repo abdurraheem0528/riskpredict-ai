@@ -53,7 +53,6 @@ export function DocumentsView() {
       label: t.name, note: `Template: ${t.parts.join(', ')}`, icon: t.kind, line: i === 0,
       run: () => fromTemplate.mutate(t.id, { onSuccess: (d) => navigate(documentTo(d.id)), onError: (e) => toast({ text: errorText(e) }) }),
     })),
-    ...(saved.some((t) => t.mine) ? [{ label: 'Manage templates', icon: 'pencil' as const, line: true, run: () => setManaging(true) }] : []),
   ];
   const failed = act.create.isError && !making;
 
@@ -61,7 +60,10 @@ export function DocumentsView() {
     <div className="ak-col doclist">
       <header className="ak-head">
         <h1>Documents</h1>
-        <Btn onClick={() => setLooking(true)}>Company look</Btn>
+        <MenuButton label="Company look and templates" items={[
+          { label: 'Company look', note: 'Logo, colour and name on every document', run: () => setLooking(true) },
+          ...(saved.some((t) => t.mine) ? [{ label: 'Manage templates', run: () => setManaging(true) }] : []),
+        ]} />
         {!!items.length && <MenuButton wide align="start" label="New document" className="btn ak-btn" items={kinds} disabled={!!making}><Sym name="plus" size={16} pen={1.9} />New</MenuButton>}
       </header>
       {items.length > MANY && (

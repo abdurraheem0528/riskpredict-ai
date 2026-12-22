@@ -8,7 +8,7 @@ import { navigate } from '../../../lib/router';
 import { documentPath, previewPath, useDocument, useDocumentActions, useDocumentEdits, type Doc, type DocDetail } from '../api';
 import { DocEdit } from './DocEdit';
 import { SaveTemplateSheet } from './DocSheets';
-import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Trouble, useGrow, type MenuItem } from './kit';
+import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Trouble, useGrow, useWide, type MenuItem } from './kit';
 import { Preview } from './Preview';
 import { ShareSheet } from './Share';
 import { ORIGIN, inSentence, theKind, when } from './words';
@@ -18,6 +18,7 @@ type Props = { ws: string; id: string; version?: number; onVersion: (v: number |
 
 export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Props) {
   const toast = useToast();
+  const wide = useWide();
   const detail = useDocument(ws, id);
   const act = useDocumentActions(ws);
   const edits = useDocumentEdits(ws, id);
@@ -38,6 +39,7 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
   const update = () => act.refresh.mutate(id, { onSuccess: () => onVersion(undefined), onError: (e) => toast({ text: errorText(e) }) });
   const goBack = () => old && edits.restore.mutate(old, { onSuccess: () => onVersion(undefined), onError: (e) => toast({ text: errorText(e) }) });
   const more: MenuItem[] = [
+    ...(wide ? [] : [{ label: 'Update with today’s data', icon: 'refresh' as const, run: update }]),
     { label: 'Name and note', icon: 'pencil', run: () => setSheet('name') },
     { label: 'Keep it up to date', icon: 'tasks', run: () => navigate(`/agent?view=tasks&new=report&document=${id}`) },
     { label: 'Save as template', icon: 'documents', run: () => setSheet('template') },
@@ -55,7 +57,7 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
       <div className="ak-acts">
         <span className="dl-pri"><DownloadButton formats={d.formats} path={(f) => documentPath(id, f, old ?? d.version)} /></span>
         <Btn icon="share" onClick={() => setSheet('share')}>Share</Btn>
-        <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>
+        {wide && <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>}
         <MenuButton label="More for this document" items={more} />
       </div>
       <p className="dmeta">
