@@ -1822,10 +1822,11 @@ paths:
     get:
       tags: [agent]
       operationId: getAgentDocument
-      summary: One document with its versions
+      summary: One document with its parts and versions
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
         - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}, description: "Which version the parts and title are of (default: the latest)"}
       responses:
         "200":
           description: The document
@@ -1921,6 +1922,219 @@ paths:
           content:
             application/octet-stream:
               schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/documents/{document_id}/changes:
+    post:
+      tags: [agent]
+      operationId: changeAgentDocument
+      summary: "Change its parts, name, note or look, together as one new version"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentDocumentChanges"}
+      responses:
+        "200":
+          description: What was done, and the document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocumentChanged"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/documents/{document_id}/restore:
+    post:
+      tags: [agent]
+      operationId: restoreAgentDocument
+      summary: "Undo the last change, or go back to a version, as a new version"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentDocumentRestore"}
+      responses:
+        "200":
+          description: What was done, and the document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocumentChanged"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/documents/{document_id}/preview:
+    get:
+      tags: [agent]
+      operationId: previewAgentDocument
+      summary: "A version as PDF, to look at on screen"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: The pages
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/look:
+    get:
+      tags: [agent]
+      operationId: getAgentLook
+      summary: The company look on documents
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: The look
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentLook"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    put:
+      tags: [agent]
+      operationId: setAgentLook
+      summary: "Set the logo, colour or name (admins). What is left out stays; null takes it off"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentLookInput"}
+      responses:
+        "200":
+          description: The look
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentLook"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+    delete:
+      tags: [agent]
+      operationId: removeAgentLook
+      summary: Take the company look off (admins)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "204":
+          description: Removed
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+
+  /v1/agent/templates:
+    get:
+      tags: [agent]
+      operationId: listAgentTemplates
+      summary: "Templates: the built-in ones, your own and the team's"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: Templates
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTemplateList"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    post:
+      tags: [agent]
+      operationId: createAgentTemplate
+      summary: Save a document's parts and words as a template
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentTemplateInput"}
+      responses:
+        "201":
+          description: The template
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTemplate"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/templates/{template_id}:
+    patch:
+      tags: [agent]
+      operationId: updateAgentTemplate
+      summary: "Rename your template, or share it with the team"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: template_id, in: path, required: true, schema: {type: string, maxLength: 64}, description: "An id of your own or a shared template, or the name of a built-in one"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentTemplatePatch"}
+      responses:
+        "200":
+          description: The template
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTemplate"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+    delete:
+      tags: [agent]
+      operationId: deleteAgentTemplate
+      summary: Delete your template
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: template_id, in: path, required: true, schema: {type: string, maxLength: 64}, description: "An id of your own or a shared template, or the name of a built-in one"}
+      responses:
+        "204":
+          description: Deleted
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/templates/{template_id}/document:
+    post:
+      tags: [agent]
+      operationId: useAgentTemplate
+      summary: Make a document from a template and today's data
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: template_id, in: path, required: true, schema: {type: string, maxLength: 64}, description: "An id of your own or a shared template, or the name of a built-in one"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentTemplateUse"}
+      responses:
+        "201":
+          description: The new document
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentDocument"}
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/Unprocessable"}
@@ -4213,6 +4427,7 @@ components:
       properties:
         kind: {type: string, enum: [document]}
         document: {$ref: "#/components/schemas/AgentDocument"}
+        change: {type: string, description: "What just changed, in one line"}
     AssistantTaskCard:
       type: object
       required: [kind, task]
@@ -4238,7 +4453,7 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, risk_task, channel_post]}
+        action: {type: string, enum: [risk_status, risk_task, channel_post, company_look, share_template]}
         state: {type: string, enum: [proposed, done, dismissed]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}
@@ -4281,18 +4496,147 @@ components:
       allOf:
         - {$ref: "#/components/schemas/AgentDocument"}
         - type: object
-          required: [versions]
+          required: [versions, parts, add, shown, look_differs]
           properties:
             versions:
               type: array
               description: Newest first
               items:
                 type: object
-                required: [version, as_of, created_at]
+                required: [version, as_of, created_at, change]
                 properties:
                   version: {type: integer}
                   as_of: {type: string, format: date-time}
                   created_at: {type: string, format: date-time}
+                  change: {type: string, description: "What made this version"}
+            shown: {type: integer, description: "The version the title and parts are of"}
+            parts: {type: array, items: {$ref: "#/components/schemas/AgentPart"}, description: "In order, removed ones where they were"}
+            add:
+              type: array
+              description: Parts that can be added now
+              items:
+                type: object
+                required: [type, name]
+                properties:
+                  type: {$ref: "#/components/schemas/AgentPartType"}
+                  name: {type: string}
+            look_differs: {type: boolean, description: "The company look has changed since this version was made"}
+    AgentPartType:
+      type: string
+      enum: [cover, stand, top_risks, map, suppliers, compare, spend, reaches, actions, tasks, changes, whatifs, scenarios, gaps, compliance_tasks, regulations, evidence, text, about]
+    AgentPart:
+      type: object
+      description: "A slide, section or sheet of a document"
+      required: [id, type, name, number, last, heading, removed, empty, rows, detail, can_shorten, can_fill, text, title, fixed]
+      properties:
+        id: {type: string}
+        type: {$ref: "#/components/schemas/AgentPartType"}
+        name: {type: string}
+        number: {type: [integer, "null"], description: "Where it comes among what is drawn: slide, section or sheet number"}
+        last: {type: [integer, "null"], description: "Its last slide, when it takes more than one"}
+        heading: {type: [string, "null"]}
+        removed: {type: boolean}
+        empty: {type: boolean, description: "Kept, with nothing to show in this version"}
+        rows:
+          type: [object, "null"]
+          required: [value, min, max]
+          properties:
+            value: {type: integer}
+            min: {type: integer}
+            max: {type: integer}
+        detail: {type: [string, "null"], enum: [short, full, null]}
+        can_shorten: {type: boolean}
+        can_fill: {type: boolean}
+        text: {type: [string, "null"], description: "A part in the person's words"}
+        title: {type: [string, "null"], description: "A heading the person gave it"}
+        fixed: {type: boolean, description: "The cover: it stays, first"}
+    AgentPartChange:
+      type: object
+      additionalProperties: false
+      required: [do]
+      properties:
+        do: {type: string, enum: [add, remove, restore, move, rename, rows, shorter, fuller, set_text, title, note, look, update]}
+        part: {type: string, maxLength: 12}
+        add: {$ref: "#/components/schemas/AgentPartType"}
+        to: {type: integer, minimum: 1, maximum: 100, description: "move: the position among the parts that are not removed"}
+        after: {type: string, maxLength: 12, description: "add: a part id, \"start\" or \"end\""}
+        title: {type: string, maxLength: 1000, description: "rename, set_text, add; and the new name or note"}
+        text: {type: string, maxLength: 4000}
+        rows: {type: integer, minimum: 1, maximum: 500}
+    AgentDocumentChanges:
+      type: object
+      additionalProperties: false
+      required: [changes]
+      properties:
+        changes: {type: array, minItems: 1, maxItems: 30, items: {$ref: "#/components/schemas/AgentPartChange"}}
+    AgentDocumentRestore:
+      type: object
+      additionalProperties: false
+      properties:
+        version: {type: [integer, "null"], minimum: 1, description: "Left out: undo the last change"}
+    AgentDocumentChanged:
+      allOf:
+        - {$ref: "#/components/schemas/AgentDocumentDetail"}
+        - type: object
+          required: [done, not_done]
+          properties:
+            done: {type: array, items: {type: string}}
+            not_done: {type: array, items: {type: string}}
+    AgentLook:
+      type: object
+      required: [name, accent, company, logo, can_edit, updated_at]
+      properties:
+        name: {type: [string, "null"], description: "The name to print instead of the workspace's"}
+        accent: {type: [string, "null"], pattern: "^#[0-9A-F]{6}$"}
+        company: {type: string, description: "The name documents print"}
+        logo: {type: [string, "null"], description: "A data URL of the PNG kept"}
+        can_edit: {type: boolean}
+        updated_at: {type: [string, "null"], format: date-time}
+    AgentLookInput:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: [string, "null"], maxLength: 80}
+        accent: {type: [string, "null"], maxLength: 9}
+        logo: {type: [string, "null"], maxLength: 720000, description: "A PNG or JPEG up to 512 KB, base64 or a data URL"}
+    AgentTemplate:
+      type: object
+      required: [id, name, kind, parts, shared, mine, builtin]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        kind: {$ref: "#/components/schemas/AgentDocumentKind"}
+        parts: {type: array, items: {type: string}, description: "The names of its parts, in order"}
+        shared: {type: boolean}
+        mine: {type: boolean}
+        builtin: {type: boolean}
+    AgentTemplateList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: "#/components/schemas/AgentTemplate"}}
+    AgentTemplateInput:
+      type: object
+      additionalProperties: false
+      required: [document_id, name]
+      properties:
+        document_id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 80}
+        shared: {type: boolean}
+    AgentTemplatePatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: {type: string, minLength: 1, maxLength: 80}
+        shared: {type: boolean}
+    AgentTemplateUse:
+      type: object
+      additionalProperties: false
+      properties:
+        title: {type: string, minLength: 1, maxLength: 120}
+        timezone: {type: string, maxLength: 64}
     AgentDocumentList:
       type: object
       required: [items]

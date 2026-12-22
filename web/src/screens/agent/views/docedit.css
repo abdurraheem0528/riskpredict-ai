@@ -1,0 +1,35 @@
+/* A document's parts (DocEdit.tsx), the company look and templates (DocSheets.tsx) */
+.dwork { display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); min-height:0; container-type:inline-size }
+.dwork.editing { grid-template-rows:minmax(0,3fr) minmax(0,2fr) }
+.dparts { overflow:auto; padding:0 16px 12px; min-height:0 }
+.dbar { display:flex; gap:8px; padding-bottom:8px }
+.dsay { font-size:13px; color:var(--t2) }
+.dsay:empty { display:none }
+.dsay .lnk { color:#84B9F3 }
+.dparts ol { list-style:none; margin:0; padding:0 }
+.dparts li { border-top:1px solid var(--k-line); padding:6px 0 }
+.dparts li.off { opacity:.55 }
+.dparts li[draggable=true] .dn { cursor:grab }
+.dline { display:flex; align-items:center; gap:10px; min-height:44px }
+.dn { width:20px; flex:none; text-align:right; font-size:13px; color:var(--t2); font-variant-numeric:tabular-nums }
+.dw { flex:1; min-width:0; display:flex; flex-direction:column }
+.dw b { font-size:14px; overflow-wrap:anywhere }
+.dw small { font-size:13px; color:var(--t2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.dtext { display:flex; flex-direction:column; gap:6px; padding:4px 0 4px 30px }
+.dwork>.pv { min-height:0 }
+@container (min-width:720px) {
+  .dwork.editing { grid-template:minmax(0,1fr) / 320px minmax(0,1fr) }
+}
+@media (max-width:760px) {
+  .dwork, .dwork.editing { display:block }
+  .dparts { overflow:visible }
+}
+.dswitch { display:flex; align-items:center; justify-content:space-between; gap:12px; min-height:44px }
+.dtpl { display:flex; flex-direction:column; align-items:flex-start; gap:6px; padding:12px 0; border-top:1px solid var(--k-line) }
+.dtpl>.ak-input, .dtpl>.dswitch { align-self:stretch }
+.dtpl small { font-size:13px; color:var(--t2) }
+.dlogo { display:flex; flex-wrap:wrap; gap:8px }
+/* a sample of the printed page: white in the dark look too */
+.dsample { background:#fff; color:#1d1d1f; border-radius:10px; padding:18px; display:flex; flex-direction:column; align-items:flex-start; gap:6px; margin-bottom:12px }
+.dsample img { max-width:160px; max-height:44px; object-fit:contain }
+.dsample i { width:64px; height:4px }

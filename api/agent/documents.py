@@ -122,7 +122,9 @@ def change(conn, who, document_id: UUID, changes: list[dict], *, now: datetime |
         return as_json(row), done, not_done
     look.apply(data, now_look)
     data["change"] = {"text": _said(done), "from": row["version"]}
-    return as_json(_next(conn, who, row, data)), done, not_done
+    out = _next(conn, who, row, data)
+    log(conn, who, "agent.document_changed", out, {"changes": len(done)})
+    return as_json(out), done, not_done
 
 
 def restore(conn, who, document_id: UUID, version: int | None = None) -> tuple[dict, str]:
@@ -147,7 +149,9 @@ def restore(conn, who, document_id: UUID, version: int | None = None) -> tuple[d
         f"Went back to version {version}")  # fmt: skip
     # Undoing again walks further back; going back to a version can itself be undone.
     data["change"] = {"text": said[:SUMMARY_CHARS], "from": (data.get("change") or {}).get("from") if undo else row["version"]}
-    return as_json(_next(conn, who, row, data)), said
+    out = _next(conn, who, row, data)
+    log(conn, who, "agent.document_changed", out, {"went_back_to": version})
+    return as_json(out), said
 
 
 def _said(done: list[str]) -> str:
@@ -168,16 +172,28 @@ def listing(conn) -> list[dict]:
     return [as_json(r) for r in rows]
 
 
-def detail(conn, document_id: UUID) -> dict:
-    """``AgentDocumentDetail``: the document and its versions, newest first."""
-    row = conn.execute("SELECT * FROM biz.agent_documents WHERE id = %s", (document_id,)).fetchone()
-    if row is None:
+def detail(conn, document_id: UUID, version: int | None = None) -> tuple[dict, dict]:
+    """``AgentDocumentDetail`` but for its parts, with the snapshot to add them from (``opened``). The title and
+    parts are those of ``version`` (default: the latest); ``versions`` is newest first."""
+    latest = conn.execute("SELECT * FROM biz.agent_documents WHERE id = %s", (document_id,)).fetchone()
+    found = load(conn, document_id, version) if latest else None
+    if found is None:
         raise not_found("document not found")
+    row, data = found
     versions = conn.execute("SELECT version, as_of, created_at, snapshot -> 'change' ->> 'text' AS change"
                             " FROM biz.agent_document_versions WHERE document_id = %s ORDER BY version DESC", (document_id,)).fetchall()  # fmt: skip
-    return {**as_json(row), "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"]),
-                                          "change": v["change"] or ("Made" if v["version"] == 1 else "Updated")}
-                                         for v in versions]}  # fmt: skip
+    now_look = look.current(conn, latest["workspace_id"])
+    return {
+        **as_json(latest), "title": row["title"], "note": row["note"], "summary": row["summary"], "as_of": ser.ts(row["as_of"]),
+        "shown": row["version"], "look_differs": not look.same(data, now_look),
+        "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"]),
+                      "change": v["change"] or ("Made" if v["version"] == 1 else "Updated")} for v in versions],
+    }, data  # fmt: skip
+
+
+def opened(data: dict) -> dict:
+    """The parts of a version and what can be added to it. Call with no transaction open: it lays the file out."""
+    return {"parts": parts_of(data), "add": [{"type": t, "name": shape.name_of(data["kind"], {"type": t})} for t in shape.can_add(data)]}
 
 
 def parts_of(data: dict) -> list[dict]:

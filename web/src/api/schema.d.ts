@@ -1218,7 +1218,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** One document with its versions */
+        /** One document with its parts and versions */
         get: operations["getAgentDocument"];
         put?: never;
         post?: never;
@@ -1275,6 +1275,129 @@ export interface paths {
         get: operations["downloadAgentDocument"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Change its parts, name, note or look, together as one new version */
+        post: operations["changeAgentDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Undo the last change, or go back to a version, as a new version */
+        post: operations["restoreAgentDocument"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/documents/{document_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A version as PDF, to look at on screen */
+        get: operations["previewAgentDocument"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/look": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The company look on documents */
+        get: operations["getAgentLook"];
+        /** Set the logo, colour or name (admins). What is left out stays; null takes it off */
+        put: operations["setAgentLook"];
+        post?: never;
+        /** Take the company look off (admins) */
+        delete: operations["removeAgentLook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Templates: the built-in ones, your own and the team's */
+        get: operations["listAgentTemplates"];
+        put?: never;
+        /** Save a document's parts and words as a template */
+        post: operations["createAgentTemplate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent/templates/{template_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete your template */
+        delete: operations["deleteAgentTemplate"];
+        options?: never;
+        head?: never;
+        /** Rename your template, or share it with the team */
+        patch: operations["updateAgentTemplate"];
+        trace?: never;
+    };
+    "/v1/agent/templates/{template_id}/document": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make a document from a template and today's data */
+        post: operations["useAgentTemplate"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3048,6 +3171,8 @@ export interface components {
              */
             kind: "document";
             document: components["schemas"]["AgentDocument"];
+            /** @description What just changed, in one line */
+            change?: string;
         };
         AssistantTaskCard: {
             /**
@@ -3083,7 +3208,7 @@ export interface components {
              */
             kind: "proposal";
             /** @enum {string} */
-            action: "risk_status" | "risk_task" | "channel_post";
+            action: "risk_status" | "risk_task" | "channel_post" | "company_look" | "share_template";
             /** @enum {string} */
             state: "proposed" | "done" | "dismissed";
             /** @description The change in words, e.g. "Acknowledge Shipping through the Taiwan Strait" */
@@ -3154,7 +3279,121 @@ export interface components {
                 as_of: string;
                 /** Format: date-time */
                 created_at: string;
+                /** @description What made this version */
+                change: string;
             }[];
+            /** @description The version the title and parts are of */
+            shown: number;
+            /** @description In order, removed ones where they were */
+            parts: components["schemas"]["AgentPart"][];
+            /** @description Parts that can be added now */
+            add: {
+                type: components["schemas"]["AgentPartType"];
+                name: string;
+            }[];
+            /** @description The company look has changed since this version was made */
+            look_differs: boolean;
+        };
+        /** @enum {string} */
+        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about";
+        /** @description A slide, section or sheet of a document */
+        AgentPart: {
+            id: string;
+            type: components["schemas"]["AgentPartType"];
+            name: string;
+            /** @description Where it comes among what is drawn: slide, section or sheet number */
+            number: number | null;
+            /** @description Its last slide, when it takes more than one */
+            last: number | null;
+            heading: string | null;
+            removed: boolean;
+            /** @description Kept, with nothing to show in this version */
+            empty: boolean;
+            rows: {
+                value: number;
+                min: number;
+                max: number;
+            } | null;
+            /** @enum {string|null} */
+            detail: "short" | "full" | null;
+            can_shorten: boolean;
+            can_fill: boolean;
+            /** @description A part in the person's words */
+            text: string | null;
+            /** @description A heading the person gave it */
+            title: string | null;
+            /** @description The cover: it stays, first */
+            fixed: boolean;
+        };
+        AgentPartChange: {
+            /** @enum {string} */
+            do: "add" | "remove" | "restore" | "move" | "rename" | "rows" | "shorter" | "fuller" | "set_text" | "title" | "note" | "look" | "update";
+            part?: string;
+            add?: components["schemas"]["AgentPartType"];
+            /** @description move: the position among the parts that are not removed */
+            to?: number;
+            /** @description add: a part id, "start" or "end" */
+            after?: string;
+            /** @description rename, set_text, add; and the new name or note */
+            title?: string;
+            text?: string;
+            rows?: number;
+        };
+        AgentDocumentChanges: {
+            changes: components["schemas"]["AgentPartChange"][];
+        };
+        AgentDocumentRestore: {
+            /** @description Left out: undo the last change */
+            version?: number | null;
+        };
+        AgentDocumentChanged: components["schemas"]["AgentDocumentDetail"] & {
+            done: string[];
+            not_done: string[];
+        };
+        AgentLook: {
+            /** @description The name to print instead of the workspace's */
+            name: string | null;
+            accent: string | null;
+            /** @description The name documents print */
+            company: string;
+            /** @description A data URL of the PNG kept */
+            logo: string | null;
+            can_edit: boolean;
+            /** Format: date-time */
+            updated_at: string | null;
+        };
+        AgentLookInput: {
+            name?: string | null;
+            accent?: string | null;
+            /** @description A PNG or JPEG up to 512 KB, base64 or a data URL */
+            logo?: string | null;
+        };
+        AgentTemplate: {
+            id: string;
+            name: string;
+            kind: components["schemas"]["AgentDocumentKind"];
+            /** @description The names of its parts, in order */
+            parts: string[];
+            shared: boolean;
+            mine: boolean;
+            builtin: boolean;
+        };
+        AgentTemplateList: {
+            items: components["schemas"]["AgentTemplate"][];
+        };
+        AgentTemplateInput: {
+            /** Format: uuid */
+            document_id: string;
+            name: string;
+            shared?: boolean;
+        };
+        AgentTemplatePatch: {
+            name?: string;
+            shared?: boolean;
+        };
+        AgentTemplateUse: {
+            title?: string;
+            timezone?: string;
         };
         AgentDocumentList: {
             items: components["schemas"]["AgentDocument"][];
@@ -5784,7 +6023,10 @@ export interface operations {
     };
     getAgentDocument: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Which version the parts and title are of (default: the latest) */
+                version?: number;
+            };
             header: {
                 /** @description The workspace to act on; the caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
@@ -5948,6 +6190,332 @@ export interface operations {
                 };
                 content: {
                     "application/octet-stream": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    changeAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDocumentChanges"];
+            };
+        };
+        responses: {
+            /** @description What was done, and the document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocumentChanged"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    restoreAgentDocument: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentDocumentRestore"];
+            };
+        };
+        responses: {
+            /** @description What was done, and the document */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocumentChanged"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    previewAgentDocument: {
+        parameters: {
+            query?: {
+                version?: number;
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                document_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The pages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    getAgentLook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The look */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLook"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setAgentLook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentLookInput"];
+            };
+        };
+        responses: {
+            /** @description The look */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentLook"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    removeAgentLook: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listAgentTemplates: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Templates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTemplateList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    createAgentTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTemplateInput"];
+            };
+        };
+        responses: {
+            /** @description The template */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTemplate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["RateLimited"];
+        };
+    };
+    deleteAgentTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                /** @description An id of your own or a shared template, or the name of a built-in one */
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateAgentTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                /** @description An id of your own or a shared template, or the name of a built-in one */
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTemplatePatch"];
+            };
+        };
+        responses: {
+            /** @description The template */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTemplate"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    useAgentTemplate: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                /** @description An id of your own or a shared template, or the name of a built-in one */
+                template_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTemplateUse"];
+            };
+        };
+        responses: {
+            /** @description The new document */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentDocument"];
                 };
             };
             401: components["responses"]["Unauthorized"];
