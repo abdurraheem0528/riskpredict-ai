@@ -289,7 +289,8 @@ class Turn:
         def unsourced(text: str) -> list[str]:
             return grounding.check(text, grounding.Sources.of(*self.inputs)).unsupported
 
-        return agent_tools.Asking(self.said, self.asked.timezone, unsourced, self.latest if self.outside else None)
+        return agent_tools.Asking(self.said, self.asked.timezone, unsourced, chat_id=self.asked.chat_id,
+                                  heard=self.latest if self.outside else None)
 
     def _read(self, history: list[dict], question: str) -> tuple[dict, list[str], list[dict], bool]:
         """Everything the prompt needs from the database, in one short transaction."""

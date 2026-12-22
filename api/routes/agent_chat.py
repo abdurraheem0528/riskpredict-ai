@@ -6,15 +6,18 @@ membership: an executive or a viewer can attach a file and keep notes, because n
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import quote
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter, Body, Query, Response
 from pydantic import BaseModel, Field, field_validator
 
-from api.agent import files, memory
+from api.agent import channels, chats, files, memory
+from api.agent.render import chat as chat_file
 from api.context import WsCtx
-from api.core.errors import not_found
+from api.core.errors import invalid, not_found
 
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
@@ -84,3 +87,82 @@ def delete_note(note_id: UUID, ctx: WsCtx) -> Response:
         if memory.remove(conn, note_id) is None:
             raise not_found("note not found")
     return Response(status_code=204)
+
+
+# --- folders, branches, export and share --------------------------------------------------------------------
+
+
+class FolderInput(BaseModel):
+    name: str = Field(min_length=1, max_length=chats.NAME_CHARS)
+
+
+@router.get("/folders")
+def list_folders(ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return {"items": chats.folders(conn)}
+
+
+@router.post("/folders", status_code=201)
+def add_folder(body: FolderInput, ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return chats.add_folder(conn, ctx, body.name)
+
+
+@router.patch("/folders/{folder_id}")
+def rename_folder(folder_id: UUID, body: FolderInput, ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return chats.rename_folder(conn, folder_id, body.name)
+
+
+@router.delete("/folders/{folder_id}", status_code=204)
+def delete_folder(folder_id: UUID, ctx: WsCtx) -> Response:
+    with ctx.tx() as conn:
+        chats.delete_folder(conn, folder_id)
+    return Response(status_code=204)
+
+
+class BranchInput(BaseModel):
+    message_id: UUID | None = None
+
+
+@router.post("/chats/{chat_id}/branch", status_code=201)
+def branch_chat(chat_id: UUID, body: BranchInput, ctx: WsCtx) -> dict:
+    from api.routes.assistant import chat_summary
+
+    with ctx.tx() as conn:
+        return chat_summary(chats.branch(conn, ctx, chat_id, body.message_id))
+
+
+@router.get("/chats/{chat_id}/export")
+def export_chat(chat_id: UUID, ctx: WsCtx, format: Literal["pdf", "docx", "txt"],
+                timezone: Annotated[str, Query(max_length=64)] = "UTC") -> Response:  # fmt: skip
+    try:
+        ZoneInfo(timezone)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise invalid([{"field": "/timezone", "message": "unknown time zone"}]) from None
+    ctx.state.limiter.hit(f"agent-downloads:{ctx.user_id}", 60, 3600,
+                          "You have downloaded a lot of files this hour. Try again a little later.")  # fmt: skip
+    with ctx.tx() as conn:
+        copy = chats.copy_of(conn, ctx, chat_id)
+    data = chat_file.draw(copy, format, timezone)  # with no connection held
+    name = " ".join("".join(c if c.isalnum() or c in " -,.()" else " " for c in copy["title"]).split())[:80] or "Conversation"
+    plain = name.encode("ascii", "ignore").decode() or "Conversation"
+    return Response(data, media_type=chat_file.MIME[format], headers={
+        "Content-Disposition": f"attachment; filename=\"{plain}.{format}\"; filename*=UTF-8''{quote(name, safe='')}.{format}",
+        "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    })  # fmt: skip
+
+
+class ShareInput(BaseModel):
+    channel_id: UUID
+    message_id: UUID | None = None  # one answer, with its question; without it the whole chat
+
+
+@router.post("/chats/{chat_id}/share", status_code=201)
+def share_chat(chat_id: UUID, body: ShareInput, ctx: WsCtx) -> dict:
+    ctx.state.limiter.hit(f"agent-post-hour:{ctx.user_id}", channels.POSTS_PER_HOUR, 3600,
+                          f"That is {channels.POSTS_PER_HOUR} posts in an hour. Wait a little before the next one.")  # fmt: skip
+    with ctx.tx() as conn:
+        copy = chats.copy_of(conn, ctx, chat_id, body.message_id, answer_only=body.message_id is not None)
+        post_id = channels.post_cards(conn, ctx, body.channel_id, "", [chats.card_of(copy)])
+    return {"channel_id": str(body.channel_id), "post_id": post_id}

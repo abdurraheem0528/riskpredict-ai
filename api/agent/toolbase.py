@@ -37,6 +37,7 @@ class Asking:
     said: str = ""  # the person's own words in this chat
     timezone: str = "UTC"
     unsourced: Callable[[str], list[str]] = lambda text: []  # the numbers in a text that nothing in this turn gave
+    chat_id: UUID | None = None  # the chat the question was asked in, once there is one
     heard: str | None = None  # their latest words, when the turn also read text that is not theirs (a file, a news report)
 
     def now(self) -> datetime:

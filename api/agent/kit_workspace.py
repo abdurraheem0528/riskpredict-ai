@@ -7,14 +7,17 @@ in the sentence that comes back is counted from the rows.
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
+from uuid import UUID
 
 from pydantic import Field
 
-from api.agent import naming
+from api.agent import channels, chats, naming
 from api.agent.toolbase import (
-    VIEW_ONLY, Args, Asking, Kit, Lower, Name, Tool, day_of, day_words, find_person, find_risk, path_to, pick, schema, sourced,
+    VIEW_ONLY, Args, Asking, Kit, Lower, Name, Tool, day_of, day_words, find_person, find_risk, path_to, pick, proposal, schema,
+    sourced,
     words_of,
 )  # fmt: skip
 from api.assistant import names
@@ -307,6 +310,63 @@ def show_in_app(ctx, args: Show, asked: Asking) -> tuple[dict, dict]:
     return result, {"kind": "open", "link": {"label": words, "to": to}}
 
 
+class ThisChat(Args):
+    action: Annotated[Literal["folder", "branch", "export", "share"], Lower]
+    folder: str | None = Field(default=None, max_length=chats.NAME_CHARS)
+    question: str | None = Field(default=None, max_length=1000)  # what the branch starts with
+    format: Annotated[Literal["pdf", "docx", "txt"], Lower] | None = None
+    channel: str | None = Field(default=None, max_length=60)
+
+
+def this_chat(ctx, args: ThisChat, asked: Asking) -> tuple[dict, dict]:
+    """What is private happens at once; sharing waits for the person's click."""
+    if asked.chat_id is None:
+        raise ToolError("this chat has just started: there is nothing to organise yet")
+    here = f"/agent?chat={asked.chat_id}"
+    with ctx.tx() as conn:
+        if args.action == "folder":
+            if not args.folder:
+                raise ToolError("ask which folder")
+            folder = chats.add_folder(conn, ctx, args.folder)
+            chats.move(conn, asked.chat_id, UUID(folder["id"]))
+            return {"done": f"This chat is in the folder “{folder['name']}” now."}, {
+                "kind": "open", "link": {"label": "Open this chat", "to": here}}
+        if args.action == "branch":
+            new = chats.branch(conn, ctx, asked.chat_id)
+            card = {"kind": "open", "link": {"label": "Open the branch", "to": f"/agent?chat={new['id']}"}}
+            if args.question:
+                card["ask"] = args.question
+            return {"done": f"Made the branch “{new['title']}”. This chat stays as it is."
+                    + (" The question is asked there." if args.question else "")}, card  # fmt: skip
+        if args.action == "export":
+            fmt = args.format or "pdf"
+            word = {"pdf": "PDF", "docx": "Word file", "txt": "text file"}[fmt]
+            return {"ready": f"the button on the card downloads this chat as a {word}"}, {
+                "kind": "open", "link": {"label": f"Download as {word}", "to": f"{here}&export={fmt}"}}
+        if not args.channel:
+            raise ToolError("ask which channel")
+        channel = channels.find(conn, ctx, args.channel)
+        if channel is None:
+            seen = ", ".join(f"#{c['name']}" for c in channels.visible(conn, ctx)[:12])
+            raise ToolError(f"there is no channel called “{args.channel}”. " + (f"There are: {seen}" if seen else "There are none yet"))
+        copy = chats.copy_of(conn, ctx, asked.chat_id)
+        last = conn.execute("SELECT id FROM biz.chat_messages WHERE chat_id = %s ORDER BY created_at DESC, id DESC LIMIT 1",
+                            (asked.chat_id,)).fetchone()  # fmt: skip
+    others = [m["name"] for m in channel["members"] if str(m["id"]) != str(ctx.user_id)]
+    who = and_list(others[:8]) + (f" and {len(others) - 8} more" if len(others) > 8 else "") if others else "nobody else yet"
+    detail = f"A copy of “{copy['title']}” as it is now. Seen by {who}. The chat itself stays yours."
+    card = proposal("chat_share", title=f"Share to #{channel['name']}", detail=detail, confirm=f"Share to #{channel['name']}",
+                    done="Shared", link={"label": f"Open #{channel['name']}", "to": f"/agent?channel={channel['id']}"},
+                    payload={"chat_id": str(asked.chat_id), "channel_id": str(channel["id"]), "message_id": str(last["id"])})  # fmt: skip
+    return {"proposed": f"{card['title']}: {detail}", "waiting_for": "the person's click on the card"}, card
+
+
+def share(ctx, conn, payload: dict) -> None:
+    """The click on a ``chat_share`` card."""
+    copy = chats.copy_of(conn, ctx, UUID(payload["chat_id"]), UUID(payload["message_id"]))
+    channels.post_cards(conn, ctx, UUID(payload["channel_id"]), "", [chats.card_of(copy)])
+
+
 KIT = Kit(
     tools=(
         Tool(Show, show_in_app, schema(
@@ -327,10 +387,22 @@ KIT = Kit(
             priority={"type": "string", "enum": ["low", "medium", "high", "critical"]},
             about="compliance_task: a short description",
         ), "Finding it in the app"),
+        Tool(ThisChat, this_chat, schema(
+            "this_chat",
+            "Organise the chat being held: put it in a folder, branch it (a copy to take another way), download it, or "
+            "share a copy to a team channel.",
+            ("action",),
+            action={"type": "string", "enum": ["folder", "branch", "export", "share"]},
+            folder="folder: its name", question="branch: what to ask in the new branch, as the person would",
+            format={"type": "string", "enum": ["pdf", "docx", "txt"]}, channel="share: the channel's name",
+        ), "Organising this chat", acts=True,
+            wants=re.compile(r"\b(put|move|file|folder|branch|fork|export|download|save|share|send|post)\b", re.I)),
     ),
+    confirmed={"chat_share": share},
     instructions=(
         "- To show, highlight or take the person to something, or to create a compliance task, use show_in_app. 'This', "
         "'these two' and 'the affected route' mean what the conversation was about. When comparing suppliers, also show them "
-        "on the map. Tell the person what is now shown, from the result."
+        "on the map. Tell the person what is now shown, from the result.\n"
+        "- 'Put this in …', 'branch this and …', 'export this' and 'share this chat' are this_chat."
     ),
 )
