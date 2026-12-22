@@ -5214,6 +5214,7 @@ components:
         stopping: {type: boolean}
         answer: {type: [string, "null"]}
         document_id: {type: [string, "null"], format: uuid}
+        outcome: {type: [string, "null"], description: "How its cards were answered, in words, once none waits"}
         message_id: {type: [string, "null"], format: uuid}
         created_at: {type: string, format: date-time}
         started_at: {type: [string, "null"], format: date-time}

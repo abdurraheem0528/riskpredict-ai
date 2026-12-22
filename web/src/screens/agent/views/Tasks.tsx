@@ -50,7 +50,8 @@ function lastLine(t: Task): string | null {
     case 'approval': return 'Waiting for your approval';
     case 'failed': return t.run.error ?? 'It did not finish';
     case 'stopped': return 'Stopped';
-    default: return t.last_result?.headline ?? null;
+    // What became of its card comes first: the headline was written before anyone had answered.
+    default: return [t.run?.outcome, t.last_result?.headline].filter(Boolean).join(' · ') || null;
   }
 }
 
@@ -400,6 +401,7 @@ function RunView({ r }: { r: Run }) {
       ) : (
         <>
           {r.answer ? <div className="tsk-answer"><Said text={r.answer} /></div> : <p className="tr-head">Done</p>}
+          {r.outcome && <p className="tr-note">{r.outcome}</p>}
           {r.document_id && <Link className="btn ak-btn" to={documentTo(r.document_id)}>Open document</Link>}
         </>
       )}

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -214,6 +215,36 @@ def test_in_assist_what_others_would_see_waits_and_is_confirmed_on_the_board(cli
     assert detail(client, me, t["id"])["run"]["state"] == "done" and board(client, me)["approvals"]["proposals"] == []
     team_tasks = board(client, me)["team"]
     assert team_tasks["total"] == 1 and team_tasks["items"][0]["to"].startswith("/risks/")
+
+
+@pytest.mark.parametrize(("decision", "outcome"), [("confirm", "Approved"), ("dismiss", "Dismissed")])
+def test_a_task_never_goes_on_saying_confirm_below(client, team, fake_http, owner_db, decision, outcome):
+    me = team["sana"]
+    model = sol(client, fake_http, calls(("propose_tasks", {"tasks": [{"risk": "Taiwan", "title": "call Formosa"}]})),
+                say("The Taiwan Strait risk needs a call.\n---\nIt is ready to confirm below."))  # fmt: skip
+    t = make(client, me, job={**NOW_JOB, "give_tasks": True})
+    r = run(client, me, t["id"])
+    assert jobs.ON_A_CARD in json.dumps(model.bodies[0]["input"], ensure_ascii=False)  # it was asked for in the first place
+    before = detail(client, me, t["id"])
+    assert before["runs"][0]["answer"] == f"The Taiwan Strait risk needs a call.\n---\n{jobs.ON_A_CARD}"
+    assert before["run"]["outcome"] is None and r.json()["headline"] == "The Taiwan Strait risk needs a call."
+    [waiting] = board(client, me)["approvals"]["proposals"]
+    r = client.post(f"/v1/assistant/messages/{waiting['message_id']}/proposals/{waiting['index']}", headers=hdr(me),
+                    json={"decision": decision})  # fmt: skip
+    assert r.status_code == 200, r.text
+    after = detail(client, me, t["id"])
+    assert after["run"]["outcome"] == outcome and after["runs"][0]["outcome"] == outcome
+    said = owner_db.execute("SELECT text FROM biz.chat_messages WHERE id = %s", (waiting["message_id"],)).fetchone()["text"]
+    assert "confirm" not in said.casefold() and jobs.ON_A_CARD in said
+
+
+@pytest.mark.parametrize("kept", [
+    "Want me to ask Bilal to confirm the 23 December delivery?", "Formosa is waiting for your order.",
+    f"Done. {jobs.ON_A_CARD}", "- **Yantian:** a queue below 4 days.\n- **Penang:** nothing new.",
+])  # fmt: skip
+def test_only_words_about_a_card_still_waiting_are_changed(kept):
+    assert jobs.lasting(kept) == kept
+    assert jobs.lasting(f"{kept} Confirm it below.").count(jobs.ON_A_CARD) == 1
 
 
 def test_auto_carries_out_only_what_was_allowed_on_the_job(client, team, fake_http, owner_db):
