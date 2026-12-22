@@ -6,7 +6,7 @@ requires-python = ">=3.12"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = [".", "tests/apiservice"]  # tests/agent shares the API tests' fixtures
 addopts = "-q"
 
 [tool.ruff]

@@ -11,7 +11,7 @@ record from that time is not called up or down.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -76,10 +76,17 @@ def has_history(conn, workspace_id: UUID, moment: datetime) -> bool:
 
 
 def since(conn, workspace_id: UUID, moment: datetime, *, limit: int = 5, now: datetime | None = None,
-          timezone: str | None = "UTC", categories: list[str] | None = None) -> dict:  # fmt: skip
-    """``AgentChanges``: at most ``limit`` stories in each list, ``total`` counts them all.
-    ``categories``: the ones the workspace follows unless given."""
-    now = _aware(now or datetime.now(tz=_UTC))
+          timezone: str | None = "UTC") -> dict:  # fmt: skip
+    """``AgentChanges`` for the kinds of risk the workspace follows: at most ``limit`` stories in each
+    list, ``total`` counts them all."""
+    out = measure(conn, workspace_id, moment, limit=limit, now=now, timezone=timezone)
+    return {k: v for k, v in out.items() if k not in ("counts", "when")}
+
+
+def measure(conn, workspace_id: UUID, moment: datetime, *, limit: int = 5, now: datetime | None = None,
+            timezone: str | None = "UTC", categories: list[str] | None = None) -> dict:  # fmt: skip
+    """``since`` with the size of each list (``counts``) and the date in words (``when``)."""
+    now = _aware(now or datetime.now(UTC))
     moment = _aware(moment)
     if categories is None:
         ws = conn.execute("SELECT interests FROM biz.workspaces WHERE id = %s", (workspace_id,)).fetchone()
@@ -114,20 +121,19 @@ def since(conn, workspace_id: UUID, moment: datetime, *, limit: int = 5, now: da
     lists = {"new": new, "up": up, "down": down, "closed": closed}
     shown = {k: v[:limit] for k, v in lists.items()}
     risks = _risks(conn, [c[0] for v in shown.values() for c in v])
-    counts = {k: len(v) for k, v in lists.items()}
+    counts, when = {k: len(v) for k, v in lists.items()}, since_words(moment, now, timezone)
     return {
         "since": ser.ts(moment),
-        "text": sentence(**counts, when=since_words(moment, now, timezone)),
+        "when": when,
+        "counts": counts,
+        "text": sentence(**counts, when=when),
         **{k: [_change(risks[c[0]], c[1], c[2]) for c in v] for k, v in shown.items()},
         "total": sum(counts.values()),
     }
 
 
-_UTC = timezone.utc
-
-
 def _aware(value: datetime) -> datetime:
-    return value if value.tzinfo else value.replace(tzinfo=_UTC)
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
 
 
 def _was_open(row: dict, moment: datetime) -> bool:

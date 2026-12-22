@@ -3,24 +3,19 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 
 pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
+from agent_world import *  # noqa: E402,F403
+from agent_world import ScriptedGroq, answer_from, ask, calls, ctx_of, last_result, on_azure, say, sol, tool_results  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
-from test_assistant import ScriptedGroq, atlas, calls, say, tool_results  # noqa: E402,F401  (atlas is a fixture)
-
-
-def ctx_of(client, me):
-    from uuid import UUID
-
-    from api import auth
-    from api.context import Ctx, Principal
-
-    claims = auth.verify_access(client.rp.settings.jwt_signing_key, me["access_token"])
-    return Ctx(client.rp, Principal(claims.user_id, claims.session_id), UUID(me["workspace_id"]))
+from apiservice_helpers import hdr  # noqa: E402
 
 
 # --- allowed_tools (an answer in a channel) -------------------------------------------------------
@@ -35,13 +30,6 @@ def test_only_the_allowed_tools_are_offered_and_callable(client, atlas, fake_htt
     refused, listed = tool_results(groq.bodies[1])
     assert "unknown tool" in refused["error"] and listed["stories"]
     assert [c["kind"] for c in out.cards] == ["risks"]
-
-
-def on_azure(client):
-    from dataclasses import replace
-
-    client.rp.settings = replace(client.rp.settings, azure_openai_base_url="https://riskpredict-test.openai.azure.com/openai/v1",
-                                 azure_openai_api_key="az_test_not_a_real_key", azure_openai_chat_model="gpt-6.2-sol")  # fmt: skip
 
 
 def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas, fake_http):  # noqa: F811
@@ -69,3 +57,291 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
     sol = ScriptedGroq(fake_http, say("Nothing to add."), prefix="riskpredict-test.openai.azure.com/openai/v1/responses")
     assistant.answer(ctx, history, "Why is Taiwan so high?")
     assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"}
+
+
+# --- each tool, through a whole turn --------------------------------------------------------------------
+
+
+KARACHI = ZoneInfo("Asia/Karachi")  # what ``ask`` sends
+
+
+def do(client, fake_http, me, tool: str, args: dict, text: str = "Please do this", answer=None):
+    """One turn whose model calls ``tool``: ``(assistant message, what the tool told the model)``."""
+    model = sol(client, fake_http, calls((tool, args)), answer or say("Done."))
+    r = ask(client, me, text)
+    assert r.status_code == 201, r.text
+    return r.json()["assistant_message"], last_result(model.bodies[1])
+
+
+def test_a_board_deck_is_made_from_todays_data(client, team, fake_http, owner_db):
+    me = team["sana"]
+    reply, result = do(client, fake_http, me, "make_document", {"kind": "board_deck"}, "Make a board deck", answer_from("done"))
+    [card] = reply["cards"]
+    doc = card["document"]
+    assert card["kind"] == "document" and (doc["kind"], doc["origin"], doc["formats"][0]) == ("board_deck", "chat", "pptx")
+    # The tool's own words pass the check: every number in them is in its result.
+    assert reply["source"] == "groq" and reply["text"] == result["done"]
+    assert result["done"] == f"Made the board deck “{doc['title']}” ({doc['summary']}). It is in Documents."
+    assert result["downloads_as"] == ["PowerPoint", "PDF"] and doc["id"] not in json.dumps(result)
+    assert f"Make “{doc['title']}” every Monday at 9:00" in reply["suggestions"]
+    assert client.get("/v1/agent/documents", headers=hdr(me)).json()["items"][0]["id"] == doc["id"]
+    file = client.get(f"/v1/agent/documents/{doc['id']}/download", headers=hdr(me), params={"format": "pptx"})
+    assert file.status_code == 200 and file.content[:2] == b"PK"
+
+
+def test_a_document_never_holds_the_models_own_analysis(client, team, fake_http):
+    me = team["sana"]
+    note = "Taiwan will surely escalate and costs will explode"
+    reply, result = do(client, fake_http, me, "make_document", {"kind": "executive_brief", "note": note}, "Make a brief")
+    assert reply["cards"][0]["document"]["note"] == "" and "left out" in result["note"]
+    text = "Make a brief and add the note: we move the Haiphong order to January"
+    reply, result = do(client, fake_http, me, "make_document",
+                       {"kind": "executive_brief", "note": "We move the Haiphong order to January"}, text)  # fmt: skip
+    assert reply["cards"][0]["document"]["note"] == "We move the Haiphong order to January" and "note" not in result
+
+
+def test_every_monday_at_nine_is_the_persons_nine(client, team, fake_http):
+    me = team["sana"]
+    args = {"document": "executive_brief", "cadence": "weekly", "weekday": "Monday", "time": "9 am"}
+    reply, result = do(client, fake_http, me, "schedule_report", args, "Every Monday at 9am, make me a short risk brief", answer_from("done"))
+    task = reply["cards"][0]["task"]
+    assert reply["source"] == "groq" and task["summary"] == "Every Monday at 9:00 am"
+    assert task["report"] == {"document": "executive_brief", "cadence": "weekly", "time": "09:00", "timezone": "Asia/Karachi",
+                              "weekday": 0, "month_day": None, "date": None}  # fmt: skip
+    first = datetime.fromisoformat(task["next_run_at"]).astimezone(KARACHI)
+    assert (first.weekday(), first.hour, first.minute) == (0, 9, 0) and result["first_run"].startswith("Monday ")
+    # Asked again (a second click, a second try): nothing is made twice.
+    reply, result = do(client, fake_http, me, "schedule_report", args)
+    assert "scheduled already" in result["error"] and reply["cards"] == []
+    assert len(client.get("/v1/agent/tasks", headers=hdr(me)).json()["items"]) == 1
+
+
+def test_a_single_report_runs_at_the_next_such_time(client, team, fake_http):
+    me, now = team["sana"], datetime.now(KARACHI)
+    soon = now + timedelta(hours=2)
+    reply, _ = do(client, fake_http, me, "schedule_report", {"document": "risk_register", "cadence": "once", "time": f"{soon:%H:%M}"})
+    at = datetime.fromisoformat(reply["cards"][0]["task"]["next_run_at"]).astimezone(KARACHI)
+    assert (at.hour, at.minute) == (soon.hour, soon.minute) and now < at < now + timedelta(days=1)
+    for args, words in (({"cadence": "weekly"}, "which day of the week"), ({"cadence": "monthly"}, "which day of the month"),
+                        ({"cadence": "once", "date": "2020-01-01"}, "in the past"), ({"cadence": "hourly"}, "do not match")):  # fmt: skip
+        _, result = do(client, fake_http, me, "schedule_report", {"document": "risk_register", **args})
+        assert words in result["error"], result
+
+
+def test_watching_a_supplier_by_name(client, team, fake_http):
+    me = team["sana"]
+    args = {"target": "supplier", "name": "formosa", "limit": 30}
+    reply, result = do(client, fake_http, me, "watch", args, "Tell me when Formosa goes above 30", answer_from("done"))
+    task = reply["cards"][0]["task"]
+    assert reply["source"] == "groq" and task["watch"]["target_name"] == "Formosa Microcircuits" and task["watch"]["threshold"] == 30
+    assert "Formosa Microcircuits" in result["done"] and "30" in result["done"]
+    assert reply["focus"]["entity_ids"] == [str(me["entities"]["Formosa Microcircuits"])]
+    _, result = do(client, fake_http, me, "watch", args)
+    assert "watched already" in result["error"]
+    # A name that is unknown, or fits two things, is a question and not a guess.
+    _, result = do(client, fake_http, me, "watch", {"target": "supplier", "name": "Sunda"})
+    assert result["error"] == "there is no supplier called “Sunda” here. There are: Formosa Microcircuits"
+    _, result = do(client, fake_http, me, "watch", {"target": "route", "name": "Rotterdam"})
+    assert "fits more than one route" in result["error"] and "Kaohsiung to Rotterdam; Singapore to Rotterdam" in result["error"]
+    reply, _ = do(client, fake_http, me, "watch", {"target": "source", "name": "Suppliers"})
+    assert reply["cards"][0]["task"]["watch"]["stale_hours"] == 24
+
+
+def test_tasks_are_listed_paused_and_deleted_by_name(client, team, fake_http):
+    me = team["sana"]
+    reply, _ = do(client, fake_http, me, "schedule_report", {"document": "executive_brief", "cadence": "daily", "title": "Morning brief"})
+    task = reply["cards"][0]["task"]["id"]
+    reply, result = do(client, fake_http, me, "list_tasks", {}, "What have I scheduled?")
+    [row] = result["tasks"]
+    assert (row["title"], row["when"], row["state"]) == ("Morning brief", "Every day at 9:00 am", "active") and " at 9:00 am" in row["next"]
+    assert reply["cards"] == [{"kind": "open", "link": {"label": "Open Tasks", "to": "/agent?view=tasks"}}]
+    reply, result = do(client, fake_http, me, "change_task", {"task": "the morning brief", "action": "pause"}, answer=answer_from("done"))
+    assert reply["cards"][0]["task"]["state"] == "paused" and reply["text"] == "Paused “Morning brief”."
+    _, result = do(client, fake_http, me, "change_task", {"task": task, "action": "resume"})
+    assert result["state"] == "active" and "Next: " in result["done"]
+    reply, result = do(client, fake_http, me, "change_task", {"task": "Morning brief", "action": "delete"}, answer=answer_from("done"))
+    assert reply["cards"] == [] and reply["text"] == "Deleted “Morning brief” and its results."
+    assert client.get("/v1/agent/tasks", headers=hdr(me)).json()["items"] == []
+
+
+def test_notes_from_the_chat(client, team, fake_http):
+    me = team["sana"]
+    reply, _ = do(client, fake_http, me, "remember", {"text": "Use US dollars for spend"}, "Remember that I want spend in US dollars")
+    card = reply["cards"][0]
+    assert (card["kind"], card["removed"], card["note"]["text"]) == ("note", False, "Use US dollars for spend")
+    _, result = do(client, fake_http, me, "remember", {"text": "use US dollars for spend"})
+    assert "I already have a note that says this" in result["error"]
+    reply, result = do(client, fake_http, me, "forget", {"note": "US dollars"}, "Forget the dollars thing")
+    assert reply["cards"][0]["removed"] is True and client.get("/v1/agent/memory", headers=hdr(me)).json()["items"] == []
+    client.patch("/v1/agent/memory", headers=hdr(me), json={"enabled": False})
+    _, result = do(client, fake_http, me, "remember", {"text": "Keep it short"})
+    assert "memory is switched off, so nothing was saved" in result["error"]
+
+
+def test_what_changed_uses_the_recorded_history(client, team, fake_http, owner_db):
+    me = team["sana"]
+    owner_db.execute("SET session_replication_role = replica")  # the history is append-only; this is a test database
+    [risk] = owner_db.execute("SELECT id, score FROM biz.risks WHERE category = 'trade_policy' LIMIT 1").fetchall()
+    owner_db.execute("UPDATE biz.risks SET first_seen_at = now() - interval '20 days' WHERE id = %s", (risk["id"],))
+    owner_db.execute("INSERT INTO biz.risk_history (workspace_id, risk_id, recorded_at, likelihood, impact, status, reason, engine_version)"
+                     " SELECT workspace_id, id, now() - interval '20 days', likelihood * 0.5, impact, 'open', 'created', engine_version"
+                     " FROM biz.risks WHERE id = %s", (risk["id"],))  # fmt: skip
+    owner_db.execute("SET session_replication_role = DEFAULT")
+    reply, result = do(client, fake_http, me, "what_changed", {"since": "friday"}, "What changed since Friday?", answer_from("summary"))
+    [card] = reply["cards"]
+    assert card["kind"] == "changes" and card["changes"]["text"] == result["summary"] == reply["text"]
+    up = next(x for x in result["up"] if x["risk_id"] == str(risk["id"]))
+    assert up["name"] == "Trade policy in Taiwan" and up["before"] < up["after"]
+    since = datetime.fromisoformat(card["changes"]["since"]).astimezone(KARACHI)
+    now = datetime.now(KARACHI)
+    assert since.weekday() == 4 and (since.hour, since.minute) == (0, 0) and timedelta(0) < now - since <= timedelta(days=8)
+    for words, days in (("7 days", 7), ("yesterday", 1), ("since last week", 7), ("a month ago", 30), ("3 days ago", 3)):
+        reply, _ = do(client, fake_http, me, "what_changed", {"since": words})
+        got = datetime.fromisoformat(reply["cards"][0]["changes"]["since"]).astimezone(KARACHI).date()
+        assert (now.date() - got).days == days, words
+    _, result = do(client, fake_http, me, "what_changed", {"since": "last visit"})
+    assert "there is no earlier visit" in result["error"]
+
+
+def test_open_page_leads_to_the_persons_own_view(client, team, fake_http):
+    me, omar = team["sana"], team["omar"]
+    formosa = me["entities"]["Formosa Microcircuits"]
+
+    def link(who, **args) -> dict:
+        reply, _ = do(client, fake_http, who, "open_page", args)
+        return reply["cards"][0]["link"]
+
+    assert link(me, page="risks", category="logistics") == {"label": "Open shipping and logistics risks", "to": "/register?category=logistics"}
+    assert link(me, page="risks", search="formosa microcircuits")["to"] == f"/register?entity={formosa}"
+    risk = link(me, page="risk", risk="Trade policy in Taiwan")
+    assert risk["label"] == "Open Trade policy in Taiwan" and risk["to"].startswith("/risks/")
+    assert link(me, page="map")["to"] == "/" and link(me, page="admin")["to"] == "/admin"
+    assert link(omar, page="map")["to"] == "/executive" and link(omar, page="scenarios")["to"] == "/scenarios?view=executive"
+    assert link(omar, page="documents")["to"] == "/agent?view=documents"
+    _, result = do(client, fake_http, omar, "open_page", {"page": "admin"})
+    assert "only for the workspace's admins" in result["error"]
+
+
+def test_strict_arguments_say_what_to_correct(client, team, fake_http):
+    _, result = do(client, fake_http, team["sana"], "make_document", {"kind": "board_deck", "slides": 23})
+    assert result == {"error": "the arguments do not match the tool's schema", "fix": "slides: Extra inputs are not permitted"}
+
+
+def test_executives_can_make_and_schedule_their_own(client, team, fake_http):
+    omar = team["omar"]
+    reply, _ = do(client, fake_http, omar, "make_document", {"kind": "executive_brief"})
+    assert reply["cards"][0]["kind"] == "document"
+    reply, _ = do(client, fake_http, omar, "schedule_report", {"document": "executive_brief", "cadence": "weekdays"})
+    assert reply["cards"][0]["task"]["summary"] == "Every weekday at 9:00 am"
+    # and nobody else sees them
+    assert client.get("/v1/agent/documents", headers=hdr(team["sana"])).json()["items"] == []
+
+
+# --- only true things, and never twice ---------------------------------------------------------------------
+
+
+def test_one_message_cannot_make_dozens_of_things(client, team, fake_http):
+    me = team["sana"]
+    kinds = ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan"]
+    makes = [("make_document", {"kind": k}) for k in kinds]
+    model = sol(client, fake_http, calls(*makes[:3]), calls(makes[0], *makes[3:]), say("I made three documents."))
+    reply = ask(client, me, "Make every document you can").json()["assistant_message"]
+    assert [c["document"]["kind"] for c in reply["cards"]] == kinds[:3]
+    refused = [i["output"] for i in model.bodies[2]["input"] if i.get("type") == "function_call_output"][3:]
+    assert "already done in this turn" in refused[0] and all("enough for one message" in x for x in refused[1:])
+    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 3
+
+
+@pytest.mark.parametrize("failure", ["down", "made-up number", "no text"])
+def test_whatever_goes_wrong_after_an_action_the_reply_says_what_was_done(client, team, fake_http, failure):
+    me = team["sana"]
+    after = {"down": [lambda body: httpx.Response(503, json={})], "made-up number": [say("It has 98765 slides.")] * 2,
+             "no text": [say("")]}[failure]  # fmt: skip
+    model = sol(client, fake_http, calls(("make_document", {"kind": "board_deck"})), *after)
+    backup = ScriptedGroq(fake_http, say("Groq would have made it again."))
+    r = ask(client, me, "Make a board deck")
+    assert r.status_code == 201, r.text
+    reply = r.json()["assistant_message"]
+    doc = reply["cards"][0]["document"]
+    assert reply["source"] == "template" and reply["text"] == f"I made “{doc['title']}” ({doc['summary']}). It is in Documents."
+    assert backup.bodies == [] and len(model.bodies) >= 2  # the other model never runs the turn again
+    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 1
+
+
+def test_a_deleted_task_is_said_even_without_a_card(client, team, fake_http):
+    me = team["sana"]
+    do(client, fake_http, me, "schedule_report", {"document": "executive_brief", "cadence": "daily", "title": "Morning brief"})
+    sol(client, fake_http, calls(("change_task", {"task": "Morning brief", "action": "delete"})), lambda body: httpx.Response(503, json={}))
+    reply = ask(client, me, "Delete the morning brief").json()["assistant_message"]
+    assert reply["text"] == "Deleted “Morning brief” and its results." and reply["cards"] == []
+
+
+def test_a_proposal_is_never_dropped_for_want_of_room(client, team, fake_http):
+    look = [("list_risks", {}), ("get_sources", {}), ("list_risks", {"limit": 3})]
+    sol(client, fake_http, calls(*look), calls(("list_risks", {"limit": 2}), ("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})),
+        say("It is ready to confirm."))  # fmt: skip
+    cards = ask(client, team["sana"], "Acknowledge Taiwan").json()["assistant_message"]["cards"]
+    assert len(cards) == 4 and cards[-1]["kind"] == "proposal"
+
+
+def test_claiming_something_that_did_not_happen_is_corrected(client, team, fake_http):
+    me = team["sana"]
+    # Nothing was made: the model is told so and may still do it.
+    model = sol(client, fake_http, say("I've created your board deck."), calls(("make_document", {"kind": "board_deck"})),
+                say("I've made your board deck. It is in Documents."))  # fmt: skip
+    reply = ask(client, me, "Make a board deck").json()["assistant_message"]
+    assert "no tool has done that" in model.bodies[1]["input"][-1]["content"]
+    assert reply["source"] == "groq" and reply["cards"][0]["kind"] == "document"
+    # Only proposed: "I've acknowledged" is not true yet, however often it is said.
+    lie = say("I've acknowledged the Taiwan risk for you.")
+    model = sol(client, fake_http, calls(("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})), lie, lie)
+    reply = ask(client, me, "Acknowledge the Taiwan risk").json()["assistant_message"]
+    assert "waits for this person's click" in model.bodies[2]["input"][-1]["content"]
+    assert reply["source"] == "template" and reply["text"] == "Ready for you to confirm below: Acknowledge Trade policy in Taiwan."
+
+
+def test_a_later_turn_knows_what_was_made_and_confirmed(client, team, fake_http):
+    me = team["sana"]
+    model = sol(client, fake_http, calls(("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})), say("Ready to confirm."),
+                say("Yes. I've acknowledged it, as you confirmed."))  # fmt: skip
+    first = ask(client, me, "Acknowledge the Taiwan risk").json()
+    message = first["assistant_message"]
+    client.post(f"/v1/assistant/messages/{message['id']}/proposals/0", headers=hdr(me), json={"decision": "confirm"})
+    reply = ask(client, me, "Did that go through?", first["chat_id"]).json()["assistant_message"]
+    assert '"done_in_this_chat":[{"proposed":"Acknowledge Trade policy in Taiwan","state":"done"}]' in model.bodies[2]["input"][0]["content"]
+    assert reply["source"] == "groq"  # now it is true
+
+
+# --- research -------------------------------------------------------------------------------------------------
+
+
+def pages(*names: str):
+    return httpx.Response(200, json={"results": [
+        {"title": f"{n} on the Red Sea", "url": f"https://{n.lower()}.example.test/a", "publish_date": "2026-12-10",
+         "excerpts": ["Carriers reroute."]} for n in names]})  # fmt: skip
+
+
+def test_research_searches_twice_in_different_words_and_joins_the_pages(client, team, fake_http):
+    from dataclasses import replace
+
+    me = team["sana"]
+    found = [pages("Reuters", "Maersk"), pages("Lloyds", "Reuters")]
+    fake_http.on("POST", "api.parallel.ai/v1/search", lambda req: found.pop(0))
+    search = lambda words: ("search_web", {"objective": f"Find out about {words}", "queries": [words]})  # noqa: E731
+    model = sol(client, fake_http, calls(search("Red Sea attacks")), say("Done already."), calls(search("Red Sea attacks")),
+                calls(search("carriers reroute Suez")), say("Reuters, 10 Dec: carriers reroute. Lloyds, 10 Dec, says the same."))  # fmt: skip
+    client.rp.settings = replace(client.rp.settings, parallel_api_key="pk_test", parallel_base_url="https://api.parallel.ai")
+    reply = ask(client, me, "Look into Red Sea shipping", mode="research").json()["assistant_message"]
+    assert "RESEARCH MODE" in model.bodies[0]["input"][0]["content"]
+    assert "at least 2 times" in model.bodies[2]["input"][-1]["content"]  # one search is not research
+    assert "word it differently" in last_result(model.bodies[3])["error"]
+    [card] = reply["cards"]
+    assert card["kind"] == "web" and [p["site"] for p in card["results"]] == [f"{n}.example.test" for n in ("reuters", "lloyds", "maersk")]
+    assert reply["source"] == "groq" and "could not search the web" not in reply["text"]
+
+
+def test_research_without_the_web_says_so(client, team, fake_http):
+    model = sol(client, fake_http, calls(("list_risks", {})), say("Bab el-Mandeb is the one to watch."))
+    reply = ask(client, team["sana"], "Look into the Red Sea", mode="research").json()["assistant_message"]
+    assert "the web cannot be searched here" in model.bodies[0]["input"][0]["content"]
+    assert reply["text"].endswith("I could not search the web for this, so it comes from RiskPredict's own data only.")
