@@ -178,6 +178,15 @@ def test_what_cannot_be_read_says_what_to_do():
     assert "over 4 MB" in refusal("big.txt", b"a" * (files.MAX_BYTES + 1))
 
 
+def test_only_the_kinds_we_read_are_taken_whatever_the_content():
+    for name in ("a.exe", "a.pdf.exe", "a.html", "a.js", "x.exe", "a.exe.", "a.zip"):
+        assert "I can read PDF" in refusal(name, b"MZ123"), name
+    assert "I can read PDF" in refusal("a.exe", pdf([["Total 5"]]))
+    for name, kind in (("A.CSV", "csv"), ("a.tsv", "csv"), ("notes.MD", "txt"), ("README", "txt"), ("Plan v1.2 final", "txt")):
+        assert files.read(name, b"Item,Price\nRegulator,4\n").kind == kind, name
+    assert files.read("invoice.txt", pdf([["Total 5"]])).kind == "pdf"  # a PDF is read as one, whatever it is called
+
+
 def test_the_reader_runs_apart_from_the_api_with_no_secrets_and_a_time_limit(monkeypatch):
     import subprocess
 
