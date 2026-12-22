@@ -440,7 +440,7 @@ class Turn:
         if self.research and self.private:
             if "write_report" in offered:
                 system += RESEARCH_REPORT + ("" if "search_web" in offered else
-                                             "\n- The web cannot be searched here: use RiskPredict's data and the feeds, and say so.")  # fmt: skip
+                                             "\n- As the web cannot be searched here, use RiskPredict's data and the feeds, and say so.")  # fmt: skip
             else:
                 system += RESEARCH if "search_web" in offered else RESEARCH_OFFLINE
         if self.asked.extra:
