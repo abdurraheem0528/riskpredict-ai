@@ -511,11 +511,10 @@ _JOIN = "JOIN biz.entities {e} ON {e}.workspace_id = {r}.workspace_id AND {e}.id
 _TOP = "ORDER BY r.score DESC, r.id DESC LIMIT 1"  # the risk the app lists for a story: serialize's order
 # Each gives one row (name, risk_id, score) while the thing exists; risk_id and score are null when nothing is open.
 MEASURE = {
-    # the categories the workspace follows, like the rest of the Agent
+    # any at all, as the Risks page lists them: not only the kinds the workspace follows
     "any_risk": f"""
         SELECT NULL AS name, x.id AS risk_id, x.score FROM biz.workspaces w LEFT JOIN LATERAL (
-            SELECT r.id, r.score FROM biz.risks r WHERE r.workspace_id = w.id AND r.status IN ({_OPEN})
-                AND (w.interests IS NULL OR r.category = ANY(w.interests)) {_TOP}) x ON true
+            SELECT r.id, r.score FROM biz.risks r WHERE r.workspace_id = w.id AND r.status IN ({_OPEN}) {_TOP}) x ON true
         WHERE w.id = %(ws)s""",
     # a risk as the app lists it: the highest open score in its story (one category at one place)
     "risk": f"""

@@ -495,14 +495,11 @@ def test_a_paused_watch_is_not_checked_and_starts_again_from_today(client, owner
     assert r["last_result"]["headline"] == "Formosa Microcircuits is already at 75 (High). Your limit is 60."
 
 
-def test_any_risk_means_the_kinds_the_company_follows(client, owner_db, atlas):
+def test_any_risk_means_any_open_risk(client, owner_db, atlas):
     owner_db.execute("UPDATE biz.risks SET likelihood = 0.2, impact = 1")
     t = make(client, atlas, watch={"target": "any_risk", "target_id": str(uuid4()), "threshold": 60})
     assert (t["title"], t["summary"]) == ("Watch all risks", "When any risk reaches 60")
-    assert t["watch"]["target_id"] is None and t["watch"]["target_name"] is None
-    # Atlas does not follow cyber or natural hazards.
-    assert owner_db.execute("UPDATE biz.risks SET likelihood = 0.9 WHERE category IN ('cyber', 'natural_hazard')").rowcount
-    assert look(client, owner_db, atlas)["unread"] == 0
+    assert (t["watch"]["target_id"], t["watch"]["target_name"], t["watch"]["current"]) == (None, None, 20)
     risk = owner_db.execute("UPDATE biz.risks SET likelihood = 0.615 WHERE id = (SELECT id FROM biz.risks"
                             " WHERE category = 'logistics' LIMIT 1) RETURNING id").fetchone()["id"]  # fmt: skip
     result = look(client, owner_db, atlas)["items"][0]["last_result"]
@@ -510,7 +507,14 @@ def test_any_risk_means_the_kinds_the_company_follows(client, owner_db, atlas):
     assert result["risk_id"] == str(risk)
     # A closed risk is no longer over anything.
     owner_db.execute("UPDATE biz.risks SET status = 'resolved' WHERE id = %s", (risk,))
-    assert look(client, owner_db, atlas)["items"][0]["watch"]["above"] is False
+    task = look(client, owner_db, atlas)["items"][0]
+    assert (task["watch"]["above"], task["watch"]["current"]) == (False, 20)
+    # Atlas does not follow natural hazards, but the Risks page lists them and "any" was the word.
+    owner_db.execute("UPDATE biz.risks SET likelihood = 0.9 WHERE category = 'natural_hazard'")
+    listed = look(client, owner_db, atlas)["items"][0]
+    assert listed["last_result"]["headline"] == "Earthquake near Hsinchu reached 90 (Critical). Your limit is 60."
+    top = client.get("/v1/risks?group=story&limit=1", headers=hdr(atlas)).json()["items"][0]
+    assert listed["watch"]["current"] == top["score"] and listed["last_result"]["risk_id"] == top["id"]
 
 
 def test_a_risk_is_watched_as_the_app_lists_it(client, owner_db, atlas):
