@@ -175,3 +175,13 @@ CREATE POLICY remove ON biz.agent_shared_notes FOR DELETE
     USING (workspace_id = biz.current_workspace_id() AND biz.agent_may_note(workspace_id, channel_id, biz.current_user_id()));
 GRANT SELECT, INSERT, DELETE ON biz.agent_shared_notes TO rp_app;
 GRANT UPDATE (heading, text) ON biz.agent_shared_notes TO rp_app;
+
+-- Nothing in biz may be run by everyone: rp_app keeps the grants above, and a trigger needs none.
+DO $$
+DECLARE f regprocedure;
+BEGIN
+    FOR f IN SELECT oid::regprocedure FROM pg_proc WHERE pronamespace = 'biz'::regnamespace AND proname LIKE 'agent\_%' LOOP
+        EXECUTE format('REVOKE ALL ON FUNCTION %s FROM PUBLIC', f);
+    END LOOP;
+END
+$$;

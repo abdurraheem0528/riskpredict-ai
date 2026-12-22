@@ -145,7 +145,7 @@ export function SidePanel({ side, focusNow, onClose, onFull, onAt, onLeave, extr
         <button type="button" className="ag-side-full" onClick={onFull}>Open full page</button>
         {beside && <button type="button" className="hib" aria-label="Close" title="Close (Esc)" onClick={onClose}><AgentIcon name="close" size={18} /></button>}
       </header>
-      {side.kind === 'doc' ? <div className="ag-side-doc" key={side.id}><DocumentPane id={side.id} /></div>
+      {side.kind === 'doc' ? <div className="hxp agv docs ag-side-doc" key={side.id}><div className="ak-side"><DocumentPane id={side.id} /></div></div>
         : <PageFrame path={side.path} onAt={onAt} onLeave={onLeave} onClose={onClose} />}
     </aside>
   );

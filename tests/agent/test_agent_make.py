@@ -75,7 +75,7 @@ def files(client, auth, doc) -> None:
 
 
 def test_every_kind_has_parts_that_can_be_shaped(client, world):
-    for kind in snapshot.KINDS:
+    for kind in snapshot.KINDS.keys() - {"research_report"}:  # that one is written by asking (test_agent_research.py)
         doc = make(client, world, kind=kind)
         was = open_(client, world, doc["id"])
         assert shown(was) and all(p["number"] or p["empty"] for p in shown(was)), kind
