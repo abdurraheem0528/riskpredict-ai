@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { ApiError } from './api/errors';
 import { clearSession, refresh, getSessionExpired, subscribeAuth } from './api/auth';
@@ -16,6 +16,7 @@ import { AuthPortal } from './screens/AuthPortal';
 import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
+import { Agent } from './screens/agent/Agent';
 import { ExecutiveFrame } from './screens/exec/Frame';
 import { Overview, Register, SetUp } from './screens/exec/Overview.tsx';
 import { Brief } from './screens/exec/Brief';
@@ -73,7 +74,13 @@ function Root() {
   const client = useQueryClient();
   const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
-  const loading = path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
+  const agent = path === '/agent';
+  const loading = agent ? <div className="hx ag-opening" role="status"><span className="vh">Opening the Agent</span></div>
+    : path === '/scenarios' ? <ScenarioLoading executive={executivePath(path, query)} /> : null;
+  // The Agent has no map: it never loads one, but it keeps the one that is there, so going back to it is instant.
+  const mapped = useRef(false);
+  if (!agent) mapped.current = true;
+  const overMap = (page: ReactNode) => (mapped.current ? <MapRoot>{page}</MapRoot> : page);
 
   useEffect(() => {
     if (expired) client.clear();
@@ -96,25 +103,23 @@ function Root() {
       </Card>
     </MapRoot>
   );
-  if (status === 'unknown') return authPath ? null : <MapRoot>{loading}</MapRoot>;
+  if (status === 'unknown') return authPath ? null : overMap(loading);
   if (status === 'signed-out') {
     const mode = path === '/sign-up' ? 'sign-up' : path === '/forgot-password' ? 'forgot-password' : 'sign-in';
     return <AuthPortal mode={mode} />;
   }
-  return (
-    <MapRoot>
-      <SessionProvider
-        loading={loading}
-        error={(retry, err) => (
-          <Card title="Your workspace did not load">
-            <ErrorState error={err} retry={retry} title="" />
-          </Card>
-        )}
-        noWorkspace={<NoWorkspace />}
-      >
-        <Shell />
-      </SessionProvider>
-    </MapRoot>
+  return overMap(
+    <SessionProvider
+      loading={loading}
+      error={(retry, err) => (
+        <Card title="Your workspace did not load">
+          <ErrorState error={err} retry={retry} title="" />
+        </Card>
+      )}
+      noWorkspace={<NoWorkspace />}
+    >
+      <Shell />
+    </SessionProvider>,
   );
 }
 
@@ -137,9 +142,10 @@ function useArrival() {
 
 function Shell() {
   const [jump, setJump] = useState(false);
-  const { portalRole, profileReady } = useSession();
+  const { user, workspace, portalRole, profileReady } = useSession();
   const { path, query } = useLocation();
   const authPath = isAuthRoute(path);
+  const agent = path === '/agent';
 
   const executive = executivePath(path, query);
   useArrival();
@@ -149,6 +155,7 @@ function Shell() {
   }, [authPath, profileReady, portalRole]);
 
   useEffect(() => {
+    if (agent) return; // there it searches the chats
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && !document.querySelector('.rm-key-scrim')) {
         e.preventDefault();
@@ -157,9 +164,10 @@ function Shell() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [agent]);
 
   if (authPath) return null;
+  if (agent) return <><Agent key={`${user.id}:${workspace.id}`} /><InterestsSheet /></>;
 
   return (
     <>
