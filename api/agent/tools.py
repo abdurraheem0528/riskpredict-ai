@@ -451,7 +451,7 @@ def what_changed(ctx, args: WhatChanged, asked: Asking) -> tuple[dict, dict]:
     now = asked.now()
     with ctx.tx() as conn:
         moment = _moment(conn, args.since, now)
-        out = changes.since(conn, ctx.workspace_id, moment.astimezone(UTC), now=now.astimezone(UTC), tz=asked.timezone)
+        out = changes.since(conn, ctx.workspace_id, moment.astimezone(UTC), now=now.astimezone(UTC), timezone=asked.timezone)
     result = {"summary": out["text"], "since": _day_words(moment.astimezone(now.tzinfo)), "total": out["total"]}
     for k in ("new", "up", "down", "closed"):
         result[k] = [{x: c[x] for x in ("risk_id", "name", "entity", "before", "after", "level")} for c in out[k]]
@@ -672,7 +672,7 @@ def propose_risk_status(ctx, args: ProposeRiskStatus, asked: Asking) -> tuple[di
     card = _proposal("risk_status", title=title.format(risk["name"]), confirm=confirm, done=done,
                      detail=f"Scored {_scored(risk)}, touching {who}. {means.format(company)}",
                      link={"label": "Open the risk", "to": f"/risks/{risk['id']}"},
-                     payload={"risk_id": risk["id"], "status": args.status})  # fmt: skip
+                     payload={"risk_id": risk["id"], "status": args.status, "from": risk["status"]})  # fmt: skip
     return {"proposed": card["title"], "score": risk["score"], "level": names.level(risk["score"]), "touches": who,
             "status_now": risk["status"], "waiting_for": "the person's click on the card"}, card  # fmt: skip
 
