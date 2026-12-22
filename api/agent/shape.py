@@ -86,6 +86,16 @@ def name_of(kind: str, part: dict) -> str:
     return NAMED.get((kind, part["type"]), TYPES[part["type"]].name)
 
 
+def details(kind: str, part_type: str) -> tuple[str, ...]:
+    """What else than usual a part of this kind of document can be: only what changes the file."""
+    on = medium(kind)
+    if on == "sheets" or part_type == "suppliers" and on != "deck":
+        return ()
+    if part_type == "actions" and kind == "mitigation_plan":
+        return ("short",)  # it shows every step already
+    return TYPES[part_type].detail
+
+
 def usual(kind: str) -> list[dict]:
     """The parts of an untouched document, every medium's merged into one list in order."""
     order = list(USUAL[medium(kind), kind])
@@ -403,7 +413,7 @@ def apply(snap: dict, changes: list[dict]) -> Result:
             elif now is not None:  # back to usual
                 part.pop("detail")
                 done.append(f"{label}: back to its usual length")
-            elif want in info.detail:
+            elif want in details(kind, part["type"]):
                 part["detail"] = want
                 how = {("actions", "short"): "one line for each step", ("actions", "full"): "every step",
                        ("evidence", "short"): "one report for each risk", ("evidence", "full"): "up to five reports for each risk"}  # fmt: skip

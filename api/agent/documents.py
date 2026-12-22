@@ -191,7 +191,7 @@ def parts_of(data: dict) -> list[dict]:
         value, low, high = _rows(data, part)
         detail = part.get("detail")
         halves = info.rows is not None and value is not None and value > low
-        usual_detail = tuple(info.detail) if part["type"] != "suppliers" or shape.medium(kind) == "deck" else ()
+        usual_detail = shape.details(kind, part["type"])
         out.append({
             "id": part["id"], "type": part["type"], "name": shape.name_of(kind, part), "number": first, "last": last,
             "heading": heading, "removed": removed, "empty": not removed and first is None,
