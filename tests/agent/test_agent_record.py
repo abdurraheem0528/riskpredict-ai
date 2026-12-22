@@ -4,14 +4,20 @@ chats it begins (api/assistant/saving.py)."""
 from __future__ import annotations
 
 import pytest
-from agent_world import ctx_of, team  # noqa: F401
-from apiservice_helpers import hdr
 
-from api.agent import activity, autonomy
-from api.assistant import saving
+pytest.importorskip("fastapi")
+pytest.importorskip("engine")
+
+from agent_world import *  # noqa: E402,F403
+from agent_world import ctx_of  # noqa: E402
+from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
+from apiservice_helpers import hdr  # noqa: E402
+
+from api.agent import activity, autonomy  # noqa: E402
+from api.assistant import saving  # noqa: E402
 
 
-def test_an_activity_row_is_its_persons_and_ends_as_decided(client, team):  # noqa: F811
+def test_an_activity_row_is_its_persons_and_ends_as_decided(client, team):  # noqa: F405,F811
     me, other = ctx_of(client, team["sana"]), ctx_of(client, team["bilal"])
     with me.tx() as conn:
         chat = saving.begin(conn, me, "Something new", "A port closed.\n---\nWant me to look into it?")
@@ -30,7 +36,7 @@ def test_an_activity_row_is_its_persons_and_ends_as_decided(client, team):  # no
         assert conn.execute("SELECT count(*) AS n FROM biz.agent_activity").fetchone()["n"] == 0
 
 
-def test_how_much_it_may_do(client, team):  # noqa: F811
+def test_how_much_it_may_do(client, team):  # noqa: F405,F811
     me = ctx_of(client, team["sana"])
     with me.tx() as conn:
         assert autonomy.mode(conn) == "assist"
