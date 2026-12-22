@@ -77,6 +77,7 @@ INVESTIGATION = re.compile(r"\b(investigate|investigation (in)?to|detailed inves
                            r"research report|look again)\b", re.I)  # fmt: skip
 MORE_ON_IT = re.compile(r"\b(deeper|dig|more (on|about|into)|expand|finding|report|again|research|verify|double[- ]check)\b", re.I)
 REPORT_AT = 60.0  # seconds left at which the model is told to write what it has
+LOOKUP_CARDS = frozenset({"web", "risks", "risk", "sources"})
 MAX_ACTIONS = 3  # things made or proposed per question, so one message can never create dozens
 AZURE_MAX_ACTIONS = 8
 FILE_CHARS = 40_000
@@ -556,9 +557,9 @@ class Turn:
         if text is None:
             source, text = "template", unfinished or cardmod.template_text(self.cards, self.did)
             failed = not self.cards and not self.did
-        if self.desk and self.desk.written:  # the report lists its sources: the pages' cards would only repeat them
+        if self.desk and self.desk.written:  # the answer, then the report's card: lists of what was looked at only repeat it
             pages = sum(1 for s in self.desk.book.sources if "search" in s["found"] or "read" in s["found"])
-            self.cards = [c for c in self.cards if c["kind"] != "web"]
+            self.cards = [c for c in self.cards if c["kind"] not in LOOKUP_CARDS]
             if pages:
                 self.looked.append(f"{pages} web page{'' if pages == 1 else 's'}")
         if self.desk and self.desk.helped:
