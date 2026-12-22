@@ -1,12 +1,19 @@
 """The invented company the live check talks to (ask.py). TEST DATA ONLY: it empties the database first, and refuses any
 that is not on this machine."""
-import json, os, sys, uuid
+import json
+import os
+import sys
+import uuid
 from pathlib import Path
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import httpx, psycopg
-from psycopg.types.json import Jsonb
+import httpx
+import psycopg
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+
 from api.auth import hash_password
+
 R = Path(__file__).resolve().parents[2]
 API = os.environ.get("API_URL", "http://127.0.0.1:8000"); PW = "local-demo-password-1"
 dsn = os.environ["OWNER_DSN"]

@@ -22,10 +22,10 @@ assert re.match(r"http://(127\.0\.0\.1|localhost)[:/]", API), "only an API on th
 CASES = [
     ("greeting", "sana", "chat", ["What needs my attention today?"], ()),
     ("why", "sana", "chat", ["Why is the Taiwan Strait risk scored like that, and what should we do about it?"], ()),
-    ("big", "sana", "chat", ["Investigate our exposure to the Middle East conflict, identify affected suppliers, prepare a mitigation plan "
-                             "and create tasks for my team."], ("document", "proposal")),
-    ("deck", "sana", "chat", ["Create a 10-slide presentation for our board covering our biggest risks, financial exposure, affected "
-                              "suppliers and recommended actions. Use our company branding.",
+    ("big", "sana", "chat", [("Investigate our exposure to the Middle East conflict, identify affected suppliers, prepare a mitigation plan "
+                              "and create tasks for my team.")], ("document", "proposal")),
+    ("deck", "sana", "chat", [("Create a 10-slide presentation for our board covering our biggest risks, financial exposure, affected "
+                               "suppliers and recommended actions. Use our company branding."),
                               "Remove slide four, add a comparison chart and make the recommendations more concise."], ("document",)),
     ("heat", "sana", "chat", ["Show me a heat map of our logistics risks"], ("document",)),
     ("dashboard", "sana", "chat", ["Make me a dashboard for the board", "Put the next deliveries first and make the heat map small"], ("document",)),
@@ -103,7 +103,7 @@ def main() -> int:
                     failed += 1
                     break
                 out = r.json()
-                answer, chat = out["assistant_message"], out["chat"]["id"]
+                answer, chat = out["assistant_message"], out["chat_id"]
                 print(f"<<< ({took:.0f} s, {answer.get('model')})\n{answer['text']}")
                 for card in answer.get("cards") or []:
                     seen.append(card["kind"])
