@@ -4867,7 +4867,7 @@ components:
     AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv]}
     AgentDocumentKind:
       type: string
-      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan, incident_playbook, supplier_comparison, financial_exposure]
+      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan, incident_playbook, supplier_comparison, financial_exposure, research_report]
     AgentDocument:
       type: object
       required: [id, kind, title, note, summary, version, origin, formats, as_of, created_at, updated_at]
@@ -4901,6 +4901,7 @@ components:
                   created_at: {type: string, format: date-time}
                   change: {type: string, description: "What made this version"}
             shown: {type: integer, description: "The version the title and parts are of"}
+            question: {type: string, description: "A research report only: what was asked, to look into it again"}
             parts: {type: array, items: {$ref: "#/components/schemas/AgentPart"}, description: "In order, removed ones where they were"}
             add:
               type: array

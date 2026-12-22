@@ -16,6 +16,7 @@ import { Chat } from './Chat';
 import { ChatSearch } from './ChatSearch';
 import { useChatActions, useChatList, useThread } from './chats';
 import { useConversations, useNewKey, useOverview } from './conversations';
+import { onLookAgain } from './views/research';
 import { AgentIcon, type AgentIconName } from './icons';
 import { chatTo, lastPlace, placeOf, rememberPlace, viewTo, type ViewName } from './place';
 import { ChatSheet, FolderSheet } from './Organise';
@@ -89,6 +90,13 @@ export function Agent() {
   const channels = useChannels(ws);
   const chatId = place.at === 'chat' ? place.id : null;
   const thread = useThread(ws, chatId);
+  // A research report's "Look again": in the conversation it is beside, else in a new one.
+  useEffect(() => onLookAgain((text) => {
+    const key = chatId ?? newKey;
+    talk.edit(key, { research: true });
+    talk.say(key, text);
+    if (place.at !== 'chat') navigate('/agent');
+  }), [talk, chatId, newKey, place.at]);
   const pinned = useChatList(ws, { pinned: true });
   const recent = useChatList(ws, { pinned: false });
   const [collapsed, setCollapsed] = useState(false);

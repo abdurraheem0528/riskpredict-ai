@@ -18,8 +18,10 @@ export const ABOUT: Record<DocKind, string> = {
   incident_playbook: 'For one risk: when to act, what to do, who decides and messages ready to send',
   supplier_comparison: 'Two to eight suppliers side by side, with the riskier value in each row marked',
   financial_exposure: 'The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet',
+  research_report: 'What an investigation found, with its sources',
 };
-export const KINDS = Object.keys(ABOUT) as DocKind[];
+/** The kinds a person makes with one click. A research report is written by asking. */
+export const KINDS = (Object.keys(ABOUT) as DocKind[]).filter((k) => k !== 'research_report');
 /** "an executive brief", "a board deck" */
 export const aKind = (k: DocKind) => `${/^[aeiou]/i.test(KIND_NAME[k]) ? 'an' : 'a'} ${KIND_NAME[k].toLowerCase()}`;
 /** "the board deck" */

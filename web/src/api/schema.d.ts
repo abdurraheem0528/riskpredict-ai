@@ -3535,7 +3535,7 @@ export interface components {
         /** @enum {string} */
         AgentFormat: "pdf" | "docx" | "pptx" | "xlsx" | "csv";
         /** @enum {string} */
-        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report" | "continuity_plan" | "incident_playbook" | "supplier_comparison" | "financial_exposure";
+        AgentDocumentKind: "executive_brief" | "board_deck" | "risk_register" | "supplier_report" | "mitigation_plan" | "compliance_report" | "scenario_report" | "continuity_plan" | "incident_playbook" | "supplier_comparison" | "financial_exposure" | "research_report";
         AgentDocument: {
             /** Format: uuid */
             id: string;
@@ -3569,6 +3569,8 @@ export interface components {
             }[];
             /** @description The version the title and parts are of */
             shown: number;
+            /** @description A research report only: what was asked, to look into it again */
+            question?: string;
             /** @description In order, removed ones where they were */
             parts: components["schemas"]["AgentPart"][];
             /** @description Parts that can be added now */

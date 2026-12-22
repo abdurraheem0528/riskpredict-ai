@@ -100,6 +100,8 @@ def save(conn, who, document_id: UUID, name: str, *, shared: bool = False) -> di
     if found is None:
         raise not_found("document not found")
     row, data = found
+    if row["kind"] == "research_report":
+        raise Problem(422, "validation_failed", "A research report is written fresh each time, so it cannot be a template.")
     made = conn.execute("SELECT count(*) AS n FROM biz.agent_templates WHERE user_id = %s", (who.user_id,)).fetchone()["n"]
     if made >= MAX_TEMPLATES:
         raise Problem(422, "validation_failed", f"You have {MAX_TEMPLATES} templates, the most you can keep. Delete one first.")

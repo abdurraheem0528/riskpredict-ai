@@ -10,6 +10,7 @@ import { DocEdit } from './DocEdit';
 import { SaveTemplateSheet } from './DocSheets';
 import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Trouble, useGrow, useWide, type MenuItem } from './kit';
 import { Preview } from './Preview';
+import { lookAgain } from './research';
 import { SheetPreview } from './SheetPreview';
 import { ShareSheet } from './Share';
 import { ORIGIN, inSentence, theKind, when } from './words';
@@ -39,11 +40,19 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
   const updating = act.refresh.isPending;
   const update = () => act.refresh.mutate(id, { onSuccess: () => onVersion(undefined), onError: (e) => toast({ text: errorText(e) }) });
   const goBack = () => old && edits.restore.mutate(old, { onSuccess: () => onVersion(undefined), onError: (e) => toast({ text: errorText(e) }) });
+  // A research report is not refreshed with new data: the same question is asked again.
+  const question = d.kind === 'research_report' ? (latest?.question ?? '') : null;
+  const again = () => question && lookAgain(`Look again: ${question}`);
   const more: MenuItem[] = [
-    ...(wide ? [] : [{ label: 'Update with today’s data', icon: 'refresh' as const, run: update }]),
+    ...(wide || question !== null ? [] : [{ label: 'Update with today’s data', icon: 'refresh' as const, run: update }]),
+    ...(question !== null && !wide ? [{ label: 'Look again', icon: 'refresh' as const, run: again }] : []),
     { label: 'Name and note', icon: 'pencil', run: () => setSheet('name') },
-    { label: 'Keep it up to date', icon: 'tasks', run: () => navigate(`/agent?view=tasks&new=report&document=${id}`) },
-    { label: 'Save as template', icon: 'documents', run: () => setSheet('template') },
+    ...(question === null ? [
+      { label: 'Keep it up to date', icon: 'tasks' as const, run: () => navigate(`/agent?view=tasks&new=report&document=${id}`) },
+      { label: 'Save as template', icon: 'documents' as const, run: () => setSheet('template') },
+    ] : [
+      { label: 'Look again every Monday', icon: 'tasks' as const, run: () => lookAgain(`Every Monday, look again: ${question}`) },
+    ]),
     ...(onDelete ? [{ label: 'Delete', icon: 'trash' as const, line: true, run: () => onDelete(d) }] : []),
   ];
   const editing = mode === 'edit' && !old;
@@ -58,7 +67,8 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
       <div className="ak-acts">
         <span className="dl-pri"><DownloadButton formats={d.formats} path={(f) => documentPath(id, f, old ?? d.version)} /></span>
         <Btn icon="share" onClick={() => setSheet('share')}>Share</Btn>
-        {wide && <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>}
+        {wide && question === null && <Btn icon="refresh" busy={updating} title="Update with today’s data" aria-label="Update with today’s data" onClick={update}>Update</Btn>}
+        {wide && question !== null && <Btn icon="refresh" disabled={!question} title="Ask the same question again" onClick={again}>Look again</Btn>}
         <MenuButton label="More for this document" items={more} />
       </div>
       <p className="dmeta">

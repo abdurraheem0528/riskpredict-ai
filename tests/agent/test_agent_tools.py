@@ -357,13 +357,15 @@ def test_research_searches_twice_in_different_words_and_joins_the_pages(client, 
     found = [pages("Reuters", "Maersk"), pages("Lloyds", "Reuters")]
     fake_http.on("POST", "api.parallel.ai/v1/search", lambda req: found.pop(0))
     search = lambda words: ("search_web", {"objective": f"Find out about {words}", "queries": [words]})  # noqa: E731
+    answer = say("Reuters, 10 Dec: carriers reroute. Lloyds, 10 Dec, says the same.")
     model = sol(client, fake_http, calls(search("Red Sea attacks")), say("Done already."), calls(search("Red Sea attacks")),
-                calls(search("carriers reroute Suez")), say("Reuters, 10 Dec: carriers reroute. Lloyds, 10 Dec, says the same."))  # fmt: skip
+                calls(search("carriers reroute Suez")), answer, answer)  # research now asks once for a report too
     client.rp.settings = replace(client.rp.settings, parallel_api_key="pk_test", parallel_base_url="https://api.parallel.ai")
     reply = ask(client, me, "Look into Red Sea shipping", mode="research").json()["assistant_message"]
     assert "RESEARCH MODE" in model.bodies[0]["input"][0]["content"]
     assert "at least 2 times" in model.bodies[2]["input"][-1]["content"]  # one search is not research
     assert "word it differently" in last_result(model.bodies[3])["error"]
+    assert "write_report" in model.bodies[5]["input"][-1]["content"]
     [card] = reply["cards"]
     assert card["kind"] == "web" and [p["site"] for p in card["results"]] == [f"{n}.example.test" for n in ("reuters", "lloyds", "maersk")]
     assert reply["source"] == "groq" and "could not search the web" not in reply["text"]
