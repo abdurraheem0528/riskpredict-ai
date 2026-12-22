@@ -69,6 +69,7 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
   const run = useRun(talk, chat);
   const follow = useFollowUps(talk, chat);
   const scroll = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   const box = useRef<ComposerHandle>(null);
   const going = run?.state === 'working' || run?.state === 'looking';
   const motion = useChatMotion(scroll, run?.state === 'working' ? run.at : null);
@@ -84,6 +85,22 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
 
   useEffect(() => talk.show(chat), [talk, chat]);
   useEffect(() => () => stopSpeaking(), []);
+  // The box lies over the end of the conversation. The thread keeps that much room, also while the box grows.
+  useLayoutEffect(() => {
+    const el = scroll.current;
+    const f = foot.current;
+    if (!el || !f) return;
+    const fit = () => {
+      const atEnd = el.scrollHeight - el.clientHeight - el.scrollTop < 8;
+      el.parentElement!.style.setProperty('--ag-foot', `${f.offsetHeight}px`);
+      if (atEnd) el.scrollTop = el.scrollHeight;
+    };
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(fit);
+    watch.observe(f);
+    return () => watch.disconnect();
+  }, []);
   // A conversation opens at its end, once. One that began here is already in place.
   const placed = useRef(!id);
   useLayoutEffect(() => {
@@ -163,7 +180,7 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
           )}
         </div>
       </div>
-      <div className="ag-foot">
+      <div className="ag-foot" ref={foot}>
         {motion.away && !blank && <button type="button" className="ag-end" aria-label="To the latest message" title="To the latest message" onClick={() => toEnd()}><AgentIcon name="arrowdown" size={18} stroke={2} /></button>}
         <Composer ref={box} talk={talk} chat={chat} blocked={loading || lost} prepare={motion.prepare}
           answer={newest?.role === 'assistant' ? newest : null} />
