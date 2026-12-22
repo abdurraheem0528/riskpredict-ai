@@ -3154,6 +3154,8 @@ export interface components {
              */
             kind: "document";
             document: components["schemas"]["AgentDocument"];
+            /** @description What just changed, in one line */
+            change?: string;
         };
         AssistantTaskCard: {
             /**
@@ -3189,7 +3191,7 @@ export interface components {
              */
             kind: "proposal";
             /** @enum {string} */
-            action: "risk_status" | "risk_task" | "channel_post";
+            action: "risk_status" | "risk_task" | "channel_post" | "company_look" | "share_template";
             /** @enum {string} */
             state: "proposed" | "done" | "dismissed";
             /** @description The change in words, e.g. "Acknowledge Shipping through the Taiwan Strait" */

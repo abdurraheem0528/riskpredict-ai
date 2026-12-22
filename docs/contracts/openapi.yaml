@@ -4408,6 +4408,7 @@ components:
       properties:
         kind: {type: string, enum: [document]}
         document: {$ref: "#/components/schemas/AgentDocument"}
+        change: {type: string, description: "What just changed, in one line"}
     AssistantTaskCard:
       type: object
       required: [kind, task]
@@ -4433,7 +4434,7 @@ components:
       required: [kind, action, state, title, detail, confirm_label, done_label, link]
       properties:
         kind: {type: string, enum: [proposal]}
-        action: {type: string, enum: [risk_status, risk_task, channel_post]}
+        action: {type: string, enum: [risk_status, risk_task, channel_post, company_look, share_template]}
         state: {type: string, enum: [proposed, done, dismissed]}
         title: {type: string, description: "The change in words, e.g. \"Acknowledge Shipping through the Taiwan Strait\""}
         detail: {type: [string, "null"], description: "Exactly what will be saved or posted"}

@@ -363,11 +363,11 @@ describe('Documents', () => {
 
   it('lists them, shows the chosen one’s pages, and renames and deletes it', async () => {
     const data = await view();
-    const panel = await screen.findByRole('region', { name: 'Document' });
+    const panel = await screen.findByRole('region', { name: 'Board risk update, December' });
     expect(within(panel).getByRole('heading', { name: 'Board risk update, December' })).toBeInTheDocument();
     expect(await within(panel).findByText('1 of 2')).toBeInTheDocument();
     await user().click(screen.getByRole('link', { name: /Monday executive brief/ }));
-    const brief = screen.getByRole('region', { name: 'Document' });
+    const [brief] = await screen.findAllByRole('region', { name: /Monday executive brief/ });
     await user().click(within(brief).getByRole('button', { name: 'More for this document' }));
     await user().click(screen.getByRole('menuitem', { name: 'Name and note' }));
     const sheet = screen.getByRole('dialog', { name: 'Name and note' });
@@ -383,10 +383,24 @@ describe('Documents', () => {
 
   it('shares a document in a channel', async () => {
     const data = await view();
-    await user().click(within(await screen.findByRole('region', { name: 'Document' })).getByRole('button', { name: 'Share' }));
+    await user().click(within(await screen.findByRole('region', { name: 'Board risk update, December' })).getByRole('button', { name: 'Share' }));
     const sheet = screen.getByRole('dialog', { name: /^Share “/ });
     await user().click(await within(sheet).findByRole('button', { name: 'Share' }));
     await waitFor(() => expect(data.posts.at(-1)?.document?.title).toBe('Board risk update, December'));
+  });
+
+  it('changes a document’s parts by hand, each as one change', async () => {
+    const data = await view();
+    const panel = await screen.findByRole('region', { name: 'Board risk update, December' });
+    await user().click(within(panel).getByRole('radio', { name: 'Edit' }));
+    await user().click(await within(panel).findByRole('button', { name: 'Change What to do' }));
+    await user().click(screen.getByRole('menuitem', { name: 'Make it shorter' }));
+    await waitFor(() => expect(data.changed).toEqual([{ do: 'shorter', part: 'p3' }]));
+    await user().click(within(panel).getByRole('button', { name: 'Change Where you stand' }));
+    await user().click(screen.getByRole('menuitem', { name: 'Remove' }));
+    await user().click(within(panel).getByRole('button', { name: 'Add' }));
+    await user().click(screen.getByRole('menuitem', { name: 'Suppliers side by side' }));
+    await waitFor(() => expect(data.changed.slice(1)).toEqual([{ do: 'remove', part: 'p2' }, { do: 'add', add: 'compare' }]));
   });
 
   it('offers every kind when there is none, and makes the one chosen', async () => {

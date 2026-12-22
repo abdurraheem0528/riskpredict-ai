@@ -10,7 +10,7 @@ import { fmtDate, levelOf, scoreText } from '../lib/format';
 import { Link } from '../lib/router';
 import { SevGlyph, SEV } from '../screens/exec/parts';
 import {
-  documentPath, saveFile, useMemory, useMemoryActions, useTaskActions, useTasks,
+  agentKeys, documentPath, fetchFile, previewPath, saveFile, useMemory, useMemoryActions, useTaskActions, useTasks,
   type Change, type DocKind, type Format, type Result, type Task,
 } from '../screens/agent/api';
 import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
@@ -90,15 +90,42 @@ export function DownloadButton({ formats, path }: { formats: Format[]; path: (fo
   );
 }
 
+/** The first page, drawn small from the document's PDF. Nothing is shown if it cannot be drawn. */
+function FirstPage({ ws, id, version, title }: { ws: string; id: string; version: number; title: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [drawn, setDrawn] = useState(false);
+  useEffect(() => {
+    let left = false;
+    void (async () => {
+      const { openPdf } = await import('../screens/agent/views/pdf');
+      const pdf = await openPdf((await fetchFile(ws, previewPath(id, version))).blob);
+      if (!left && canvas.current) {
+        await pdf.draw(1, canvas.current, 220);
+        setDrawn(true);
+      }
+      pdf.close();
+    })().catch(() => undefined);
+    return () => { left = true; };
+  }, [ws, id, version]);
+  return <canvas ref={canvas} role="img" aria-label={`First page of ${title}`} style={{ width: 220, maxWidth: '100%', height: 'auto', borderRadius: 6, display: drawn ? 'block' : 'none' }} />;
+}
+
 export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
   const d = c.document;
+  const { workspace } = useSession();
+  const qc = useQueryClient();
+  // A newer version than the one on screen beside the chat: fetch it again.
+  useEffect(() => { void qc.invalidateQueries({ queryKey: agentKeys.docs(workspace.id) }); }, [qc, workspace.id, d.id, d.version]);
   return (
     <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={d.summary}
       actions={<>
         <Link to={documentTo(d.id)} className="gc-btn">Open</Link>
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
-      </>} />
+      </>}>
+      <p className="gc-s">{c.change ? `Version ${d.version}: ${c.change}` : `Version ${d.version}`}</p>
+      <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
+    </Card>
   );
 }
 

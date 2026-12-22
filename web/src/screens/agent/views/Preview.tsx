@@ -1,15 +1,17 @@
 // A document as it will be printed or shown: its PDF, drawn page by page as you scroll. Used
 // beside the list of documents, and over a channel for one that was shared there.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchFile } from '../api';
 import { IconBtn, Spin, Trouble, scrollerOf } from './kit';
 import { openPdf, type Pdf } from './pdf';
 import './preview.css';
 
 /** A version never changes, so its file is fetched once. */
-const useFile = (ws: string, path: string | null) => useQuery({
+const useFile = (ws: string, path: string | null) => useQuery<Blob>({
   queryKey: [ws, 'agent-file', path], enabled: !!path, staleTime: Infinity, gcTime: 10 * 60_000,
+  // The pages that were there stay until the new version's arrive.
+  placeholderData: keepPreviousData,
   queryFn: ({ signal }) => fetchFile(ws, path!, signal).then((f) => f.blob),
 });
 
