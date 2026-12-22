@@ -137,6 +137,16 @@ def test_fifty_tasks_and_no_more(client, owner_db, me):
     make(client, join(client, owner_db, me), report=DAILY)
 
 
+def test_making_and_running_have_an_hourly_limit(client, me, monkeypatch):
+    from api.routes import agent_tasks
+
+    monkeypatch.setattr(agent_tasks, "PER_HOUR", 2)
+    t = [make(client, me, report=DAILY) for _ in range(2)][0]
+    r = client.post(TASKS, json={"report": DAILY}, headers=hdr(me))
+    assert r.status_code == 429 and r.json()["code"] == "rate_limited" and int(r.headers["retry-after"]) > 0
+    assert [client.post(f"{TASKS}/{t['id']}/run", headers=hdr(me)).status_code for _ in range(3)] == [201, 201, 429]
+
+
 def test_viewers_and_executives_have_tasks_and_nobody_sees_anothers(client, owner_db, me):
     mine = make(client, me, report=DAILY)
     stranger = sign_up(client, workspace="Other")
