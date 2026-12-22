@@ -1,5 +1,6 @@
 // The Agent's API (docs/agent.md; docs/contracts/openapi.yaml, tag `agent`): react-query hooks and calls, all typed
 // from the contract. Both the chat and the screens use these, so a change made in one shows in the other.
+import { useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, authedFetch, unwrap } from '../../api/client';
 import { API_URL } from '../../api/config';
@@ -18,6 +19,11 @@ export type TaskPatch = S['AgentTaskPatch'];
 export type Report = S['AgentReport'];
 export type Watch = S['AgentWatch'];
 export type Result = S['AgentResult'];
+export type Run = S['AgentRun'];
+export type Job = S['AgentJob'];
+export type Board = S['AgentBoard'];
+export type TeamTask = S['AgentTeamTask'];
+export type Updates = S['AgentUpdates'];
 export type Home = S['AgentHome'];
 export type Changes = S['AgentChanges'];
 export type Change = S['AgentChange'];
@@ -41,6 +47,8 @@ const keys = {
   docs: (ws: string) => [ws, 'agent', 'documents'] as const,
   doc: (ws: string, id: string) => [ws, 'agent', 'documents', id] as const,
   tasks: (ws: string) => [ws, 'agent', 'tasks'] as const,
+  board: (ws: string) => [ws, 'agent', 'board'] as const,
+  updates: (ws: string) => [ws, 'agent', 'updates'] as const,
   task: (ws: string, id: string) => [ws, 'agent', 'tasks', id] as const,
   memory: (ws: string) => [ws, 'agent', 'memory'] as const,
   channels: (ws: string) => [ws, 'agent', 'channels'] as const,
@@ -106,14 +114,58 @@ export async function saveFile(ws: string, path: string) {
 }
 
 // --- tasks ---------------------------------------------------------------------------------------
-export const useTasks = (ws: string) => useQuery({
-  queryKey: keys.tasks(ws), refetchInterval: 5 * 60_000,
-  queryFn: () => unwrap(api.GET('/v1/agent/tasks', { params: header(ws) })),
-});
+/** A run that is in line or working: the page looks again every few seconds. */
+const busy = (t: Task | undefined) => t?.run?.state === 'running' || t?.run?.state === 'waiting';
+const SOON = 3000;
+
+/** A job runs inside one request, so a page has to send it: each waiting run once, one after another. */
+const sent = new Set<string>();
+let line: Promise<unknown> = Promise.resolve();
+function startWaiting(qc: QueryClient, ws: string, tasks: Task[]) {
+  for (const t of tasks) {
+    const run = t.run;
+    if (run?.state !== 'waiting' || sent.has(run.id)) continue;
+    sent.add(run.id);
+    line = line.then(async () => {
+      const going = api.POST('/v1/agent/tasks/{task_id}/run', { params: { ...header(ws), path: { task_id: t.id }, query: { part: 'waiting' } } });
+      setTimeout(() => void refreshAgent(qc, ws), 800); // it has been claimed: show it running
+      // Someone else has it, or it was stopped: what the list says next is what happened.
+      await going.catch(() => undefined);
+      await refreshAgent(qc, ws);
+    });
+  }
+}
+
+export function useTasks(ws: string) {
+  const qc = useQueryClient();
+  const q = useQuery({
+    queryKey: keys.tasks(ws), refetchInterval: (query) => (query.state.data?.items.some(busy) ? SOON : 5 * 60_000),
+    queryFn: () => unwrap(api.GET('/v1/agent/tasks', { params: header(ws) })),
+  });
+  const items = q.data?.items;
+  useEffect(() => {
+    if (items) startWaiting(qc, ws, items);
+  }, [items, qc, ws]);
+  return q;
+}
 export const useTask = (ws: string, id: string | null) => useQuery({
-  queryKey: keys.task(ws, id ?? ''), enabled: !!id,
+  queryKey: keys.task(ws, id ?? ''), enabled: !!id, refetchInterval: (query) => (busy(query.state.data) ? SOON : false),
   queryFn: () => unwrap(api.GET('/v1/agent/tasks/{task_id}', { params: { ...header(ws), path: { task_id: id! } } })),
 });
+/** What waits for this person, and the team's own tasks. */
+export const useBoard = (ws: string) => useQuery({
+  queryKey: keys.board(ws), refetchInterval: 60_000,
+  queryFn: () => unwrap(api.GET('/v1/agent/board', { params: header(ws) })),
+});
+export function useUpdates(ws: string) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: keys.updates(ws), queryFn: () => unwrap(api.GET('/v1/agent/updates', { params: header(ws) })) });
+  const set = useMutation({
+    mutationFn: (body: S['AgentUpdatesPatch']) => unwrap(api.PATCH('/v1/agent/updates', { params: header(ws), body })),
+    onSuccess: (data) => qc.setQueryData(keys.updates(ws), data),
+  });
+  return { ...q, set };
+}
 export function useTaskActions(ws: string) {
   const qc = useQueryClient();
   const onSuccess = () => refreshAgent(qc, ws);
@@ -122,7 +174,11 @@ export function useTaskActions(ws: string) {
     create: useMutation({ onSuccess, mutationFn: (body: TaskInput) => unwrap(api.POST('/v1/agent/tasks', { params: header(ws), body })) }),
     update: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & TaskPatch) => unwrap(api.PATCH('/v1/agent/tasks/{task_id}', { params: at(id), body })) }),
     remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/tasks/{task_id}', { params: at(id) })) }),
-    run: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/tasks/{task_id}/run', { params: at(id) })) }),
+    // A job takes a while, and a refusal still changes what the page should say: look again either way.
+    run: useMutation({ onSettled: onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/tasks/{task_id}/run', { params: at(id) })) }),
+    /** Do what the task says now: a watch's "then do this", or a job. `run` is the usual one for the kind. */
+    work: useMutation({ onSettled: onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/tasks/{task_id}/run', { params: { ...at(id), query: { part: 'work' } } })) }),
+    stop: useMutation({ onSettled: onSuccess, mutationFn: (id: string) => unwrap(api.POST('/v1/agent/tasks/{task_id}/stop', { params: at(id) })) }),
     read: useMutation({ onSuccess, mutationFn: (ids?: string[]) => unwrap(api.POST('/v1/agent/results/read', { params: header(ws), body: ids ? { ids } : {} })) }),
   };
 }
