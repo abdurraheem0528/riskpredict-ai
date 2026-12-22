@@ -118,6 +118,29 @@ def because(snap: dict) -> str:
     return "Add your suppliers, and RiskPredict will show which risks reach them."
 
 
+def map_takeaway(snap: dict) -> str:
+    """What the grid shows: how many risks sit at 4 or 5 on each side."""
+    total, grid = snap["totals"]["risks"], snap["grid"]  # grid[impact - 1][likelihood - 1]
+    hurt = sum(sum(row) for row in grid[3:])
+    both = sum(sum(row[3:]) for row in grid[3:])
+    if both:
+        if total == 1:
+            return "The one open risk is very likely and would hurt badly"
+        return f"{number(both)} of {total:,} open risks {'is' if both == 1 else 'are'} both very likely and badly damaging"
+    if not hurt:
+        return "No open risk would hurt badly, scored 4 or 5 for impact"
+    if total == 1:
+        return "The one open risk would hurt badly, but is not very likely"
+    whom = f"All {total:,}" if hurt == total else f"{number(hurt)} of {total:,}"
+    return f"{whom} open risks would hurt badly, but none of them is very likely"
+
+
+def steps_title(count: int, risks: int) -> str:
+    if count == 1:
+        return "One step to take now"
+    return f"{number(count)} steps to take now" + (", highest risks first" if risks > 1 else "")
+
+
 def figures(snap: dict) -> list[Figure]:
     """The four numbers: open risks, the highest score, suppliers reached, and the spend with them."""
     totals, s, moved = snap["totals"], snap["supplier_totals"], snap.get("changes")
@@ -141,16 +164,22 @@ def _spend(s: dict) -> Figure:
     if not rows:
         return Figure("Not set", "yearly spend", "No supplier has a yearly spend yet" if s["suppliers"] else "")
     if not s["exposed"]:
+        if len(rows) > 2:
+            return Figure(money(rows[0]["total"], rows[0]["currency"]), "yearly spend with suppliers",
+                          f"in {rows[0]['currency']}, plus {len(rows) - 1:,} other currencies")  # fmt: skip
         return Figure(_sum(rows, "total"), "yearly spend with suppliers")
+    label = "yearly spend with it" if s["exposed"] == 1 else "yearly spend with them"
     everything = all(r["exposed"] == r["total"] for r in rows)
+    if len(rows) > 2:  # one currency in figures, the rest counted: the list would not fit
+        return Figure(money(rows[0]["exposed"], rows[0]["currency"]), label, f"in {rows[0]['currency']}, plus {len(rows) - 1:,} other currencies")
     note = "all of your supplier spend" if everything else f"of {_sum(rows, 'total')}"
-    return Figure(_sum(rows, "exposed"), "yearly spend with it" if s["exposed"] == 1 else "yearly spend with them", note)
+    return Figure(_sum(rows, "exposed"), label, note)
 
 
 def _sum(rows: list[dict], key: str) -> str:
-    """"$11.8M + €1.3M", at most two currencies; "$11.8M and 3 more currencies"."""
+    """"$11.8M + €1.3M"; of three or more currencies, the first and how many others."""
     if len(rows) > 2:
-        return f"{money(rows[0][key], rows[0]['currency'])} and {plural(len(rows) - 1, 'more currency', 'more currencies')}"
+        return f"{money(rows[0][key], rows[0]['currency'])} and {len(rows) - 1:,} other currencies"
     return " + ".join(money(r[key], r["currency"]) for r in rows)
 
 
@@ -254,8 +283,8 @@ def supplier_facts(snap: dict) -> list[str]:
         out.append(f"{name} is the largest: {spend} a year, {share}." if not one else
                    f"You spend {spend} a year with {name}" + (f", {share}." if s["suppliers"] > 1 else "."))  # fmt: skip
     if due := s["next_delivery"]:
-        worth = f"{money(due['due_value'], due['due_currency'])} from " if due["due_value"] else "from "
-        out.append(f"The next delivery{'' if one else ' from one of them'} is {worth}{cut(due['name'], 60)}, due {day(due['due'])}.")
+        worth = f"{money(due['due_value'], due['due_currency'])} " if due["due_value"] else ""
+        out.append(f"Next delivery due: {worth}from {cut(due['name'], 60)} on {day(due['due'])}.")
     if late := s["late_deliveries"]:
         out.append("One delivery was due before today. Check that it has arrived." if late == 1 else
                    f"{late:,} deliveries were due before today. Check that they have arrived.")  # fmt: skip

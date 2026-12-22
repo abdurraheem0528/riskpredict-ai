@@ -87,7 +87,7 @@ def cell(text: str, *, weight: str = "regular", colour: str = INK, size: float =
 
 def score(value: float | None, name: str | None, size: float = 9.5) -> Par:
     if value is None or not name:
-        return par("None", size, colour=GREY)
+        return par("No risk", size, colour=GREY)
     return par((Run(score_text(value), "semibold"), Run(SP * 2), *level(name).runs), size)
 
 
@@ -109,7 +109,19 @@ def small(*texts: str) -> Text:
 
 def about(snap: dict) -> list[Block]:
     """The small print at the end: what is covered, how a score is made, and where the data comes from."""
-    return [Heading("About these figures"), small(words.left_out(snap), *words.method(snap), words.level_line(), *words.data_lines(snap))]
+    lines = small(words.left_out(snap), *words.method(snap), words.level_line(), *words.data_lines(snap))
+    return [Together([Heading("About these figures"), lines])]
+
+
+def closing(snap: dict, table: Table, *, heading: str = "", note: Sequence[Block] = ()) -> list[Block]:
+    """The last table and the small print, so that no page holds the small print alone: a short table
+    goes with it whole, a long one gives it its last two rows."""
+    top = [Heading(heading)] if heading else []
+    end = [*note, *about(snap)[0].blocks]
+    first = 1 if table.head else 0
+    if len(table.rows) - first <= 8:
+        return [Together([*top, table, *end])]
+    return [*top, table._replace(rows=table.rows[:-2], after=0), Together([table._replace(rows=table.rows[-2:], head=False), *end])]
 
 
 def reaches(risk: dict, limit: int = 2) -> str:
@@ -163,9 +175,10 @@ def _register(snap: dict) -> list[Block]:
                          cell(reaches(r), size=9), [score(r["score"], r["level"], 9)],
                          cell(r["status"], size=9, under=f"since {words.table_day(r['first_seen'])}"),
                          cell(r["why"] or r["what"], size=9), cell(r["steps"][0] if r["steps"] else "None yet", size=9)])  # fmt: skip
-        out.append(Table([26, 130, 110, 72, 90, 172, 146], rows, after=12))
+        note = []
         if snap["totals"]["risks"] > len(snap["risks"]):
-            out.append(small(f"Lists the {len(snap['risks']):,} highest of {snap['totals']['risks']:,} open risks."))
+            note.append(small(f"Lists the {len(snap['risks']):,} highest of {snap['totals']['risks']:,} open risks."))
+        return [*out, *closing(snap, Table([26, 130, 110, 72, 90, 172, 146], rows, after=12), note=note)]
     return [*out, *about(snap)]
 
 
@@ -199,7 +212,7 @@ def _suppliers(snap: dict) -> list[Block]:
             names = "; ".join(f"{r['name']} {score_text(r['score'])}" for r in s["risks"][:8])
             more = f"; and {len(s['risks']) - 8:,} more" if len(s["risks"]) > 8 else ""
             rows.append([cell(s["name"], weight="semibold"), cell(names + more)])
-        out += [Heading("What reaches them"), Table([142, 345], rows, after=12)]
+        return [*out, *closing(snap, Table([142, 345], rows, after=12), heading="What reaches them")]
     return [*out, *about(snap)]
 
 
@@ -229,10 +242,8 @@ def _plan(snap: dict) -> list[Block]:
         body = [par(reaches(r, 4), 9, colour=GREY, after=5), par(r["why"] or r["what"], 10, after=5)]
         body += [par(step, 10, after=3, bullet=f"{i}.") for i, step in enumerate(r["steps"], 1)] or [par("No step suggested yet.", 10, colour=GREY)]
         rows += item(r["rank"], par(r["name"], 11.5, weight="semibold"), score(r["score"], r["level"], 11), body)
-    out.append(Table(ITEM, rows, head=False, after=12, pad=9))
-    if total > len(snap["risks"]):
-        out.append(small(f"Covers the {len(snap['risks']):,} highest of {total:,} open risks."))
-    return [*out, *about(snap)]
+    note = [small(f"Covers the {len(snap['risks']):,} highest of {total:,} open risks.")] if total > len(snap["risks"]) else []
+    return [*out, *closing(snap, Table(ITEM, rows, head=False, after=12, pad=9), note=note)]
 
 
 # --- compliance --------------------------------------------------------------------------------------------------------------------
@@ -251,7 +262,7 @@ def _compliance(snap: dict) -> list[Block]:
             for g in c["gaps"]:
                 gap = [level(g["gap"])] if g["gap"] else cell("Not rated", colour=GREY)
                 rows.append([cell(g["code"], weight="semibold", under=g["title"]), cell(g["jurisdiction"]), cell(g["status"]), gap,
-                             cell(g["notes"] or "None", colour=INK if g["notes"] else GREY)])  # fmt: skip
+                             cell(g["notes"] or "No notes", colour=INK if g["notes"] else GREY)])  # fmt: skip
             out.append(Table([150, 58, 72, 62, 145], rows, after=12))
         else:
             out.append(Text([par("Every regulation you track is compliant.", 10.5)], 14))
@@ -259,7 +270,7 @@ def _compliance(snap: dict) -> list[Block]:
     if c["tasks"]:
         rows = [head("Task", "Regulation", "Who", "Due", "Priority", "Status")]
         for t in c["tasks"]:
-            rows.append([cell(t["title"], weight="semibold"), cell(t["regulation"] or "None", colour=INK if t["regulation"] else GREY),
+            rows.append([cell(t["title"], weight="semibold"), cell(t["regulation"] or "Not linked", colour=INK if t["regulation"] else GREY),
                          cell(t["who"] or "Nobody yet", colour=INK if t["who"] else GREY),
                          cell(words.table_day(t["due"]) or "No date", colour=INK if t["due"] else GREY, under="Late" if t["late"] else ""),
                          cell(t["priority"]), cell(t["status"])])  # fmt: skip

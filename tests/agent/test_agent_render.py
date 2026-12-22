@@ -12,7 +12,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
-from apiservice_fixtures import *
+from apiservice_fixtures import *  # noqa: F403
 from psycopg.types.json import Jsonb
 from test_agent_changes import World
 
@@ -304,3 +304,41 @@ def test_the_compliance_index_is_the_apps(client, owner_db, settings):
 
     assert snapshot.STATUS_WEIGHTS == compliance.STATUS_WEIGHTS
     assert naming.STATUS_LABELS.keys() == {"open", "acknowledged", "mitigating", "resolved", "dismissed"}
+
+
+def test_one_scenario_is_said_on_one_slide(company):
+    size, snaps = company
+    deck = slides(render.render(snaps["scenario_report"], "pptx"))
+    assert len(deck) == 2  # the cover, then the one slide
+    if size != "empty":
+        said = "\n".join(shape_texts(deck[1]))
+        assert "No risk" in said and "Suppliers and sites hit harder" in said and words.INDEX_NOTE in said
+
+
+def test_the_small_print_is_never_alone_on_a_page(company):
+    size, snaps = company
+    for kind in ("mitigation_plan", "risk_register", "supplier_report"):
+        pages = pdf_pages(render.render(snaps[kind], "pdf"))
+        assert len(pages) == 1 or pages[-1].index("About these figures") > 100 if "About these figures" in pages[-1] else True, (size, kind)
+
+
+def test_the_map_and_the_steps_say_what_they_show(company):
+    size, snaps = company
+    deck = snaps["board_deck"]
+    if size == "empty":
+        return
+    titles = [s.shapes.title.text_frame.text for s in slides(render.render(deck, "pptx"))]
+    assert words.map_takeaway(deck) in titles and words.steps_title(len(words.actions(deck, 5)), deck["totals"]["risks"]) in titles
+    hurt = sum(sum(row) for row in deck["grid"][3:])
+    assert size != "sixty" or f"of {deck['totals']['risks']} open risks" in words.map_takeaway(deck) and hurt
+
+
+def test_the_same_scenario_run_twice_is_said_once(client, owner_db, settings):
+    world = World(client, owner_db, str(settings.database_url))
+    fill(world, "one")
+    owner_db.execute("INSERT INTO biz.scenarios (workspace_id, name, inputs, status, results, completed_at)"
+                     " SELECT workspace_id, name, inputs, status, results, completed_at FROM biz.scenarios")  # fmt: skip
+    report = snapshots(world)["scenario_report"]
+    world.pool.close()
+    owner_db.execute("SET session_replication_role = origin")
+    assert len(report["scenarios"]["items"]) == report["scenarios"]["total"] == 1

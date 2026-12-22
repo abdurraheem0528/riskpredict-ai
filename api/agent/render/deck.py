@@ -156,15 +156,16 @@ def score_runs(score: float | None, level: str | None) -> tuple[Run, ...]:
 def _top_risks(on, snap: dict) -> None:
     brief = snap["kind"] == "executive_brief"
     total, risks = snap["totals"]["risks"], snap["risks"][: 5 if brief else 8]
-    widths = [30, 250, 116, 244, 224] if brief else [30, 276, 116, 442]
+    widths = [30, 214, 100, 268, 252] if brief else [30, 276, 116, 442]
     room = inner(widths)
     rows = [_head("", "Risk", "Score", "Why it matters", *(["First step"] if brief else []))]
     used, tallest = row_height(rows[0], widths), BOTTOM - 100  # as many as fit on the page, whole
     for r in risks:
-        reach = r["entity"] + (f" and {len(r['also']):,} more" if r["also"] else "")
+        more = f" and {len(r['also']):,} more" if r["also"] else ""
+        reach = fit(r["entity"], room[1] - 7 * len(more), 12) + more  # the count is never what gets cut
         cells = [[par(str(r["rank"]), 13, colour=GREY)],
                  [par(fit(r["name"], room[1], 14, rows=2, weight="semibold"), 14, weight="semibold", after=1),
-                  par(fit(reach, room[1], 12), 12, colour=GREY)],
+                  par(reach, 12, colour=GREY)],
                  [par(score_runs(r["score"], r["level"]), 13)],
                  [par(fit(r["why"] or r["what"], room[3], 12, rows=4 if brief else 3), 12)]]  # fmt: skip
         if brief:
@@ -187,7 +188,7 @@ def _top_risks(on, snap: dict) -> None:
 
 
 def _map(on, snap: dict) -> None:
-    y = _page(on, snap, "Where the risks sit: how likely, and how much they would hurt")
+    y = _page(on, snap, words.map_takeaway(snap))
     left, top, cell_w, cell_h, gap = M + 40, y, 78.0, min((BOTTOM - 34 - y) / 5, 68.0), 3.0
     for i in range(5):  # impact, 5 at the top
         for j in range(5):
@@ -233,7 +234,8 @@ def _map(on, snap: dict) -> None:
         on.text(W - M - 84, top_y + 1, 84, d, [par(score_runs(r["score"], r["level"]), 12)], anchor="middle")
     rest = snap["totals"]["risks"] - len(snap["risks"])
     if rest > 0 and y + len(snap["risks"]) * row + 16 < BOTTOM:
-        on.text(x, y + len(snap["risks"]) * row + 2, w, 16, [par(f"+ marks {plural(rest, 'more open risk')} with lower scores.", 11, colour=GREY)])
+        note = f"Not listed: {plural(rest, 'open risk')} with lower scores, counted as + in the grid."
+        on.text(x, y + len(snap["risks"]) * row + 2, w, 16, [par(note, 11, colour=GREY)])
 
 
 # --- suppliers -----------------------------------------------------------------------------------------------------------
@@ -255,13 +257,13 @@ def _suppliers(on, snap: dict) -> None:
     totals, facts = snap["supplier_totals"], words.supplier_facts(snap)
     spend = totals["spend"][0] if totals["spend"] else None
     listed = [s for s in snap["suppliers"] if spend and s["spend"] and s["currency"] == spend["currency"]]
-    if len(listed) > 1:
+    if listed:  # one supplier is one bar: the chart is still the place its spend is read, and edited
         bars = [Bar(s["name"], s["spend"], bar_money(s["spend"], s["currency"]), INK if s["risks"] else QUIET) for s in listed]
         mixed = any(b.colour == QUIET for b in bars) and any(b.colour == INK for b in bars)
-        what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else f"The {len(bars)} largest suppliers by yearly spend"
+        what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else "The largest supplier by yearly spend" if len(bars) == 1 else f"The {len(bars)} largest suppliers by yearly spend"
         if len(totals["spend"]) > 1:
             what += f", of those paid in {spend['currency']}"
-        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * max(len(bars), 4))
+        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * max(len(bars), 2))
         on.text(M, y, 560, 18, [par(what, 12, weight="semibold")])
         on.bars(M, y + 26, 560, tall, bars, money_format(spend["currency"]), "Yearly spend", f"Bar chart. {what}")
         if mixed:
@@ -284,9 +286,10 @@ def _suppliers(on, snap: dict) -> None:
 
 
 def _recommend(on, snap: dict) -> None:
-    y = _page(on, snap, "What we recommend")
+    actions = words.actions(snap, 5)
+    y = _page(on, snap, words.steps_title(len(actions), snap["totals"]["risks"]))
     w, rows, told = CW - 40, [], set()
-    for step, risk in words.actions(snap, 5):
+    for step, risk in actions:
         about = [Run(f"{risk['name']}, {risk['entity']}{SP * 3}", colour=GREY), *score_runs(risk["score"], risk["level"])]
         cells = [par(fit(step, w, 16, rows=2), 16, after=4), par(about, 12, after=1)]
         task = next((t for t in risk["tasks"] if not t["done"]), None)
@@ -367,6 +370,9 @@ def _scenarios(on, snap: dict) -> None:
         y = _page(on, snap, "No scenarios have been run yet")
         on.text(M, y, 640, 60, [par("Run one in Scenarios, or ask the Agent “what if the Suez Canal closes?”", 16)])
         return
+    if len(items) == 1:  # its own slide says it all
+        _scenario(on, snap, items[0], alone=True)
+        return
     y = _page(on, snap, words.scenario_takeaway(snap))
     widths = [330, 170, 170, 194]
     rows = [_head("Scenario", "Risk index", "Highest score", "Suppliers and sites hit harder")]
@@ -386,10 +392,13 @@ def _scenarios(on, snap: dict) -> None:
         _scenario(on, snap, s)
 
 
-def _scenario(on, snap: dict, s: dict) -> None:
+def _scenario(on, snap: dict, s: dict, *, alone: bool = False) -> None:
     y = _page(on, snap, words.scenario_line(s))
     lines = [par(fit(s["about"], 760, 14, rows=2), 14, after=6)] if s["about"] else []
-    lines += [par((Run("We assumed: ", colour=GREY), Run(fit("; ".join(s["assumes"]), 700, 14, rows=2))), 14)] if s["assumes"] else []
+    lines += [par((Run("We assumed: ", colour=GREY), Run(fit("; ".join(s["assumes"]), 700, 14, rows=2))), 14, after=6)] if s["assumes"] else []
+    if alone:
+        lines.append(par((Run("Highest score: ", colour=GREY), Run(words.then_now(s["highest"])),
+                          Run(f"{SP * 6}Suppliers and sites hit harder: ", colour=GREY), Run(f"{s['reached']:,}")), 14))  # fmt: skip
     if lines:
         on.text(M, y, 760, height(lines, 760), lines)
         y += height(lines, 760) + 24
@@ -399,15 +408,19 @@ def _scenario(on, snap: dict, s: dict) -> None:
     widths = [360, 170, 130, 204]
     rows = [_head("Reaches", "Kind of risk", "Score now", "In this scenario")]
     used = row_height(rows[0], widths)
+    room = BOTTOM - y - (34 if alone else 20)
     for c in s["changes"]:
         cells = [[par(fit(c["entity"], inner(widths)[0], 13), 13)], [par(c["category"], 12, colour=GREY)],
-                 [par(score_text(c["before"]) if c["before"] is not None else "None", 12)],
-                 [par(score_runs(c["after"], words.level_of(c["after"])) if c["after"] is not None else "None", 12)]]  # fmt: skip
+                 [par(score_text(c["before"]) if c["before"] is not None else "No risk", 12)],
+                 [par(score_runs(c["after"], words.level_of(c["after"])) if c["after"] is not None else "No risk", 12)]]  # fmt: skip
         used += row_height(cells, widths)
-        if used > BOTTOM - y - 20:
+        if used > room:
             break
         rows.append(cells)
     y = on.table(M, y - 8, widths, rows, "The scores that would change the most")
     more = s["changed"] - (len(rows) - 1)
-    if more > 0 and y < BOTTOM - 16:
-        on.text(M, y + 10, CW, 16, [par(f"{plural(more, 'more score')} would change.", 11, colour=GREY)])
+    notes = [f"{plural(more, 'more score')} would change."] if more > 0 else []
+    if alone:  # the figure in the title is explained on the same slide
+        notes.append(words.INDEX_NOTE)
+    if notes and y < BOTTOM - 16:
+        on.text(M, y + 10, CW, 16, [par(" ".join(notes), 11, colour=GREY)])
