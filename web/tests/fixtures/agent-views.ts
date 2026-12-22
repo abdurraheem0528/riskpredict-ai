@@ -1,6 +1,7 @@
 // Test-only fixtures for the Agent's screens (Tasks, Documents, Memory, Channels): an in-memory
 // copy of what docs/contracts/openapi.yaml promises for /v1/agent, for the invented company.
 // Every name and figure is made up. `agentViews()` gives fresh state each time.
+import { OPENING } from './agent-chat';
 import { delay, http, HttpResponse } from 'msw';
 import type { components } from '../../src/api/schema';
 import * as F from './data';
@@ -186,7 +187,7 @@ export function agentViews(opts: Options = {}) {
       return HttpResponse.json({ items: F.entities.filter((e) => !kind || e.kind === kind), next_cursor: null });
     }),
 
-    http.get(u('/v1/agent/home'), () => HttpResponse.json({ last_seen_at: iso(D), changes: null, results: [], unread: tasks.reduce((n, t) => n + t.unread, 0), approvals: 1 } satisfies S['AgentHome'])),
+    http.get(u('/v1/agent/home'), () => HttpResponse.json({ last_seen_at: iso(D), changes: null, results: [], unread: tasks.reduce((n, t) => n + t.unread, 0), approvals: 1, opening: OPENING} satisfies S['AgentHome'])),
 
     http.get(u('/v1/agent/documents'), () => HttpResponse.json({ items: [...documents].sort((a, b) => b.updated_at.localeCompare(a.updated_at)) })),
     http.post(u('/v1/agent/documents'), async ({ request }) => {

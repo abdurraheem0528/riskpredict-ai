@@ -1,13 +1,13 @@
 /* The Agent's cards (agent-cards.tsx), on the Group layer of DESIGN.md. They are shown at three widths (the Agent's
    column, a channel post, the 424px panel beside the map), so they answer to their own width, not the window's. */
 .gc {
-  position:relative; container-type:inline-size; min-width:0; border-radius:14px; background:#1C1D20; color:#fff;
+  position:relative; container-type:inline-size; min-width:0; border-radius:16px; background:var(--k2,#1C1D20); box-shadow:inset 0 0 0 1px var(--k-line,transparent); color:#fff;
   font:400 14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;
 }
 .gc * { box-sizing:border-box }
 .gc a { color:inherit; text-decoration:none }
 .gc-head { display:flex; align-items:center; gap:12px; padding:14px 16px }
-.gc-tile { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; background:#2A2B2F; color:rgba(235,235,245,.85) }
+.gc-tile { display:grid; place-items:center; flex:none; width:36px; height:36px; border-radius:9px; background:var(--k3,#2A2B2F); color:rgba(235,235,245,.85) }
 .gc-tx { flex:1; min-width:0; display:flex; flex-direction:column }
 .gc-t { margin:0; font-size:15px; font-weight:600; line-height:1.3; overflow-wrap:anywhere; text-wrap:pretty }
 .gc-s { margin:2px 0 0; font-size:13px; line-height:1.4; color:rgba(235,235,245,.7); overflow-wrap:anywhere; text-wrap:pretty }
@@ -17,10 +17,10 @@
 .gc-acts { gap:8px; flex-wrap:wrap }
 
 .gc-btn {
-  display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 14px; border:0; border-radius:16px; background:#2A2B2F; color:#fff;
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 14px; border:0; border-radius:16px; background:var(--k3,#2A2B2F); color:#fff;
   font:600 13px/1 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif; white-space:nowrap; cursor:pointer; text-decoration:none;
 }
-.gc-btn:hover { background:#3A3B40 }
+.gc-btn:hover { background:var(--k4,#3A3B40) }
 .gc-btn:active { background:#46474d }
 .gc-btn:disabled { opacity:.6; cursor:default }
 .gc-btn.gc-pri { background:#fff; color:#000 }

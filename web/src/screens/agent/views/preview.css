@@ -1,6 +1,6 @@
 /* A document's pages (Preview.tsx): white paper on the sidebar's grey */
 .pv { position:relative; min-width:0; min-height:0; height:100%; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr) }
-.pv-area { overflow:auto; overscroll-behavior:contain; background:var(--g1); display:flex; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+.pv-area { overflow:auto; overscroll-behavior:contain; background:var(--g1); display:flex; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .pv-area:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
 .pv-pages { margin:0 auto; display:flex; flex-direction:column; align-items:center; width:max-content; min-width:100% }
 .pv-pages::after { content:""; height:44px; flex:none }

@@ -6,9 +6,9 @@ import { KIND_NAME } from '../../assistant/agent-cards';
 import { FILE_TYPES } from './api';
 import { filled, MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
 import { AgentIcon } from './icons';
-import { MenuButton, Popover, useGrow, usePhone } from './views/kit';
+import { MenuButton, Popover, useGrow } from './views/kit';
 import { ABOUT, aKind, KINDS } from './views/words';
-import { canDictate, stopSpeaking, useDictation } from './voice';
+import { canDictate, canSpeak, stopSpeaking, useDictation, useSpokenChat } from './voice';
 
 const SCHEDULE = ['Every ', 'Monday at 9:00 am', ', make me an executive brief'] as const;
 const FILE_KIND = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', txt: 'Text' } as const;
@@ -27,7 +27,7 @@ function FileChip({ f, onRemove }: { f: Attachment; onRemove: () => void }) {
 
 export type ComposerHandle = { focus: () => void; write: (before: string, chosen?: string, after?: string) => void; attach: (files: File[]) => void };
 
-export function Composer({ ref, talk, chat, blocked, prepare }: {
+export function Composer({ ref, talk, chat, blocked, prepare, answer }: {
   ref: Ref<ComposerHandle>;
   talk: Conversations;
   /** The conversation this belongs to (a chat's id, or a new one's key). */
@@ -35,6 +35,8 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
   blocked: boolean;
   /** Sends the question flying; resolves when it has landed. */
   prepare: (from: HTMLElement) => Promise<void> | undefined;
+  /** The last thing the Agent said: a spoken conversation reads it aloud. */
+  answer: { id: string; text: string } | null;
 }) {
   const c = useComposer(talk, chat);
   const run = useRun(talk, chat);
@@ -66,9 +68,8 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
     talk.edit(chat, { text: [base.current, words].filter(Boolean).join(' ').slice(0, MAX_TEXT) });
   }, [talk, chat]);
   const voice = useDictation(heard);
-  // A phone's box is narrow: a shorter line keeps it to one row.
-  const phone = usePhone();
-  const ask = phone ? 'Ask anything' : 'Ask, or say what you need done';
+  const spoken = useSpokenChat({ send: useCallback((text: string) => talk.say(chat, text), [talk, chat]), busy, answer });
+  const canTalk = canDictate() && canSpeak();
 
   const over = c.text.trim().length - MAX_TEXT;
   const ready = !!c.text.trim() && over <= 0 && !blocked && !busy;
@@ -117,7 +118,13 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
             {c.files.map((f) => <FileChip key={f.key} f={f} onRemove={() => talk.detach(chat, f.key)} />)}
           </ul>
         )}
-        <div className="ag-line">
+        {spoken.mode !== 'off' ? (
+          <div className="ag-line ag-spoken">
+            <span className={`ag-wave ag-is-${spoken.mode}`} aria-hidden="true"><i /><i /><i /><i /><i /></span>
+            <p role="status">{spoken.mode === 'listening' ? spoken.heard || 'Listening' : spoken.mode === 'thinking' ? 'Working on it' : 'Speaking'}</p>
+            <button type="button" className="ag-send on" aria-label="End the spoken conversation" title="End" onClick={spoken.end}><AgentIcon name="close" size={17} stroke={2.2} /></button>
+          </div>
+        ) : <div className="ag-line">
           <div ref={plus} className="ag-plus">
             <MenuButton label="Add" className="hib" align="start" wide disabled={blocked} items={[
               { label: 'Attach files', note: 'PDF, Word, Excel, PowerPoint, CSV or text', icon: 'attach', off: filled(c.files) >= MAX_FILES, run: () => picker.current?.click() },
@@ -126,7 +133,7 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
               { label: 'Schedule a brief', note: 'A new version when you want it', icon: 'calendar', run: () => write(...SCHEDULE) },
             ]}><AgentIcon name="plus" size={20} /><span className="vh">Add</span></MenuButton>
           </div>
-          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : ask}
+          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : 'Message RiskPredict'}
             readOnly={blocked} enterKeyHint="send" autoComplete="off" onKeyDown={onKey} onPaste={onPaste}
             onChange={(e) => { base.current = e.target.value; talk.edit(chat, { text: e.target.value }); voice.clear(); }} />
           {canDictate() && !blocked && (
@@ -142,10 +149,12 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
           )}
           {/* Two keys, so React does not turn the pressed Stop button into Send while the click is still going on. */}
           {busy ? <button key="stop" type="button" className="ag-send on" aria-label="Stop" title="Stop" onClick={() => talk.stop(chat)}><i className="ag-square" /></button>
-            : <button key="send" type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
-        </div>
+            : canTalk && !blocked && !c.text.trim() && !c.files.length && !voice.listening ? (
+              <button key="talk" type="button" className="ag-send on" aria-label="Talk with RiskPredict" title="Talk" onClick={spoken.start}><AgentIcon name="wave" size={19} stroke={2} /></button>
+            ) : <button key="send" type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
+        </div>}
       </div>
-      <p className="ag-under" role="status">{line ?? (voice.listening ? 'Listening. Press Esc when you are done.' : '')}</p>
+      <p className="ag-under" role="status">{line ?? spoken.line ?? (voice.listening ? 'Listening. Press Esc when you are done.' : '')}</p>
       <input ref={picker} type="file" multiple hidden accept={FILE_TYPES.map((t) => `.${t}`).join(',')} tabIndex={-1}
         onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = ''; input.current?.focus(); }} />
       {kinds && (

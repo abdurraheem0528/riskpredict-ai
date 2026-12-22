@@ -1,5 +1,5 @@
-// The conversation (docs/agent.md): the person's messages on the right, answers as plain text with their cards, what
-// the assistant is doing while it works, and the box to write in. A new chat opens on Welcome.tsx. The questions
+// The conversation (docs/agent.md): the person's messages on the right, the Agent's short messages and cards on the
+// left, what it is doing while it works, and the box to write in. A new chat begins with Welcome.tsx. The questions
 // themselves are kept in conversations.ts, so leaving this screen stops nothing.
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type DragEvent } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
@@ -7,6 +7,7 @@ import { ApiError, errorText } from '../../api/errors';
 import type { ChatDetail } from '../../assistant/api';
 import { useSession } from '../../app/Session';
 import { navigate } from '../../lib/router';
+import { useAgentHome } from './api';
 import { Working } from './ChatMotion';
 import { Composer, type ComposerHandle } from './Composer';
 import { useFollowUps, useRun, type Conversations, type Run } from './conversations';
@@ -14,12 +15,13 @@ import { AgentIcon } from './icons';
 import { Answer, Question } from './Message';
 import { useChatMotion } from './useChatMotion';
 import { Btn } from './views/kit';
-import { dayName } from './views/words';
+import { stamp } from './views/words';
 import { stopSpeaking } from './voice';
 import { Welcome } from './Welcome';
 import './chat.css';
 
 const EARLIER = 3;
+const PAUSE_MS = 15 * 60_000; // after this long, the next message says when it is
 
 /** The steps so far, the present one last and alive. They are the assistant's real tool calls. */
 function Progress({ run }: { run: Run }) {
@@ -76,6 +78,10 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
   const lost = !!id && !thread.data && thread.isError;
   const blank = !id && !run;
 
+  // The Agent speaks first in a new chat, and the chat then begins with what it said.
+  const opening = useAgentHome(workspace.id).data?.opening;
+  useEffect(() => { talk.opening = opening?.messages.length ? { text: opening.messages.join('\n---\n'), links: opening.links } : null; }, [talk, opening]);
+
   useEffect(() => talk.show(chat), [talk, chat]);
   useEffect(() => () => stopSpeaking(), []);
   // A conversation opens at its end, once. One that began here is already in place.
@@ -111,13 +117,22 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
     },
   };
 
-  let day = '';
+  const [came] = useState(() => new Date());
+  let before = 0;
+  const late = (at: string | number | Date) => {
+    const t = new Date(at).getTime();
+    const gap = t - before;
+    before = t;
+    return gap >= PAUSE_MS;
+  };
+  const newest = messages.at(-1);
   const lastAsked = messages.findLastIndex((m) => m.role === 'user');
   return (
     <div className="ag-chatpage" {...drop}>
       <div className="ag-scroll" data-scroll ref={scroll} onScroll={motion.onScroll}>
-        {blank ? <Welcome onSay={say} /> : (
-          <div className="ag-thread" role="log" aria-label="Conversation" aria-live="polite" aria-busy={going}>
+        {(
+          <div className={`ag-thread${id ? '' : ' ag-fresh'}`} role="log" aria-label="Conversation" aria-live="polite" aria-busy={going}>
+            {!id && (!run || run.opening) && <><p className="ag-day">{stamp(came)}</p><Welcome began={run?.opening} onSay={say} /></>}
             {loading && <div className="ag-loading" role="status" aria-label="Opening the chat"><i /><i /><i /><i /></div>}
             {lost && (
               <div className="ag-lost">
@@ -127,12 +142,9 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
               </div>
             )}
             {messages.map((m, i) => {
-              const name = dayName(m.created_at);
-              const first = name !== day;
-              day = name;
               return (
                 <Fragment key={m.id}>
-                  {first && (i > 0 || name !== 'Today') && <p className="ag-day">{name}</p>}
+                  {late(m.created_at) && <p className="ag-day">{stamp(m.created_at)}</p>}
                   {m.role === 'user' ? <Question text={m.text} files={m.files} asked={i === lastAsked && !run} />
                     : <Answer m={m} ws={workspace.id} chat={chat} arriving={talk.arrived === m.id} onArrive={motion.arrive} />}
                 </Fragment>
@@ -140,6 +152,7 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
             })}
             {run && (
               <>
+                {id && late(run.at) && <p className="ag-day">{stamp(new Date(run.at))}</p>}
                 <Question ref={motion.outgoing} text={run.text} files={run.files.map((f) => ({ id: f.key, name: f.name }))} asked />
                 {going ? <Progress run={run} /> : <Unanswered run={run} retry={() => talk.retry(chat)} />}
               </>
@@ -154,7 +167,8 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
       </div>
       <div className="ag-foot">
         {motion.away && !blank && <button type="button" className="ag-end" aria-label="To the latest message" title="To the latest message" onClick={() => toEnd()}><AgentIcon name="arrowdown" size={18} stroke={2} /></button>}
-        <Composer ref={box} talk={talk} chat={chat} blocked={loading || lost} prepare={motion.prepare} />
+        <Composer ref={box} talk={talk} chat={chat} blocked={loading || lost} prepare={motion.prepare}
+          answer={newest?.role === 'assistant' ? newest : null} />
       </div>
       {over && <div className="ag-drop" aria-hidden="true"><span><AgentIcon name="attach" size={22} />Drop files to attach them</span></div>}
     </div>

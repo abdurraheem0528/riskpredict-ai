@@ -80,11 +80,18 @@ export const channels: S['AgentChannel'][] = [
   { id: id(502), name: 'logistics', visibility: 'workspace', manage: false, people: 3, unread: 0, last_post_at: F.iso(2 * D), created_at: F.iso(18 * D) },
   { id: id(503), name: 'leadership', visibility: 'private', manage: true, people: 2, unread: 0, last_post_at: F.iso(6 * D), created_at: F.iso(12 * D) },
 ];
+/** What the Agent says when it is opened (api/agent/opening.py writes the real one). */
+export const OPENING: S['AgentHome']['opening'] = {
+  messages: ['Good morning, Sana. While you were away, 2 new risks came up and 2 got worse. The one to look at is shipping through the Taiwan Strait: it went from 27 to 37 (Low).',
+    'Want me to walk you through it?'],
+  replies: ['Walk me through what changed and what needs me', 'Make a board deck'],
+  links: [{ text: 'shipping through the Taiwan Strait', to: '/risks/6371ba28-fdd5-5345-b9ef-cd233adb9bf6', kind: 'risk', level: 'low' }],
+};
 export const home: S['AgentHome'] = {
-  last_seen_at: F.iso(4 * D), changes, unread: 2, approvals: 1,
+  last_seen_at: F.iso(4 * D), changes, unread: 2, approvals: 1, opening: OPENING,
   results: [result({}), result({ id: id(302), task_id: formosa.id, task_title: formosa.title, headline: 'Formosa Microcircuits reached 62, over your limit of 60', detail: 'Shipping through the Taiwan Strait went up.', document_id: null, document_version: null, risk_id: F.risks[0].id, created_at: F.iso(26 * H) })],
 };
-export const quietHome: S['AgentHome'] = { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0 };
+export const quietHome: S['AgentHome'] = { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING };
 
 // --- chats ---------------------------------------------------------------------------------------
 const noFocus: S['AssistantFocus'] = { countries: [], ports: [], chokepoints: [], entity_ids: [], risk_ids: [] };

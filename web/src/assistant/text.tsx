@@ -43,6 +43,10 @@ export function textBlocks(s: string): Block[] {
     para = [];
   };
   for (const line of plainText(s).split('\n')) {
+    if (/^\s*-{3,}\s*$/.test(line)) { // the end of one message, in the Agent (say.tsx)
+      flush();
+      continue;
+    }
     const m = /^\s*- +(.*)$/.exec(line);
     if (m) {
       flush();

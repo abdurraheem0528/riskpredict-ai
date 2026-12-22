@@ -109,12 +109,13 @@ def _waiting(conn, user_id: UUID, results: list[dict], unread: int) -> tuple[lis
     lines: list[str] = []
     named: list[links.Named] = []
     asked = conn.execute(
-        "SELECT p.author_name AS who, p.document->>'title' AS title, count(*) OVER () AS n FROM biz.agent_approvals a"
+        "SELECT p.author_name AS who, p.document->>'title' AS title, p.channel_id, count(*) OVER () AS n FROM biz.agent_approvals a"
         " JOIN biz.agent_posts p ON p.workspace_id = a.workspace_id AND p.id = a.post_id"
         " WHERE a.approver_id = %s AND a.decision IS NULL ORDER BY p.created_at DESC LIMIT 1", (user_id,)).fetchone()  # fmt: skip
     if asked:
         rest = f", and {asked['n'] - 1} more wait for you" if asked["n"] > 1 else ""
         lines.append(f"**{asked['title']}:** {asked['who']} is waiting for your approval{rest}.")
+        named.append((asked["title"], {"to": f"/agent?channel={asked['channel_id']}", "kind": "channel"}))
     for r in results[:SHOWN]:
         lines.append(f"**{r['task_title']}:** {r['headline']}")
         named.append((r["task_title"], links.document(r["document_id"]) if r["document_id"] else links.task(r["task_id"])))

@@ -17,7 +17,7 @@
 .hxp .ch-people { display:inline-flex; align-items:center; gap:8px; height:24px; margin-left:-4px; padding:0 8px 0 4px; border:0; border-radius:12px; background:none; color:var(--t2); font-size:13px; cursor:pointer }
 .hxp .ch-people:hover, .hxp .ch-people[aria-expanded=true] { background:rgba(235,235,245,.08); color:#fff }
 .ch-faces { display:flex }
-.ch-faces .ak-face { width:20px; height:20px; font-size:8px; box-shadow:0 0 0 2px #111214 }
+.ch-faces .ak-face { width:20px; height:20px; font-size:8px; box-shadow:0 0 0 2px var(--k0) }
 .ch-faces .ak-face+.ak-face { margin-left:-2px }
 .hxp .ch-pins { display:inline-flex; align-items:center; gap:5px; height:32px; padding:0 10px; border:0; border-radius:8px; background:none; color:var(--t2); font-size:13px; font-variant-numeric:tabular-nums; cursor:pointer }
 .hxp .ch-pins:hover, .hxp .ch-pins[aria-expanded=true] { background:rgba(235,235,245,.10); color:#fff }
@@ -28,7 +28,7 @@
 .ch-pinlist .mi-tx b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:400; overflow-wrap:anywhere }
 
 .ch-body { position:relative; min-height:0; min-width:0 }
-.ch-scroll { height:100%; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+.ch-scroll { height:100%; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .ch-scroll:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
 .ch-list { display:flex; flex-direction:column; justify-content:flex-end; min-height:100%; width:100%; max-width:920px; margin:0 auto; padding:8px 16px 12px }
 .ch-list>* { flex:none }
@@ -117,7 +117,7 @@
 .cc-box { display:flex; align-items:flex-end; gap:4px; padding:6px; border-radius:24px; background:var(--g3); cursor:text }
 .cc-box:has(textarea:focus-visible) { box-shadow:0 0 0 2px rgba(235,235,245,.5) }
 .cc-box .ak-ib { width:36px; height:36px; border-radius:50% }
-.cc-box textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:inherit; font-size:15px; line-height:22px; scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
+.cc-box textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:inherit; font-size:15px; line-height:22px; scrollbar-width:thin; scrollbar-color:var(--k5) transparent }
 .agv .cc-box textarea:focus-visible { outline:none }
 .cc-box textarea::placeholder { color:rgba(235,235,245,.6) }
 .cc-send { flex:none; width:36px; height:36px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:var(--g4); color:var(--t3); cursor:default; transition:background-color .15s ease-out,color .15s ease-out }

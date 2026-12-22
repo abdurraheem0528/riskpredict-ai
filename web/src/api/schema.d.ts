@@ -2850,7 +2850,10 @@ export interface components {
             id: string;
             /** @enum {string} */
             role: "user" | "assistant";
+            /** @description Plain words, with three marks on assistant messages: a short **label** in bold, lists (`- ` or `1. ` lines), and a line of `---` between two messages of one reply */
             text: string;
+            /** @description Names in the text that open something. Each `text` appears in the message exactly as written here */
+            links?: components["schemas"]["AssistantLink"][];
             cards?: components["schemas"]["AssistantCard"][];
             focus?: components["schemas"]["AssistantFocus"] | null;
             /**
@@ -2867,6 +2870,18 @@ export interface components {
             }[];
             /** Format: date-time */
             created_at: string;
+        };
+        AssistantLink: {
+            text: string;
+            /** @description A path in the app, or for `web` an https address */
+            to: string;
+            /** @enum {string} */
+            kind: "risk" | "document" | "task" | "scenario" | "supplier" | "channel" | "page" | "web";
+            /**
+             * @description For a risk
+             * @enum {string}
+             */
+            level?: "low" | "medium" | "high" | "critical";
         };
         AssistantTurn: {
             /** Format: uuid */
@@ -2990,6 +3005,8 @@ export interface components {
              * @example Asia/Karachi
              */
             timezone?: string;
+            /** @description With no `chat_id`: the new chat begins with what the Agent last said on opening (`AgentHome.opening`), and this message answers it */
+            opening?: boolean;
         };
         AssistantStreamLine: {
             /** @enum {string} */
@@ -3317,6 +3334,14 @@ export interface components {
             unread: number;
             /** @description Shared documents waiting for this person's approval */
             approvals: number;
+            /** @description What the Agent says when it is opened, from what is really in the workspace (no model writes it) */
+            opening: {
+                /** @description One to three short messages, marked up as AssistantMessage.text */
+                messages: string[];
+                /** @description Answers to offer; each works as a message of its own */
+                replies: string[];
+                links: components["schemas"]["AssistantLink"][];
+            };
         };
         AgentPerson: {
             /** Format: uuid */

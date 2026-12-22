@@ -1,11 +1,11 @@
-// One message in the conversation. The person's is a bubble on the right with what they attached; the answer is plain
-// text on the left with its cards the full width of the column, and Copy and Read aloud when it is pointed at.
+// One message in the conversation. The person's is a bubble on the right with what they attached; the answer is one to
+// three short bubbles on the left, its cards below them, and Copy and Read aloud when it is pointed at.
 import { memo, useLayoutEffect, useRef, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../app/Toast';
 import { CardView } from '../../assistant/cards';
 import type { ChatDetail, Message as Msg } from '../../assistant/api';
-import { plainText, ReplyText } from '../../assistant/text';
+import { Said, wordsOf } from '../../assistant/say';
 import { threadKey } from './chats';
 import { AgentIcon } from './icons';
 import { canSpeak, speak, stopSpeaking, useSpeaking } from './voice';
@@ -49,20 +49,20 @@ export const Answer = memo(function Answer({ m, ws, chat, arriving, onArrive }: 
   const keep = (next: Msg) => qc.setQueryData<ChatDetail>(threadKey(ws, chat), (d) => d && { ...d, messages: d.messages.map((x) => (x.id === next.id ? next : x)) });
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(plainText(m.text));
+      await navigator.clipboard.writeText(wordsOf(m.text));
       toast({ text: 'Copied' });
     } catch {
       toast({ text: 'Select the text to copy it' });
     }
   };
   return (
-    <article className="ag-answer" aria-label="RiskPredict" ref={box}
+    <article className="ag-answer says" aria-label="RiskPredict" ref={box}
       onAnimationEnd={(e) => {
         if (e.animationName !== 'ag-rise' || !(e.target instanceof HTMLElement)) return;
         e.target.classList.remove('ag-enter');
         e.target.style.removeProperty('--ag-delay');
       }}>
-      {m.text && <ReplyText text={m.text} />}
+      {m.text && <Said text={m.text} links={m.links} />}
       {(m.cards ?? []).map((c, i) => <CardView key={i} card={c} message={m.id} index={i} onMessage={keep} />)}
       {m.text && (
         <div className="ag-tools">

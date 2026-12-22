@@ -154,7 +154,7 @@ describe('the conversation and its box', () => {
   it('keeps one line in the box on a phone', async () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));
     await boot();
-    expect(box()).toHaveAttribute('placeholder', 'Ask anything');
+    expect(box()).toHaveAttribute('placeholder', 'Message RiskPredict');
   });
 
   it('says when there are more than five files, and a refused one takes no place', async () => {
@@ -177,12 +177,15 @@ describe('the conversation and its box', () => {
     expect(asked.some((u) => u.searchParams.get('q') === '')).toBe(false);
   });
 
-  it('calls risks what the app calls them, two in one country apart', async () => {
+  it('speaks first, with what changed and answers to choose from', async () => {
     await boot();
-    const top = await screen.findByRole('region', { name: 'Top risks' });
-    for (const name of within(top).getAllByRole('link').filter((a) => a.classList.contains('arow'))) {
-      expect(name.querySelector('.ap')!.textContent).toMatch(/ (through|in|at|near) |swings|sanctions list|A flaw/);
-    }
+    const log = screen.getByRole('log', { name: 'Conversation' });
+    expect(await within(log).findByText(/While you were away, 2 new risks came up/)).toBeInTheDocument();
+    expect(within(log).getByRole('link', { name: 'shipping through the Taiwan Strait' })).toHaveAttribute('href', expect.stringContaining('/risks/'));
+    expect(within(log).getByText('Want me to walk you through it?')).toBeInTheDocument();
+    expect(within(within(log).getByRole('list', { name: 'Answer with one of these' })).getAllByRole('button')).toHaveLength(2);
+    // the names in its card are the app's own
+    for (const row of [...log.querySelectorAll('.gc-row b')]) expect(row.textContent).toMatch(/ (through|in|at|near) |more change|swings|sanctions list|A flaw/);
   });
 
   it('says "View only" to a viewer, never "read only"', async () => {

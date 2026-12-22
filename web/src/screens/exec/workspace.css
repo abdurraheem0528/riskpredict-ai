@@ -1,11 +1,11 @@
 /* Executive workspace. The map and other portals keep their existing tokens. */
 .ed {
   /* DESIGN.md tokens: grey structure, white primary, colour only for severity */
-  --paper:#111214; --rail:#1C1D20; --line:rgba(84,84,88,.55); --tx2:rgba(235,235,245,.7); --ink:#fff;
-  --solid:#1C1D20; --glow:#fff; --rule:var(--line); --sep:var(--line);
+  --paper:var(--k0,#111214); --rail:var(--k2,#1C1D20); --line:rgba(84,84,88,.55); --tx2:rgba(235,235,245,.7); --ink:#fff;
+  --solid:var(--k2,#1C1D20); --glow:#fff; --rule:var(--line); --sep:var(--line);
   --pri:#fff; --on-pri:#000; --pri-press:#d1d1d6; --accent:#fff;
-  --bar:var(--paper); --hover:rgba(235,235,245,.07); --fill:#2A2B2F; --fill-3:#3A3B40;
-  --off:rgba(235,235,245,.54); --seg-on:#5B5C62; --track:rgba(235,235,245,.2); --focus:rgba(235,235,245,.6);
+  --bar:var(--paper); --hover:rgba(235,235,245,.07); --fill:var(--k3,#2A2B2F); --fill-3:var(--k4,#3A3B40);
+  --off:rgba(235,235,245,.54); --seg-on:var(--k5,#5B5C62); --track:rgba(235,235,245,.2); --focus:rgba(235,235,245,.6);
   --margin:28px; --width:260px;
   color-scheme:dark; color:var(--ink); background:var(--paper);
   position:absolute; inset:0; z-index:5;
@@ -293,7 +293,7 @@
 .hx .ed-hero p { max-width:44ch }
 .hx .ed-steps { list-style:none; counter-reset:st; margin:16px 0 0; padding:0; display:grid; gap:10px; max-width:44ch }
 .hx .ed-steps li { counter-increment:st; display:grid; grid-template-columns:24px 1fr; column-gap:10px; font-size:14px; line-height:1.35; font-weight:400; color:#dedee2 }
-.hx .ed-steps li::before { content:counter(st); grid-row:1/3; width:22px; height:22px; border-radius:50%; background:#2a2b2f; color:#fff; font-size:12px; font-weight:600; display:grid; place-items:center }
+.hx .ed-steps li::before { content:counter(st); grid-row:1/3; width:22px; height:22px; border-radius:50%; background:var(--k3,#2a2b2f); color:#fff; font-size:12px; font-weight:600; display:grid; place-items:center }
 .hx .ed-steps b { color:#fff; font-weight:600 }
 .hx .ed-steps span { color:rgba(235,235,245,.7) }
 .hx .ed-hero .ed-action { white-space:nowrap; min-height:44px; box-sizing:border-box }

@@ -2,7 +2,7 @@
 // Nothing goes to our servers. In most browsers the maker's own service turns the speech into text, so the person
 // is told once. Where the browser cannot do one of them, its button is not shown.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { plainText } from '../../assistant/text';
+import { wordsOf } from '../../assistant/say';
 
 // --- dictation ---------------------------------------------------------------------------------------
 type Heard = { isFinal: boolean; 0: { transcript: string } };
@@ -89,7 +89,7 @@ export const canSpeak = () => typeof window !== 'undefined' && 'speechSynthesis'
 /** Sentences, joined or cut to a size every browser speaks to the end (Chrome stops a long one after some seconds). */
 export function spoken(text: string): string[] {
   const out: string[] = [];
-  const sentences = plainText(text).replace(/^\s*- +/gm, '').replace(/([.!?])\s+/g, '$1\n').split('\n');
+  const sentences = wordsOf(text).replace(/^\s*(?:- +|\d{1,2}[.)] +)/gm, '').replace(/([.!?])\s+/g, '$1\n').split('\n');
   for (const s of sentences.flatMap((x) => x.trim().match(/.{1,200}(?:\s|$)/g) ?? []).map((x) => x.trim())) {
     if (out.length && out[out.length - 1].length + s.length < 160) out[out.length - 1] += ` ${s}`;
     else out.push(s);
@@ -129,3 +129,75 @@ export function speak(id: string, text: string) {
 }
 /** The message being read aloud, if any. */
 export const useSpeaking = () => useSyncExternalStore(watch, () => speaking, () => null);
+
+// --- a spoken conversation --------------------------------------------------------------------------------
+export type Talking = 'off' | 'listening' | 'thinking' | 'speaking';
+const QUIET_MS = 1400; // this long without a word, and what was said is sent
+const SILENCES = 3; // this many times nothing at all, and it ends by itself
+
+/** It listens, sends what was said after a short pause, reads the answer aloud, and listens again. */
+export function useSpokenChat({ send, busy, answer }: { send: (text: string) => void; busy: boolean; answer: { id: string; text: string } | null }) {
+  const [mode, setMode] = useState<Talking>('off');
+  const [heard, setHeard] = useState('');
+  const words = useRef('');
+  const quiet = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const silences = useRef(0);
+  const before = useRef<string | null>(null);
+  const asked = useRef(false);
+  const reading = useSpeaking();
+  const voice = useDictation(useCallback((text: string) => {
+    words.current = text;
+    setHeard(text);
+    clearTimeout(quiet.current);
+    if (text) quiet.current = setTimeout(() => stopListening.current(), QUIET_MS);
+  }, []));
+  const stopListening = useRef(voice.stop);
+  useEffect(() => { stopListening.current = voice.stop; }, [voice.stop]);
+  const { start, listening } = voice;
+  const listen = useCallback(() => {
+    words.current = '';
+    setHeard('');
+    setMode('listening');
+    start();
+  }, [start]);
+  const end = useCallback(() => {
+    clearTimeout(quiet.current);
+    words.current = '';
+    setMode('off');
+    stopListening.current();
+    stopSpeaking();
+  }, []);
+  // The browser stopped listening: after a pause, or because nothing was said.
+  const was = useRef(false);
+  useEffect(() => {
+    const over = was.current && !listening;
+    was.current = listening;
+    if (!over || mode !== 'listening') return;
+    if (words.current) {
+      silences.current = 0;
+      before.current = answer?.id ?? null;
+      asked.current = false;
+      setMode('thinking');
+      send(words.current);
+    } else if (voice.line || ++silences.current >= SILENCES) end();
+    else listen();
+  }, [listening, mode, answer, send, listen, end, voice.line]);
+  // The answer is there, or it is not coming.
+  useEffect(() => {
+    if (mode !== 'thinking') return;
+    if (busy) asked.current = true;
+    else if (answer && answer.id !== before.current) {
+      setMode('speaking');
+      speak(answer.id, answer.text);
+    } else if (asked.current) end();
+  }, [mode, busy, answer, end]);
+  // It has finished speaking.
+  const spoke = useRef(false);
+  useEffect(() => {
+    const over = spoke.current && reading === null;
+    spoke.current = reading !== null;
+    if (over && mode === 'speaking') listen();
+  }, [reading, mode, listen]);
+  useEffect(() => () => clearTimeout(quiet.current), []);
+  return { mode, heard, line: voice.line, start: useCallback(() => { silences.current = 0; stopSpeaking(); listen(); }, [listen]), end };
+}

@@ -1,11 +1,11 @@
 // The Agent's journeys in a real browser, on the invented company (tests/fixtures/agent-chat.ts): a new chat, an answer
 // and its card, a change confirmed, a file attached, the chats searched, and a question stopped.
-import { agentHandlers, type AgentOptions } from '../fixtures/agent-chat';
+import { agentHandlers, OPENING, type AgentOptions } from '../fixtures/agent-chat';
 import { test, expect, shot } from './fixtures';
 
 test.use({ colorScheme: 'dark' });
 
-const quiet: AgentOptions = { home: { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0 } };
+const quiet: AgentOptions = { home: { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING } };
 
 // The mocked stream arrives in one piece here, so the steps one by one are checked in tests/unit/agent-chat.test.tsx.
 test('a new chat shows it is working, answers with a card, and a change waits for Confirm', async ({ page, network }, info) => {

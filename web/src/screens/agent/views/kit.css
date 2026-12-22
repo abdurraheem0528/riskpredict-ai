@@ -1,8 +1,8 @@
 /* The Agent's screens: the parts kit.tsx draws, on top of the approved classes in
-   screens/exec/hig.css. Tokens are DESIGN.md's: ground #111214, sidebar #17181B, group #1C1D20,
-   control #2A2B2F, raised #3A3B40, selected #5B5C62. Colour is only ever a severity. */
+   screens/exec/hig.css. Tokens are DESIGN.md's: ground var(--k0), sidebar var(--k1), group var(--k2),
+   control var(--k3), raised var(--k4), selected var(--k5). Colour is only ever a severity. */
 .agv, .ak-layer {
-  --g1:#17181B; --g2:#1C1D20; --g3:#2A2B2F; --g4:#3A3B40; --g5:#5B5C62;
+  --g1:var(--k1); --g2:var(--k2); --g3:var(--k3); --g4:var(--k4); --g5:var(--k5);
   --t2:rgba(235,235,245,.70); --t3:rgba(235,235,245,.54); --hl:rgba(84,84,88,.55); --ring:rgba(235,235,245,.6);
   --ease:cubic-bezier(.2,.8,.2,1);
   color:#fff; color-scheme:dark; -webkit-font-smoothing:antialiased; letter-spacing:normal;
@@ -18,11 +18,11 @@
 .agv.split { grid-template-columns:minmax(0,1fr) 440px }
 .agv.split.docs { grid-template-columns:384px minmax(0,1fr) }
 .ak-col { min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; padding:20px 28px 32px; display:flex; flex-direction:column; gap:24px;
-  scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+  scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .ak-col>* { flex:none }
 .ak-side { min-width:0; min-height:0; padding:20px 28px 28px 0; display:flex }
 .ak-panel { flex:1; min-width:0; min-height:0; overflow:auto; overscroll-behavior:contain; background:var(--g2); border-radius:14px; padding:20px;
-  display:flex; flex-direction:column; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+  display:flex; flex-direction:column; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .ak-panel>* { flex:none }
 .ak-panel:focus, .ak-col:focus, .ak-sheet:focus { outline:none }
 
@@ -50,7 +50,7 @@
 .hxp .ak-btn svg { margin-left:-3px }
 .hxp .ak-btn.dng { background:#FF4245; color:#000 }
 .hxp .ak-btn.dng:hover { background:#ff6163 }
-.hxp .ak-btn:disabled:hover { background:#2A2B2F }
+.hxp .ak-btn:disabled:hover { background:var(--k3) }
 .hxp .ak-btn.pri:disabled:hover { background:#fff }
 .hxp .ak-btn[aria-busy=true] { opacity:.8 }
 .hxp .ak-btn.txt { background:none; color:var(--t2); padding:0 10px }
@@ -64,7 +64,7 @@
 .ak-switch { position:relative; width:51px; height:31px; padding:0; border:0; border-radius:16px; background:var(--g4); cursor:pointer; flex:none; transition:background-color .16s ease-out }
 .ak-switch i { position:absolute; top:3px; left:3px; width:25px; height:25px; border-radius:50%; background:#fff; transition:transform .16s ease-out,background-color .16s ease-out }
 .ak-switch[aria-checked=true] { background:#fff }
-.ak-switch[aria-checked=true] i { transform:translateX(20px); background:#111214 }
+.ak-switch[aria-checked=true] i { transform:translateX(20px); background:var(--k0) }
 .ak-switch:disabled { opacity:.5; cursor:default }
 .hxp .ak-seg { align-self:flex-start }
 .hxp .ak-seg button { min-width:88px }
@@ -74,7 +74,7 @@
 /* --- menus and pop-up choices ----------------------------------------------------------------------- */
 .ak-away { position:fixed; inset:0; z-index:90 }
 .ak-pop { position:fixed; z-index:90; min-width:max(180px,var(--w,180px)); max-width:calc(100vw - 16px); overflow:auto; overscroll-behavior:contain; background:var(--g3); border-radius:12px;
-  box-shadow:0 0 0 1px var(--hl),0 12px 32px rgba(0,0,0,.45); animation:ak-in .14s var(--ease); scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
+  box-shadow:0 0 0 1px var(--hl),0 12px 32px rgba(0,0,0,.45); animation:ak-in .14s var(--ease); scrollbar-width:thin; scrollbar-color:var(--k5) transparent }
 .ak-pop:has(.wide) { width:var(--w) }
 .ak-menu { padding:6px; display:flex; flex-direction:column }
 .ak-mi { position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:36px; padding:6px 10px; border:0; border-radius:8px; background:none; color:#fff; text-align:left; cursor:pointer; flex:none }
@@ -104,7 +104,7 @@
 .ak-search input { flex:1; min-width:0; border:0; outline:0; background:none; color:#fff; font-size:14px; padding:0; height:100% }
 .hxp .ak-search input:focus-visible { outline:none }
 .ak-search input::placeholder { color:var(--t2) }
-.ak-found { min-height:0; overflow:auto; padding:2px 6px 6px; scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
+.ak-found { min-height:0; overflow:auto; padding:2px 6px 6px; scrollbar-width:thin; scrollbar-color:var(--k5) transparent }
 .ak-found .ak-mi { min-height:40px }
 .ak-found .ak-mi b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .ak-found .ak-mi small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -136,7 +136,7 @@
 .ak-sh p { font-size:14px; color:var(--t2); margin-top:6px }
 .ak-sh>.ak-ib { margin-top:-3px }
 .ak-sheet.s .ak-sh { padding-right:24px }
-.ak-sb { min-height:0; overflow:auto; overscroll-behavior:contain; padding:18px 24px 4px; display:flex; flex-direction:column; gap:18px; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+.ak-sb { min-height:0; overflow:auto; overscroll-behavior:contain; padding:18px 24px 4px; display:flex; flex-direction:column; gap:18px; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .ak-sb>* { flex:none }
 .ak-sb.bare { flex:1; padding:16px 0 0 }
 .ak-sf { flex:none; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; padding:20px 24px 24px }

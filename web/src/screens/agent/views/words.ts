@@ -70,6 +70,8 @@ export function when(iso: string | Date, now = new Date()): string {
         : d.getFullYear() === now.getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
   return `${day} at ${clock(d)}`;
 }
+/** Between messages, when some time has passed: "Today 2:16 pm", "Monday 21 December 9:05 am". */
+export const stamp = (iso: string | Date, now = new Date()) => `${dayName(iso, now)} ${clock(iso)}`;
 export const inSentence = (s: string) => s.replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase());
 
 /** For a list's trailing edge: the time today, then "Yesterday", "Monday", "12 December". */

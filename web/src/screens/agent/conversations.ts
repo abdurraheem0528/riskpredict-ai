@@ -43,7 +43,11 @@ export type Run = {
   problem?: string;
   /** Asking again before this moment is refused. */
   until?: number;
+  /** What the Agent had said when this new conversation began. */
+  opening?: Opening;
 };
+/** What the Agent says when it is opened (AgentHome.opening). */
+export type Opening = { text: string; links: NonNullable<ChatDetail['messages'][number]['links']> };
 /** What the sidebar shows of all this. */
 export type Overview = { working: ReadonlySet<string>; unseen: ReadonlySet<string>; away: { key: string; text: string; state: Run['state'] }[] };
 
@@ -83,6 +87,8 @@ export class Conversations {
   newKey = `new:${++seq}`;
   /** The answer that has just arrived: it moves in, while the others are simply there. */
   arrived: string | null = null;
+  /** What a new conversation begins with. */
+  opening: Opening | null = null;
 
   constructor(private qc: QueryClient, private ws: string, private alive: (me: Conversations) => boolean) {}
 
@@ -218,12 +224,13 @@ export class Conversations {
   private async ask(key: string, q: Pick<Run, 'text' | 'files' | 'research'>, landed?: Promise<void>) {
     const stop = new AbortController();
     this.stops.set(key, stop);
-    const run: Run = { ...q, at: Date.now() + ++seq / 1e6, state: 'working', steps: [] };
+    const opening = isNew(key) ? this.opening ?? undefined : undefined;
+    const run: Run = { ...q, at: Date.now() + ++seq / 1e6, state: 'working', steps: [], opening };
     this.follow.delete(key);
     this.runs.set(key, run);
     this.emit();
     const question: Question = {
-      ...(isNew(key) ? {} : { chat_id: key }), text: q.text, timezone: timeZone(),
+      ...(isNew(key) ? { opening: !!opening } : { chat_id: key }), text: q.text, timezone: timeZone(),
       ...(q.files.length ? { file_ids: q.files.map((f) => f.file!.id) } : {}), ...(q.research ? { mode: 'research' as const } : {}),
     };
     try {
@@ -271,9 +278,11 @@ export class Conversations {
     const { suggestions, ...answer } = turn.assistant_message;
     const id = turn.chat_id;
     const mine = [turn.user_message, answer];
+    const opening = this.runs.get(key)?.opening;
+    const said: ChatDetail['messages'] = opening ? [{ id: `opening:${id}`, role: 'assistant', cards: [], ...opening, created_at: turn.user_message.created_at }] : [];
     this.qc.setQueryData<ChatDetail>(threadKey(this.ws, id), (d) => {
       if (d) return { ...d, updated_at: answer.created_at, messages: [...d.messages.filter((m) => !mine.some((x) => x.id === m.id)), ...mine] };
-      return isNew(key) ? { id, title: turn.user_message.text.slice(0, 80), pinned: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: mine, files: [] } : undefined;
+      return isNew(key) ? { id, title: turn.user_message.text.slice(0, 80), pinned: false, created_at: turn.user_message.created_at, updated_at: answer.created_at, messages: [...said, ...mine], files: [] } : undefined;
     });
     this.follow.set(id, suggestions.slice(0, 3));
     if (answer.cards?.some((c) => c.kind === 'scenario')) void this.qc.invalidateQueries({ queryKey: [this.ws, 'scenarios'] });
