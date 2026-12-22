@@ -56,7 +56,14 @@ def test_a_level_with_no_risk_shows_the_highest_and_says_so(client, team, fake_h
     owner_db.execute("UPDATE biz.risks SET likelihood = 0.5, impact = 0.6")
     reply, result = show(client, fake_http, me, {"view": "risks", "level": "critical"})
     assert link(reply) == ("/register", {"level": "low"})
-    assert result["showing"].startswith("No risk is critical right now. The highest level is Low.")
+    assert result["showing"].startswith("No risk is critical: none scores 80 or more. The highest scores 30 (Low). ")
+    # and the reply check lets the sentence through as it is
+    from api.assistant import grounding
+
+    src = grounding.Sources()
+    src.add(result)
+    src.numbers.sort()  # as the turn's own sources are
+    assert not grounding.level_words(result["showing"], src)
 
 
 def test_sources_that_went_quiet(client, team, fake_http, owner_db):

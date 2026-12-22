@@ -165,7 +165,9 @@ def _risk_view(ctx, conn, rows: list[dict], ref: str) -> tuple[str, str, str]:
 
 
 def _at_level(conn, level: str, category: str | None) -> tuple[str, list[dict], str]:
-    """``(level shown, its risks, what to say first)``: the level asked for, else the highest there is."""
+    """``(level shown, its risks, what to say first)``: the level asked for, else the highest there is.
+
+    A level word needs a score of that level in its own sentence, or the reply check takes it for a claim."""
     categories = (category,) if category else ser.CATEGORIES
     risks = [ser.risk(r) for r in data.risk_rows(conn, categories=categories, group="story", limit=200)]
     of = f" {names.category_name(category).lower()}" if category else ""
@@ -174,25 +176,28 @@ def _at_level(conn, level: str, category: str | None) -> tuple[str, list[dict], 
     by: dict[str, list[dict]] = {}
     for r in risks:
         by.setdefault(names.level(r["score"]), []).append(r)
+    top = max(r["score"] for r in risks)
+    shown = level if level in by else names.level(top)
+    word = names.LEVEL_NAMES[shown]
     if level in by:
-        return level, by[level], ""
-    top = names.level(max(r["score"] for r in risks))
-    return top, by[top], f"No{of} risk is {level} right now. The highest level is {names.LEVEL_NAMES[top]}. "
+        n = len(by[shown])
+        highest = max(r["score"] for r in by[shown])
+        return shown, by[shown], f"{n}{of} {'risk is' if n == 1 else 'risks are'} {word}, the highest at {highest:g}. "
+    floor = {"critical": 80, "high": 60, "medium": 40}.get(level)
+    none = f"none scores {floor} or more" if floor else "every one scores 40 or more"
+    return shown, by[shown], f"No{of} risk is {level}: {none}. The highest scores {top:g} ({word}). "
 
 
 def _level_view(ctx, conn, rows: list[dict], level: str, category: str | None, on_map: bool) -> tuple[str, str, str]:
     shown, risks, before = _at_level(conn, level, category)
-    word = names.LEVEL_NAMES[shown]
-    n = len(risks)
-    many = f"{n} {word.lower()} {'risk' if n == 1 else 'risks'}"
+    word = names.LEVEL_NAMES[shown].lower()
     if on_map:
         reached = {e["id"] for r in risks for e in r["story"]["entities"]} | {r["entity"]["id"] for r in risks}
-        touched = [r for r in rows if str(r["id"]) in reached]
-        if touched:
-            said = f"{before}What the {many} {'touches' if n == 1 else 'touch'} is on the map: {counted(touched)}."
-            return f"Show {word.lower()} risks on the map", _map(ctx, supplier=_ids(touched)), said
+        if touched := [r for r in rows if str(r["id"]) in reached]:
+            said = f"{before}What {'it touches' if len(risks) == 1 else 'they touch'} is on the map: {counted(touched)}."
+            return f"Show {word} risks on the map", _map(ctx, supplier=_ids(touched)), said
     path = path_to(ctx, "/register", category=category, level=LEVEL_CODES[shown])
-    return f"Open {word.lower()} risks", path, f"{before}The Risks list shows the {many}."
+    return f"Open {word} risks", path, f"{before}The Risks list shows {'it' if len(risks) == 1 else 'them'}."
 
 
 def _down(conn) -> list[str]:
