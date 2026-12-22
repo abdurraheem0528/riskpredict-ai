@@ -1803,6 +1803,31 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
+  /v1/agent/activity:
+    get:
+      tags: [agent]
+      operationId: listAgentActivity
+      summary: What the Agent did for this person, newest first
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: limit, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 30}}
+        - {$ref: "#/components/parameters/Cursor"}
+      responses:
+        "200":
+          description: A page of the record
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - {$ref: "#/components/schemas/Page"}
+                  - type: object
+                    required: [items]
+                    properties:
+                      items: {type: array, items: {$ref: "#/components/schemas/AgentActivity"}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
   /v1/agent/documents:
     get:
       tags: [agent]
@@ -4089,6 +4114,10 @@ components:
           oneOf: [{$ref: "#/components/schemas/AssistantFocus"}, {type: "null"}]
         source: {type: string, enum: [groq, template], description: "`template`: the model's text failed the grounding check (or the turn ran out of time), so the text was built from the cards"}
         model: {type: [string, "null"]}
+        trace:
+          type: array
+          description: "On an assistant message: what was looked at to write it, in words"
+          items: {type: string}
         files:
           type: array
           description: "On a user message: what was attached to it"
@@ -4531,6 +4560,20 @@ components:
         down: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
         closed: {type: array, items: {$ref: "#/components/schemas/AgentChange"}}
         total: {type: integer, description: "All changes, also those beyond the ones listed"}
+    AgentActivity:
+      type: object
+      description: "One request and what became of it, in words. Only its person can read it"
+      required: [id, at, source, request, looked_at, changed, outcome, approved_by, link]
+      properties:
+        id: {type: string, format: uuid}
+        at: {type: string, format: date-time}
+        source: {type: string, enum: [chat, task, channel]}
+        request: {type: string, maxLength: 300}
+        looked_at: {type: array, items: {type: string}}
+        changed: {type: array, items: {type: string}}
+        outcome: {type: string, enum: [done, waiting, declined, failed], description: "`waiting`: something still needs a click"}
+        approved_by: {type: [string, "null"], description: "Who confirmed what others see; null when nothing needed it"}
+        link: {oneOf: [{$ref: "#/components/schemas/AgentLink"}, {type: "null"}], description: "The conversation, task or channel it was in"}
     AgentMode:
       type: object
       required: [mode]

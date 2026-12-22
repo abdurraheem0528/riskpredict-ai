@@ -44,7 +44,7 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from api.agent import autonomy
+from api.agent import activity, autonomy
 from api.agent import tools as agent_tools
 from api.assistant import cards as cardmod
 from api.assistant import grounding, links, orientation, roles, stories, tools
@@ -191,6 +191,11 @@ class TurnResult:
     links: list[dict] = field(default_factory=list)  # names in the text that open something
     tool_calls: int = 0
     notes: list[str] = field(default_factory=list)  # counts and reasons only (safe to log)
+    # For the record (api/agent/activity.py), all in words a person reads.
+    looked_at: list[str] = field(default_factory=list)
+    changed: list[str] = field(default_factory=list)  # done in this turn
+    waiting: bool = False  # something was proposed and waits for a click
+    failed: bool = False  # there is no answer and nothing was done
 
 
 def _newest(notes: list[str], chars: int) -> list[str]:
@@ -233,6 +238,8 @@ class Turn:
         self.before: list[dict] = []  # what earlier replies in this chat made or proposed
         self.did: list[str] = []  # done in this turn, in words
         self.proposed: list[str] = []  # waiting for the person's click
+        self.looked: list[str] = []  # what the tools read, in words
+        self.changed: list[str] = []  # what they changed, in words
         self.taken: set[tuple[str, str]] = set()  # actions already taken in this turn
         self.scenario_runs = 0
         self.searches: list[str] = []
@@ -297,6 +304,10 @@ class Turn:
                 # Something was already done: the turn has to end with a reply that says so.
                 log.warning("tool %s failed after an action (%s)", name, type(exc).__name__)
                 result, card = {"error": "this did not work just now"}, None
+            if "error" not in result:
+                self.looked.append(activity.looked(name, card, tools.label(name, args), name in agent_tools.ACTIONS))
+                if "done" in result:
+                    self.changed.append(activity.changed(name, result))
             if name in agent_tools.ACTIONS and "error" not in result:
                 self.taken.add((name, raw))
                 self.did.extend([result["done"]] if "done" in result else [])
@@ -435,7 +446,7 @@ class Turn:
                 messages += [{"role": "assistant", "content": text}, {"role": "user", "content": again}]
                 text = None
 
-        source = "groq"
+        source, failed = "groq", False
         if text is not None:
             src = grounding.Sources.of(*self.inputs)
             chk, claim = grounding.check(bare(text), src), self._untrue(text)
@@ -451,6 +462,7 @@ class Turn:
                         text = None
         if text is None:
             source, text = "template", cardmod.template_text(self.cards, self.did)
+            failed = not self.cards and not self.did
         if self.research and not self.searched and "web" not in text.casefold():
             text = f"{text.strip()[: MAX_TEXT - len(NO_WEB) - 5]}{BETWEEN}{NO_WEB}"
         text = text.strip()[:MAX_TEXT]
@@ -458,7 +470,9 @@ class Turn:
                           links=links.find(self.ctx, text, self.cards, snap["top_stories"]),
                           suggestions=cardmod.suggestions(cardmod.card_stories(self.cards), asked=question,
                                                           cards=self.cards if self.private else ()),
-                          source=source, model=self.model, tool_calls=self.tool_calls, notes=log_notes)  # fmt: skip
+                          source=source, model=self.model, tool_calls=self.tool_calls, notes=log_notes,
+                          looked_at=activity.lines_looked(self.looked, self.cards, names), changed=self.changed,
+                          waiting=bool(self.proposed), failed=failed)  # fmt: skip
 
     def _not_yet(self, text: str) -> str | None:
         """What is missing before this can be the answer, said to the model, which may then use its tools."""

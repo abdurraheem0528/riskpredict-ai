@@ -9,7 +9,8 @@ pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
-from agent_world import ctx_of  # noqa: E402
+from agent_tasks_world import matches  # noqa: E402
+from agent_world import ask, calls, ctx_of, say, sol  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 
@@ -45,3 +46,30 @@ def test_how_much_it_may_do(client, team):  # noqa: F405,F811
             autonomy.set_mode(conn, me, "everything")
     with ctx_of(client, team["bilal"]).tx() as conn:
         assert autonomy.mode(conn) == "assist"
+
+
+def test_each_question_is_recorded_in_words_and_completed_by_the_click(client, team, fake_http, owner_db):  # noqa: F405,F811
+    me = team["sana"]
+    sol(client, fake_http, calls(("list_risks", {}), ("make_document", {"kind": "board_deck"}),
+                                 ("propose_tasks", {"tasks": [{"risk": "Taiwan", "title": "Call Formosa"}]})), say("Ready."))  # fmt: skip
+    reply = ask(client, me, "Plan it").json()["assistant_message"]
+    assert reply["trace"] == ["Open risks", "The team's open tasks"]
+    listed = client.get("/v1/agent/activity", headers=hdr(me)).json()
+    matches("AgentActivity", listed["items"][0])
+    [row] = listed["items"]
+    assert (row["request"], row["outcome"], row["approved_by"], listed["next_cursor"]) == ("Plan it", "waiting", None, None)
+    assert row["changed"][0].startswith("Made the board deck “") and row["link"]["to"].startswith("/agent?chat=")
+    index = next(i for i, c in enumerate(reply["cards"]) if c["kind"] == "proposal")
+    r = client.post(f"/v1/assistant/messages/{reply['id']}/proposals/{index}", headers=hdr(me), json={"decision": "confirm"})
+    assert r.status_code == 200
+    [row] = client.get("/v1/agent/activity", headers=hdr(me)).json()["items"]
+    assert (row["outcome"], row["approved_by"], row["changed"][-1]) == ("done", "Sana Malik", "Added 1 task: Call Formosa")
+    # A dismissed one ends as declined, and the next page holds the older one. Nobody else sees either.
+    sol(client, fake_http, calls(("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})), say("Ready."))
+    second = ask(client, me, "Acknowledge Taiwan").json()["assistant_message"]
+    client.post(f"/v1/assistant/messages/{second['id']}/proposals/0", headers=hdr(me), json={"decision": "dismiss"})
+    first = client.get("/v1/agent/activity", headers=hdr(me), params={"limit": 1}).json()
+    assert (first["items"][0]["outcome"], first["items"][0]["approved_by"]) == ("declined", None) and first["next_cursor"]
+    older = client.get("/v1/agent/activity", headers=hdr(me), params={"limit": 1, "cursor": first["next_cursor"]}).json()
+    assert older["items"][0]["request"] == "Plan it" and older["next_cursor"] is None
+    assert client.get("/v1/agent/activity", headers=hdr(team["bilal"])).json()["items"] == []

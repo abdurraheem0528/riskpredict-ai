@@ -12,7 +12,8 @@ from fastapi import APIRouter, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from api.agent import autonomy, changes, opening, tasks
+from api import pagination
+from api.agent import activity, autonomy, changes, opening, tasks
 from api.assistant.plain import BETWEEN
 from api.context import Ctx, WsCtx
 from api.core import serialize as ser
@@ -91,6 +92,15 @@ def set_mode(body: ModeInput, ctx: WsCtx) -> dict:
     """How much the Agent does by itself for this person. Their own choice: a viewer and an executive have one too."""
     with ctx.tx() as conn:
         return {"mode": autonomy.set_mode(conn, ctx, body.mode)}
+
+
+@router.get("/activity")
+def list_activity(ctx: WsCtx, limit: int = Query(default=30, ge=1, le=100), cursor: str | None = Query(default=None, max_length=2000)) -> dict:
+    """What the Agent did for this person, newest first."""
+    after = pagination.decode(cursor, 2)
+    with ctx.tx() as conn:
+        rows = activity.listing(conn, limit=limit, after=after)
+    return pagination.page(rows, limit, ["created_at", "id"], activity.as_json)
 
 
 # --- tasks ------------------------------------------------------------------------------------------
