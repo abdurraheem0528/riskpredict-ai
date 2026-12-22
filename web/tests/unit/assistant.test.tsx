@@ -270,7 +270,7 @@ describe('the chat panel', () => {
     expect(await within(log()).findByRole('link', { name: 'Open what-if' })).toBeInTheDocument();
     await userEvent.type(composer(), 'Which data is this from?{Enter}');
     expect(await within(log()).findByText('9 of 10 feeds live')).toBeInTheDocument();
-    expect(bodies.at(-1)).toEqual({ chat_id: chats[1].id, text: 'Which data is this from?' });
+    expect(bodies.at(-1)).toEqual({ chat_id: chats[1].id, text: 'Which data is this from?', timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
     server.events.removeAllListeners();
   });
 
