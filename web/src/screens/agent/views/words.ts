@@ -1,0 +1,161 @@
+// The words the Agent's screens share: what each document is, when something happened or will
+// happen, and how a schedule or a watch reads. Times are written as the Agent writes them
+// ("Every Monday at 9:00 am", api/agent/schedule.py), in the person's own time zone.
+import type { DocKind, Doc, Format, Report, Watch } from '../api';
+import { LEVELS, levelOf, scoreText } from '../../../lib/format';
+
+/** Each document: its name, how it reads in a sentence, and one line on what is inside. */
+export const KIND: Record<DocKind, { name: string; a: string; about: string }> = {
+  executive_brief: { name: 'Executive brief', a: 'an executive brief', about: 'One or two pages: where you stand, what changed and the top five risks' },
+  board_deck: { name: 'Board deck', a: 'a board deck', about: 'Slides for a meeting: the main message, top risks, suppliers and next steps' },
+  risk_register: { name: 'Risk register', a: 'a risk register', about: 'Every open risk with its score, reason and supplier, ready for Excel' },
+  supplier_report: { name: 'Supplier report', a: 'a supplier report', about: 'Each supplier with its spend, next delivery and open risks' },
+  mitigation_plan: { name: 'Mitigation plan', a: 'a mitigation plan', about: 'What to do about each top risk, step by step' },
+  compliance_report: { name: 'Compliance report', a: 'a compliance report', about: 'Your compliance index, open gaps, tasks and regulations' },
+  scenario_report: { name: 'Scenario report', a: 'a scenario report', about: 'The what-ifs you have run, before and after' },
+};
+export const KIND_ORDER = Object.keys(KIND) as DocKind[];
+
+export const FORMAT: Record<Format, string> = { pdf: 'PDF', docx: 'Word', pptx: 'PowerPoint', xlsx: 'Excel', csv: 'CSV' };
+
+/** Where a document came from, in words. */
+export const ORIGIN: Record<Doc['origin'], string> = { chat: 'made in a chat', form: 'made here', task: 'made on schedule' };
+
+// --- days and times ------------------------------------------------------------------------------
+const longDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long' });
+const dayMonth = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long' });
+const dayMonthYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const shortDay = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+const plain = (s: string) => s.replace(',', '');
+
+/** Whole days from `now` to `d`: 0 today, -1 yesterday, 1 tomorrow. */
+export function dayGap(d: Date, now = new Date()): number {
+  const midnight = (x: Date) => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate());
+  return Math.round((midnight(d) - midnight(now)) / 86_400_000);
+}
+
+/** "9:00 am" */
+export function clock(d: Date | string): string {
+  const t = new Date(d);
+  const h = t.getHours();
+  return `${h % 12 || 12}:${String(t.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+/** "09:00" as the API writes it, to "9:00 am". */
+export function clockText(hhmm: string): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  return clock(new Date(2000, 0, 1, h, m));
+}
+
+/** A day as a heading: "Today", "Yesterday", "Monday 21 December". */
+export function dayName(iso: string | Date, now = new Date()): string {
+  const d = new Date(iso);
+  const gap = dayGap(d, now);
+  if (gap === 0) return 'Today';
+  if (gap === -1) return 'Yesterday';
+  if (gap === 1) return 'Tomorrow';
+  return d.getFullYear() === now.getFullYear() || gap > 0 ? plain(longDay.format(d)) : dayMonthYear.format(d);
+}
+
+/** "Today at 9:00 am", "Monday at 9:00 am" (the past week), "12 December at 9:00 am". */
+export function when(iso: string | Date, now = new Date()): string {
+  const d = new Date(iso);
+  const gap = dayGap(d, now);
+  const day = gap >= -1 && gap <= 1 ? dayName(d, now)
+    : gap < 0 && gap > -7 ? weekday.format(d)
+      : gap > 0 ? plain(longDay.format(d))
+        : d.getFullYear() === now.getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
+  return `${day} at ${clock(d)}`;
+}
+export const inSentence = (s: string) => s.replace(/^(Today|Yesterday|Tomorrow)\b/, (w) => w.toLowerCase());
+
+/** For a list's trailing edge: the time today, then "Yesterday", "Monday", "12 December". */
+export function shortWhen(iso: string | Date, now = new Date()): string {
+  const d = new Date(iso);
+  const gap = dayGap(d, now);
+  if (gap === 0) return clock(d);
+  if (gap === -1) return 'Yesterday';
+  if (gap === 1) return 'Tomorrow';
+  if (gap < 0 && gap > -7) return weekday.format(d);
+  if (gap > 0) return plain(shortDay.format(d));
+  return d.getFullYear() === now.getFullYear() ? dayMonth.format(d) : dayMonthYear.format(d);
+}
+
+/** "2 hours", "3 days": how long, for a source's last update. */
+export function hoursText(h: number): string {
+  const n = Math.max(0, Math.round(h));
+  if (n < 48) return `${n} ${n === 1 ? 'hour' : 'hours'}`;
+  const d = Math.round(n / 24);
+  return `${d} days`;
+}
+
+// --- schedules -----------------------------------------------------------------------------------
+export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] as const;
+export function ordinal(n: number): string {
+  const s = n % 100 > 10 && n % 100 < 14 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
+  return `${n}${s}`;
+}
+/** "2026-12-24" as a local day (never shifted by the time zone). */
+export function localDay(date: string): Date {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+export function isoDay(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** The server's words for a schedule (api/agent/schedule.py `describe`). */
+export function scheduleText(r: Pick<Report, 'cadence' | 'time' | 'weekday' | 'month_day' | 'date'>): string {
+  const at = `at ${clockText(r.time)}`;
+  switch (r.cadence) {
+    case 'daily': return `Every day ${at}`;
+    case 'weekdays': return `Every weekday ${at}`;
+    case 'weekly': return `Every ${WEEKDAYS[r.weekday ?? 0]} ${at}`;
+    case 'monthly': return `Monthly on the ${ordinal(r.month_day ?? 1)} ${at}`;
+    case 'once': return `On ${r.date ? plain(longDay.format(localDay(r.date))) : 'the day you choose'} ${at}`;
+  }
+}
+
+/** When it runs next, on this device's clock; null once a single run has passed. */
+export function nextRun(r: Pick<Report, 'cadence' | 'time' | 'weekday' | 'month_day' | 'date'>, now = new Date()): Date | null {
+  const [h, m] = r.time.split(':').map(Number);
+  if (r.cadence === 'once') {
+    if (!r.date) return null;
+    const d = localDay(r.date);
+    d.setHours(h, m, 0, 0);
+    return d > now ? d : null;
+  }
+  for (let i = 0; i < 63; i++) {
+    const t = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i, h, m);
+    if (t <= now) continue;
+    const monday0 = (t.getDay() + 6) % 7;
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    const fits = r.cadence === 'daily' ? true
+      : r.cadence === 'weekdays' ? monday0 < 5
+        : r.cadence === 'weekly' ? monday0 === (r.weekday ?? 0)
+          : t.getDate() === Math.min(r.month_day ?? 1, last);
+    if (fits) return t;
+  }
+  return null;
+}
+
+/** "Monday 28 December", and the year when it is not this one. */
+export function dayText(d: Date, now = new Date()): string {
+  const day = plain(longDay.format(d));
+  return d.getFullYear() === now.getFullYear() ? day : `${day} ${d.getFullYear()}`;
+}
+
+/** The place in a time zone's name: "Asia/Karachi" to "Karachi". */
+export const zoneName = (tz: string) => (tz === 'UTC' ? 'UTC' : (tz.split('/').pop() ?? tz).replace(/_/g, ' '));
+
+// --- scores and limits ---------------------------------------------------------------------------
+export const levelWord = (score: number) => LEVELS[levelOf(score)].name;
+/** "60, High" */
+export const limitText = (score: number) => `${scoreText(score)}, ${levelWord(score)}`;
+
+/** What a watch waits for: "When Formosa Microcircuits reaches 60". */
+export function watchText(w: Pick<Watch, 'target' | 'threshold' | 'stale_hours'>, name: string): string {
+  return w.target === 'source'
+    ? `When ${name} has not updated for ${hoursText(w.stale_hours ?? 24)}`
+    : `When ${w.target === 'any_risk' ? 'any risk' : name} reaches ${w.threshold ?? 60}`;
+}
