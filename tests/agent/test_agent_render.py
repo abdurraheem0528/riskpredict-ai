@@ -304,3 +304,30 @@ def test_the_compliance_index_is_the_apps(client, owner_db, settings):
 
     assert snapshot.STATUS_WEIGHTS == compliance.STATUS_WEIGHTS
     assert naming.STATUS_LABELS.keys() == {"open", "acknowledged", "mitigating", "resolved", "dismissed"}
+
+
+def test_one_scenario_is_said_on_one_slide(company):
+    size, snaps = company
+    deck = slides(render.render(snaps["scenario_report"], "pptx"))
+    assert len(deck) == 2  # the cover, then the one slide
+    if size != "empty":
+        said = "\n".join(shape_texts(deck[1]))
+        assert "No risk" in said and "Suppliers and sites hit harder" in said and words.INDEX_NOTE in said
+
+
+def test_the_small_print_is_never_alone_on_a_page(company):
+    size, snaps = company
+    for kind in ("mitigation_plan", "risk_register"):
+        last = pdf_pages(render.render(snaps[kind], "pdf"))[-1]
+        assert "About these figures" not in last or size == "empty" or "●" in last, (size, kind)
+
+
+def test_the_map_and_the_steps_say_what_they_show(company):
+    size, snaps = company
+    deck = snaps["board_deck"]
+    if size == "empty":
+        return
+    titles = [s.shapes.title.text_frame.text for s in slides(render.render(deck, "pptx"))]
+    assert words.map_takeaway(deck) in titles and words.steps_title(len(words.actions(deck, 5))) in titles
+    hurt = sum(sum(row) for row in deck["grid"][3:])
+    assert size != "sixty" or f"of {deck['totals']['risks']} open risks" in words.map_takeaway(deck) and hurt

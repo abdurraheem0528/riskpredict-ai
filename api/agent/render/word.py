@@ -41,8 +41,11 @@ def _block(doc, block) -> None:
     from docx.shared import Pt
 
     if isinstance(block, pages.Together):
+        start = len(doc.paragraphs)
         for inner in block.blocks:
             _block(doc, inner)
+        for made in doc.paragraphs[start:-1]:
+            made.paragraph_format.keep_with_next = True
     elif isinstance(block, pages.Heading):
         doc.add_paragraph(style="Heading 1").add_run(office(block.text))
     elif isinstance(block, pages.Text):

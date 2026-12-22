@@ -230,10 +230,12 @@ def _plan(snap: dict) -> list[Block]:
         body = [par(reaches(r, 4), 9, colour=GREY, after=5), par(r["why"] or r["what"], 10, after=5)]
         body += [par(step, 10, after=3, bullet=f"{i}.") for i, step in enumerate(r["steps"], 1)] or [par("No step suggested yet.", 10, colour=GREY)]
         rows += item(r["rank"], par(r["name"], 11.5, weight="semibold"), score(r["score"], r["level"], 11), body)
-    out.append(Table(ITEM, rows, head=False, after=12, pad=9))
-    if total > len(snap["risks"]):
-        out.append(small(f"Covers the {len(snap['risks']):,} highest of {total:,} open risks."))
-    return [*out, *about(snap)]
+    note = [small(f"Covers the {len(snap['risks']):,} highest of {total:,} open risks.")] if total > len(snap["risks"]) else []
+    # The last risk goes where the small print goes, so that no page holds the small print alone.
+    if rows[:-2]:
+        out.append(Table(ITEM, rows[:-2], head=False, after=0, pad=9))
+    end = [Table(ITEM, rows[-2:], head=False, after=12, pad=9), *note]
+    return [*out, Together([*end, *about(snap)[0].blocks])]
 
 
 # --- compliance --------------------------------------------------------------------------------------------------------------------
