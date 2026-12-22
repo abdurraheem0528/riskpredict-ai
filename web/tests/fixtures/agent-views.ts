@@ -148,7 +148,7 @@ export function agentViews(opts: Options = {}) {
     ? [room(603, 'logistics', 'workspace', everyone)]
     : [room(601, 'supply-chain', 'workspace', everyone, 2, me.id === SANA.id), room(602, 'board-prep', 'private', [SANA, OMAR]), room(603, 'logistics', 'workspace', everyone)];
   const post = (n: number, author: S['AgentPerson'], body: string, when: string, extra: Partial<Post> = {}): Post =>
-    ({ id: uid(n), channel_id: uid(601), author, from_agent: false, mine: author.id === me.id && !extra.from_agent, body, reply_to: null, replies: 0, cards: [], document: null, approval: null, pinned: false, created_at: when, ...extra });
+    ({ id: uid(n), channel_id: uid(601), author, from_agent: false, mine: author.id === me.id, body, reply_to: null, replies: 0, cards: [], document: null, approval: null, pinned: false, created_at: when, ...extra });
   const shared = (d: Doc): S['AgentSharedDocument'] => ({ kind: d.kind, title: d.title, note: d.note, summary: d.summary, version: d.version, formats: d.formats, as_of: d.as_of });
   const lib = (n: number) => documents.find((d) => d.id === uid(n))!;
   const approval = (approver: S['AgentPerson'], status: S['AgentApproval']['status'] = 'pending', note: string | null = null, decided: string | null = null): S['AgentApproval'] =>
@@ -160,8 +160,8 @@ export function agentViews(opts: Options = {}) {
     post(703, BILAL, 'Asked. They can fly the first two pallets from Taoyuan. I will post the quote here.', at(-1, 11, 40), { reply_to: uid(701) }),
     post(704, OMAR, 'The board meets on Wednesday. I need the deck by tomorrow evening.', at(-1, 16, 2)),
     post(705, OMAR, 'One page on suppliers is enough.', at(-1, 16, 3)),
-    post(706, BILAL, '@RiskPredict which suppliers ship through Bab el-Mandeb, and how much do we spend with them?', at(0, 9, 4)),
-    post(707, BILAL, 'Seven of your suppliers ship through Bab el-Mandeb. You spend the most with Formosa Microcircuits, $4.2M a year, and Pearl River PCB Works, $3.1M a year. Formosa is your only source of microcontrollers.', at(0, 9, 5), { from_agent: true, mine: false, cards: [oneRisk] }),
+    post(706, BILAL, '@RiskPredict which suppliers ship through Bab el-Mandeb, and how much do we spend with them?', at(0, 9, 4), { replies: 1 }),
+    post(707, BILAL, 'Seven of your suppliers ship through Bab el-Mandeb. You spend the most with Formosa Microcircuits, $4.2M a year, and Pearl River PCB Works, $3.1M a year. Formosa is your only source of microcontrollers.', at(0, 9, 5), { from_agent: true, reply_to: uid(706), cards: [oneRisk] }),
     post(708, SANA, 'Here is the deck for Wednesday. Omar, please check the supplier slide.', at(0, 9, 20), { document: shared(lib(101)), approval: approval(OMAR) }),
     post(709, BILAL, 'The plan for Bab el-Mandeb, with who does what.', at(0, 9, 31), { document: shared(lib(105)), approval: approval(SANA) }),
   ];
@@ -322,9 +322,14 @@ export function agentViews(opts: Options = {}) {
       return new HttpResponse(null, { status: 204 });
     }),
     http.get(u('/v1/agent/channels/:id/posts'), ({ params, request }) => {
-      const thread = new URL(request.url).searchParams.get('thread');
-      const items = posts.filter((p) => p.channel_id === params.id && (thread ? p.id === thread || p.reply_to === thread : !p.reply_to));
-      return HttpResponse.json({ items, more: false } satisfies S['AgentPostList']);
+      const q = new URL(request.url).searchParams;
+      const thread = q.get('thread');
+      const before = q.get('before');
+      const limit = Number(q.get('limit') ?? 50);
+      // As the server does: the list holds the posts that start a thread, a thread holds its first post and the replies.
+      const all = posts.filter((p) => p.channel_id === params.id && (thread ? p.id === thread || p.reply_to === thread : !p.reply_to));
+      const upTo = before ? all.slice(0, all.findIndex((p) => p.id === before)) : all;
+      return HttpResponse.json({ items: upTo.slice(-limit), more: upTo.length > limit } satisfies S['AgentPostList']);
     }),
     http.post(u('/v1/agent/channels/:id/posts'), async ({ params, request }) => {
       const b = (await request.json()) as S['AgentPostInput'];
@@ -338,9 +343,9 @@ export function agentViews(opts: Options = {}) {
       let reply: Post | null = null;
       if (/@riskpredict\b/i.test(b.body ?? '')) {
         await delay(slow);
-        reply = { ...post(0, me, 'Your highest open risk is shipping through Bab el-Mandeb, at 61 (High). It reaches 8 routes and 7 suppliers.', iso(0), { from_agent: true, mine: false, reply_to: b.reply_to ?? null, cards: [oneRisk] }), id: next(), channel_id };
+        reply = { ...post(0, me, 'Your highest open risk is shipping through Bab el-Mandeb, at 61 (High). It reaches 8 routes and 7 suppliers.', iso(0), { from_agent: true, reply_to: b.reply_to ?? mine.id, cards: [oneRisk] }), id: next(), channel_id };
         posts.push(reply);
-        if (parent) parent.replies += 1;
+        (parent ?? mine).replies += 1; // the answer is a reply in the thread of the question (api/agent/channels.py)
       }
       return HttpResponse.json({ post: mine, reply } satisfies S['AgentPosted'], { status: 201 });
     }),
