@@ -30,6 +30,12 @@
 .ag-answer:is(:hover,:focus-within) .ag-tools, .ag-tools:has(.ag-on) { opacity:1 }
 .hx .hib.ag-on { color:#fff }
 .ag-square { display:block; width:11px; height:11px; border-radius:2.5px; background:currentColor }
+.ag-looked { padding:8px 12px 10px; font-size:13px; line-height:1.45; color:#fff }
+.ag-looked:focus { outline:none }
+.ag-looked h3 { margin:0 0 6px; font-size:13px; font-weight:600; color:rgba(235,235,245,.7) }
+.ag-looked ul { list-style:none; margin:0; padding:0 }
+.ag-looked li { padding:5px 0; overflow-wrap:anywhere }
+.ag-looked li + li { border-top:1px solid var(--k-line) }
 .ag-follow { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px }
 .ag-follow .gc-btn { height:auto; min-height:36px; padding:8px 15px; border-radius:18px; background:none; color:#D8D8D8; box-shadow:inset 0 0 0 1px var(--k-line); font-weight:500; white-space:normal; text-align:left; line-height:1.35 }
 .ag-follow .gc-btn:hover { background:var(--k-say); color:#fff }
@@ -142,6 +148,12 @@
 .hx.ag .ag-files .hib { width:28px; height:28px; flex:none }
 .ag-mode { display:flex; align-items:center; gap:8px; height:36px; align-self:center; padding:0 4px 0 12px; border-radius:18px; background:var(--k4); font-size:13px; font-weight:600 }
 
+/* "Ask" mode is on: quiet, and pressing it offers the change */
+.ag-mode.ag-ask { padding:0; background:none; box-shadow:inset 0 0 0 1px var(--k-line) }
+.hx .ag-ask button { display:flex; align-items:center; gap:6px; height:100%; margin:0; padding:0 12px 0 14px; border:0; border-radius:18px; background:none; color:rgba(235,235,245,.85); font:inherit; cursor:pointer }
+.hx .ag-ask button:hover { background:var(--k4) }
+.hx .ag-ask button:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
+
 /* a spoken conversation takes the whole box */
 .ag-spoken { align-items:center; padding-left:16px }
 .ag-spoken p { flex:1; min-width:0; margin:0; padding:7px 6px; font-size:15px; line-height:22px; color:#D8D8D8; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
@@ -187,6 +199,8 @@
   .hx.ag .ag-files .hib { width:44px; height:44px; margin:-6px 0 }
   .ag-file, .ag-failed { max-width:100% }
   .ag-mode { height:40px }
+  .ag-mode.ag-ask { height:44px; border-radius:22px }
+  .hx .ag-ask button { border-radius:22px }
   .ag-follow .gc-btn { min-height:44px; border-radius:22px }
   .ag-unanswered { flex-wrap:wrap }
   .hx.ag .ag-unanswered .btn { height:44px; border-radius:22px; margin-left:30px }

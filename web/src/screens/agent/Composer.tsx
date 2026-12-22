@@ -1,9 +1,11 @@
 // Where the person writes (docs/agent.md: the chat does the work). Enter sends, Shift+Enter breaks the line. The plus
 // attaches files, turns on web research, and starts a document or a schedule; the microphone writes what is said.
 import { useCallback, useEffect, useImperativeHandle, useRef, useState, type ClipboardEvent, type KeyboardEvent, type Ref } from 'react';
+import { useSession } from '../../app/Session';
+import { useToast } from '../../app/Toast';
 import { MAX_TEXT } from '../../assistant/api';
 import { KIND_NAME } from '../../assistant/agent-cards';
-import { FILE_TYPES } from './api';
+import { FILE_TYPES, useAgentHome, useSetMode, type Mode } from './api';
 import { filled, MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
 import { AgentIcon } from './icons';
 import { MenuButton, Popover, useGrow } from './views/kit';
@@ -13,6 +15,12 @@ import { canDictate, canSpeak, stopSpeaking, useDictation, useSpokenChat } from 
 const SCHEDULE = ['Every ', 'Monday at 9:00 am', ', make me an executive brief'] as const;
 const FILE_KIND = { pdf: 'PDF', docx: 'Word', xlsx: 'Excel', pptx: 'PowerPoint', csv: 'CSV', txt: 'Text' } as const;
 const touch = () => !!window.matchMedia?.('(pointer:coarse)').matches;
+
+const MODES: { value: Mode; label: string; about: string }[] = [
+  { value: 'ask', label: 'Ask', about: 'I look things up and advise. I make and change nothing.' },
+  { value: 'assist', label: 'Assist', about: 'I make your own things at once, and ask before others see a change.' },
+  { value: 'auto', label: 'Auto', about: 'As Assist, and your tasks may also do what you allowed on each one.' },
+];
 
 function FileChip({ f, onRemove }: { f: Attachment; onRemove: () => void }) {
   const line = f.state === 'reading' ? 'Reading' : f.say ?? (f.file ? FILE_KIND[f.file.kind] : '');
@@ -45,6 +53,11 @@ export function Composer({ ref, talk, chat, blocked, prepare, answer }: {
   const picker = useRef<HTMLInputElement>(null);
   const plus = useRef<HTMLDivElement>(null);
   const [kinds, setKinds] = useState(false);
+  const [modes, setModes] = useState(false);
+  const { workspace } = useSession();
+  const toast = useToast();
+  const mode = useAgentHome(workspace.id).data?.mode ?? 'assist';
+  const setMode = useSetMode(workspace.id);
   useGrow(input, c.text, 8);
 
   const write = useCallback((before: string, chosen = '', after = '') => {
@@ -96,20 +109,39 @@ export function Composer({ ref, talk, chat, blocked, prepare, answer }: {
     attach(files);
   };
   const toKind = (to: number) => {
-    const all = [...document.querySelectorAll<HTMLElement>('.ag-kinds [role=menuitem]')];
+    const all = [...document.querySelectorAll<HTMLElement>('.ag-kinds [role^=menuitem]')];
     all[(to + all.length) % all.length]?.focus();
   };
+  const toPlus = () => plus.current?.querySelector('button')?.focus();
   const closeKinds = () => {
     setKinds(false);
-    plus.current?.querySelector('button')?.focus();
+    setModes(false);
+    toPlus();
+  };
+  const onMenuKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role^=menuitem]')];
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
+    if (to !== undefined) { e.preventDefault(); toKind(to); } else if (e.key === 'Tab') { e.preventDefault(); closeKinds(); }
+  };
+  const choose = (value: Mode) => {
+    closeKinds();
+    if (value !== mode) setMode.mutate(value, { onError: () => toast({ text: 'That did not change. Try again.' }) });
   };
 
   const line = c.waiting ? 'Sending when your files are read' : over > 0 ? `${over} ${over === 1 ? 'character' : 'characters'} too long` : c.note ?? voice.line;
   return (
     <form className="ag-composer" aria-label="Message" onSubmit={(e) => { e.preventDefault(); send(); }}>
       <div className={`ag-box${voice.listening ? ' ag-listening' : ''}`} onMouseDown={(e) => { if (e.target === e.currentTarget) { e.preventDefault(); input.current?.focus(); } }}>
-        {(c.files.length > 0 || c.research) && (
+        {(c.files.length > 0 || c.research || mode === 'ask') && (
           <ul className="ag-files" aria-label="With this message">
+            {mode === 'ask' && (
+              <li className="ag-mode ag-ask">
+                <button type="button" aria-haspopup="menu" aria-label="Ask: I make and change nothing. Change how much I do myself" onClick={() => setModes(true)}>
+                  Ask<AgentIcon name="down" size={14} />
+                </button>
+              </li>
+            )}
             {c.research && (
               <li className="ag-mode"><AgentIcon name="globe" size={16} /><span>Research the web</span>
                 <button type="button" className="hib" aria-label="Turn off web research" title="Turn off" onClick={() => talk.edit(chat, { research: false })}><AgentIcon name="close" size={15} /></button>
@@ -131,6 +163,7 @@ export function Composer({ ref, talk, chat, blocked, prepare, answer }: {
               { label: 'Research the web', note: 'Reads several sources and names them', icon: 'globe', checked: c.research, run: () => { talk.edit(chat, { research: !c.research }); input.current?.focus(); } },
               { label: 'Make a document', note: 'A brief, a deck, a register and more', icon: 'documents', line: true, run: () => setKinds(true) },
               { label: 'Schedule a brief', note: 'A new version when you want it', icon: 'calendar', run: () => write(...SCHEDULE) },
+              { label: 'How much I do myself', note: MODES.find((m) => m.value === mode)!.label, icon: 'approve', line: true, run: () => setModes(true) },
             ]}><AgentIcon name="plus" size={20} /><span className="vh">Add</span></MenuButton>
           </div>
           <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : 'Message RiskPredict'}
@@ -159,15 +192,22 @@ export function Composer({ ref, talk, chat, blocked, prepare, answer }: {
         onChange={(e) => { attach([...(e.target.files ?? [])]); e.target.value = ''; input.current?.focus(); }} />
       {kinds && (
         <Popover anchor={plus.current} onClose={closeKinds} width={372} onPlaced={() => toKind(0)}>
-          <div role="menu" aria-label="Make a document" className="ak-menu wide ag-kinds" onKeyDown={(e) => {
-            const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')];
-            const at = all.indexOf(document.activeElement as HTMLElement);
-            const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: -1 }[e.key];
-            if (to !== undefined) { e.preventDefault(); toKind(to); } else if (e.key === 'Tab') { e.preventDefault(); closeKinds(); }
-          }}>
+          <div role="menu" aria-label="Make a document" className="ak-menu wide ag-kinds" onKeyDown={onMenuKey}>
             {KINDS.map((k) => (
               <button key={k} type="button" role="menuitem" tabIndex={-1} className="ak-mi" onClick={() => { setKinds(false); write(`Make ${aKind(k)}`); }}>
                 <AgentIcon name={k} size={20} /><span className="tx"><b>{KIND_NAME[k]}</b><small>{ABOUT[k]}</small></span>
+              </button>
+            ))}
+          </div>
+        </Popover>
+      )}
+      {modes && (
+        <Popover anchor={plus.current} onClose={closeKinds} width={372} onPlaced={() => toKind(MODES.findIndex((m) => m.value === mode))}>
+          <div role="menu" aria-label="How much I do myself" className="ak-menu wide ag-kinds" onKeyDown={onMenuKey}>
+            {MODES.map((m) => (
+              <button key={m.value} type="button" role="menuitemradio" aria-checked={m.value === mode} tabIndex={-1} className="ak-mi" onClick={() => choose(m.value)}>
+                <span className="mi-tx"><b>{m.label}</b><small>{m.about}</small></span>
+                {m.value === mode && <AgentIcon name="check" size={16} stroke={2} />}
               </button>
             ))}
           </div>

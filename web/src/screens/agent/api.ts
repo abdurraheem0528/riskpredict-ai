@@ -1,6 +1,6 @@
 // The Agent's API (docs/agent.md; docs/contracts/openapi.yaml, tag `agent`): react-query hooks and calls, all typed
 // from the contract. Both the chat and the screens use these, so a change made in one shows in the other.
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, authedFetch, unwrap } from '../../api/client';
 import { API_URL } from '../../api/config';
 import { problemFrom } from '../../api/errors';
@@ -38,6 +38,7 @@ export const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone |
 const keys = {
   all: (ws: string) => [ws, 'agent'] as const,
   home: (ws: string) => [ws, 'agent', 'home'] as const,
+  activity: (ws: string) => [ws, 'agent', 'activity'] as const,
   docs: (ws: string) => [ws, 'agent', 'documents'] as const,
   doc: (ws: string, id: string) => [ws, 'agent', 'documents', id] as const,
   tasks: (ws: string) => [ws, 'agent', 'tasks'] as const,
@@ -60,6 +61,24 @@ const header = (ws: string) => ({ header: wsh(ws) });
 export const useAgentHome = (ws: string) => useQuery({
   queryKey: keys.home(ws), staleTime: 5 * 60_000,
   queryFn: () => unwrap(api.GET('/v1/agent/home', { params: { ...header(ws), query: { timezone: timeZone() } } })),
+});
+
+/** How much the Agent does by itself: each person's own choice. */
+export type Mode = Home['mode'];
+export function useSetMode(ws: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (mode: Mode) => unwrap(api.PATCH('/v1/agent/mode', { params: header(ws), body: { mode } })),
+    onSuccess: ({ mode }) => qc.setQueryData<Home>(keys.home(ws), (d) => d && { ...d, mode }),
+  });
+}
+
+/** What the Agent did for this person, newest first. */
+export const useActivity = (ws: string) => useInfiniteQuery({
+  queryKey: keys.activity(ws),
+  initialPageParam: null as string | null,
+  queryFn: ({ pageParam }) => unwrap(api.GET('/v1/agent/activity', { params: { ...header(ws), query: { limit: 30, ...(pageParam ? { cursor: pageParam } : {}) } } })),
+  getNextPageParam: (last) => last.next_cursor ?? null,
 });
 
 // --- documents -----------------------------------------------------------------------------------
