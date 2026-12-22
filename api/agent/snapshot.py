@@ -50,7 +50,7 @@ CHANGE_DAYS = 7
 MAX_RISKS, MAX_SUPPLIERS, MAX_SCENARIOS, MAX_ROWS = 500, 500, 12, 500
 # How many risks and suppliers a kind lists in full (it always counts all of them).
 _RISKS = {"executive_brief": 5, "board_deck": 10, "mitigation_plan": 60}
-_SUPPLIERS = {"executive_brief": 5, "board_deck": 8, "mitigation_plan": 0}
+_SUPPLIERS = {"executive_brief": 0, "board_deck": 8, "mitigation_plan": 0}
 
 
 def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", prepared_by: str = "",
@@ -117,21 +117,24 @@ def _risk_parts(conn, ws: dict, kind: str, now: datetime, tz) -> dict:
     suppliers.sort(key=lambda s: (-(s["score"] or 0), -(s["spend"] or 0), s["name"]))
     others = conn.execute(f"SELECT count(DISTINCT {ser.STORY_KEY}) AS n {_OPEN_RISKS}",
                           params | {"categories": [c for c in ser.CATEGORIES if c not in follows]}).fetchone()["n"]  # fmt: skip
-    then = now - timedelta(days=CHANGE_DAYS)
+    today, then = now.astimezone(tz).date(), now - timedelta(days=CHANGE_DAYS)
+    totals = _supplier_totals(suppliers, today)
+    if kind == "board_deck":  # its chart shows the largest by spend, in the currency most suppliers are paid in
+        main = totals["spend"][0]["currency"] if totals["spend"] else None
+        suppliers.sort(key=lambda s: (s["currency"] != main, -(s["spend"] or 0), s["name"]))
     out = {
         "scope": {"all": ws["interests"] is None, "categories": [names.CATEGORY_NAMES[c] for c in follows], "left_out": int(others)},
         "totals": _totals(rows),
         "grid": _grid(rows),
         "risks": risks,
-        "supplier_totals": _supplier_totals(suppliers),
+        "supplier_totals": totals,
         "suppliers": suppliers[: _SUPPLIERS.get(kind, MAX_SUPPLIERS)],
         "changes": None,
         "sources": _sources(conn, params),
     }  # fmt: skip
     if kind in ("executive_brief", "board_deck") and changes.has_history(conn, ws["id"], then):
-        out["changes"] = changes.since(conn, ws["id"], then, limit=6, now=now, timezone=str(tz), categories=follows)
-    if kind == "mitigation_plan":
-        _add_tasks(conn, params, risks, rows, now.astimezone(tz).date())
+        out["changes"] = changes.measure(conn, ws["id"], then, limit=8, now=now, timezone=str(tz), categories=follows)
+    _add_tasks(conn, params, risks, rows, today)
     return out
 
 
@@ -242,7 +245,8 @@ def _iso_day(value) -> str | None:
         return None
 
 
-def _supplier_totals(suppliers: list[dict]) -> dict:
+def _supplier_totals(suppliers: list[dict], today: date) -> dict:
+    """Counts over every supplier, and the facts that matter about those an open risk reaches."""
     spend: dict[str, dict] = {}
     for s in suppliers:
         if s["spend"] and s["currency"]:
@@ -250,13 +254,20 @@ def _supplier_totals(suppliers: list[dict]) -> dict:
             row["total"] += s["spend"]
             row["exposed"] += s["spend"] if s["risks"] else 0.0
             row["suppliers"] += 1
+    reached = [s for s in suppliers if s["risks"]]
+    due = sorted((s for s in reached if s["due"]), key=lambda s: s["due"])
+    largest = max((s for s in reached if s["spend"]), key=lambda s: s["spend"], default=None) if len(spend) == 1 else None
+    coming = next((s for s in due if s["due"] >= today.isoformat()), None)
     return {
         "suppliers": len(suppliers),
-        "exposed": sum(1 for s in suppliers if s["risks"]),
+        "exposed": len(reached),
         "sole": sum(1 for s in suppliers if s["sole"]),
-        "sole_exposed": sum(1 for s in suppliers if s["sole"] and s["risks"]),
+        "sole_exposed": sum(1 for s in reached if s["sole"]),
         # one row a currency: amounts in different currencies are never added together
         "spend": sorted(spend.values(), key=lambda r: (-r["suppliers"], -r["total"], r["currency"])),
+        "largest": {k: largest[k] for k in ("name", "spend", "currency")} if largest else None,
+        "next_delivery": {k: coming[k] for k in ("name", "due", "due_value", "due_currency")} if coming else None,
+        "late_deliveries": sum(1 for s in due if s["due"] < today.isoformat()),
     }  # fmt: skip
 
 
