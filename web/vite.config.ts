@@ -59,6 +59,7 @@ const APP_ROUTES = [
   'sign-up',
   'forgot-password',
   'dashboard',
+  'agent',
   'connect',
   'register',
   'risks',

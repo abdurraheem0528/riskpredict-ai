@@ -68,8 +68,17 @@ export function executivePath(path: string, query: URLSearchParams) {
     /^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(path));
 }
 
+/** The Agent (/agent) belongs to neither view: pages opened from it open in the Executive one for people who only have that. */
+let agentOpensExecutive = false;
+export function openFromAgent(executive: boolean) {
+  agentOpensExecutive = executive;
+}
+
 export function destination(href: string) {
-  if (typeof window === 'undefined' || !executivePath(location.pathname, new URLSearchParams(location.search))) return canonical(href);
+  if (typeof window === 'undefined') return canonical(href);
+  const agent = location.pathname === '/agent';
+  if (agent && href === '/') return '/agent';
+  if (agent ? !agentOpensExecutive : !executivePath(location.pathname, new URLSearchParams(location.search))) return canonical(href);
   if (href === '/') return '/executive';
   const url = new URL(canonical(href), location.origin);
   if (/^\/(register|risks|scenarios|connect|sources|admin|compliance)(\/|$)/.test(url.pathname)) {
