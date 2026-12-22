@@ -5,7 +5,7 @@ import { Link } from '../lib/router';
 import { Icon } from '../ui/Icon';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
-import { KINDS, ago, fmtInt, levelOf, listWords, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
+import { KINDS, ago, feedName, fmtInt, levelOf, listWords, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
 import { ChangesCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard } from './agent-cards';
 import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
@@ -13,8 +13,8 @@ const LEVEL_VAR: Record<ReturnType<typeof levelOf>, string> = { low: 'var(--tx2)
 const LEVEL_NAME = { low: 'Low', medium: 'Medium', high: 'High', critical: 'Critical' } as const;
 const LEVEL_KEY = { low: 'low', medium: 'med', high: 'high', critical: 'crit' } as const;
 const KEY_NAME = { low: 'Low', med: 'Medium', high: 'High', crit: 'Critical' } as const;
-/** A source's kind as words: "Google Sheet", "Table" (Composio). */
-const SOURCE_KIND: Record<string, string> = { google_sheet: 'Google Sheet', composio_table: 'Table' };
+/** A source's kind as words: "Google Sheet", "Table" (Composio), "Uploaded file". */
+const SOURCE_KIND: Record<string, string> = { google_sheet: 'Google Sheet', composio_table: 'Table', upload: 'Uploaded file' };
 
 /** A score in a ring (r 15.5, 3 px), the arc its share of 100, coloured by level (Low in the secondary text colour). */
 export function ScoreRing({ score, level, size = 40, label }: { score: number | null; level?: Story['level'] | null; size?: number; label?: string }) {
@@ -144,7 +144,7 @@ function RiskView({ c }: { c: RiskCard }) {
           <ul className="aev" aria-label="Evidence">
             {r.evidence.slice(0, 3).map((e, i) => (
               <li key={i}><ReportRow title={e.headline} url={e.url}
-                meta={[e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ')} /></li>
+                meta={[app && e.source ? feedName(e.source) : e.source, e.published_at ? ago(e.published_at) : null].filter(Boolean).join(' · ')} /></li>
             ))}
           </ul>
         </>
@@ -216,14 +216,17 @@ function ScenarioView({ c }: { c: ScenarioCard }) {
   );
 }
 
-function syncLabel(s: SourcesCard['sources'][number]) {
-  if (s.status === 'error') return 'Sync failed';
+/** The Agent says "updated"; the map panel keeps its own word. */
+function syncLabel(s: SourcesCard['sources'][number], app: boolean) {
+  if (s.status === 'error') return app ? 'Update failed' : 'Sync failed';
   if (s.status === 'paused') return 'Paused';
   if (s.status === 'mapping_suggested') return 'Needs review';
-  return s.last_synced_at ? `Synced ${ago(s.last_synced_at)}` : 'Not synced yet';
+  if (!s.last_synced_at) return app ? 'Not updated yet' : 'Not synced yet';
+  return `${app ? 'Updated' : 'Synced'} ${ago(s.last_synced_at)}`;
 }
 
 function SourcesView({ c }: { c: SourcesCard }) {
+  const app = useContext(AppNames);
   return (
     <article className="acard aanswer" aria-label="Sources">
       <h3>Your sources</h3>
@@ -235,7 +238,7 @@ function SourcesView({ c }: { c: SourcesCard }) {
                 <span className="ap">{s.name}</span>
                 <span className="ar">{[SOURCE_KIND[s.kind] ?? s.kind, plural(s.entity_count, 'row')].join(' · ')}</span>
               </span>
-              <span className="ar">{syncLabel(s)}</span>
+              <span className="ar">{syncLabel(s, app)}</span>
               <Icon name="chev" size={14} className="ach" />
             </Link>
           </div>

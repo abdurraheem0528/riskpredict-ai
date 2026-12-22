@@ -13,7 +13,7 @@ import { dayWords, taskNow } from '../../src/assistant/agent-cards';
 import type { Message } from '../../src/assistant/api';
 import * as agent from '../../src/screens/agent/api';
 import { API, WS, risks } from '../fixtures/data';
-import { story } from '../fixtures/assistant';
+import { riskCard, story } from '../fixtures/assistant';
 import { agentHandlers, cards, deck, formosa, longChat, weekly } from '../fixtures/agent-chat';
 import { server } from '../setup';
 
@@ -134,6 +134,15 @@ it('calls a risk what the app calls it in the Agent; the map panel keeps the pla
   expect(titles[0]).toBe('Shipping through Bab el-Mandeb');
   expect(titles[1]).not.toBe('Bab el-Mandeb');
   expect(titles[2]).toBe('Bab el-Mandeb');
+});
+
+it('names a feed and a source’s kind in words, and says "updated" in the Agent', async () => {
+  const sources = { kind: 'sources' as const, sources: [{ id: 'a', name: 'Suppliers', kind: 'upload' as const, status: 'active' as const, entity_count: 12, last_synced_at: new Date().toISOString() }], feeds: { live: 6, total: 6, line: '6 of 6 feeds live' } };
+  const risk = { ...riskCard.risk, evidence: [{ headline: 'Drills near Taiwan', source: 'gdelt', published_at: null, url: null, still_in_feeds: true }] };
+  await show(<AppNames.Provider value><CardView card={sources} /><CardView card={{ kind: 'risk', risk }} /><CardView card={cards.open} /></AppNames.Provider>);
+  expect(screen.getByRole('article', { name: 'Sources' })).toHaveTextContent('Uploaded file · 12 rows');
+  expect(screen.getByRole('article', { name: 'Sources' })).toHaveTextContent('Updated just now');
+  expect(screen.getByRole('article', { name: 'Risk answer' })).toHaveTextContent('GDELT');
 });
 
 it('says when, and where a watch stands, in words', () => {
