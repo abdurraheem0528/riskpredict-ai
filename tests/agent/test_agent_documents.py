@@ -2,23 +2,26 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import uuid
+from pathlib import Path
 from urllib.parse import unquote
 
 import pytest
 
 pytest.importorskip("fastapi")
 
-from apiservice_fixtures import *  # noqa: E402,F403
-from apiservice_helpers import hdr, sign_up  # noqa: E402
-from assistant_world import ATLAS_INTERESTS, add_atlas, add_feed_rows, score  # noqa: E402
+from apiservice_fixtures import *
+from apiservice_helpers import hdr, sign_up
+from assistant_world import ATLAS_INTERESTS, add_atlas, add_feed_rows, score
 
-from api.agent import Who, documents, snapshot  # noqa: E402
-from api.core import serialize as ser  # noqa: E402
+from api.agent import documents, snapshot
+from api.core import serialize as ser
 
 URL = "/v1/agent/documents"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 @pytest.fixture
@@ -161,22 +164,17 @@ def test_the_worker_can_make_documents_without_web_or_file_libraries(client, own
 import sys
 for name in ("fastapi", "starlette", "pydantic", "reportlab", "docx", "pptx", "openpyxl", "pypdf"):
     sys.modules[name] = None
-from uuid import UUID
-from api.agent import Who, changes, documents
-from api.core.db import Database
 import os
+from uuid import UUID
+from api.agent import Who, documents
+from api.core.db import Database
 db, who = Database(os.environ["DSN"]), Who(UUID({world['workspace_id']!r}), UUID({str(user['user_id'])!r}))
 with db.workspace_tx(who.workspace_id, who.user_id) as conn:
     doc = documents.create(conn, who, "executive_brief", origin="task")
     print(documents.refresh(conn, who, doc["id"])["version"])
 db.close()
 """
-    import os
-
     env = {**os.environ, "DSN": str(client.rp.settings.database_url)}
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=str(ROOT), timeout=60)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=str(ROOT), timeout=60,
+                          check=False)  # fmt: skip
     assert done.returncode == 0 and done.stdout.strip() == "2", done.stderr[-2000:]
-    assert Who  # the worker's stand-in for a request
-
-
-ROOT = __import__("pathlib").Path(__file__).resolve().parents[2]
