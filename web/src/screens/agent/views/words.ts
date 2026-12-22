@@ -22,7 +22,7 @@ export const aKind = (k: DocKind) => `${k === 'executive_brief' ? 'an' : 'a'} ${
 export const theKind = (k: DocKind) => `the ${KIND_NAME[k].toLowerCase()}`;
 
 /** Where a document came from, in words. */
-export const ORIGIN: Record<Doc['origin'], string> = { chat: 'made in a chat', form: 'made here', task: 'made on schedule' };
+export const ORIGIN: Record<Doc['origin'], string> = { chat: 'from a chat', form: 'made by you', task: 'from a task' };
 
 // --- days and times ------------------------------------------------------------------------------
 const longDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });

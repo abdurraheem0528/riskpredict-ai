@@ -73,7 +73,7 @@
 
 /* --- menus and pop-up choices ----------------------------------------------------------------------- */
 .ak-away { position:fixed; inset:0; z-index:90 }
-.ak-pop { position:fixed; z-index:90; min-width:var(--w,180px); max-width:calc(100vw - 16px); overflow:auto; overscroll-behavior:contain; background:var(--g3); border-radius:12px;
+.ak-pop { position:fixed; z-index:90; min-width:max(180px,var(--w,180px)); max-width:calc(100vw - 16px); overflow:auto; overscroll-behavior:contain; background:var(--g3); border-radius:12px;
   box-shadow:0 0 0 1px var(--hl),0 12px 32px rgba(0,0,0,.45); animation:ak-in .14s var(--ease); scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
 .ak-pop:has(.wide) { width:var(--w) }
 .ak-menu { padding:6px; display:flex; flex-direction:column }
@@ -91,12 +91,10 @@
 .ak-menu.wide .ak-mi { padding:9px 12px; gap:14px }
 .ak-menu.wide .ak-mi b { font-weight:600 }
 .hxp .ak-choose { display:inline-flex; align-items:center; justify-content:space-between; gap:8px; height:36px; padding:0 10px 0 12px; border:0; border-radius:9px; background:var(--g3); color:#fff; font-size:14px; cursor:pointer; max-width:100%; min-width:0; transition:background-color .15s ease-out }
-.ak-choose>span:not(.vh) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ak-choose>span:not(.vh,.ak-face) { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .ak-choose svg { color:var(--t2) }
 .hxp .ak-choose:hover, .hxp .ak-word:hover, .hxp .ak-word[aria-expanded=true], .hxp .ak-choose[aria-expanded=true] { background:var(--g4) }
 .hxp .ak-choose:disabled { opacity:.5; cursor:default }
-
-@media (min-width:761px) { .ak-pop.ak-list { max-height:min(340px,calc(100dvh - 16px)) !important } }
 
 /* search over grouped rows */
 .ak-find { width:min(var(--w),calc(100vw - 16px)) }

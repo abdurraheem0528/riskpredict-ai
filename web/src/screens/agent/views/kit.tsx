@@ -141,8 +141,8 @@ const portal = (node: ReactNode) => createPortal(
  * A panel at a button: under it, or above when there is more room there. On a phone it is a
  * sheet from the bottom instead (kit.css), so its rows are full width and easy to reach.
  */
-export function Popover({ anchor, onClose, onPlaced, align = 'start', width, className = '', children }: {
-  anchor: HTMLElement | null; onClose: () => void; onPlaced?: () => void; align?: 'start' | 'end'; width?: number; className?: string; children: ReactNode;
+export function Popover({ anchor, onClose, onPlaced, align = 'start', width, cap = 720, className = '', children }: {
+  anchor: HTMLElement | null; onClose: () => void; onPlaced?: () => void; align?: 'start' | 'end'; width?: number; cap?: number; className?: string; children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState<CSSProperties | null>(null);
@@ -159,9 +159,9 @@ export function Popover({ anchor, onClose, onPlaced, align = 'start', width, cla
       const a = anchor.getBoundingClientRect();
       const below = window.innerHeight - a.bottom - 14;
       const above = a.top - 14;
-      const up = el.scrollHeight > below && above > below;
+      const up = Math.min(cap, el.scrollHeight) > below && above > below;
       const left = Math.max(8, Math.min(align === 'end' ? a.right - el.offsetWidth : a.left, window.innerWidth - el.offsetWidth - 8));
-      setAt({ left, maxHeight: Math.max(180, up ? above : below), ...(up ? { bottom: window.innerHeight - a.top + 6 } : { top: a.bottom + 6 }) });
+      setAt({ left, maxHeight: Math.min(cap, Math.max(180, up ? above : below)), ...(up ? { bottom: window.innerHeight - a.top + 6 } : { top: a.bottom + 6 }) });
     };
     place();
     window.addEventListener('resize', place);
@@ -170,10 +170,10 @@ export function Popover({ anchor, onClose, onPlaced, align = 'start', width, cla
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [anchor, align]);
+ }, [anchor, align, cap]);
   return portal(<>
     <div className="ak-away" aria-hidden="true" onMouseDown={(e) => { e.preventDefault(); onClose(); }} />
-    <div ref={box} className={`ak-pop ${className}`.trimEnd()} style={{ ...(at ?? { visibility: 'hidden' }), ...(width ? { '--w': `${width}px` } as CSSProperties : {}) }}>{children}</div>
+    <div ref={box} className={`ak-pop ${className}`.trimEnd()} style={{ ...(at ?? { visibility: 'hidden' }), '--w': `${width ?? anchor?.offsetWidth ?? 180}px` } as CSSProperties}>{children}</div>
   </>);
 }
 
@@ -265,10 +265,10 @@ export function Choose<T extends string | number>({ label, value, options, onCha
   return <>
     <button ref={button} type="button" disabled={disabled} data-first={first || undefined} className={inline ? 'ak-word' : 'ak-choose'} aria-haspopup="listbox" aria-expanded={open}
       aria-label={`${label}: ${now?.label ?? 'not chosen'}`} onClick={() => setOpen(true)} onKeyDown={openKeys(() => setOpen(true))}>
-      <span>{text ?? now?.label ?? 'Choose'}</span><Sym name={inline ? 'down' : 'updown'} size={inline ? 15 : 14} pen={2} />
+      {!inline && text === undefined && now?.lead}<span>{text ?? now?.label ?? 'Choose'}</span><Sym name={inline ? 'down' : 'updown'} size={inline ? 15 : 14} pen={2} />
     </button>
     {open && (
-      <Popover anchor={button.current} onClose={close} onPlaced={toChosen} width={inline ? 200 : undefined} className="ak-list">
+      <Popover anchor={button.current} onClose={close} onPlaced={toChosen} width={inline ? 200 : undefined} cap={340}>
         <div ref={box} role="listbox" aria-label={label} className="ak-menu" onKeyDown={onKey}>
           {options.map((o) => (
             <button key={String(o.value)} type="button" role="option" tabIndex={-1} aria-selected={o.value === value}

@@ -1,0 +1,19 @@
+/* A document's pages (Preview.tsx): white paper on the sidebar's grey */
+.pv { position:relative; min-width:0; min-height:0; height:100%; display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr) }
+.pv-area { overflow:auto; overscroll-behavior:contain; background:var(--g1); display:flex; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent }
+.pv-area:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
+.pv-pages { margin:0 auto; display:flex; flex-direction:column; align-items:center; width:max-content; min-width:100% }
+.pv-pages::after { content:""; height:44px; flex:none }
+.pv-page { position:relative; flex:none; background:#fff; border-radius:3px; overflow:hidden; color:#1c1c1e }
+.pv-page canvas { display:block; width:100%; height:100% }
+.pv-page .pv-bad { position:absolute; inset:0; display:grid; place-items:center; font-size:14px; color:#6e6e73 }
+.pv-page.bone { aspect-ratio:1/1.1; max-height:100%; background:var(--g2); color:var(--t2); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; border-radius:10px; width:100% }
+.pv-none { margin:auto; text-align:center; color:var(--t2); display:flex; flex-direction:column; align-items:center; gap:14px; padding:24px }
+.pv-bar { position:absolute; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:2px; height:40px; padding:0 4px; border-radius:20px; background:var(--g4); box-shadow:0 0 0 1px var(--hl),0 4px 16px rgba(0,0,0,.35); font-size:13px; font-weight:500; font-variant-numeric:tabular-nums }
+.pv-bar span { min-width:52px; text-align:center }
+.pv-bar .ak-ib { border-radius:16px; color:#fff }
+@media (max-width:760px) {
+  .pv-bar { height:48px; border-radius:24px; padding:0 2px } .pv-bar .ak-ib { border-radius:22px }
+  /* the whole screen scrolls: the bar floats above the tab bar */
+  .agv .pv-bar { position:sticky; left:auto; bottom:84px; transform:none; width:max-content; margin:-62px auto 14px }
+}

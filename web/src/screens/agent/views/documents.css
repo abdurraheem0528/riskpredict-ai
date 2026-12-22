@@ -1,0 +1,38 @@
+/* Documents (Documents.tsx) */
+.hxp.docs .doclist .row { align-items:flex-start; padding:10px 12px }
+.docs .doclist .row .lead { margin-top:1px }
+.docs .doclist .row.static { cursor:default; align-items:center }
+.ak-search.inpage { margin:-8px 0 -8px; background:var(--g3) }
+.ak-search input[type=search]::-webkit-search-cancel-button { display:none }
+.docs .first { display:flex; flex-direction:column; gap:16px; width:100%; max-width:640px; margin:auto }
+.docs .first .ak-nothing { margin:0 auto; padding:0 16px 8px }
+.hxp.docs .first .row { align-items:center }
+.hxp.docs .first .row .lead { margin:0 }
+.hxp.docs .first .row:disabled { cursor:default }
+
+.ak-panel.doc { padding:0; overflow:hidden; display:grid; grid-template:auto minmax(0,1fr) / minmax(0,1fr) }
+.ak-panel.doc>:is(.ak-nothing,.ak-trouble) { grid-row:1/-1; align-self:center }
+.dhd { position:relative; z-index:2; padding:18px 20px 14px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 20px; align-items:start }
+.dhd h2 { font-size:20px; font-weight:700; line-height:1.25; overflow-wrap:anywhere; text-wrap:balance }
+.dhd p { font-size:14px; color:var(--t2) }
+.dhd .what p { margin-top:3px }
+.dhd .what .dnote { font-size:13px }
+.hxp .dhd .dmeta { grid-column:1/-1; display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; font-size:13px; min-height:28px }
+.hxp .dhd .dmeta .ak-choose { height:28px; padding:0 8px 0 10px; border-radius:7px; font-size:13px; gap:6px }
+.hxp .dhd .dmeta .lnk { color:#fff }
+/* the view's one white button, in both its halves */
+.dl-pri .gc-split .gc-btn { background:#fff; color:#000 }
+.dl-pri .gc-split .gc-btn:hover:not(:disabled) { background:#e5e5ea }
+.dl-pri .gc-split .gc-btn:active:not(:disabled) { background:#d1d1d6 }
+.dl-pri { display:contents }
+.dhd .gc-problem { order:9 }
+@media (max-width:980px) { .ak-panel.doc { min-height:0 } }
+@media (max-width:760px) {
+  .ak-panel.doc { display:block; border-radius:14px; overflow:visible }
+  .hxp .dhd .ak-acts { flex-wrap:nowrap } .hxp .dhd .ak-acts>.ak-btn { padding:0 14px }
+  .dhd { grid-template-columns:minmax(0,1fr); padding:16px 16px 12px; gap:14px }
+  .dl-pri .gc-split { flex:1; min-width:0 } .dl-pri .gc-split>.gc-btn:first-child { flex:1 }
+  .dl-pri .gc-split .gc-btn { height:44px; font-size:15px } .dl-pri .gc-split>.gc-btn:first-child { border-radius:22px 6px 6px 22px } .dl-pri .gc-split .gc-more { width:44px; border-radius:6px 22px 22px 6px }
+  .hxp .dhd .dmeta .ak-choose { height:44px; font-size:15px } .hxp .dhd .dmeta .lnk { min-height:44px }
+  .ak-panel.doc .pv { height:auto } .ak-panel.doc .pv-area { border-radius:0 0 14px 14px }
+}
