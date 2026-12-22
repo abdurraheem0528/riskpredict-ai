@@ -67,6 +67,7 @@ def test_the_owners_example_with_three_people(client, people, fake_http, owner_d
     # No @: a yes to what it just offered is enough.
     _, second = told(omar, channel, "Yes, and prepare a management briefing.")
     assert second["document"]["title"] == "Management briefing"
+    assert second["document"]["kind"] == "executive_brief"  # today's data: no what-if has run yet
     [card] = proposals(second)
     assert (card["action"], card["state"]) == ("channel_scenario", "proposed") and count(owner_db, "scenarios") == 0
     assert "can look but not change" in json.dumps(model.bodies[-1])
@@ -79,7 +80,7 @@ def test_the_owners_example_with_three_people(client, people, fake_http, owner_d
     assert done.status_code == 200, done.text
     [card] = proposals(as_contract(done.json(), "AgentPost"))
     assert (card["state"], card["by"]) == ("done", "Sana Malik") and count(owner_db, "scenarios") == 1
-    after = bilal.see(channel, thread=second["reply_to"])[-1]
+    after = bilal.see(channel)[-1]
     assert after["document"]["kind"] == "scenario_report" and after["cards"][0]["kind"] == "scenario"
     assert decide(bilal, channel, second).status_code == 200 and count(owner_db, "scenarios") == 1  # once
     row = owner_db.execute("SELECT outcome, approved_by FROM biz.agent_activity WHERE message_id = %s", (second["id"],)).fetchone()

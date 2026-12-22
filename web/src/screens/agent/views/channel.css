@@ -2,7 +2,11 @@
    and the thread beside them. Tokens are kit.css's. */
 .agv.chan { overflow:hidden }
 .agv.chan.threaded { grid-template-columns:minmax(0,1fr) 420px }
-.ch-col { min-width:0; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) auto }
+.ch-col { min-width:0; min-height:0; display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) }
+/* The message box floats over the end of the posts, which scroll on underneath it: nothing is drawn behind it. */
+.ch-col>.ch-body { grid-row:2; grid-column:1 }
+.ch-col>.cc { grid-row:2; grid-column:1; align-self:end; z-index:2; pointer-events:none }
+.ch-col>.cc>* { pointer-events:auto }
 .ch-col>.ak-nothing { grid-row:1/-1; align-self:center; justify-self:center }
 .ch-thread { box-shadow:inset 1px 0 0 var(--hl) }
 .ch-thread:focus { outline:none }
@@ -30,13 +34,13 @@
 .ch-pinlist .mi-tx b { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; font-weight:400; overflow-wrap:anywhere }
 
 .ch-body { position:relative; min-height:0; min-width:0 }
-.ch-scroll { height:100%; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
+.ch-scroll { scroll-padding-bottom:var(--cc-foot,72px); height:100%; overflow:auto; overflow-anchor:none; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--k4) transparent }
 .ch-scroll:focus-visible { outline:2px solid var(--ring); outline-offset:-2px }
 .ch-list>.ag-day, .ch-item>.ag-day { margin:18px 0 0 }
-.ch-list { display:flex; flex-direction:column; justify-content:flex-end; min-height:100%; width:100%; max-width:920px; margin:0 auto; padding:8px 16px 12px }
+.ch-list { display:flex; flex-direction:column; justify-content:flex-end; min-height:100%; width:100%; max-width:920px; margin:0 auto; padding:8px 16px calc(var(--cc-foot,72px) + 8px) }
 .ch-list>* { flex:none }
 .ch-list>:is(.ak-nothing,.ak-trouble) { margin:auto }
-.ch-end { position:absolute; left:50%; bottom:10px; z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--g3); color:#fff; box-shadow:0 0 0 1px var(--hl),0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ak-fade .18s ease-out }
+.ch-end { position:absolute; left:50%; bottom:calc(var(--cc-foot,72px) + 6px); z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--g3); color:#fff; box-shadow:0 0 0 1px var(--hl),0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ak-fade .18s ease-out }
 .ch-end:hover { background:var(--g4) }
 .ch-more { display:flex; flex-direction:column; align-items:center; gap:6px; padding:4px 0 8px }
 .ch-more p { font-size:13px; color:var(--t2) }
@@ -121,7 +125,8 @@
 
 /* the box: the chat's own pill (chat.css .ag-box) with plus, the words and send */
 .cc { position:relative; width:100%; max-width:920px; margin:0 auto; padding:4px 24px 18px }
-.cc-box { display:flex; align-items:flex-end; gap:4px; padding:6px; border-radius:24px; background:var(--k-say); box-shadow:inset 0 0 0 1px #575757; cursor:text }
+.cc-box { display:flex; align-items:flex-end; gap:4px; padding:6px; border-radius:24px; background:rgba(52,52,52,.84); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:inset 0 0 0 1px #575757; cursor:text }
+@media (prefers-reduced-transparency:reduce) { .cc-box { background:var(--k-say); -webkit-backdrop-filter:none; backdrop-filter:none } }
 .cc-box:has(textarea:focus) { box-shadow:inset 0 0 0 1px #6E6E6E }
 .cc-box:has(textarea:focus-visible) { box-shadow:inset 0 0 0 1px #8A8A8A }
 .cc-box .ak-ib { width:36px; height:36px; border-radius:50% }
@@ -174,7 +179,7 @@
   .ak-sheet.xl .ak-sh h2 { font-size:17px }
   .ak-sheet.xl .ak-sh p { font-size:13px; margin-top:2px }
   .hxp .ch-pins { height:44px; min-width:44px }
-  .ch-list { padding:8px 0 10px }
+  .ch-list { padding:8px 0 calc(var(--cc-foot,64px) + 6px) }
   .cm { padding-inline:10px }
   .cm-text { font-size:16px }
   .cm-line { gap:2px }

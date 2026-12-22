@@ -1,6 +1,6 @@
 // The box a channel is written in. It grows, Enter sends, Shift+Enter starts a line, "@" offers RiskPredict
 // and then the people in the channel, and "+" shares a document. What is typed stays until it is sent.
-import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import type { Person } from '../api';
 import { draftOf, keepDraft } from './channelData';
 import { AgentFace, Face, IconBtn, Sym, useGrow } from './kit';
@@ -67,8 +67,22 @@ export function ChannelComposer({ draft, label, placeholder, people, onSend, onS
     area.current?.focus();
   };
 
+  // The box lies over the end of the posts, so they keep as much room below them as it is tall (--cc-foot).
+  const foot = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = foot.current;
+    const column = el?.parentElement;
+    if (!el || !column) return;
+    const fit = () => column.style.setProperty('--cc-foot', `${el.offsetHeight}px`);
+    fit();
+    if (typeof ResizeObserver === 'undefined') return;
+    const watch = new ResizeObserver(fit);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+
   return (
-    <div className="cc">
+    <div className="cc" ref={foot}>
       {offers.length > 0 && (
         <div className="cc-at" id={`${id}-at`} role="listbox" aria-label="Mention">
           {offers.map((o, i) => (

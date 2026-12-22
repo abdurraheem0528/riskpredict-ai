@@ -32,9 +32,9 @@ from api.agent import tools as agent_tools
 from api.agent.toolbase import proposal, schema
 from api.assistant import cards as cardmod
 from api.assistant import tools
-from api.assistant.plain import bare
+from api.assistant.plain import BETWEEN, bare
 from api.assistant.toolkit import ToolError
-from api.assistant.turn import Asked, Turn
+from api.assistant.turn import NO_WEB, Asked, Turn
 from api.context import ROLE_RANK, Ctx, audit
 from api.core import groq
 from api.core.db import set_user
@@ -172,7 +172,8 @@ class ChannelTurn(Turn):
         self.document: dict | None = None  # the frozen copy attached to the reply
         self.document_id: str | None = None
         self.looked: list[str] = []
-        self.made_scenario = False
+        self.tried_what_if = False
+        self.ran_what_if = False
         self.claimed = False  # it said it did something that nothing did
 
     def _schemas(self) -> list[dict]:
@@ -231,7 +232,7 @@ class ChannelTurn(Turn):
             raise ToolError("one document for one answer: it is attached already")
         kind = given.get("kind")
         # "A briefing using the simulation results": only the scenario report carries what a what-if found.
-        ran = self.made_scenario or any(c.get("kind") == "scenario" for m in self.job.earlier for c in m.get("cards") or [])
+        ran = self.ran_what_if or any(c.get("kind") == "scenario" for m in self.job.earlier for c in m.get("cards") or [])
         if kind == "executive_brief" and ran:
             kind = "scenario_report"
         title = " ".join(str(given.get("title") or "").split())[:120] or None
@@ -252,11 +253,12 @@ class ChannelTurn(Turn):
             shocks = scenarios.ScenarioInputs(shocks=args.shocks).model_dump(mode="json", exclude_none=True)["shocks"]
         except (ValueError, TypeError):
             raise ToolError("the shocks are not valid: use the same form as run_scenario") from None
-        if self.made_scenario:
+        if self.tried_what_if:
             raise ToolError("only one what-if per question; answer with the one already run")
-        self.made_scenario = True
+        self.tried_what_if = True
         if ROLE_RANK[self.asker.role] >= ROLE_RANK["editor"] and self.asker.portal_role != "executive":
             result, card = run(self.asker, args)
+            self.ran_what_if = True
             return {**result, "done": f"Ran the what-if “{args.name}”"}, card
         card = proposal(
             "channel_scenario", title=f"Run the what-if “{args.name}”", confirm="Run it", done="Run",
@@ -415,17 +417,27 @@ def _ask(ctx, job: Job, turn: list) -> tuple[str, list[dict]]:
     channels.log.info("channel answer: %d tool calls, %d cards, source %s", result.tool_calls, len(result.cards), result.source)
     text = result.text.replace("\x00", "").strip()[: channels.BODY_CHARS]
     made = turn[-1] if turn else None
+    text = _question_last(text)
     if made and (made._untrue(text) or (result.source == "template" and made.claimed and not made.did and not made.proposed)):
         channels.log.info("channel answer claimed an action; replaced")
         text = channels.NOT_HERE
     return text or channels.FAILED, result.cards[: cardmod.MAX_CARDS]
 
 
+def _question_last(text: str) -> str:
+    """The note that the web could not be searched goes before the question that ends the answer, not after it."""
+    parts = text.split(BETWEEN)
+    if len(parts) > 1 and parts[-1] == NO_WEB and parts[-2].rstrip().endswith("?"):
+        parts[-2:] = [parts[-1], parts[-2]]
+    return BETWEEN.join(parts)
+
+
 # --- the click on a card ----------------------------------------------------------------------------------------------
 
 
-def _scenario(ctx: Ctx, conn, channel_id: str, thread: UUID, p: dict) -> list[str]:
-    """Run the what-if as the person who confirmed it, and post what it found, with a briefing made from it."""
+def _scenario(ctx: Ctx, conn, channel_id: str, p: dict) -> list[str]:
+    """Run the what-if as the person who confirmed it, and post what it found in the channel (where everyone sees it, not
+    folded into a thread), with a briefing made from it."""
     from api.agent import documents, proposals
 
     joined = proposals._inside(ctx, conn)
@@ -441,9 +453,9 @@ def _scenario(ctx: Ctx, conn, channel_id: str, thread: UUID, p: dict) -> list[st
             f"{cardmod.num(card['index']['after'])}.\n\n---\n\nThe briefing made from it is attached, and {name} has it in "
             "their Documents.")  # fmt: skip
     conn.execute(
-        "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, from_agent, body, reply_to, cards,"
-        " document, created_at) VALUES (%s, %s, %s, %s, true, %s, %s, %s, %s, clock_timestamp())",
-        (ctx.workspace_id, channel_id, ctx.user_id, name, body, thread, Jsonb([card]),
+        "INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, from_agent, body, cards,"
+        " document, created_at) VALUES (%s, %s, %s, %s, true, %s, %s, %s, clock_timestamp())",
+        (ctx.workspace_id, channel_id, ctx.user_id, name, body, Jsonb([card]),
          Jsonb(channels._frozen(conn, made["id"]))),
     )  # fmt: skip
     return [f"Ran the what-if “{p['name']}”", f"Made “{made['title']}”"]
@@ -476,7 +488,7 @@ def decide(ctx: Ctx, channel_id: UUID, post_id: UUID, index: int, decision: str)
     with ctx.tx() as conn:
         channels._seen(conn, channel_id)
         row = conn.execute(
-            "SELECT author_id, reply_to, cards FROM biz.agent_posts WHERE channel_id = %s AND id = %s AND from_agent FOR UPDATE",
+            "SELECT author_id, cards FROM biz.agent_posts WHERE channel_id = %s AND id = %s AND from_agent FOR UPDATE",
             (channel_id, post_id)).fetchone()  # fmt: skip
         cards = row["cards"] if row else []
         if index >= len(cards) or cards[index]["kind"] != "proposal":
@@ -492,7 +504,7 @@ def decide(ctx: Ctx, channel_id: UUID, post_id: UUID, index: int, decision: str)
             action, payload = card["action"], card["payload"]
             try:
                 if action == "channel_scenario":
-                    changed = _scenario(ctx, conn, str(channel_id), row["reply_to"] or post_id, payload)
+                    changed = _scenario(ctx, conn, str(channel_id), payload)
                 elif action == "channel_approval":
                     changed = _approval(ctx, conn, str(channel_id), payload)
                 else:
