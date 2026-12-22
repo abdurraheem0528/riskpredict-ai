@@ -52,6 +52,10 @@ KINDS: dict[str, Kind] = {
                             "Business continuity plan"),
     "incident_playbook": Kind("Incident response playbook", ("pdf", "docx"),
                               "For one risk: when to act, what to do, who decides and messages ready to send", "Incident response playbook"),
+    "supplier_comparison": Kind("Supplier comparison", ("xlsx",),
+                                "Two to eight suppliers side by side, with the riskier value in each row marked", "Supplier comparison"),
+    "financial_exposure": Kind("Financial exposure analysis", ("xlsx",),
+                               "The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet", "Financial exposure"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7

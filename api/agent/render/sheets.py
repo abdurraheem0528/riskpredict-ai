@@ -555,3 +555,6 @@ def guard(text: str) -> str:
     """Text a spreadsheet would run as a formula gets an apostrophe in front, which makes it text."""
     text = office(text)
     return "'" + text if text.lstrip()[:1] in tuple("=+-@＝＋－＠") else text
+
+
+from api.agent.render import exposure as _exposure  # noqa: E402,F401  (its sheets add themselves)
