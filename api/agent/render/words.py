@@ -118,6 +118,27 @@ def because(snap: dict) -> str:
     return "Add your suppliers, and RiskPredict will show which risks reach them."
 
 
+def map_takeaway(snap: dict) -> str:
+    """What the grid shows: how many risks sit at 4 or 5 on each side."""
+    total, grid = snap["totals"]["risks"], snap["grid"]  # grid[impact - 1][likelihood - 1]
+    hurt = sum(sum(row) for row in grid[3:])
+    both = sum(sum(row[3:]) for row in grid[3:])
+    if both:
+        if total == 1:
+            return "The one open risk is very likely and would hurt badly"
+        return f"{number(both)} of {total:,} open risks {'is' if both == 1 else 'are'} both very likely and badly damaging"
+    if not hurt:
+        return "No open risk would hurt badly, scored 4 or 5 for impact"
+    if total == 1:
+        return "The one open risk would hurt badly, but is not very likely"
+    whom = f"All {total:,}" if hurt == total else f"{number(hurt)} of {total:,}"
+    return f"{whom} open risks would hurt badly, but none of them is very likely"
+
+
+def steps_title(count: int) -> str:
+    return "One step to take now" if count == 1 else f"{number(count)} steps to take now, highest risks first"
+
+
 def figures(snap: dict) -> list[Figure]:
     """The four numbers: open risks, the highest score, suppliers reached, and the spend with them."""
     totals, s, moved = snap["totals"], snap["supplier_totals"], snap.get("changes")
@@ -254,8 +275,8 @@ def supplier_facts(snap: dict) -> list[str]:
         out.append(f"{name} is the largest: {spend} a year, {share}." if not one else
                    f"You spend {spend} a year with {name}" + (f", {share}." if s["suppliers"] > 1 else "."))  # fmt: skip
     if due := s["next_delivery"]:
-        worth = f"{money(due['due_value'], due['due_currency'])} from " if due["due_value"] else "from "
-        out.append(f"The next delivery{'' if one else ' from one of them'} is {worth}{cut(due['name'], 60)}, due {day(due['due'])}.")
+        worth = f"{money(due['due_value'], due['due_currency'])} " if due["due_value"] else ""
+        out.append(f"Next delivery due: {worth}from {cut(due['name'], 60)} on {day(due['due'])}.")
     if late := s["late_deliveries"]:
         out.append("One delivery was due before today. Check that it has arrived." if late == 1 else
                    f"{late:,} deliveries were due before today. Check that they have arrived.")  # fmt: skip

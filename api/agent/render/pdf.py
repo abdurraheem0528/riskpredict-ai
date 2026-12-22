@@ -23,9 +23,9 @@ def tight(snap: dict) -> bool:
 
 def _best(snap: dict) -> tuple[bytes, bool]:
     data, count = _draw(snap)
-    if snap["kind"] == "executive_brief" and count == 2:
-        closer, count = _draw(snap, tight=True)
-        if count == 1:
+    if count > 1:  # a page less is worth closer rows: it is usually the small print alone that runs over
+        closer, fewer = _draw(snap, tight=True)
+        if fewer < count and (snap["kind"] != "executive_brief" or fewer == 1):
             return closer, True
     return data, False
 
@@ -44,7 +44,10 @@ def _draw(snap: dict, *, tight: bool = False) -> tuple[bytes, int]:
     frame = Frame(side, FOOT, text, page[1] - TOP - FOOT, leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     doc.addPageTemplates([PageTemplate(frames=[frame])])
     label = f"{words.cut(snap['company'], 60)} · {words.cut(snap['title'], 60)}"
-    doc.build(_flow(pages.blocks(snap, tight=tight), text), canvasmaker=partial(_numbered(), label=label, side=side))
+    blocks = pages.blocks(snap, tight=tight)
+    if tight and snap["kind"] != "executive_brief":  # the brief sets its own rows
+        blocks = [b._replace(pad=b.pad - 1.5) if isinstance(b, pages.Table) else b for b in blocks]
+    doc.build(_flow(blocks, text), canvasmaker=partial(_numbered(), label=label, side=side))
     return out.getvalue(), doc.page
 
 

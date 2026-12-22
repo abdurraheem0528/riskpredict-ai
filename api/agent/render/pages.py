@@ -87,7 +87,7 @@ def cell(text: str, *, weight: str = "regular", colour: str = INK, size: float =
 
 def score(value: float | None, name: str | None, size: float = 9.5) -> Par:
     if value is None or not name:
-        return par("None", size, colour=GREY)
+        return par("No risk", size, colour=GREY)
     return par((Run(score_text(value), "semibold"), Run(SP * 2), *level(name).runs), size)
 
 
@@ -109,7 +109,8 @@ def small(*texts: str) -> Text:
 
 def about(snap: dict) -> list[Block]:
     """The small print at the end: what is covered, how a score is made, and where the data comes from."""
-    return [Heading("About these figures"), small(words.left_out(snap), *words.method(snap), words.level_line(), *words.data_lines(snap))]
+    lines = small(words.left_out(snap), *words.method(snap), words.level_line(), *words.data_lines(snap))
+    return [Together([Heading("About these figures"), lines])]
 
 
 def reaches(risk: dict, limit: int = 2) -> str:
@@ -251,7 +252,7 @@ def _compliance(snap: dict) -> list[Block]:
             for g in c["gaps"]:
                 gap = [level(g["gap"])] if g["gap"] else cell("Not rated", colour=GREY)
                 rows.append([cell(g["code"], weight="semibold", under=g["title"]), cell(g["jurisdiction"]), cell(g["status"]), gap,
-                             cell(g["notes"] or "None", colour=INK if g["notes"] else GREY)])  # fmt: skip
+                             cell(g["notes"] or "No notes", colour=INK if g["notes"] else GREY)])  # fmt: skip
             out.append(Table([150, 58, 72, 62, 145], rows, after=12))
         else:
             out.append(Text([par("Every regulation you track is compliant.", 10.5)], 14))
@@ -259,7 +260,7 @@ def _compliance(snap: dict) -> list[Block]:
     if c["tasks"]:
         rows = [head("Task", "Regulation", "Who", "Due", "Priority", "Status")]
         for t in c["tasks"]:
-            rows.append([cell(t["title"], weight="semibold"), cell(t["regulation"] or "None", colour=INK if t["regulation"] else GREY),
+            rows.append([cell(t["title"], weight="semibold"), cell(t["regulation"] or "Not linked", colour=INK if t["regulation"] else GREY),
                          cell(t["who"] or "Nobody yet", colour=INK if t["who"] else GREY),
                          cell(words.table_day(t["due"]) or "No date", colour=INK if t["due"] else GREY, under="Late" if t["late"] else ""),
                          cell(t["priority"]), cell(t["status"])])  # fmt: skip
