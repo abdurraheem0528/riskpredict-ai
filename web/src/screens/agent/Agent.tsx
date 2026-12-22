@@ -21,6 +21,7 @@ import { chatTo, lastPlace, placeOf, rememberPlace, viewTo, type ViewName } from
 import { chatMenu, Sidebar, type ChatAsk, type SidebarOpen } from './Sidebar';
 import { ChannelView, NewChannelDialog } from './views/Channel';
 import { DocumentsView } from './views/Documents';
+import { ActivityView } from './views/Activity';
 import { MemoryView } from './views/Memory';
 import { TasksView } from './views/Tasks';
 import { Btn, Confirm, Field, FormError, MenuButton, Sheet } from './views/kit';
@@ -28,7 +29,7 @@ import '../exec/workspace.css';
 import '../exec/hig.css';
 import './agent.css';
 
-const VIEW_TITLE: Record<ViewName, string> = { tasks: 'Tasks', documents: 'Documents', memory: 'Memory', channels: 'Channels' };
+const VIEW_TITLE: Record<ViewName, string> = { tasks: 'Tasks', documents: 'Documents', memory: 'Memory', channels: 'Channels', activity: 'Activity' };
 const NARROW = '(max-width: 1180px)';
 const isNarrow = () => !!window.matchMedia?.(NARROW).matches;
 const COMMAND = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K';
@@ -176,7 +177,7 @@ export function Agent() {
         <div id="hx-main" tabIndex={-1} className={`ed-view ag-view${place.at === 'chat' ? ' ag-talk' : ''}`}>
           {place.at === 'chat' ? <Chat key={talk.pageOf(chatId ?? newKey)} talk={talk} chat={chatId ?? newKey} id={chatId} thread={thread} />
             : place.at === 'channel' ? <ChannelView key={place.id} id={place.id} />
-              : place.name === 'tasks' ? <TasksView /> : place.name === 'documents' ? <DocumentsView /> : place.name === 'memory' ? <MemoryView />
+              : place.name === 'tasks' ? <TasksView /> : place.name === 'documents' ? <DocumentsView /> : place.name === 'memory' ? <MemoryView /> : place.name === 'activity' ? <ActivityView />
                 : <Channels onNew={() => setSheet({ ask: 'channel' })} />}
         </div>
       </div>

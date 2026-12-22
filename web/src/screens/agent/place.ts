@@ -1,6 +1,6 @@
 // Where the person is in the Agent. It is always in the address, so refresh, Back and a copied link work:
-// /agent a new chat, ?chat=<id>, ?view=tasks|documents|memory|channels (&id=), ?channel=<id>.
-const VIEWS = ['tasks', 'documents', 'memory', 'channels'] as const;
+// /agent a new chat, ?chat=<id>, ?view=tasks|documents|memory|channels|activity (&id=), ?channel=<id>.
+const VIEWS = ['tasks', 'documents', 'memory', 'channels', 'activity'] as const;
 export type ViewName = (typeof VIEWS)[number];
 export type Place = { at: 'chat'; id: string | null } | { at: 'view'; name: ViewName } | { at: 'channel'; id: string };
 
