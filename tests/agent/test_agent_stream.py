@@ -13,7 +13,7 @@ pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
-from agent_world import calls, say, sol  # noqa: E402
+from agent_world import calls, matches, say, sol  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 
@@ -22,7 +22,10 @@ URL = "/v1/assistant/messages/stream"
 
 def stream(client, me, text: str, **more) -> tuple[httpx.Response, list[dict]]:
     with client.stream("POST", URL, headers=hdr(me), json={"text": text, "timezone": "Asia/Karachi", **more}) as r:
-        return r, [json.loads(line) for line in r.iter_lines() if line.strip()]
+        lines = [json.loads(line) for line in r.iter_lines() if line.strip()]
+    for line in lines:
+        matches("AssistantStreamLine", line)
+    return r, lines
 
 
 def test_steps_name_what_really_runs_then_the_saved_turn(client, team, fake_http):

@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("fastapi")
 
+from agent_tasks_world import matches  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr, sign_up  # noqa: E402
 
@@ -211,7 +212,7 @@ def test_upload_keeps_the_text_only_and_audits_counts_only(client, owner_db):
     r = upload(client, me, "C:\\Users\\sana\\Terms and\u0007 prices.txt")
     assert r.status_code == 201, r.text
     f = r.json()
-    assert set(f) == {"id", "name", "kind", "size_bytes", "chars", "partial", "note", "chat_id", "created_at"}
+    matches("AgentFile", f)
     assert (f["name"], f["kind"], f["size_bytes"], f["chars"]) == ("Terms and prices.txt", "txt", 31, 30)
     assert (f["partial"], f["note"], f["chat_id"]) == (False, None, None)
     row = owner_db.execute("SELECT * FROM biz.agent_files").fetchone()
