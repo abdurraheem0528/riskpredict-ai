@@ -162,7 +162,7 @@ class Settings:
     # Live web search for the assistant (api/core/websearch.py): off unless PARALLEL_API_KEY is set.
     parallel_api_key: str = ""
     parallel_base_url: str = "https://api.parallel.ai"
-    expected_schema_version: str = "093_agent"
+    expected_schema_version: str = "101_agent_interactive"
     db_max_connections: int = 5
     db_max_idle_seconds: int = 60
     # work done inside a request (serverless: no background loop); Vercel stops at 300 s
@@ -202,6 +202,7 @@ class Settings:
             composio_trigger_slugs=parse_pairs(_env("COMPOSIO_TRIGGER_SLUGS")),
             groq_api_key=_env("GROQ_API_KEY"),
             parallel_api_key=_env("PARALLEL_API_KEY"),
+            parallel_base_url=(_env("PARALLEL_BASE_URL") or "https://api.parallel.ai").rstrip("/"),
             azure_openai_base_url=azure_base_url(_env("AZURE_OPENAI_BASE_URL")),
             azure_openai_api_key=_env("AZURE_OPENAI_API_KEY"),
             azure_openai_chat_model=_env("AZURE_OPENAI_CHAT_MODEL")
@@ -211,7 +212,7 @@ class Settings:
             groq_advice_model=_env("GROQ_ADVICE_MODEL") or DEFAULT_GROQ_ADVICE_MODEL,
             groq_chat_model=chat_model(_env("GROQ_CHAT_MODEL")),
             groq_vision_model=chat_model(_env("GROQ_VISION_MODEL") or DEFAULT_GROQ_VISION_MODEL),
-            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "093_agent"),
+            expected_schema_version=_env("EXPECTED_SCHEMA_VERSION", "101_agent_interactive"),
             # Each serverless instance owns its own pool. Keep room for sign-in,
             # background jobs and other viewers during an import.
             db_max_connections=_int("DB_MAX_CONNECTIONS", 2 if _env("VERCEL") else 5),

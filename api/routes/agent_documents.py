@@ -23,7 +23,8 @@ router = APIRouter(prefix="/v1/agent", tags=["agent"])
 Kind = Literal["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan",
                "compliance_report", "scenario_report",
                "continuity_plan", "incident_playbook",
-               "supplier_comparison", "financial_exposure", "risk_heatmap", "dashboard", "supplier_email"]  # fmt: skip
+               "supplier_comparison", "financial_exposure", "research_report", "risk_heatmap", "dashboard",
+               "supplier_email"]  # fmt: skip
 Format = Literal["pdf", "docx", "pptx", "xlsx", "csv", "png"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
 CHANGES_AN_HOUR, PREVIEWS_AN_HOUR, LOOKS_AN_HOUR = 600, 900, 60

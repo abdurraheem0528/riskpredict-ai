@@ -235,6 +235,9 @@ def test_upload_keeps_the_text_only_and_audits_counts_only(client, owner_db):
 def test_a_refused_file_is_a_422_with_the_sentence_and_uploads_are_limited(client, owner_db, monkeypatch):
     from api.routes import agent_chat
 
+    from api.core import groq
+
+    monkeypatch.setattr(groq, "can_see", lambda settings: False)  # with no model that can see, as before pictures
     me = sign_up(client)
     r = upload(client, me, "photo.jpg", b"\xff\xd8\xff" + bytes(20))
     assert r.status_code == 422 and r.json()["detail"].startswith("I can't read pictures here.")
@@ -279,3 +282,52 @@ def test_whole_files_when_they_fit_else_the_start_and_the_best_parts():
     places = [p["at"] for p in out[0]["parts"]]
     assert places[0] == "Page 1" and "Page 42" in places  # the start, and the page that answers it, in order
     assert sum(len(p["text"]) for f in out for p in f["parts"]) <= 6000
+
+
+def picture(fmt="PNG", size=(1200, 400), **save) -> bytes:
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", size, "white").save(out, fmt, **save)
+    return out.getvalue()
+
+
+def test_a_picture_is_read_into_words_and_only_the_words_are_kept(monkeypatch):
+    import base64
+
+    from PIL import Image
+
+    from api.core import groq
+
+    sent = []
+    monkeypatch.setattr(groq, "can_see", lambda settings: True)
+    monkeypatch.setattr(groq, "vision_text", lambda settings, prompt, text, image: sent.append(image) or "CONTRACT\nTerm | 12 months")
+    exif = Image.Exif()
+    exif[0x010F] = "SecretCameraMaker"
+    r = files.read("page.jpg", picture("JPEG", (3000, 900), exif=exif.tobytes()), object())
+    assert r.kind == "image" and r.parts == [{"at": "Picture", "text": "CONTRACT\nTerm | 12 months"}]
+    drawn = base64.b64decode(sent[0].split(",", 1)[1])
+    assert max(Image.open(io.BytesIO(drawn)).size) == 2000 and b"SecretCameraMaker" not in drawn
+    assert files.read("page.webp", picture("WEBP"), object()).kind == "image"
+
+
+def test_a_picture_that_cannot_be_read_says_so(monkeypatch):
+    from api.core import groq
+
+    def words(name, data, settings=None):
+        with pytest.raises(Problem) as e:
+            files.read(name, data, settings)
+        return e.value.detail
+
+    assert words("page.png", picture()).startswith("I can't read pictures here.")  # no model that can see
+    monkeypatch.setattr(groq, "can_see", lambda settings: True)
+    monkeypatch.setattr(groq, "vision_text", lambda *a: pytest.fail("a broken picture must not reach the model"))
+    assert "could not be opened" in words("page.png", b"\x89PNG\r\n\x1a\n" + bytes(40), object())
+    assert "too large" in words("huge.png", picture(size=(8000, 6000)), object())
+    assert "that format" in words("page.gif", b"GIF89a" + bytes(40), object())
+
+    def down(*a):
+        raise groq.GroqUnavailable("unreachable")
+
+    monkeypatch.setattr(groq, "vision_text", down)
+    assert "just now" in words("page.png", picture(), object())

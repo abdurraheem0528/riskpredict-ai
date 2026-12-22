@@ -2,8 +2,11 @@
 .shp h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .shp-scroll { overflow-x: auto; border: 1px solid var(--k-line); border-radius: 10px; background: var(--k2); }
 .shp table { border-collapse: collapse; font-size: 13px; line-height: 1.4; min-width: 100%; }
-.shp td { padding: 7px 12px; border-bottom: 1px solid var(--k-line); vertical-align: top; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
-.shp tr:last-child td { border-bottom: 0; }
+.shp :is(td, th) { padding: 7px 12px; border-bottom: 1px solid var(--k-line); vertical-align: top; white-space: nowrap; max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+.shp tbody tr:last-child td { border-bottom: 0; }
+.shp th { font-weight: 600; text-align: left; color: rgba(235, 235, 245, .7); background: var(--k3); }
+.shp .shp-n { text-align: right; font-variant-numeric: tabular-nums; }
+.shp-say { margin: 0 0 8px; font-size: 13px; line-height: 1.45; color: rgba(235, 235, 245, .85); }
 .shp section { min-width: 0; }
 .shp td.shp-line { max-width: none; white-space: normal; }
 .shp-more, .shp-wait { margin: 8px 0 0; font-size: 13px; opacity: .7; }

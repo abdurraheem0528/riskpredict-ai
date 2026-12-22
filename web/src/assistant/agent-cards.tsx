@@ -2,7 +2,8 @@
 // changed, a change it proposes, and a page to open. They are drawn in the Agent's conversation, in the Risk
 // manager's chat panel and in channel posts, so they read the workspace from hooks and size themselves to the room
 // they get. A card is stored with its message, so where the thing can have changed since, it shows it as it is now.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { ShownContext } from '../screens/agent/side';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../app/Session';
 import { ApiError, errorText } from '../api/errors';
@@ -13,6 +14,7 @@ import {
   agentKeys, documentPath, fetchFile, previewPath, saveFile, useMemory, useMemoryActions, useTaskActions, useTasks,
   type Change, type DocKind, type Format, type Result, type Task,
 } from '../screens/agent/api';
+import { exportChat } from '../screens/agent/chats';
 import { AgentIcon, type AgentIconName } from '../screens/agent/icons';
 import { MenuButton } from '../screens/agent/views/kit';
 import { decideProposal, refreshAfter, type Message } from './api';
@@ -24,7 +26,7 @@ export const KIND_NAME: Record<DocKind, string> = {
   executive_brief: 'Executive brief', board_deck: 'Board deck', risk_register: 'Risk register', supplier_report: 'Supplier report',
   mitigation_plan: 'Mitigation plan', compliance_report: 'Compliance report', scenario_report: 'Scenario report',
   continuity_plan: 'Continuity plan', incident_playbook: 'Incident playbook', supplier_comparison: 'Supplier comparison',
-  financial_exposure: 'Financial exposure',
+  financial_exposure: 'Financial exposure', research_report: 'Research report',
 };
 export const documentTo = (id: string) => `/agent?view=documents&id=${id}`;
 export const taskTo = (id: string) => `/agent?view=tasks&id=${id}`;
@@ -117,6 +119,7 @@ function FirstPage({ ws, id, version, title }: { ws: string; id: string; version
 }
 
 export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
+  const beside = useContext(ShownContext);
   const d = c.document;
   const { workspace } = useSession();
   const qc = useQueryClient();
@@ -125,11 +128,11 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
   return (
     <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={c.change ? `Version ${d.version}: ${c.change}` : d.summary}
       actions={<>
-        <Link to={documentTo(d.id)} className="gc-btn">Open</Link>
+        <Link to={documentTo(d.id)} className="gc-btn">{beside(documentTo(d.id)) ? 'Showing on the right' : 'Open'}</Link>
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>}>
-      <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
+      {d.formats.includes('pdf') && <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />}
     </Card>
   );
 }
@@ -282,8 +285,10 @@ export function ChangesCard({ c }: { c: S['AssistantChangesCard'] }) {
  * A change other people see. Nothing happens until Confirm. `message` and `index` say where the card is stored;
  * without them (a card shown away from its conversation) it only says what was proposed.
  */
-export function ProposalCard({ c, message, index, onMessage }: {
+export function ProposalCard({ c, message, index, onMessage, decideWith }: {
   c: S['AssistantProposalCard']; message?: string; index?: number; onMessage?: (m: Message) => void;
+  /** A card that is not on a chat message (a channel's post) says how it is decided. */
+  decideWith?: (decision: 'confirm' | 'dismiss', items?: number[]) => Promise<S['AssistantProposalCard']>;
 }) {
   const { workspace } = useSession();
   const qc = useQueryClient();
@@ -300,20 +305,24 @@ export function ProposalCard({ c, message, index, onMessage }: {
     return next;
   });
   const decide = useMutation({
-    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision,
-      decision === 'confirm' && items.length ? ticked : undefined),
-    onSuccess: (m) => {
+    mutationFn: async (decision: 'confirm' | 'dismiss') => {
+      const rows = decision === 'confirm' && items.length ? ticked : undefined;
+      if (decideWith) return { card: await decideWith(decision, rows), m: undefined };
+      const m = await decideProposal(workspace.id, message!, index!, decision, rows);
       const card = m.cards?.[index!];
-      if (card?.kind === 'proposal') setNow(card);
-      onMessage?.(m);
-      if (card?.kind === 'proposal' && card.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
+      return { card: card?.kind === 'proposal' ? card : undefined, m };
+    },
+    onSuccess: ({ card, m }) => {
+      if (card) setNow(card);
+      if (m) onMessage?.(m);
+      if (card?.state === 'done') void refreshAfter(qc, workspace.id, { risks: card.action !== 'channel_post' });
       requestAnimationFrame(() => outcome.current?.focus());
     },
   });
   const pending = decide.isPending ? decide.variables : null;
   const tasks = now.action === 'tasks' || now.action === 'task_change';
   const icon = now.action === 'channel_post' ? 'channel' : tasks ? 'tasks' : 'approve';
-  const open = now.state === 'proposed' && message !== undefined && index !== undefined;
+  const open = now.state === 'proposed' && (!!decideWith || (message !== undefined && index !== undefined));
   // The button says how many are ticked.
   const confirm = now.action === 'tasks' && items.length ? (ticked.length > 1 ? `Add ${ticked.length} tasks` : ticked.length ? 'Add task' : 'Add tasks') : now.confirm_label;
   return (
@@ -321,8 +330,9 @@ export function ProposalCard({ c, message, index, onMessage }: {
       <div className="gc-head">
         <span className="gc-tile"><AgentIcon name={icon} /></span>
         <div className="gc-tx"><h3 className="gc-t">{now.title}</h3>
-          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
-            : now.detail && <p className="gc-detail">{now.detail}</p>}</div>
+          {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done{now.by ? `, dismissed by ${now.by}` : ''}. Nothing was changed.</p>
+            : now.detail && <p className="gc-detail">{now.detail}</p>}
+          {now.state === 'elsewhere' && <p className="gc-s">This is still waiting in the original chat.</p>}</div>
       </div>
       {items.length > 0 && now.state !== 'dismissed' && (
         <ul className="gc-picks" aria-label={now.state === 'proposed' ? 'What will be added' : 'What happened'}>
@@ -341,7 +351,7 @@ export function ProposalCard({ c, message, index, onMessage }: {
         </div>
       ) : now.state === 'done' && (
         <div className="gc-foot" ref={outcome} tabIndex={-1} role="status">
-          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}</span>
+          <span className="gc-done"><AgentIcon name="check" size={16} stroke={2} />{now.done_label}{now.by ? ` by ${now.by}` : ''}</span>
           {now.link && <Link to={now.link.to} className="gc-btn">{now.link.label}</Link>}
         </div>
       )}
@@ -431,5 +441,17 @@ export function ComparisonCard({ c }: { c: S['AssistantComparisonCard'] }) {
 // --- a page to open ------------------------------------------------------------------------------
 
 export function OpenCard({ c }: { c: S['AssistantOpenCard'] }) {
-  return <p className="gc-open"><Link to={c.link.to} className="gc-btn gc-pri">{c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link></p>;
+  const shown = useContext(ShownContext)(c.link.to);
+  const { workspace } = useSession();
+  const [failed, setFailed] = useState<string | null>(null);
+  const file = new URL(c.link.to, window.location.origin).searchParams;
+  const format = file.get('export') as 'pdf' | 'docx' | 'txt' | null;
+  const chat = file.get('chat');
+  if (format && chat) {
+    return <><p className="gc-open"><button type="button" className="gc-btn gc-pri" onClick={() => { setFailed(null); exportChat(workspace.id, chat, format).catch((e) => setFailed(errorText(e))); }}>{c.link.label}<AgentIcon name="download" size={16} stroke={2} /></button></p>
+      {failed && <Problem>{failed}</Problem>}</>;
+  }
+  return <p className="gc-open">
+    <Link to={c.link.to} className={shown ? 'gc-btn gc-shown' : 'gc-btn gc-pri'}>{shown ? 'Showing on the right' : c.link.label}<AgentIcon name="arrow" size={16} stroke={2} /></Link>
+  </p>;
 }

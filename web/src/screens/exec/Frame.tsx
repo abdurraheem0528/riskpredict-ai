@@ -158,7 +158,7 @@ function ShareAction() {
 
 const TITLE: Partial<Record<Key, string>> = { map: 'Map', ask: 'Map', risks: 'Risks', scenarios: 'Scenarios', sources: 'Sources', compliance: 'Compliance', admin: 'Admin' };
 
-export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { children: ReactNode; onJump: () => void; mode?: FrameMode }) {
+export function ExecutiveFrame({ children, onJump, mode = 'executive', bare = false }: { children: ReactNode; onJump: () => void; mode?: FrameMode; bare?: boolean }) {
   const { path, query } = useLocation();
   const manager = mode === 'manager';
   const SECTIONS = manager ? MANAGER_SECTIONS : EXEC_SECTIONS;
@@ -212,6 +212,11 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive' }: { child
   const lastBlocked = visibleSections.filter(({ key }) => blockedKey(key)).map(({ key }) => key).pop();
   const badge = (key: Key) => key === 'risks' && stories != null ? <span className="bdg" title={`${fmtInt(stories)} ${stories === 1 ? 'risk' : 'risks'}`}>{fmtInt(stories)}</span>
     : key === 'sources' && broken.length ? <span className="bdg warn">{broken.length === 1 ? '1 issue' : `${broken.length} issues`}</span> : null;
+
+  // Beside the Agent's conversation: the page alone, with the same classes so it looks as it does here.
+  if (bare) return <div className={'ed hx win bare' + (manager ? ' rm' : '')}><div className="hmain">
+    <div id="hx-main" tabIndex={-1} className={'ed-view ed-' + active} key={path + navActive + workspace.id}>{children}</div>
+  </div></div>;
 
   return <div className={'ed hx win' + (manager ? ' rm' : '') + (collapsed ? ' collapsed' : '') + (drawer ? ' drawer' : '')}>
     <a className="skip" href="#hx-main">Skip to content</a>

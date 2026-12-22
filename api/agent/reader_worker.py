@@ -7,11 +7,13 @@ are limited, nothing secret is in the environment, nothing can be written, and t
 gets the parent's ``sys.path`` as an argument, because isolated mode (``-I``) ignores where Vercel keeps the packages.
 It imports nothing from ``api``. Macros, formulas and links are never run or followed.
 
-Prints ``{"kind", "parts": [{"at", "text"}], "partial", "note"}`` or ``{"error": <a code files.py has words for>}``.
+A picture is not read here: it is re-drawn as a plain JPEG (no metadata) in ``image``, a data URL, for the model
+that reads it (files.py). Prints ``{"kind", "parts": [{"at", "text"}], "partial", "note"}`` or ``{"error": <a code files.py has words for>}``.
 """
 
 from __future__ import annotations
 
+import base64
 import csv
 import io
 import json
@@ -23,7 +25,9 @@ from collections import OrderedDict
 from datetime import date, datetime
 from datetime import time as clock
 
-ENDINGS = frozenset(("", "pdf", "docx", "xlsx", "pptx", "csv", "tsv", "txt", "md"))
+ENDINGS = frozenset(("", "pdf", "docx", "xlsx", "pptx", "csv", "tsv", "txt", "md", "png", "jpg", "jpeg", "webp"))
+MAX_PIXELS = 40_000_000
+MAX_SIDE = 2000  # enough to read a page of small print
 PART_CHARS = 1500
 MAX_CHARS = 120_000
 MAX_PAGES = 60
@@ -628,6 +632,32 @@ def chart_lines(chart) -> list[str]:
         return []
 
 
+# --- pictures ------------------------------------------------------------------------------------------------
+
+
+def seen(data: bytes) -> str:
+    """The picture as a JPEG data URL: upright, on white, at most ``MAX_SIDE`` across, nothing but the pixels."""
+    from PIL import Image, ImageOps
+
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS
+    try:
+        with Image.open(io.BytesIO(data), formats=("PNG", "JPEG", "WEBP")) as opened_image:
+            if opened_image.width * opened_image.height > MAX_PIXELS:
+                raise Refused("heavy")
+            opened_image.draft("RGB", (MAX_SIDE, MAX_SIDE))
+            picture = ImageOps.exif_transpose(opened_image).convert("RGBA")
+    except Image.DecompressionBombError:
+        raise Refused("heavy") from None
+    except (OSError, ValueError, SyntaxError):
+        raise Refused("damaged") from None
+    picture.thumbnail((MAX_SIDE, MAX_SIDE))
+    flat_white = Image.new("RGB", picture.size, "white")
+    flat_white.paste(picture, mask=picture.getchannel("A"))
+    out = io.BytesIO()
+    flat_white.save(out, "JPEG", quality=85)
+    return "data:image/jpeg;base64," + base64.b64encode(out.getvalue()).decode("ascii")
+
+
 # --- which kind, and is it safe -----------------------------------------------------------------------------
 
 OLD_OFFICE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
@@ -665,6 +695,8 @@ def read(name: str, data: bytes, seconds: float) -> dict:
     Office file) says them first."""
     parts, lower = Parts(seconds), name.casefold()
     pdf = b"%PDF-" in data[:1024]
+    if not pdf and (data[:8] == b"\x89PNG\r\n\x1a\n" or data[:3] == b"\xff\xd8\xff" or data[8:12] == b"WEBP"):
+        return {"kind": "image", "parts": [], "partial": False, "note": None, "image": seen(data)}
     if not pdf and data[:8] == OLD_OFFICE:
         # A password turns a .docx or .xlsx into this older container too.
         raise Refused("password" if lower.endswith(("x", "m")) else "old")

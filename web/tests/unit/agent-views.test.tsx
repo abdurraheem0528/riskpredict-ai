@@ -128,9 +128,9 @@ describe('a channel', () => {
     await user().type(box(), '@RiskPredict what is our biggest risk?{Enter}');
     expect(box()).toHaveValue('');
     const mine = await post(/what is our biggest risk/);
-    expect(within(mine).getByRole('status')).toHaveTextContent('RiskPredict is answering');
+    expect(within(mine).getByRole('status')).toHaveTextContent('RiskPredict is looking into it');
     expect(await within(posts()).findByText(/Your highest open risk is shipping/, {}, { timeout: 3000 })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('RiskPredict is answering')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('RiskPredict is looking into it')).not.toBeInTheDocument());
     expect(within(posts()).getAllByText(/what is our biggest risk/)).toHaveLength(1);
     expect(data.posts.filter((p) => p.body.includes('biggest risk?'))).toHaveLength(1);
   });
@@ -217,12 +217,12 @@ describe('a channel', () => {
       await user().click(await screen.findByRole('button', { name: 'Options for this channel' }));
       await user().click(screen.getByRole('menuitem', { name }));
     };
-    await pick('Rename');
-    const rename = screen.getByRole('dialog', { name: 'Rename channel' });
+    await pick('Name and purpose');
+    const rename = screen.getByRole('dialog', { name: 'Name and purpose' });
     const name = within(rename).getByRole('textbox', { name: 'Name' });
     await user().clear(name);
     await user().type(name, 'Logistics');
-    await user().click(within(rename).getByRole('button', { name: 'Rename' }));
+    await user().click(within(rename).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(data.channels[0].name).toBe('logistics'));
     await pick('Change people');
     const who = screen.getByRole('dialog', { name: /^People in/ });
@@ -429,7 +429,7 @@ describe('Memory', () => {
     await user().click(await screen.findByRole('button', { name: 'Remove: Keep briefs to one page.' }));
     await user().click(await screen.findByRole('button', { name: 'Undo' }));
     await waitFor(() => expect(data.memory().items.some((n) => n.text === 'Keep briefs to one page.')).toBe(true));
-    await user().click(screen.getByRole('switch', { name: 'Use memory' }));
+    await user().click(screen.getByRole('switch', { name: 'Use my memory' }));
     await waitFor(() => expect(data.memory().enabled).toBe(false));
   });
 

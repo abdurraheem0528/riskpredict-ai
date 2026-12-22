@@ -23,6 +23,7 @@ from api.agent import changes, look, naming
 from api.assistant import names
 from api.core import engine as engine_iface
 from api.core import serialize as ser
+from api.core.errors import Problem
 
 
 class Kind(NamedTuple):
@@ -60,6 +61,8 @@ KINDS: dict[str, Kind] = {
                          "Risk heat map"),
     "dashboard": Kind("Dashboard", ("pdf",), "Tiles you choose: figures, charts and lists that show today's data", "Dashboard"),
     "supplier_email": Kind("Supplier email", ("docx",), "An email to a supplier, ready for your mail app", "Supplier email"),
+    "research_report": Kind("Research report", ("pdf", "docx"),
+                            "What an investigation found, with its sources", "Research report"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7
@@ -92,6 +95,11 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
         return snap
     if kind == emails.KIND:
         emails.build(conn, snap, about)
+        return snap
+    if kind == "research_report":  # written in a conversation (research.py): there is nothing to gather here
+        if not about:
+            raise Problem(422, "validation_failed", "A research report is written by asking. Ask me to look into something.")
+        snap["research"] = about
         return snap
     if kind in plans.KINDS:  # the continuity plan and its kin gather their own
         plans.build(conn, ws, snap, about, now, tz)
@@ -336,7 +344,8 @@ def steps(advice: str | None) -> list[str]:
 
 
 def _country(row: dict) -> str | None:
-    return naming.country_words(row["countries"][0]) if row["countries"] else None
+    """As a table or a chart says it: "United Arab Emirates", without the article a sentence needs."""
+    return naming.country_words(row["countries"][0]).removeprefix("the ") if row["countries"] else None
 
 
 def _supplier(row: dict, reached: list[dict]) -> dict:
@@ -580,6 +589,10 @@ def summary(snapshot: dict) -> str:
         return dashboard.summary(snapshot)
     if kind == emails.KIND:
         return emails.summary(snapshot)
+    if kind == "research_report":
+        from api.agent import research
+
+        return research.summary(snapshot["research"])
     if kind == "compliance_report":
         c = snapshot["compliance"]
         if not c["regulations"] and not c["tasks"]:

@@ -116,3 +116,16 @@
 .hx.rm .chat .csugg:not(.rows) .csug { flex:none; height:28px; padding:0 11px; border-radius:14px; background:#2A2B2F; color:#fff;
   font-size:12px; font-weight:500; white-space:nowrap }
 .hx.rm .chat .csugg:not(.rows) .csug:hover { background:#3A3B40 }
+
+/* What the address asked to be shown (the Agent), and the way back to everything. */
+.map-asked {
+  position:absolute; left:50%; top:60px; transform:translateX(-50%); z-index:4; display:inline-flex; align-items:center; gap:10px;
+  max-width:calc(100% - 32px); box-sizing:border-box; padding:0 6px 0 14px; min-height:36px; border-radius:18px;
+  background:#17181B; box-shadow:0 0 0 .5px rgba(84,84,88,.55); font-size:13px; font-weight:500; color:#fff;
+}
+.map-asked span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.map-asked button {
+  flex:none; border:0; background:none; color:#64A8FF; font:inherit; cursor:pointer; min-height:32px; padding:0 8px; border-radius:14px;
+}
+.map-asked button:hover { background:#2A2B2F }
+@media (max-width:760px) { .map-asked { min-height:44px; border-radius:22px } .map-asked button { min-height:44px } }

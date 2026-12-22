@@ -45,7 +45,7 @@ WORKSPACE_TABLES = [
     "mitigation_tasks", "risk_comments", "notification_templates",
     "agent_documents", "agent_document_versions", "agent_activity", "agent_runs", "agent_updates", "agent_told", "agent_tasks", "agent_results", "agent_files", "agent_notes",
     "agent_prefs", "agent_channels", "agent_posts", "agent_approvals", "agent_channel_reads",
-    "agent_looks", "agent_templates",
+    "agent_looks", "agent_templates", "agent_folders", "agent_shared_notes",
 ]  # fmt: skip
 ALL_TABLES = sorted([*WORKSPACE_TABLES, "users", "sessions", "mfa_settings"])  # what rp_app can reach (under RLS)
 DEFINER_ONLY = ["rate_limits", "password_reset_tokens", "signup_codes"]  # rp_app has no privilege at all; only SECURITY DEFINER helpers touch them
@@ -255,6 +255,9 @@ def make_workspace(app_dsn: str, label: str) -> dict:
         post = c.execute("INSERT INTO biz.agent_posts (workspace_id, channel_id, author_id, author_name, body)"
                          " VALUES (%s, %s, %s, 'Owner', 'Hello') RETURNING id", (ws, channel, user)).fetchone()[0]  # fmt: skip
         c.execute("INSERT INTO biz.agent_channel_reads (workspace_id, channel_id, user_id) VALUES (%s, %s, %s)", (ws, channel, user))
+        # 097, 098: chat folders, and what the company remembers
+        c.execute("INSERT INTO biz.agent_folders (workspace_id, user_id, name) VALUES (%s, %s, 'Red Sea')", (ws, user))
+        c.execute("INSERT INTO biz.agent_shared_notes (workspace_id, text, added_by, added_name) VALUES (%s, 'Two sources', %s, 'Owner')", (ws, user))
         ids["channel"], ids["post"], ids["document"] = channel, post, doc
     # An approval needs someone else to give it, so it is asked of a second member.
     ids["approver"] = uuid.uuid4()

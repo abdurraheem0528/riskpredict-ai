@@ -1,6 +1,6 @@
 // Compliance for the Risk manager (boards RM-Compliance-*, RM-Compliance-link, RM-Compliance-phone).
 // Same data and server calls as the classic page; the classic page stays for the Executive view.
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createComplianceTask,
@@ -19,6 +19,8 @@ import { useRisks, type Risk } from '../../api/queries';
 import { errorText } from '../../api/errors';
 import { canManageCompliance, isReadOnlyRole, useSession } from '../../app/Session';
 import { useToast } from '../../app/Toast';
+import { useLocation } from '../../lib/router';
+import { askedTask, dropTask } from '../asked';
 import { ago, fmtInt, fmtUtcTimestamp } from '../../lib/format';
 import { Icon } from '../../ui/Icon';
 import { ErrorState, SkeletonRows } from '../../ui/parts';
@@ -130,6 +132,14 @@ export function ComplianceRM() {
   const [linking, setLinking] = useState<NormRegulation | null>(null);
   const [newTask, setNewTask] = useState<TaskDraft | null>(null);
   const [auditAction, setAuditAction] = useState('');
+  // ?new=task&title=… (the Agent): the form, filled in. Nothing is saved until "Create task" is pressed.
+  const address = useLocation().query.toString();
+  useEffect(() => {
+    const task = askedTask(new URLSearchParams(address));
+    if (!task || readOnly) return;
+    setTab('tasks');
+    setNewTask({ ...task, regulationId: '' });
+  }, [address, readOnly]);
 
   const summaryQ = useQuery({ queryKey: [ws, 'compliance', 'summary'], queryFn: () => fetchComplianceSummary(ws) });
   const regsQ = useQuery({ queryKey: [ws, 'compliance', 'regulations'], queryFn: () => fetchRegulations(ws) });
@@ -550,7 +560,7 @@ export function ComplianceRM() {
           onSave={(ids) => updateRegMut.mutate({ id: linking.id, payload: { linked_risk_ids: ids } })}
         />
       )}
-      {newTask && !readOnly && <NewTask ws={ws} draft={newTask} regulations={regulations} onClose={() => setNewTask(null)} />}
+      {newTask && !readOnly && <NewTask ws={ws} draft={newTask} regulations={regulations} onClose={() => { setNewTask(null); dropTask(); }} />}
     </div>
   );
 }

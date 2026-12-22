@@ -11,14 +11,17 @@
 #   connect-src  the API; the base map is served from /map/ here, and tiles.openfreemap.org for
 #                the street-level detail (vector tiles only: no styles, glyphs or sprites)
 #   worker-src   MapLibre starts its workers from blob: URLs (child-src for older browsers)
-#   frame-src    the Picker's dialog and Google's sign-in and API frames
+#   frame-src    the Picker's dialog and Google's sign-in and API frames; 'self' for the app's own pages shown
+#                beside the Agent's conversation (screens/agent/SidePanel.tsx)
+#   frame-ancestors  'self' only, so that panel can show them. No other site can frame the app
+#                (X-Frame-Options SAMEORIGIN says the same to old browsers)
 # No 'unsafe-eval' and no inline scripts.
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com https://ssl.gstatic.com; font-src 'self'; connect-src 'self' %API_ORIGIN% https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-src https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; manifest-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://www.gstatic.com https://ssl.gstatic.com; font-src 'self'; connect-src 'self' %API_ORIGIN% https://tiles.openfreemap.org; worker-src 'self' blob:; child-src 'self' blob:; frame-src 'self' https://docs.google.com https://drive.google.com https://accounts.google.com https://content.googleapis.com; manifest-src 'self'; media-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  X-Frame-Options: DENY
+  X-Frame-Options: SAMEORIGIN
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
 
 /assets/*

@@ -20,6 +20,7 @@ import threading
 import time
 from contextlib import asynccontextmanager
 
+import psycopg
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -162,6 +163,13 @@ def create_app(settings: Settings | None = None, *, check_db: bool = True) -> Fa
     async def on_http(request: Request, exc: StarletteHTTPException):
         code = {404: "not_found", 405: "bad_request", 401: "unauthenticated", 403: "forbidden"}.get(exc.status_code, "bad_request")
         return _problem_response(Problem(exc.status_code, code, None), request)
+
+    @app.exception_handler(psycopg.DataError)
+    async def on_data(request: Request, exc: psycopg.DataError):
+        if "NUL" not in str(exc):  # a character no database text can hold: the person's mistake, not the server's
+            return await on_error(request, exc)
+        words = "That has a character that can't be saved. Remove it and try again."
+        return _problem_response(Problem(422, "validation_failed", words, errors=[{"field": "", "message": words}]), request)
 
     @app.exception_handler(Exception)
     async def on_error(request: Request, exc: Exception):

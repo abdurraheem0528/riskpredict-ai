@@ -23,4 +23,4 @@ python-pptx==1.0.2
 openpyxl==3.1.5
 pypdf==6.21.4
 defusedxml==0.7.1
-pillow==13.0.0  # the company logo on documents (api/agent/look.py): decoded and written again, never kept as sent
+pillow==13.0.0  # the company logo (api/agent/look.py) and the heat map as a picture (render/picture.py)

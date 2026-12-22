@@ -47,7 +47,7 @@
 .hx.ag .ag-opt { position:absolute; top:3px; right:3px; width:28px; height:28px; border-radius:7px; opacity:0 }
 .hx.ag .ag-chat:is(:hover,:focus-within) .ag-opt, .hx.ag .ag-opt[aria-expanded=true] { opacity:1 }
 .hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) .si { padding-right:36px }
-.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) .si>:not(:first-child) { display:none }
+.hx.ag .ag-chat:is(:hover,:focus-within,:has(.ag-opt[aria-expanded=true])) a.si>:not(:first-child) { display:none }
 .hx.ag .ag-chat:hover .si:not([aria-current=page]) { background:rgba(235,235,245,.06) }
 .ag-dot { width:8px; height:8px; border-radius:50%; background:#fff; flex:none }
 .hx.ag .ag-more { color:rgba(235,235,245,.7); font-size:13px }
@@ -113,3 +113,13 @@
   .hx.ag.drawer .hside, .hx.ag.drawer .shade, .ag-bones i { animation:none }
 }
 .hx.ag .tabbar { background:var(--k1) }
+
+/* Folders, and the choices in the sheets that move, export and share a chat. */
+.hx.ag .ag-group ul.ag-inside { padding-left:14px }
+.hx.ag .ag-group li.ag-drop { outline:1px solid var(--k-line); background:var(--k4); border-radius:8px }
+.ag-picks { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:2px }
+.ag-picks button { width:100%; display:flex; align-items:center; gap:10px; min-height:40px; padding:0 10px; border:0; border-radius:8px; background:none; color:inherit; font:inherit; text-align:left; cursor:pointer }
+.ag-picks button:hover { background:var(--k4, rgba(255,255,255,.08)) }
+.ag-picks button span:not(.gc-spin) { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+@media (max-width:760px) { .ag-picks button { min-height:44px } }
+.ag-at { flex:none; font-size:13px; font-weight:700; color:#84B9F3 }

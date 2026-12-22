@@ -17,6 +17,8 @@ import { Empty } from './screens/Empty';
 import { Main } from './screens/Main';
 import { Home } from './screens/Home';
 import { Agent } from './screens/agent/Agent';
+import { EmbeddedPage } from './screens/agent/Embedded';
+import { embedded } from './lib/embed';
 import { ExecutiveFrame } from './screens/exec/Frame';
 import { Overview, Register, SetUp } from './screens/exec/Overview.tsx';
 import { Brief } from './screens/exec/Brief';
@@ -167,6 +169,7 @@ function Shell() {
   }, [agent]);
 
   if (authPath) return null;
+  if (embedded()) return <EmbeddedPage executive={executive}><Screen /></EmbeddedPage>;
   if (agent) return <><Agent key={`${user.id}:${workspace.id}`} /><InterestsSheet /></>;
 
   return (

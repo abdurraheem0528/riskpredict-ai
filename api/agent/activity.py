@@ -24,7 +24,7 @@ LOOKED = {
     "team_tasks": "The team's tasks", "compare_suppliers": "Your suppliers, side by side",
     "compliance_status": "Compliance records", "data_gaps": "Your suppliers and sources, for gaps",
     "propose_tasks": "The team's tasks", "propose_task_change": "The team's tasks", "propose_risk_status": "Open risks",
-    "get_risk": "A risk and its evidence", "run_scenario": "A what-if in the risk engine", "search_web": "",
+    "get_risk": "A risk and its evidence", "run_scenario": "A what-if in the risk engine", "search_web": "", "read_pages": "", "ask_specialists": "",
 }  # fmt: skip
 SUMMARY = "Your risk summary"  # what every answer starts from
 
@@ -52,6 +52,8 @@ def lines_looked(read: list[str], cards: list[dict], files: list[str]) -> list[s
 def changed(name: str, result: dict) -> str:
     """What one action changed, shortly: "Made the board deck “…”"."""
     title = result.get("title")
+    if name == "write_report":
+        return f"Wrote the research report “{title}”"
     if name == "make_document":
         return f"Made the {result.get('kind', 'document')} “{title}”"
     if name == "schedule_report":

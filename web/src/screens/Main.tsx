@@ -32,6 +32,7 @@ import {
 import { riskStatement } from './exec/model';
 import { countryName } from '../map/geo';
 import './rm-risks-phone.css';
+import { askedLevel, dropAsked } from './asked';
 
 export function Main() {
   const { workspace, user } = useSession();
@@ -51,11 +52,18 @@ export function Main() {
   const [sort, setSort] = useState<RiskSort>(saved?.sort ?? '-score');
   const [q, setQ] = useState(saved?.q ?? '');
   // Filters: severity narrows the rows loaded; status asks the server for other kinds.
-  const [levels, setLevels] = useState<ReadonlySet<Level>>(new Set(saved?.levels));
+  const [chosenLevels, chooseLevels] = useState<ReadonlySet<Level>>(new Set(saved?.levels));
+  // ?level=… (the Agent's "highlight critical risks") shows that level over the saved choice, until one is chosen here.
+  const asked = askedLevel(query);
+  const levels = useMemo(() => (asked ? new Set<Level>([asked]) : chosenLevels), [asked, chosenLevels]);
+  const setLevels = (next: ReadonlySet<Level>) => {
+    chooseLevels(next);
+    dropAsked('level');
+  };
   const [statuses, setStatuses] = useState<ListStatus[]>(saved?.statuses ?? DEFAULT_STATUSES);
   useEffect(() => {
-    qc.setQueryData(filterKey, { q, sort, levels: [...levels], statuses });
-  }, [qc, filterKey, q, sort, levels, statuses]);
+    qc.setQueryData(filterKey, { q, sort, levels: [...chosenLevels], statuses });
+  }, [qc, filterKey, q, sort, chosenLevels, statuses]);
   const usualStatus = filterCount(new Set(), statuses) === 0;
   // Select mode: a checkbox in each row, and a bar that acts on the chosen risks.
   const [selecting, setSelecting] = useState(false);
@@ -271,7 +279,7 @@ export function Main() {
                   statuses={statuses}
                   statusCounts={statusCounts}
                   partial={risks.hasNextPage}
-                  onLevel={(l) => setLevels((prev) => toggled(prev, l))}
+                  onLevel={(l) => setLevels(toggled(levels, l))}
                   onStatus={(st) => setStatuses((prev) => (prev.includes(st) ? (prev.length > 1 ? prev.filter((x) => x !== st) : prev) : [...prev, st]))}
                   onClear={() => { setLevels(new Set()); setStatuses(DEFAULT_STATUSES); }}
                 />

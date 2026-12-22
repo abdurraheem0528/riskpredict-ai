@@ -607,3 +607,4 @@ def moved(pair: Sequence[float | None]) -> Par:
 
 
 from api.agent.render import plans as _plans  # noqa: E402,F401  (its sections add themselves)
+from api.agent.render import research as _research  # noqa: E402,F401

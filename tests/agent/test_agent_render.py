@@ -21,7 +21,8 @@ from api.agent.render import fonts, words
 
 NOW = datetime(2026, 12, 22, 9, 0, tzinfo=UTC)
 SIZES = ("empty", "one", "sixty")
-EVERY = [(kind, fmt) for kind, info in snapshot.KINDS.items() for fmt in info.formats]
+WRITTEN = {"research_report"}  # written from pages the Agent read (test_agent_research.py), not built from the workspace's rows
+EVERY = [(kind, fmt) for kind, info in snapshot.KINDS.items() if kind not in WRITTEN for fmt in info.formats]
 LONG = "Société Générale de Fabrication de Composants Électroniques et Connecteurs Industriels du Sud-Ouest S.A.R.L."
 NAMES = ["Formosa Microcircuits", LONG, "=HYPERLINK(\"http://evil.test\")", "台積電 Taiwan Semiconductor", "شركة الخليج للبوليمر", "Kowalski & Sons <Łódź>",
          "Đà Nẵng Cơ Khí", "Donaudampfschifffahrtselektrizitätenhauptbetriebswerkbauunterbeamtengesellschaft", "+44 Trading", "@cme", "-Minus Ltd", "🚢 Harbour"]  # fmt: skip
@@ -93,7 +94,7 @@ def fill(world: World, size: str) -> None:
 def snapshots(world: World, **more) -> dict[str, dict]:
     with world.pool.workspace_tx(world.ws, world.user) as conn:
         return {kind: snapshot.build(conn, world.ws, kind, title=info.title, prepared_by="Sana Malik", now=NOW, timezone="Asia/Karachi", **more)
-                for kind, info in snapshot.KINDS.items()}  # fmt: skip
+                for kind, info in snapshot.KINDS.items() if kind not in WRITTEN}  # fmt: skip
 
 
 @pytest.fixture(params=SIZES)

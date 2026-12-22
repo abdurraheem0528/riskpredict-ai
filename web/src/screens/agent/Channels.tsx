@@ -28,7 +28,7 @@ export function Channels({ onNew }: { onNew: () => void }) {
             <li key={c.id}>
               <Link className="row" to={channelTo(c.id)}>
                 <span className="ag-lead"><AgentIcon name={c.visibility === 'private' ? 'lock' : 'channel'} /></span>
-                <span className="rt"><b>{c.name}</b><small>{[c.visibility === 'private' ? `Private, ${plural(c.people, 'person', 'people')}` : 'Everyone', c.last_post_at ? `last post ${ago(c.last_post_at)}` : 'no posts yet'].join(' · ')}</small></span>
+                <span className="rt"><b>{c.name}</b>{c.purpose && <small className="ag-purpose">{c.purpose}</small>}<small>{[c.visibility === 'private' ? `Private, ${plural(c.people, 'person', 'people')}` : 'Everyone', c.last_post_at ? `last post ${ago(c.last_post_at)}` : 'no posts yet', ...(c.mentions ? ['mentioned you'] : [])].join(' · ')}</small></span>
                 {c.unread > 0 && <span className="ag-n" title={`${c.unread} unread`}>{c.unread > 99 ? '99+' : c.unread}<span className="vh"> unread</span></span>}
                 <AgentIcon name="right" size={16} />
               </Link>

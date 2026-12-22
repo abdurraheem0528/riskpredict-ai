@@ -32,7 +32,7 @@ from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api import pagination
-from api.agent import files, proposals
+from api.agent import chats, files, proposals
 from api.assistant import briefing
 from api.assistant.saving import TITLE_CHARS, message, save
 from api.assistant.turn import Asked, Turn
@@ -95,7 +95,8 @@ class NewMessage(BaseModel):
 
 
 def chat_summary(row: dict) -> dict:
-    return {"id": str(row["id"]), "title": row["title"], "pinned": row["pinned"], "unread": row["unread"], "created_at": ser.ts(row["created_at"]),
+    return {"id": str(row["id"]), "title": row["title"], "pinned": row["pinned"], "unread": row["unread"], "folder_id": str(row["folder_id"]) if row["folder_id"] else None,
+            "created_at": ser.ts(row["created_at"]),
             "updated_at": ser.ts(row["updated_at"])}  # fmt: skip
 
 
@@ -105,10 +106,11 @@ def get_briefing(ctx: WsCtx) -> dict:
 
 
 def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str] | None = None,
-           asked: Asked | None = None, on_step: Callable[[str, str], None] | None = None):  # fmt: skip
+           asked: Asked | None = None, on_step: Callable[[str, str], None] | None = None,
+           turn: Callable[..., Turn] = Turn):  # fmt: skip
     """One turn on the assistant's model (Azure when set up). When that model cannot answer at
     all (nothing shown and nothing done yet), Groq answers instead, if it is set up. ``allowed_tools``,
-    ``asked`` and ``on_step``: see ``Turn``."""
+    ``asked`` and ``on_step``: see ``Turn``. ``turn``: makes the turn (a channel's has tools of its own)."""
     from api.assistant.orientation import is_overview
 
     options = {"allowed_tools": allowed_tools, "asked": asked, "on_step": on_step}
@@ -116,7 +118,7 @@ def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str
     try:
         if provider == groq.GROQ and (history or not is_overview(text)):
             groq.check_day_budget(model, "chat")
-        return Turn(ctx, model, provider=provider, **options).run(history, text)
+        return turn(ctx, model, provider=provider, **options).run(history, text)
     except groq.GroqUnavailable as exc:
         backup = groq.fallback_provider(ctx.settings, provider)
         if backup is None:
@@ -124,7 +126,7 @@ def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str
         log.warning("assistant: %s unavailable (%s); Groq answers", provider, exc)
         try:
             groq.check_day_budget(backup[1], "chat")
-            return Turn(ctx, backup[1], provider=backup[0], **options).run(history, text)
+            return turn(ctx, backup[1], provider=backup[0], **options).run(history, text)
         except groq.GroqUnavailable as exc2:
             # Both reasons are short and safe (never the prompt or a provider's message).
             raise groq.GroqUnavailable(f"{provider}: {exc}; {backup[0]}: {exc2}",
@@ -252,31 +254,53 @@ def decide_proposal(message_id: UUID, index: Annotated[int, Path(ge=0, le=5)], b
 @router.get("/v1/assistant/chats")
 def list_chats(ctx: WsCtx, limit: Annotated[int, Query(ge=1, le=200)] = 50,
                cursor: Annotated[str | None, Query(max_length=2000)] = None,
-               q: Annotated[str | None, Query(min_length=1, max_length=100)] = None, pinned: bool | None = None) -> dict:  # fmt: skip
+               q: Annotated[str | None, Query(min_length=1, max_length=100)] = None, pinned: bool | None = None,
+               unread: bool | None = None, folder_id: UUID | None = None) -> dict:  # fmt: skip
     after = pagination.decode(cursor, 2)
     words = re.sub(r"([\\%_])", r"\\\1", q.strip()) if q else ""  # as typed: % and _ are not wildcards
     with ctx.tx() as conn:
         rows = conn.execute(
-            "SELECT id, title, pinned, unread, created_at, updated_at FROM biz.chats c"
+            "SELECT id, title, pinned, unread, folder_id, created_at, updated_at,"
+            "  (SELECT jsonb_build_object('message_id', m.id, 'text', m.text) FROM biz.chat_messages m"
+            "   WHERE m.workspace_id = c.workspace_id AND m.chat_id = c.id AND m.text ILIKE %(q)s"
+            "   ORDER BY m.created_at DESC, m.id DESC LIMIT 1) AS match"
+            " FROM biz.chats c"
             " WHERE (%(at)s::text IS NULL OR (updated_at, id) < (%(at)s::timestamptz, %(ai)s::uuid))"
             " AND (%(pinned)s::boolean IS NULL OR pinned = %(pinned)s)"
+            " AND (%(unread)s::boolean IS NULL OR unread = %(unread)s)"
+            " AND (%(folder)s::uuid IS NULL OR folder_id = %(folder)s)"
             " AND (%(q)s::text IS NULL OR title ILIKE %(q)s OR EXISTS (SELECT 1 FROM biz.chat_messages m"
             "      WHERE m.workspace_id = c.workspace_id AND m.chat_id = c.id AND m.text ILIKE %(q)s))"
             " ORDER BY updated_at DESC, id DESC LIMIT %(n)s",
             {"at": str(after[0]) if after else None, "ai": after[1] if after else None, "n": limit + 1, "pinned": pinned,
-             "q": f"%{words}%" if words else None},
+             "unread": unread, "folder": folder_id, "q": f"%{words}%" if words else None},
         ).fetchall()  # fmt: skip
-    return pagination.page(rows, limit, ["updated_at", "id"], chat_summary)
+    def found(row: dict) -> dict:
+        out = chat_summary(row)
+        if q and row["match"]:
+            out["match"] = {"message_id": row["match"]["message_id"], "snippet": _around(row["match"]["text"], q.strip())}
+        return out
+
+    return pagination.page(rows, limit, ["updated_at", "id"], found)
+
+
+def _around(text: str, words: str) -> str:
+    """A line of the message around the words searched for."""
+    text = " ".join(text.replace("**", "").replace("\n---\n", " ").split())
+    at = max(text.lower().find(words.lower()), 0)
+    start = max(at - 30, 0)
+    return ("…" if start else "") + text[start : start + 110] + ("…" if start + 110 < len(text) else "")
 
 
 class ChatPatch(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=TITLE_CHARS)
     pinned: bool | None = None
+    folder_id: UUID | None = None  # null takes it out of its folder
 
     @model_validator(mode="after")
     def _something(self) -> ChatPatch:
-        if self.title is None and self.pinned is None:
-            raise ValueError("give a title, or pinned")
+        if self.title is None and self.pinned is None and "folder_id" not in self.model_fields_set:
+            raise ValueError("give a title, pinned or a folder")
         if self.title is not None:
             self.title = " ".join(self.title.split())
             if not self.title:
@@ -291,6 +315,8 @@ def update_chat(chat_id: UUID, body: ChatPatch, ctx: WsCtx) -> dict:
                            (body.title, body.pinned, chat_id)).fetchone()  # fmt: skip
         if row is None:
             raise not_found("chat not found")
+        if "folder_id" in body.model_fields_set:
+            row = chats.move(conn, chat_id, body.folder_id)
     return chat_summary(row)
 
 
@@ -306,7 +332,10 @@ def get_chat(chat_id: UUID, ctx: WsCtx) -> dict:
             (chat_id, CHAT_MESSAGES_SHOWN),
         ).fetchall()
         attached = files.of_chat(conn, chat_id)
-    return {**chat_summary(chat), "messages": [message(r) for r in rows], "files": attached}
+        source = chat["branched_from"] and conn.execute("SELECT id, title FROM biz.chats WHERE id = %s",
+                                                        (chat["branched_from"],)).fetchone()  # fmt: skip
+    came = {"id": str(source["id"]), "title": source["title"]} if source else None
+    return {**chat_summary(chat), "branched_from": came, "messages": [message(r) for r in rows], "files": attached}
 
 
 @router.delete("/v1/assistant/chats/{chat_id}", status_code=204)

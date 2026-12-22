@@ -259,14 +259,15 @@ export function useMemoryActions(ws: string) {
   const qc = useQueryClient();
   const onSuccess = () => qc.invalidateQueries({ queryKey: keys.memory(ws) });
   return {
-    add: useMutation({ onSuccess, mutationFn: (text: string) => unwrap(api.POST('/v1/agent/memory', { params: header(ws), body: { text } })) }),
+    add: useMutation({ onSuccess, mutationFn: (v: string | S['AgentNoteInput']) => unwrap(api.POST('/v1/agent/memory', { params: header(ws), body: typeof v === 'string' ? { text: v } : v })) }),
+    change: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & S['AgentNotePatch']) => unwrap(api.PATCH('/v1/agent/memory/{note_id}', { params: { ...header(ws), path: { note_id: id } }, body })) }),
     remove: useMutation({ onSuccess, mutationFn: (id: string) => unwrap(api.DELETE('/v1/agent/memory/{note_id}', { params: { ...header(ws), path: { note_id: id } } })) }),
     enable: useMutation({ onSuccess, mutationFn: (enabled: boolean) => unwrap(api.PATCH('/v1/agent/memory', { params: header(ws), body: { enabled } })) }),
   };
 }
 
 // --- files attached to a chat --------------------------------------------------------------------
-export const FILE_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'txt'] as const;
+export const FILE_TYPES = ['pdf', 'docx', 'xlsx', 'pptx', 'csv', 'tsv', 'txt', 'md', 'png', 'jpg', 'jpeg', 'webp'] as const;
 export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export async function attachFile(ws: string, file: File, signal?: AbortSignal): Promise<AttachedFile> {
   const headers = new Headers(wsh(ws));
@@ -288,7 +289,8 @@ export const useChannel = (ws: string, id: string) => useQuery({
   queryFn: () => unwrap(api.GET('/v1/agent/channels/{channel_id}', { params: { ...header(ws), path: { channel_id: id } } })),
 });
 export const usePosts = (ws: string, id: string, thread: string | null = null) => useQuery({
-  queryKey: keys.posts(ws, id, thread), refetchInterval: 20_000,
+  // While RiskPredict is at work, its answer is looked for every few seconds.
+  queryKey: keys.posts(ws, id, thread), refetchInterval: (q) => (q.state.data?.items.some((p) => p.working) ? 3_000 : 20_000),
   queryFn: () => unwrap(api.GET('/v1/agent/channels/{channel_id}/posts', { params: { ...header(ws), path: { channel_id: id }, query: { limit: 100, ...(thread ? { thread } : {}) } } })),
 });
 export function useChannelActions(ws: string) {
@@ -305,6 +307,8 @@ export function useChannelActions(ws: string) {
     send: useMutation({ onSuccess, mutationFn: ({ id, ...body }: { id: string } & PostInput) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts', { params: at(id), body })) }),
     pin: useMutation({ onSuccess, mutationFn: ({ id, postId, pinned }: { id: string; postId: string; pinned: boolean }) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId), body: { pinned } })) }),
     unsend: useMutation({ onSuccess, mutationFn: ({ id, postId }: { id: string; postId: string }) => unwrap(api.DELETE('/v1/agent/channels/{channel_id}/posts/{post_id}', { params: post(id, postId) })) }),
+    decideCard: useMutation({ onSuccess: () => refreshAgent(qc, ws), mutationFn: ({ id, postId, index, decision, items }: { id: string; postId: string; index: number; decision: 'confirm' | 'dismiss'; items?: number[] }) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts/{post_id}/proposals/{index}', { params: { ...header(ws), path: { channel_id: id, post_id: postId, index } }, body: { decision, ...(items ? { items } : {}) } })) }),
+    handOn: useMutation({ onSuccess, mutationFn: ({ id, postId, ...body }: { id: string; postId: string } & S['AgentApproverInput']) => unwrap(api.PATCH('/v1/agent/channels/{channel_id}/posts/{post_id}/approval', { params: post(id, postId), body })) }),
     decide: useMutation({ onSuccess: () => refreshAgent(qc, ws), mutationFn: ({ id, postId, ...body }: { id: string; postId: string } & S['AgentDecisionInput']) => unwrap(api.POST('/v1/agent/channels/{channel_id}/posts/{post_id}/decision', { params: post(id, postId), body })) }),
   };
 }

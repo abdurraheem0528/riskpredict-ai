@@ -70,8 +70,24 @@ def refresh(conn, who, document_id: UUID, *, now: datetime | None = None) -> dic
     return as_json(_next(conn, who, row, data))
 
 
+def revise(conn, who, document_id: UUID, data: dict, said: str) -> dict:
+    """A new version whose content was made elsewhere (a research report looked into again), in the same shape."""
+    row = _locked(conn, document_id)
+    last = _snapshot(conn, document_id, row["version"])
+    if row["kind"] != data["kind"]:
+        raise invalid([{"field": "/kind", "message": "that document is of another kind"}])
+    data |= {key: last[key] for key in ("shape", "audience") if key in last}
+    data["note"] = row["note"]
+    data["change"] = {"text": said, "from": row["version"]}
+    out = _next(conn, who, row, data)
+    log(conn, who, "agent.document_changed", out, {"changes": 1})
+    return as_json(out)
+
+
 def _today(conn, who, row: dict, last: dict, now: datetime | None) -> dict:
     """Today's data in the shape the document has."""
+    if row["kind"] == "research_report":
+        raise Problem(422, "validation_failed", "A research report is not updated with new data. Ask me to look again.")
     data = _build(conn, who, row["kind"], title=row["title"], note=row["note"], timezone=last.get("timezone"), now=now, about=last.get("about"))
     return data | {key: last[key] for key in ("shape", "audience") if key in last}
 
@@ -219,6 +235,7 @@ def detail(conn, document_id: UUID, version: int | None = None) -> tuple[dict, d
     return {
         **as_json(latest), "title": row["title"], "note": row["note"], "summary": row["summary"], "as_of": ser.ts(row["as_of"]),
         "shown": row["version"], "look_differs": not look.same(data, now_look),
+        **({"question": data["research"]["question"]} if data.get("research") else {}),
         "versions": [{"version": v["version"], "as_of": ser.ts(v["as_of"]), "created_at": ser.ts(v["created_at"]),
                       "change": v["change"] or ("Made" if v["version"] == 1 else "Updated")} for v in versions],
     }, data  # fmt: skip

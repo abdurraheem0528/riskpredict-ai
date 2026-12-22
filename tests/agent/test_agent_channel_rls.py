@@ -62,7 +62,9 @@ def world(sara, bilal, omar, dana) -> dict:  # noqa: F811
 
 
 def seen(run) -> dict[str, int]:
-    return {t: run(f"SELECT count(*) AS n FROM biz.{t}")[0]["n"] for t in TABLES}
+    """Rows this person sees. The channel every workspace has is not counted (test_agent_team.py)."""
+    return {t: run(f"SELECT count(*) AS n FROM biz.{t}{' WHERE NOT builtin' if t == 'agent_channels' else ''}")[0]["n"]
+            for t in TABLES}
 
 
 def denied(session, query: str, *args) -> bool:
@@ -91,7 +93,7 @@ def test_without_a_person_or_with_someone_elses_workspace_there_is_nothing(as_ap
         with as_app(person, workspace_id) as run:
             got = seen(run)
             if person is dana:  # the API checks the membership first; even then the private channel stays out of reach
-                assert run("SELECT name FROM biz.agent_channels") == [{"name": "supply-chain"}]
+                assert run("SELECT name FROM biz.agent_channels WHERE NOT builtin") == [{"name": "supply-chain"}]
                 assert run("SELECT 1 FROM biz.agent_posts WHERE channel_id = %s", world["private"]) == []
             else:
                 assert set(got.values()) == {0}, (person and person.name, workspace_id)

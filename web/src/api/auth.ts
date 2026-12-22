@@ -141,6 +141,14 @@ async function doRefresh(): Promise<string | null> {
   }
 }
 
+/** Signed out somewhere else (another tab, or the panel beside the Agent): the session ends here too. */
+function endedElsewhere(e: StorageEvent) {
+  if (status === 'signed-out' || (e.key !== RT_KEY && e.key !== null) || readRefresh()) return;
+  setExpired(true);
+  forgetCredentials();
+}
+if (typeof window !== 'undefined') window.addEventListener('storage', endedElsewhere);
+
 /** Rotate the refresh token; concurrent callers in this tab share one request. */
 export function refresh(): Promise<string | null> {
   if (!inflight) {
