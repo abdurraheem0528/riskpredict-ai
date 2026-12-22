@@ -9,7 +9,7 @@
   font:14px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter Variable",Inter,system-ui,sans-serif;
 }
 .agv *, .ak-layer * { box-sizing:border-box }
-.ak-sym { flex:none; display:block }
+.agv svg, .ak-layer svg { flex:none }
 
 /* --- the page area: a view fills it and scrolls inside itself --------------------------------- */
 .hx .ed-view:has(>.agv) { padding:0; overflow:hidden }
@@ -47,7 +47,7 @@
 
 /* --- buttons ------------------------------------------------------------------------------------- */
 .hxp .ak-btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; flex:none; transition:background-color .15s ease-out,opacity .15s ease-out }
-.hxp .ak-btn .ak-sym { margin-left:-3px }
+.hxp .ak-btn svg { margin-left:-3px }
 .hxp .ak-btn.dng { background:#FF4245; color:#000 }
 .hxp .ak-btn.dng:hover { background:#ff6163 }
 .hxp .ak-btn:disabled:hover { background:#2A2B2F }
@@ -77,13 +77,13 @@
   box-shadow:0 0 0 1px var(--hl),0 12px 32px rgba(0,0,0,.45); animation:ak-in .14s var(--ease); scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
 .ak-pop:has(.wide) { width:var(--w) }
 .ak-menu { padding:6px; display:flex; flex-direction:column }
-.ak-mi { position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:32px; padding:5px 10px; border:0; border-radius:7px; background:none; color:#fff; text-align:left; cursor:pointer; flex:none }
-.ak-mi .tx { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35 }
-.ak-mi b { font-size:14px; font-weight:400 }
+.ak-mi { position:relative; display:flex; align-items:center; gap:10px; width:100%; min-height:36px; padding:6px 10px; border:0; border-radius:8px; background:none; color:#fff; text-align:left; cursor:pointer; flex:none }
+.ak-mi .mi-tx { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.35 }
+.ak-mi b { font-size:14px; font-weight:500 }
 .ak-mi small { font-size:12px; color:var(--t2); text-wrap:pretty }
-.ak-mi>.ak-sym { color:var(--t2) }
-.ak-mi>.ak-sym:last-child:not(:first-child) { color:#fff }
-.ak-mi:is(:hover,:focus-visible,[data-on=true]) { background:rgba(235,235,245,.12); outline:none }
+.ak-mi>svg { color:var(--t2) }
+.ak-mi>svg:last-child:not(:first-child) { color:#fff }
+.ak-mi:is(:hover,:focus-visible,[data-on=true]) { background:var(--g4); outline:none }
 .hxp .ak-mi:focus-visible { outline:none }
 .ak-mi:disabled { opacity:.45; cursor:default }
 .ak-mi.line { margin-top:11px }
@@ -92,9 +92,11 @@
 .ak-menu.wide .ak-mi b { font-weight:600 }
 .hxp .ak-choose { display:inline-flex; align-items:center; justify-content:space-between; gap:8px; height:36px; padding:0 10px 0 12px; border:0; border-radius:9px; background:var(--g3); color:#fff; font-size:14px; cursor:pointer; max-width:100%; min-width:0; transition:background-color .15s ease-out }
 .ak-choose>span:not(.vh) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
-.ak-choose .ak-sym { color:var(--t2) }
+.ak-choose svg { color:var(--t2) }
 .hxp .ak-choose:hover, .hxp .ak-word:hover, .hxp .ak-word[aria-expanded=true], .hxp .ak-choose[aria-expanded=true] { background:var(--g4) }
 .hxp .ak-choose:disabled { opacity:.5; cursor:default }
+
+@media (min-width:761px) { .ak-pop.ak-list { max-height:min(340px,calc(100dvh - 16px)) !important } }
 
 /* search over grouped rows */
 .ak-find { width:min(var(--w),calc(100vw - 16px)) }
@@ -114,18 +116,18 @@
 
 /* a month */
 .ak-cal { padding:12px }
-.ak-cal .hd { display:flex; align-items:center; gap:2px; padding:0 0 6px 8px }
-.ak-cal .hd b { flex:1; font-size:15px; font-weight:600 }
-.ak-cal .wd, .ak-cal .dg { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center }
-.ak-cal .wd span { font-size:12px; color:var(--t3); height:24px }
-.ak-cal .dg button { width:36px; height:36px; border:0; border-radius:50%; background:none; color:#fff; font-size:14px; font-variant-numeric:tabular-nums; cursor:pointer }
-.ak-cal .dg button:hover:not(:disabled) { background:rgba(235,235,245,.12) }
-.ak-cal .dg button:disabled { color:rgba(235,235,245,.3); cursor:default }
-.ak-cal .dg button[aria-pressed=true] { background:#fff; color:#000; font-weight:600 }
+.ak-cal .cal-head { display:flex; align-items:center; gap:2px; padding:0 0 6px 8px }
+.ak-cal .cal-head b { flex:1; font-size:15px; font-weight:600 }
+.ak-cal .cal-days, .ak-cal .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); justify-items:center }
+.ak-cal .cal-days span { font-size:12px; color:var(--t3); height:24px }
+.ak-cal .cal-grid button { width:36px; height:36px; border:0; border-radius:50%; background:none; color:#fff; font-size:14px; font-variant-numeric:tabular-nums; cursor:pointer }
+.ak-cal .cal-grid button:hover:not(:disabled) { background:rgba(235,235,245,.12) }
+.ak-cal .cal-grid button:disabled { color:rgba(235,235,245,.3); cursor:default }
+.ak-cal .cal-grid button[aria-pressed=true] { background:#fff; color:#000; font-weight:600 }
 
 /* --- sheets ------------------------------------------------------------------------------------------- */
 .ak-scrim { position:fixed; inset:0; z-index:80; background:rgba(0,0,0,.52); animation:ak-fade .18s ease-out }
-.ak-sheet { position:fixed; z-index:80; inset:0; margin:auto; width:min(560px,calc(100vw - 32px)); height:fit-content; max-height:calc(100dvh - 64px); display:flex; flex-direction:column;
+.ak-sheet { position:fixed; z-index:80; inset:0; margin:auto; width:min(584px,calc(100vw - 32px)); height:fit-content; max-height:calc(100dvh - 64px); display:flex; flex-direction:column;
   background:var(--g2); border-radius:16px; box-shadow:0 0 0 1px var(--hl),0 20px 48px rgba(0,0,0,.5); animation:ak-rise .2s var(--ease); overflow:hidden }
 .ak-sheet.s { width:min(420px,calc(100vw - 32px)) }
 .ak-sheet.l { width:min(640px,calc(100vw - 32px)) }
@@ -140,7 +142,7 @@
 .ak-sb>* { flex:none }
 .ak-sb.bare { flex:1; padding:16px 0 0 }
 .ak-sf { flex:none; display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:8px; padding:20px 24px 24px }
-.ak-sf .say { flex:1 1 100%; font-size:13px; color:var(--t2) }
+.ak-sf .say { flex:1 1 100%; margin-bottom:12px; padding-top:16px; border-top:1px solid var(--hl); font-size:14px; line-height:1.45; text-wrap:pretty }
 
 /* --- fields --------------------------------------------------------------------------------------------- */
 .ak-field { display:flex; flex-direction:column; gap:6px; min-width:0 }
@@ -152,7 +154,7 @@
 .ak-input::placeholder { color:var(--t3) }
 .hxp .ak-input:focus { box-shadow:0 0 0 2px var(--ring); outline:0 }
 .ak-fe { display:flex; align-items:flex-start; gap:8px; font-size:13px; color:#fff }
-.ak-fe .ak-sym { margin-top:1px }
+.ak-fe svg { margin-top:1px }
 
 /* --- people --------------------------------------------------------------------------------------------- */
 .ak-face { width:32px; height:32px; border-radius:50%; background:var(--g3); color:#fff; display:grid; place-items:center; font-size:12px; font-weight:600; flex:none }
@@ -161,35 +163,45 @@
 .ak-face.agent.sm { border-radius:6px }
 
 /* --- where a watched value is against its limit ------------------------------------------------------------ */
-.ak-scale { position:relative; height:70px; font-size:12px; color:var(--t2); font-variant-numeric:tabular-nums }
+.ak-scale { position:relative; height:70px; font-size:12px; color:var(--t2) }
 .ak-scale>span { position:absolute; white-space:nowrap }
-.ak-scale .tr { left:0; right:0; top:33px; height:6px; border-radius:3px; background:var(--g4); overflow:hidden }
-.ak-scale .tr i { display:block; height:100%; background:rgba(235,235,245,.7) }
-.ak-scale .nw { top:0; transform:translateX(-50%); line-height:1.3 }
-.ak-scale .nw b { font-size:17px; font-weight:700; color:#fff }
-.ak-scale .lm { top:24px; height:24px; margin-left:-1px; border-left:2px dashed var(--t3) }
-.ak-scale .dt { top:36px; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px var(--g2) }
-.ak-scale .ll { top:51px; transform:translateX(-50%); color:#fff; font-weight:600 }
-.ak-scale :is(.nw,.ll).l { transform:translateX(-6px) }
-.ak-scale :is(.nw,.ll).r { transform:translateX(calc(-100% + 6px)) }
-.ak-scale .end { top:51px; color:var(--t3) }
-.ak-scale .end.r { right:0 }
+.ak-scale .sc-bar { left:0; right:0; top:33px; height:6px; border-radius:3px; background:var(--g4); overflow:hidden }
+.ak-scale .sc-bar i { display:block; height:100%; background:rgba(235,235,245,.7) }
+.ak-scale .sc-now { top:0; transform:translateX(-50%); line-height:1.3 }
+.ak-scale .sc-now b { font-size:17px; font-weight:700; color:#fff }
+.ak-scale .sc-line { top:24px; height:24px; margin-left:-1px; border-left:2px dashed var(--t3) }
+.ak-scale .sc-dot { top:36px; width:14px; height:14px; margin:-7px 0 0 -7px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px var(--g2) }
+.ak-scale .sc-limit { top:51px; transform:translateX(-50%); color:#fff; font-weight:600 }
+.ak-scale :is(.sc-now,.sc-limit).l { transform:translateX(-6px) }
+.ak-scale :is(.sc-now,.sc-limit).r { transform:translateX(calc(-100% + 6px)) }
+.ak-scale .sc-end { top:51px; color:var(--t3) }
+.ak-scale .sc-end.r { right:0 }
+/* the limit as a slider: the input lies over the bar, so its knob's centre runs from 0 to 100% */
+.ak-scale.set .sc-dot { width:10px; height:10px; margin:-5px 0 0 -5px; background:#EBEBF5 }
+.ak-scale.set .sc-line { top:18px; height:36px }
+.ak-scale.set :is(.sc-limit,.sc-end) { top:56px }
+.ak-scale.set { height:76px }
+.ak-scale .sc-knob { top:36px; width:24px; height:24px; margin:-12px 0 0 -12px; border-radius:50%; background:#fff; box-shadow:0 1px 4px rgba(0,0,0,.5); pointer-events:none }
+.ak-scale input { position:absolute; left:-12px; top:14px; width:calc(100% + 24px); height:44px; margin:0; opacity:0; cursor:pointer; z-index:1 }
+.ak-scale input::-webkit-slider-thumb { width:24px; height:44px }
+.ak-scale input::-moz-range-thumb { width:24px; height:44px; border:0 }
+.ak-scale input:focus-visible+.sc-knob { outline:3px solid var(--ring); outline-offset:2px }
 
 /* --- loading, nothing yet, failed ----------------------------------------------------------------------------- */
 .ak-skel { padding:4px }
-.ak-skel .r { display:flex; align-items:center; gap:12px; height:58px; padding:0 12px }
-.ak-skel .r.three { height:78px }
-.ak-skel .r>span { flex:1; display:flex; flex-direction:column; gap:9px }
+.ak-skel .sk-row { display:flex; align-items:center; gap:12px; height:58px; padding:0 12px }
+.ak-skel .sk-row.three { height:78px }
+.ak-skel .sk-row>span { flex:1; display:flex; flex-direction:column; gap:9px }
 .ak-skel i, .ak-bone { display:block; height:11px; border-radius:6px; background:var(--g3); animation:hx-pulse 1.4s ease-in-out infinite }
-.ak-skel .d { width:20px; height:20px; border-radius:6px; flex:none }
+.ak-skel .sk-dot { width:20px; height:20px; border-radius:6px; flex:none }
 .ak-trouble { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; text-align:center; padding:32px 24px; margin:auto; max-width:420px }
 .ak-trouble b { font-size:17px; font-weight:600 }
 .ak-trouble p { font-size:14px; color:var(--t2); margin-top:4px }
-.ak-trouble>.ak-sym { color:var(--t2) }
+.ak-trouble>svg { color:var(--t2) }
 .ak-trouble.sm { padding:16px 12px; gap:10px }
 .ak-trouble.sm b { font-size:14px } .ak-trouble.sm p { font-size:13px }
 .ak-nothing { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; margin:auto; padding:24px; max-width:480px }
-.ak-nothing .ic { width:52px; height:52px; border-radius:14px; background:var(--g3); display:grid; place-items:center; margin-bottom:10px; color:var(--t2) }
+.ak-nothing .no-ic { width:52px; height:52px; border-radius:14px; background:var(--g3); display:grid; place-items:center; margin-bottom:10px; color:var(--t2) }
 .ak-nothing h2 { font-size:20px; font-weight:700; line-height:1.25 }
 .ak-nothing p { font-size:14px; color:var(--t2); max-width:44ch }
 .ak-nothing .ak-acts { margin-top:14px; justify-content:center }
@@ -227,10 +239,10 @@
   .ak-mi { min-height:48px; padding:8px 14px } .ak-mi b { font-size:16px } .ak-mi small { font-size:13px }
   .ak-found .ak-mi { min-height:52px }
   .ak-finder { max-height:72dvh }
-  .ak-cal .dg button { width:44px; height:44px; font-size:16px }
+  .ak-cal .cal-grid button { width:44px; height:44px; font-size:16px }
   .ak-sheet, .ak-sheet:is(.s,.l) { inset:auto 0 0; margin:0; width:auto; max-height:92dvh; border-radius:20px 20px 0 0; animation:ak-up .24s var(--ease) }
   .ak-sheet.xl { inset:0; margin:0; width:auto; height:auto; border-radius:0 }
-  .ak-sh { padding:20px 10px 0 20px } .ak-sheet.s .ak-sh { padding-right:20px }
+  .ak-sh { padding:20px 10px 0 20px } .ak-sheet.s .ak-sh { padding-right:20px } .ak-sh>.ak-ib { margin:-10px 0 }
   .ak-sb { padding:16px 20px 4px }
   .ak-sf { padding:18px 20px calc(20px + env(safe-area-inset-bottom)) } .ak-sf .ak-btn { flex:1 1 0 }
 }
