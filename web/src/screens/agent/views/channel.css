@@ -137,6 +137,8 @@
 .ch-pick button i { flex:none; width:20px; height:20px; display:grid; place-items:center; border-radius:50%; box-shadow:inset 0 0 0 1.5px var(--t3) }
 .ch-pick button[aria-checked=true] i { background:#fff; color:#000; box-shadow:none }
 .ch-docpick .ak-choose { justify-content:space-between }
+/* on a menu's or a list's grey, a face needs a lighter ground to stay a circle */
+.ak-pop .ak-face:not(.agent), .cc-at .ak-face:not(.agent), .ch-pick .ak-face { background:var(--g5) }
 
 @keyframes ch-flash { 0%, 40% { background:rgba(235,235,245,.14) } }
 @keyframes ch-dot { 0%, 80%, 100% { opacity:.25 } 40% { opacity:1 } }
@@ -154,7 +156,9 @@
   .ch-head { min-height:64px; padding:8px 8px 8px 12px; gap:4px }
   .ch-back { margin-left:-6px }
   .ch-title h1, .ch-title h2 { font-size:18px }
-  .hxp .ch-people { height:28px }
+  .hxp .ch-people { height:44px; margin-block:-8px }
+  .ak-sheet.xl .ak-sh h2 { font-size:17px }
+  .ak-sheet.xl .ak-sh p { font-size:13px; margin-top:2px }
   .hxp .ch-pins { height:44px; min-width:44px }
   .ch-list { padding:8px 4px 10px }
   .ch-day { margin-inline:12px }
