@@ -505,7 +505,7 @@ def schedule_report(ctx, args: ScheduleReport, asked: Asking) -> tuple[dict, dic
               "month_day": args.month_day if args.cadence == "monthly" else None, "date": day.isoformat() if day else None}  # fmt: skip
     with ctx.tx() as conn:
         for t in tasks.listing(conn)["items"]:
-            if t["state"] == "active" and t["report"] and all((t["report"].get(k) or None) == v for k, v in report.items()):
+            if t["state"] == "active" and t["report"] and all(t["report"].get(k) == v for k, v in report.items()):
                 raise ToolError(f"this is scheduled already: “{t['title']}”, {t['summary']}. Tell the person; nothing new was made")
         task = tasks.create(conn, ctx, title=args.title, report=report)
     after = _next_words(task, asked)
@@ -533,7 +533,7 @@ def watch(ctx, args: Watch, asked: Asking) -> tuple[dict, dict]:
         what = {"target": args.target, "target_id": target_id, "threshold": None if source else args.limit or WATCH_AT,
                 "stale_hours": (args.hours or STALE_HOURS) if source else None}  # fmt: skip
         for t in tasks.listing(conn)["items"]:
-            if t["state"] == "active" and t["watch"] and all((t["watch"].get(k) or None) == v for k, v in what.items()):
+            if t["state"] == "active" and t["watch"] and all(t["watch"].get(k) == v for k, v in what.items()):
                 raise ToolError(f"this is watched already: “{t['title']}”. Tell the person; nothing new was made")
         task = tasks.create(conn, ctx, watch=what)
     found = task["watch"]
@@ -571,7 +571,7 @@ def change_task(ctx, args: ChangeTask, asked: Asking) -> tuple[dict, dict | None
             "task", args.task, rows, lambda t: t["title"], lambda t: f"{t['summary']} {KIND_WORDS.get((t['report'] or {}).get('document'), '')}")
         title = found["title"]
         if args.action == "delete":
-            tasks.remove(conn, UUID(found["id"]))
+            tasks.delete(conn, UUID(found["id"]))
             return {"done": f"Deleted “{title}” and its results.", "title": title, "state": "deleted"}, None
         state = "paused" if args.action == "pause" else "active"
         if found["state"] == state:

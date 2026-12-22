@@ -62,8 +62,12 @@ def colleague(client, me, owner_db, name: str, role: str = "editor", portal: str
 
 
 @pytest.fixture
-def team(client, atlas, owner_db):  # noqa: F811
-    """Sana (owner), Bilal (editor) and Omar (an executive, view only), in the scored Atlas workspace."""
+def team(client, atlas, owner_db, monkeypatch):  # noqa: F811
+    """Sana (owner), Bilal (editor) and Omar (an executive, view only), in the scored Atlas workspace. They may
+    ask more than six questions a minute."""
+    from api.routes import assistant
+
+    monkeypatch.setattr(assistant, "USER_PER_MINUTE", 1000)
     owner_db.execute("UPDATE biz.users SET display_name = 'Sana Malik' WHERE email = %s", (atlas["email"],))
     people = {"sana": atlas, "bilal": colleague(client, atlas, owner_db, "Bilal Khan"),
               "omar": colleague(client, atlas, owner_db, "Omar Siddiqui", "viewer", "executive")}  # fmt: skip

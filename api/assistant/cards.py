@@ -49,7 +49,10 @@ def add(cards: list[dict], card: dict) -> list[dict]:
     if first is not None:
         # Turn about, so the later searches (worded differently) are not pushed out by the first.
         pages = [p for pair in itertools.zip_longest(first["results"], card["results"]) for p in pair if p]
-        first["results"] = list({p["url"]: p for p in reversed(pages)}.values())[::-1][:MAX_PAGES]
+        once: dict[str, dict] = {}
+        for p in pages:
+            once.setdefault(p["url"], p)
+        first["results"] = list(once.values())[:MAX_PAGES]
         return cards
     if len(cards) < MAX_CARDS:
         return [*cards, card]
