@@ -243,6 +243,11 @@ CREATE POLICY owner ON biz.agent_files
     WITH CHECK (workspace_id = biz.current_workspace_id() AND user_id = biz.current_user_id()
                 AND (chat_id IS NULL OR EXISTS (SELECT 1 FROM biz.chats c WHERE c.workspace_id = agent_files.workspace_id
                      AND c.id = agent_files.chat_id AND c.user_id = biz.current_user_id())));
+-- Files attached but never sent go after a day: the worker's housekeeping (a workspace, no person) can delete exactly
+-- these, and read none (FOR DELETE only, like biz.chats' own prune policy in 070).
+CREATE POLICY prune ON biz.agent_files FOR DELETE
+    USING (workspace_id = biz.current_workspace_id() AND biz.current_user_id() IS NULL
+           AND chat_id IS NULL AND created_at < now() - interval '1 day');
 
 -- Channels: everyone in the workspace, or the people on a private one. Only its creator changes it.
 CREATE POLICY visible ON biz.agent_channels FOR SELECT
