@@ -14,6 +14,7 @@ pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
 from agent_world import ScriptedGroq, answer_from, ask, calls, ctx_of, last_result, on_azure, say, sol, tool_results  # noqa: E402
+from api.agent.naming import story_name  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 
@@ -350,3 +351,15 @@ def test_research_without_the_web_says_so(client, team, fake_http):
     reply = ask(client, team["sana"], "Look into the Red Sea", mode="research").json()["assistant_message"]
     assert "the web cannot be searched here" in model.bodies[0]["input"][0]["content"]
     assert reply["text"].endswith("I could not search the web for this, so it comes from RiskPredict's own data only.")
+
+
+def test_the_model_knows_a_risk_by_the_apps_name_for_it(client, team, fake_http):
+    me = team["sana"]
+    rows = client.get("/v1/risks", headers=hdr(me), params={"group": "story"}).json()["items"]
+    names = {r["id"]: story_name(r) for r in rows}
+    reply, listed = do(client, fake_http, me, "list_risks", {"limit": 10})
+    assert listed["stories"] and all(s["name"] == names[s["id"]] and "title" not in s for s in listed["stories"])
+    assert [c["title"] for c in reply["cards"][0]["items"]] == [s["name"] for s in listed["stories"]]
+    top = listed["stories"][0]
+    reply, one = do(client, fake_http, me, "get_risk", {"risk_id": top["id"]})
+    assert one["name"] == top["name"] == reply["cards"][0]["risk"]["title"] and "title" not in one
