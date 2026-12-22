@@ -70,6 +70,11 @@ CREATE POLICY delete_own ON biz.agent_channels FOR DELETE
 ALTER TABLE biz.agent_posts ADD COLUMN state text NOT NULL DEFAULT 'done' CHECK (state IN ('done', 'working'));
 ALTER TABLE biz.agent_posts ADD COLUMN mentions uuid[] NOT NULL DEFAULT '{}' CHECK (cardinality(mentions) <= 200);
 -- The Agent's answer is written into the post that said it was working, and a confirmed card is marked on it.
+-- An answer still being worked on goes when the person it is for is taken off the channel: it would never be saved.
+CREATE POLICY unfinished ON biz.agent_posts FOR DELETE
+    USING (workspace_id = biz.current_workspace_id() AND from_agent AND state = 'working'
+           AND EXISTS (SELECT 1 FROM biz.agent_channels c WHERE c.workspace_id = agent_posts.workspace_id
+                       AND c.id = agent_posts.channel_id));
 GRANT UPDATE (body, cards, document, state, created_at) ON biz.agent_posts TO rp_app;
 -- What a person wrote is never rewritten: only the asker's own unfinished answer is filled in, and only the
 -- Agent's posts carry cards.
