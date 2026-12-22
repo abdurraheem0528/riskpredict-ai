@@ -255,13 +255,13 @@ def _suppliers(on, snap: dict) -> None:
     totals, facts = snap["supplier_totals"], words.supplier_facts(snap)
     spend = totals["spend"][0] if totals["spend"] else None
     listed = [s for s in snap["suppliers"] if spend and s["spend"] and s["currency"] == spend["currency"]]
-    if len(listed) > 1:
+    if listed:  # one supplier is one bar: the chart is still the place its spend is read, and edited
         bars = [Bar(s["name"], s["spend"], bar_money(s["spend"], s["currency"]), INK if s["risks"] else QUIET) for s in listed]
         mixed = any(b.colour == QUIET for b in bars) and any(b.colour == INK for b in bars)
-        what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else f"The {len(bars)} largest suppliers by yearly spend"
+        what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else "The largest supplier by yearly spend" if len(bars) == 1 else f"The {len(bars)} largest suppliers by yearly spend"
         if len(totals["spend"]) > 1:
             what += f", of those paid in {spend['currency']}"
-        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * max(len(bars), 4))
+        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * (max(len(bars), 4) if len(bars) > 1 else 1))
         on.text(M, y, 560, 18, [par(what, 12, weight="semibold")])
         on.bars(M, y + 26, 560, tall, bars, money_format(spend["currency"]), "Yearly spend", f"Bar chart. {what}")
         if mixed:
