@@ -6,8 +6,9 @@ import io
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from api.agent.render import fonts
+from api.agent.render import arabic, fonts
 from api.agent.render.paint import office
+from api.agent.render.word import rtl
 
 MIME = {"pdf": "application/pdf", "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         "txt": "text/plain; charset=utf-8"}  # fmt: skip
@@ -47,9 +48,10 @@ def _txt(copy: dict, timezone: str) -> bytes:
 def _pdf(copy: dict, timezone: str) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph, SimpleDocTemplate
+    from reportlab.platypus import SimpleDocTemplate
 
     fonts.characters()
+    Paragraph = arabic.paragraph_class()
 
     def style(name, font, size, **more):
         return ParagraphStyle(name, fontName=font, fontSize=size, leading=size * 1.4, **more)
@@ -63,7 +65,7 @@ def _pdf(copy: dict, timezone: str) -> bytes:
     }
     out = io.BytesIO()
     doc = SimpleDocTemplate(out, pagesize=A4, title=copy["title"], author=copy["by"], creator="RiskPredict AI", lang="en-GB")
-    doc.build([Paragraph(fonts.markup(t), styles[s]) for s, t in _lines(copy, timezone)])
+    doc.build([Paragraph(fonts.markup(t, bold=s in ("title", "who")), styles[s]) for s, t in _lines(copy, timezone)])
     return out.getvalue()
 
 
@@ -76,7 +78,7 @@ def _docx(copy: dict, timezone: str) -> bytes:
     doc.core_properties.title, doc.core_properties.author = copy["title"][:250], copy["by"][:250]
     for s, t in _lines(copy, timezone):
         if s == "title":
-            doc.add_heading(office(t), 0)
+            rtl(doc.add_heading(office(t), 0))
             continue
         p = doc.add_paragraph()
         run = p.add_run(office(t))
@@ -86,6 +88,7 @@ def _docx(copy: dict, timezone: str) -> bytes:
             run.font.size, run.font.color.rgb = Pt(9), RGBColor(0x55, 0x55, 0x55)
         if s == "note":
             p.paragraph_format.left_indent = Pt(12)
+        rtl(p)
     out = io.BytesIO()
     doc.save(out)
     return out.getvalue()

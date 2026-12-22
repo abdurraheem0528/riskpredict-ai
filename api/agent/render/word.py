@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from api.agent.render import pages, pdf, words
-from api.agent.render.paint import INDENT, Par, office, par, shrink
+from api.agent.render.paint import INDENT, Par, office, par, right_to_left, shrink
 from api.agent.render.words import GREY, HAIR, INK
 
 SIDE, TOP, BOTTOM = 54.0, 52.0, 58.0
@@ -50,7 +50,9 @@ def _block(doc, block, accent: str = "") -> None:
             _block(doc, inner, accent)
         _hold(doc.element.body[start:-1])
     elif isinstance(block, pages.Heading):
-        doc.add_paragraph(style="Heading 1").add_run(office(block.text))
+        heading = doc.add_paragraph(style="Heading 1")
+        heading.add_run(office(block.text))
+        rtl(heading)
     elif isinstance(block, pages.Text):
         for i, p in enumerate(block.pars):
             made = _paragraph(doc.add_paragraph(), p)
@@ -109,6 +111,7 @@ def _styles(doc) -> None:
         for theme in ("asciiTheme", "hAnsiTheme", "eastAsiaTheme", "cstheme"):  # the theme would win over the name
             fonts.attrib.pop(qn(f"w:{theme}"), None)
         fonts.set(qn("w:cs"), "Arial")
+        complex_script(style.font)
         style.paragraph_format.space_before, style.paragraph_format.space_after = Pt(before), Pt(after)
         style.paragraph_format.line_spacing_rule = WD_LINE_SPACING.SINGLE
         border = style.element.get_or_add_pPr().find(qn("w:pBdr"))
@@ -166,7 +169,42 @@ def _paragraph(out, p: Par):
             _link(out, run, r.url)
     if p.bullet:
         form.left_indent, form.first_line_indent = Pt(INDENT), Pt(-INDENT)
+    rtl(out)
     return out
+
+
+def rtl(paragraph) -> None:
+    """Sets a paragraph that is all Arabic right to left, with the sizes Word keeps for that script."""
+    from docx.enum.text import WD_ALIGN_PARAGRAPH
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+    from docx.text.run import Run
+
+    if not right_to_left(paragraph.text):
+        return
+    if paragraph.alignment == WD_ALIGN_PARAGRAPH.RIGHT:  # "start" is already the right-hand side
+        paragraph.alignment = None
+    paragraph._p.get_or_add_pPr().insert_element_before(
+        OxmlElement("w:bidi"), "w:adjustRightInd", "w:snapToGrid", "w:spacing", "w:ind", "w:contextualSpacing", "w:jc", "w:rPr",
+        "w:sectPr", "w:pPrChange")  # fmt: skip
+    for element in paragraph._p.iter(qn("w:r")):
+        run = Run(element, paragraph)
+        run.font.rtl = True
+        complex_script(run.font)
+
+
+def complex_script(font) -> None:
+    """Gives Arabic the size and weight the Latin text has: Word reads them from settings of their own."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    if font.bold is not None:
+        font.cs_bold = font.bold
+    size = font.element.rPr.find(qn("w:sz")) if font.element.rPr is not None else None
+    if size is not None and font.element.rPr.find(qn("w:szCs")) is None:
+        other = OxmlElement("w:szCs")
+        other.set(qn("w:val"), size.get(qn("w:val")))
+        size.addnext(other)
 
 
 def _link(paragraph, run, url: str) -> None:

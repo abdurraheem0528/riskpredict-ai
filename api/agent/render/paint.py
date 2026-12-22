@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from typing import NamedTuple
 from xml.sax.saxutils import escape, quoteattr
 
-from api.agent.render import fonts
+from api.agent.render import arabic, fonts
 from api.agent.render.words import GREY, HAIR, INK
 
 W, H = 960, 540
@@ -60,7 +60,8 @@ class Bar(NamedTuple):
 def paragraph(p: Par, *, arial: bool = False):
     """The reportlab paragraph of a ``Par``, in Inter; with ``arial``, one as wide as Arial sets it."""
     from reportlab.lib.styles import ParagraphStyle
-    from reportlab.platypus import Paragraph
+
+    Paragraph = arabic.paragraph_class()
 
     fonts.characters()
     style = ParagraphStyle("p", fontName=fonts.REGULAR, fontSize=p.size, leading=p.leading, spaceAfter=p.after,
@@ -69,7 +70,7 @@ def paragraph(p: Par, *, arial: bool = False):
     text = ""
     for r in p.runs:
         face = ("Helvetica" if r.weight == "regular" else "Helvetica-Bold") if arial else FACES[r.weight]
-        piece = f'<font name="{face}" color="{r.colour}">{escape(fonts.arial(r.text)) if arial else fonts.markup(r.text)}</font>'
+        piece = f'<font name="{face}" color="{r.colour}">{escape(fonts.arial(r.text)) if arial else fonts.markup(r.text, bold=r.weight != "regular")}</font>'
         text += f"<a href={quoteattr(r.url)}><u>{piece}</u></a>" if r.url and not arial else piece
     return Paragraph(text if any(r.text for r in p.runs) else "&nbsp;", style, bulletText=p.bullet or None)
 
@@ -442,6 +443,8 @@ def _write(frame, pars: Sequence[Par]) -> None:
         out = frame.paragraphs[0] if i == 0 else frame.add_paragraph()
         out.alignment = {"left": PP_ALIGN.LEFT, "center": PP_ALIGN.CENTER, "right": PP_ALIGN.RIGHT}[p.align]
         out.line_spacing, out.space_after, out.space_before = Pt(p.leading), Pt(p.after), Pt(0)
+        if right_to_left("".join(r.text for r in p.runs)):
+            out._p.get_or_add_pPr().set("rtl", "1")
         for r in p.runs:
             run = out.add_run()
             run.text = office(r.text)
@@ -452,6 +455,12 @@ def _write(frame, pars: Sequence[Par]) -> None:
 
 
 _RIGHT_TO_LEFT = re.compile("[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+(?:[ \u200c-\u200f]+[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]+)*")
+
+
+def right_to_left(text: str) -> bool:
+    """A paragraph or a cell that is all Arabic or Hebrew: an Office file sets it right to left. One with Latin
+    letters or figures beside the name stays as it is, so the figures keep their place."""
+    return bool(_RIGHT_TO_LEFT.search(text)) and not re.search("[A-Za-z0-9\u00c0-\u024f]", text)
 
 
 def office(text: str) -> str:
