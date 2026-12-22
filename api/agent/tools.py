@@ -723,7 +723,7 @@ def propose_channel_post(ctx, args: ProposeChannelPost, asked: Asking) -> tuple[
     from api.agent import channels
 
     # A mention would ask the Agent in the channel, which is not what is being confirmed here.
-    text = re.sub(r"@(riskpredict)\b", r"\1", args.text, flags=re.I)
+    text = re.sub(r"@+(?=riskpredict\b)", "", args.text, flags=re.I)
     _sourced(asked, text, "post")
     if args.approver and not args.document:
         raise ToolError("an approval needs a document: ask which one, or make one first")
