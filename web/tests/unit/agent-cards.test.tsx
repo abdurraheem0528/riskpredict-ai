@@ -8,11 +8,12 @@ import { http, HttpResponse } from 'msw';
 import { makeQueryClient } from '../../src/App';
 import { __resetAuth, refresh } from '../../src/api/auth';
 import { SessionProvider } from '../../src/app/Session';
-import { CardView } from '../../src/assistant/cards';
+import { AppNames, CardView } from '../../src/assistant/cards';
 import { dayWords, taskNow } from '../../src/assistant/agent-cards';
 import type { Message } from '../../src/assistant/api';
 import * as agent from '../../src/screens/agent/api';
 import { API, WS, risks } from '../fixtures/data';
+import { riskCard, story } from '../fixtures/assistant';
 import { agentHandlers, cards, deck, formosa, longChat, weekly } from '../fixtures/agent-chat';
 import { server } from '../setup';
 
@@ -121,6 +122,27 @@ describe('the Agent’s cards', () => {
     expect(screen.queryByRole('button')).toBeNull();
     expect(screen.getByRole('link', { name: 'Open Risks' })).toHaveAttribute('href', '/register');
   });
+});
+
+it('calls a risk what the app calls it in the Agent; the map panel keeps the place', async () => {
+  const item = { ...story(risks[0]), name: 'Shipping through Bab el-Mandeb', place: 'Bab el-Mandeb' };
+  const card = { kind: 'risks' as const, items: [item], total: 1, left_out: 0, left_out_by_category: [] };
+  // a card stored before the server sent the name builds it from where the risk is
+  const older = { ...card, items: [{ ...item, id: risks[1].id, name: undefined }] };
+  await show(<><AppNames.Provider value><CardView card={card} /><CardView card={older} /></AppNames.Provider><CardView card={card} /><CardView card={cards.open} /></>);
+  const titles = [...document.querySelectorAll('.arow .ap')].map((e) => e.textContent);
+  expect(titles[0]).toBe('Shipping through Bab el-Mandeb');
+  expect(titles[1]).not.toBe('Bab el-Mandeb');
+  expect(titles[2]).toBe('Bab el-Mandeb');
+});
+
+it('names a feed and a source’s kind in words, and says "updated" in the Agent', async () => {
+  const sources = { kind: 'sources' as const, sources: [{ id: 'a', name: 'Suppliers', kind: 'upload' as const, status: 'active' as const, entity_count: 12, last_synced_at: new Date().toISOString() }], feeds: { live: 6, total: 6, line: '6 of 6 feeds live' } };
+  const risk = { ...riskCard.risk, evidence: [{ headline: 'Drills near Taiwan', source: 'gdelt', published_at: null, url: null, still_in_feeds: true }] };
+  await show(<AppNames.Provider value><CardView card={sources} /><CardView card={{ kind: 'risk', risk }} /><CardView card={cards.open} /></AppNames.Provider>);
+  expect(screen.getByRole('article', { name: 'Sources' })).toHaveTextContent('Uploaded file · 12 rows');
+  expect(screen.getByRole('article', { name: 'Sources' })).toHaveTextContent('Updated just now');
+  expect(screen.getByRole('article', { name: 'Risk answer' })).toHaveTextContent('GDELT');
 });
 
 it('says when, and where a watch stands, in words', () => {

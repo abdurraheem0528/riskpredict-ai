@@ -13,6 +13,7 @@ import { chatsKey, threadKey } from './chats';
 import { chatTo } from './place';
 
 export const MAX_FILES = 5;
+export const filled = (files: Attachment[]) => files.filter((f) => f.state !== 'failed').length;
 
 export type Attachment = {
   key: string;
@@ -59,6 +60,12 @@ export function unreadable(file: { name: string; size: number }): string | null 
   if (!(FILE_TYPES as readonly string[]).includes(ext)) return 'Only PDF, Word, Excel, PowerPoint, CSV and text files can be read.';
   if (!file.size) return 'This file is empty.';
   return file.size > MAX_FILE_BYTES ? 'This file is over 4 MB.' : null;
+}
+
+/** The button counts the wait down, so the line does not repeat a number that goes stale. A day's limit says so. */
+function limitText(e: ApiError, wait = 0) {
+  if (!e.detail || wait <= 90) return 'Too many questions in a short time.';
+  return `${e.detail.replace(/^./, (c) => c.toUpperCase()).replace(/\.$/, '')}.`;
 }
 
 export class Conversations {
@@ -130,7 +137,7 @@ export class Conversations {
   }
   attach(key: string, list: File[]) {
     const now = this.composer(key);
-    const room = MAX_FILES - now.files.length;
+    const room = MAX_FILES - filled(now.files); // a refused file takes no place
     const added = list.slice(0, Math.max(0, room)).map((file) => {
       const say = unreadable(file);
       return { file, chip: { key: `file:${++seq}`, name: file.name, state: say ? 'failed' : 'reading', say: say ?? undefined } satisfies Attachment as Attachment };
@@ -156,9 +163,9 @@ export class Conversations {
     }
     const at = this.whereIs(chip) ?? key;
     const files = this.composer(at).files.map((f) => (f.key === chip ? { ...f, ...patch } : f));
-    const { waiting } = this.composer(at);
+    const { waiting, note } = this.composer(at);
     const settled = files.every((f) => f.state !== 'reading');
-    this.edit(at, { files, waiting: waiting && !settled });
+    this.edit(at, { files, waiting: waiting && !settled, note }); // a finished read does not take the note away
     if (waiting && settled && files.every((f) => f.state === 'ready')) this.send(at);
   }
   /** The box can move with its conversation while a file is being read. */
@@ -229,7 +236,10 @@ export class Conversations {
         this.emit();
         if (await this.look(key, run, [1500, 3000, 6000, 12_000]) || !this.same(key, run) || !this.busy(key)) return;
         this.fail(key, run, 'The connection was lost before the answer arrived. If something was already made, it is in Documents or Tasks.');
-      } else this.fail(key, run, errorText(e), e instanceof ApiError ? e.retryAfter : undefined);
+      } else {
+        const wait = e instanceof ApiError ? e.retryAfter : undefined;
+        this.fail(key, run, e instanceof ApiError && e.code === 'rate_limited' ? limitText(e, wait) : errorText(e), wait);
+      }
     }
   }
   private same = (key: string, run: Run) => this.runs.get(key)?.at === run.at;

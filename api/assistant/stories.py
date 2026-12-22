@@ -40,6 +40,7 @@ def story_row(row: dict) -> dict:
     return {
         "id": r["id"],
         "title": short(story_name(r)),  # the app's name for it, never the headline the engine wrote
+        "name": story_name(r),  # the same, whole: cards saved before this had the headline as their title
         "category": r["category"],
         "category_name": names.category_name(r["category"]),
         "score": r["score"],

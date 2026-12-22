@@ -15,7 +15,6 @@
 .gc-quiet .gc-tile { color:rgba(235,235,245,.54) }
 .gc-acts, .gc-split { display:flex; align-items:center; flex:none }
 .gc-acts { gap:8px; flex-wrap:wrap }
-.gc-split { gap:1px }
 
 .gc-btn {
   display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; padding:0 14px; border:0; border-radius:16px; background:#2A2B2F; color:#fff;
@@ -27,10 +26,12 @@
 .gc-btn.gc-pri { background:#fff; color:#000 }
 .gc-btn.gc-pri:hover { background:#e5e5ea }
 .gc-btn.gc-pri:active { background:#d1d1d6 }
-.gc a.gc-btn.gc-pri, .gc-open a.gc-btn { color:#000 }
+.gc a.gc-btn.gc-pri, .gc-open a.gc-btn.gc-pri { color:#000 }
 .gc-btn:focus-visible, .gc-row:focus-visible, .gc-line a:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
-.gc-split:has(.gc-more) > .gc-btn { border-radius:16px 5px 5px 16px; padding-right:11px }
-.gc-more { width:32px; padding:0 2px 0 0; border-radius:5px 16px 16px 5px }
+/* one capsule: the usual format, a hairline, the other formats */
+.gc-split > .gc-btn:not(:only-child):first-child { border-radius:16px 0 0 16px; padding-right:11px }
+.gc-split > .gc-btn.gc-more { position:relative; width:34px; padding:0 3px 0 0; border-radius:0 16px 16px 0 }
+.gc-more::before { content:''; position:absolute; left:0; top:8px; bottom:8px; width:1px; background:rgba(235,235,245,.2) }
 .gc-spin { width:13px; height:13px; border-radius:50%; border:2px solid rgba(127,127,127,.4); border-top-color:currentColor; animation:hx-sp .8s linear infinite }
 @keyframes hx-sp { to { transform:rotate(1turn) } }
 
@@ -87,8 +88,9 @@
 }
 @media (max-width:760px), (pointer:coarse) {
   .gc-btn { height:44px; border-radius:22px; padding:0 16px; font-size:14px }
-  .gc-split:has(.gc-more) > .gc-btn { border-radius:22px 6px 6px 22px }
-  .gc-more { width:44px; padding:0 2px 0 0; border-radius:6px 22px 22px 6px }
+  .gc-split > .gc-btn:not(:only-child):first-child { border-radius:22px 0 0 22px }
+  .gc-split > .gc-btn.gc-more { width:46px; border-radius:0 22px 22px 0 }
+  .gc-more::before { top:12px; bottom:12px }
   .gc-row { min-height:56px }
   .gc-line a { min-height:44px; display:inline-flex; align-items:center }
   .gc-line:has(a) { padding:0 }

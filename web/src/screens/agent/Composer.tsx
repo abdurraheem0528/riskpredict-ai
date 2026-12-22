@@ -4,9 +4,9 @@ import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Cli
 import { MAX_TEXT } from '../../assistant/api';
 import { KIND_NAME } from '../../assistant/agent-cards';
 import { FILE_TYPES } from './api';
-import { MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
+import { filled, MAX_FILES, useComposer, useRun, type Attachment, type Conversations } from './conversations';
 import { AgentIcon } from './icons';
-import { MenuButton, Popover, useGrow } from './views/kit';
+import { MenuButton, Popover, useGrow, usePhone } from './views/kit';
 import { ABOUT, aKind, KINDS } from './views/words';
 import { canDictate, stopSpeaking, useDictation } from './voice';
 
@@ -66,6 +66,9 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
     talk.edit(chat, { text: [base.current, words].filter(Boolean).join(' ').slice(0, MAX_TEXT) });
   }, [talk, chat]);
   const voice = useDictation(heard);
+  // A phone's box is narrow: a shorter line keeps it to one row.
+  const phone = usePhone();
+  const ask = phone ? 'Ask anything' : 'Ask, or say what you need done';
 
   const over = c.text.trim().length - MAX_TEXT;
   const ready = !!c.text.trim() && over <= 0 && !blocked && !busy;
@@ -117,13 +120,13 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
         <div className="ag-line">
           <div ref={plus} className="ag-plus">
             <MenuButton label="Add" className="hib" align="start" wide disabled={blocked} items={[
-              { label: 'Attach files', note: 'PDF, Word, Excel, PowerPoint, CSV or text', icon: 'attach', off: c.files.length >= MAX_FILES, run: () => picker.current?.click() },
+              { label: 'Attach files', note: 'PDF, Word, Excel, PowerPoint, CSV or text', icon: 'attach', off: filled(c.files) >= MAX_FILES, run: () => picker.current?.click() },
               { label: 'Research the web', note: 'Reads several sources and names them', icon: 'globe', checked: c.research, run: () => { talk.edit(chat, { research: !c.research }); input.current?.focus(); } },
               { label: 'Make a document', note: 'A brief, a deck, a register and more', icon: 'documents', line: true, run: () => setKinds(true) },
               { label: 'Schedule a brief', note: 'A new version when you want it', icon: 'calendar', run: () => write(...SCHEDULE) },
             ]}><AgentIcon name="plus" size={20} /><span className="vh">Add</span></MenuButton>
           </div>
-          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : 'Ask, or say what you need done'}
+          <textarea ref={input} rows={1} value={c.text} aria-label="Message RiskPredict" placeholder={voice.listening ? 'Listening' : c.files.length ? 'Ask about your file' : ask}
             readOnly={blocked} enterKeyHint="send" autoComplete="off" onKeyDown={onKey} onPaste={onPaste}
             onChange={(e) => { base.current = e.target.value; talk.edit(chat, { text: e.target.value }); voice.clear(); }} />
           {canDictate() && !blocked && (
@@ -137,8 +140,9 @@ export function Composer({ ref, talk, chat, blocked, prepare }: {
               {voice.listening ? <span className="ag-hear" aria-hidden="true"><i /><i /><i /></span> : <AgentIcon name="mic" size={19} />}
             </button>
           )}
-          {busy ? <button type="button" className="ag-send on" aria-label="Stop" title="Stop" onClick={() => talk.stop(chat)}><i className="ag-square" /></button>
-            : <button type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
+          {/* Two keys, so React does not turn the pressed Stop button into Send while the click is still going on. */}
+          {busy ? <button key="stop" type="button" className="ag-send on" aria-label="Stop" title="Stop" onClick={() => talk.stop(chat)}><i className="ag-square" /></button>
+            : <button key="send" type="submit" className={`ag-send${ready ? ' on' : ''}`} aria-label="Send" title="Send" disabled={!ready}>{c.waiting ? <span className="gc-spin" /> : <AgentIcon name="up" size={18} stroke={2.1} />}</button>}
         </div>
       </div>
       <p className="ag-under" role="status">{line ?? (voice.listening ? 'Listening. Press Esc when you are done.' : '')}</p>

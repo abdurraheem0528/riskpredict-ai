@@ -60,8 +60,8 @@ describe('cards: drawn from the card data', () => {
 
   it('risk: likelihood and impact as words, the explanation, up to three steps and reports with source and age', () => {
     render(<CardView card={{ ...riskCard, risk: { ...riskCard.risk, advice: 'One.\nTwo.\nThree.\nFour.' } }} />);
-    expect(screen.getByText('Likelihood').nextSibling).toHaveTextContent(/^(Unlikely|Possible|Likely|Very likely|Almost certain)$/);
-    expect(screen.getByText('Impact').nextSibling).toHaveTextContent(/^(Small|Moderate|Large|Severe)$/);
+    expect(screen.getByText('Likelihood').nextSibling).toHaveTextContent(/^(Rare|Unlikely|Possible|Likely|Almost certain)$/);
+    expect(screen.getByText('Impact').nextSibling).toHaveTextContent(/^(Negligible|Minor|Moderate|Major|Severe)$/);
     expect(within(screen.getByRole('list', { name: 'What to do' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['One.', 'Two.', 'Three.']);
     const ev = within(screen.getByRole('list', { name: 'Evidence' })).getAllByRole('listitem');
     expect(ev).toHaveLength(2);

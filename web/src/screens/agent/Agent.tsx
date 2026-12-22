@@ -7,6 +7,7 @@ import { useSession } from '../../app/Session';
 import { useToast } from '../../app/Toast';
 import { errorText } from '../../api/errors';
 import type { Chat as ChatInfo } from '../../assistant/api';
+import { AppNames } from '../../assistant/cards';
 import { navigate, openFromAgent, useLocation } from '../../lib/router';
 import { Glyph, ViewSwitch } from '../exec/Frame';
 import { useChannels, useTasks } from './api';
@@ -97,7 +98,7 @@ export function Agent() {
   }, []);
   const closeDrawer = useCallback(() => {
     setDrawer(false);
-    back.current?.focus();
+    requestAnimationFrame(() => back.current?.focus()); // the page behind is inert until the drawer has gone
   }, []);
   useEffect(() => {
     if (!drawer) return;
@@ -146,7 +147,7 @@ export function Agent() {
   const lastChat = useRef<string | null>(chatId);
   if (place.at === 'chat') lastChat.current = chatId;
 
-  return <>
+  return <AppNames.Provider value>
     <div className={`ed hx win ag${collapsed ? ' collapsed' : ''}${drawer ? ' drawer' : ''}`}>
       <a className="skip" href="#hx-main">Skip to content</a>
       {drawer && <button type="button" className="shade" aria-label="Close menu" onClick={closeDrawer} />}
@@ -195,5 +196,5 @@ export function Agent() {
     {sheet?.ask === 'rename' && <RenameChat chat={sheet.chat} rename={(name) => actions.rename(sheet.chat.id, name)} onClose={() => setSheet(null)} />}
     {sheet?.ask === 'delete' && <Confirm title="Delete this chat?" text={`“${sheet.chat.title}” and the files in it are removed for good. Documents and tasks it made stay.`} action="Delete"
       run={() => remove(sheet.chat.id)} onClose={() => setSheet(null)} />}
-  </>;
+  </AppNames.Provider>;
 }

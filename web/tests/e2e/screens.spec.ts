@@ -349,7 +349,7 @@ test.describe('active workspace', () => {
     await page.getByRole('button', { name: 'Why is Bab el-Mandeb at 61?' }).click();
     const log = page.getByRole('log');
     await expect(log.locator('.cuser', { hasText: 'Why is Bab el-Mandeb at 61?' })).toBeVisible();
-    await expect(log.locator('.cbot .acard').getByText('Very likely')).toBeVisible();
+    await expect(log.locator('.cbot .acard').getByText('Possible', { exact: true })).toBeVisible();
     await expect(page.locator('.mring')).not.toHaveCount(0);
     await mapSettled(page);
     await shot(page, '4-why', info.project.name);

@@ -60,6 +60,8 @@
 .hx.ag .arow { min-height:58px; padding:8px 12px; border-radius:10px }
 .hx.ag .arow:hover, .hx.ag .asrc:hover, .hx.ag a.aevl:hover { background:rgba(235,235,245,.07) }
 .hx.ag .ap { font-size:15px; font-weight:600; line-height:1.3 }
+/* a risk's name is read whole, on a phone too */
+.hx.ag .agroup .ap { white-space:normal; overflow:visible; text-wrap:pretty }
 .hx.ag .ar { font-size:13px; line-height:1.4 }
 .hx.ag .ach { width:16px; height:16px; color:rgba(235,235,245,.54) }
 .hx.ag .amore { align-self:stretch; min-height:44px; margin-top:-12px; padding:0 16px; color:#fff; font-size:13px; font-weight:500; border-top:1px solid rgba(84,84,88,.55) }
@@ -99,7 +101,8 @@
 .hx.ag .acard .abtn:hover { background:#3A3B40 }
 
 /* --- a new chat ----------------------------------------------------------------------------------------- */
-.ag-welcome { flex:1 0 auto; display:flex; flex-direction:column; gap:28px; padding-block:40px 20px }
+/* centred a little above the middle, so a tall window does not split the risks from the suggestions */
+.ag-welcome { flex:1 0 auto; display:flex; flex-direction:column; justify-content:center; gap:28px; padding-block:32px 56px }
 .ag-welcome header p { margin:6px 0 0; font-size:15px; line-height:1.45; color:rgba(235,235,245,.7) }
 .ag-hello { font-size:28px; font-weight:700; letter-spacing:-.01em; line-height:1.15 }
 .ag-welcome section>h2 { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 10px 2px; font-size:17px; font-weight:600; line-height:1.3 }
@@ -121,7 +124,7 @@
 .ag-welcome header .ag-bone { width:46%; height:14px; margin-top:12px; border-radius:7px; background:#2A2B2F; animation:hx-pulse 1.4s ease-in-out infinite }
 .ag-note { font-size:14px; color:rgba(235,235,245,.7) }
 .ag-note button { border:0; padding:0; background:none; color:#fff; font:inherit; font-weight:600; cursor:pointer }
-.ag-ideas { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:auto }
+.ag-ideas { display:grid; grid-template-columns:1fr 1fr; gap:8px }
 .ag-ideas button { display:flex; align-items:center; gap:12px; width:100%; min-height:48px; padding:8px 16px; border:0; border-radius:12px; background:#1C1D20; color:#fff; font:inherit; font-size:14px; font-weight:500; text-align:left; cursor:pointer; transition:background-color .15s ease-out }
 .ag-ideas button:hover { background:#2A2B2F }
 .ag-ideas button:active { background:#3A3B40 }
@@ -136,11 +139,13 @@
 .ag-end { position:absolute; left:50%; top:-48px; z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:#2A2B2F; color:#fff; box-shadow:0 0 0 1px rgba(84,84,88,.55), 0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ag-fade 180ms ease-out }
 .ag-end:hover { background:#3A3B40 }
 .ag-composer { padding-block:4px 0 }
-.ag-box { border-radius:24px; background:#2A2B2F; cursor:text; transition:box-shadow .15s ease-out }
-.ag-box:has(textarea:focus-visible) { box-shadow:0 0 0 2px rgba(235,235,245,.5) }
+.ag-box { border-radius:24px; background:#2A2B2F; cursor:text; box-shadow:0 0 0 1px rgba(84,84,88,.35); transition:box-shadow .15s ease-out }
+/* it is focused on arrival, so writing only lightens the hairline; the buttons keep their own clear ring */
+.ag-box:has(textarea:focus) { box-shadow:0 0 0 1px rgba(235,235,245,.24) }
 .ag-line { display:flex; align-items:flex-end; gap:4px; padding:6px }
 .ag-plus { flex:none; display:grid }
 .hx.ag .ag-line .hib { width:36px; height:36px; border-radius:50% }
+.hx.ag .ag-line .hib:focus-visible, .hx.ag .ag-files .hib:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:-2px }
 .ag-line textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:400 15px/22px inherit; font-family:inherit; box-sizing:border-box; scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
 .ag-line textarea::placeholder { color:rgba(235,235,245,.6) }
 .ag-send { flex:none; width:36px; height:36px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#3A3B40; color:rgba(235,235,245,.54); cursor:default; transition:background-color .15s ease-out, color .15s ease-out }
@@ -182,7 +187,7 @@
   .ag-thread, .ag-welcome, .ag-composer { padding-inline:16px }
   .ag-thread { padding-block:20px 16px }
   .ag-bubble, .ag-given { max-width:86% }
-  .ag-welcome { gap:24px; padding-block:24px 16px }
+  .ag-welcome { gap:24px; padding-block:20px 24px }
   .ag-hello { font-size:26px }
   .ag-ideas button { min-height:52px; padding:8px 12px; gap:10px }
   .ag-composer { padding-block:4px }

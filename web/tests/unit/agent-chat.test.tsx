@@ -1,10 +1,12 @@
 // The Agent's window and conversation, on the invented company's fixtures (tests/fixtures/agent-chat.ts).
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { App, makeQueryClient } from '../../src/App';
 import { __resetAuth } from '../../src/api/auth';
-import { WS } from '../fixtures/data';
+import { API, WS } from '../fixtures/data';
 import { agentHandlers, channels, longChat, type AgentOptions } from '../fixtures/agent-chat';
 import { server } from '../setup';
 
@@ -95,5 +97,101 @@ describe('the frame', () => {
     expect(screen.queryByText('Risk manager')).toBeNull();
     expect(screen.getByText('Executive, view only')).toBeInTheDocument();
     expect(main()).toBeInTheDocument();
+  });
+});
+
+/** Every request to a path ending in `end`, as it goes out. */
+function watch(end: string) {
+  const seen: URL[] = [];
+  server.events.on('request:start', ({ request }) => {
+    const url = new URL(request.url);
+    if (url.pathname.endsWith(end)) seen.push(url);
+  });
+  return seen;
+}
+const box = () => screen.getByRole('textbox', { name: 'Message RiskPredict' });
+
+describe('the conversation and its box', () => {
+  afterEach(() => {
+    server.events.removeAllListeners();
+    vi.unstubAllGlobals();
+  });
+
+  it('shows each step as it happens, then the answer and its card', async () => {
+    await boot('/agent', { pace: 400 });
+    await userEvent.type(box(), 'Make a board deck{Enter}');
+    expect(await screen.findByText('Checking your open risks')).toBeInTheDocument();
+    expect(await screen.findByText('Making the board deck')).toBeInTheDocument();
+    expect(await screen.findByRole('article', { name: 'Document: Board risk update' })).toBeInTheDocument();
+    expect(screen.queryByText('Making the board deck')).toBeNull();
+  });
+
+  it('stops without asking the question a second time', async () => {
+    await boot('/agent', { pace: 3000 });
+    const asked = watch('/assistant/messages/stream');
+    await userEvent.type(box(), 'What are our biggest risks?{Enter}');
+    const stop = await screen.findByRole('button', { name: 'Stop' });
+    await userEvent.click(stop);
+    expect(await screen.findByText('You stopped this')).toBeInTheDocument();
+    // the pressed button goes: a real browser would submit the form if it had become Send under the pointer
+    expect(stop).not.toBeInTheDocument();
+    expect(box()).toHaveValue('What are our biggest risks?');
+    expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull();
+    expect(asked).toHaveLength(1);
+  });
+
+  it('says a limit once, without a number that goes stale beside the countdown', async () => {
+    await boot();
+    server.use(http.post(`${API}/v1/assistant/messages/stream`, () => HttpResponse.json(
+      { type: 'about:blank', title: 'Too many requests', status: 429, code: 'rate_limited', detail: 'too many questions; wait a minute' }, { status: 429, headers: { 'Retry-After': '9' } })));
+    await userEvent.type(box(), 'Why?{Enter}');
+    const card = await screen.findByRole('alert');
+    expect(card).toHaveTextContent('Too many questions in a short time.');
+    expect(card).not.toHaveTextContent('wait a minute');
+    expect(within(card).getByRole('button', { name: /^Try again in \d s$/ })).toBeDisabled();
+  });
+
+  it('keeps one line in the box on a phone', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 760px)', media: query, addEventListener: () => {}, removeEventListener: () => {} }));
+    await boot();
+    expect(box()).toHaveAttribute('placeholder', 'Ask anything');
+  });
+
+  it('says when there are more than five files, and a refused one takes no place', async () => {
+    await boot();
+    const user = userEvent.setup({ applyAccept: false });
+    const file = (name: string) => new File(['x'], name);
+    await user.upload(document.querySelector<HTMLInputElement>('input[type=file]')!, ['tool.exe', '1.txt', '2.txt', '3.txt', '4.txt', '5.txt', '6.txt'].map(file));
+    const list = screen.getByRole('list', { name: 'With this message' });
+    await waitFor(() => expect(within(list).queryByText('Reading')).toBeNull());
+    expect(within(list).getAllByRole('listitem')).toHaveLength(5); // the refused one and four that fit this pick
+    expect(screen.getByText('Up to 5 files at a time.')).toBeInTheDocument();
+  });
+
+  it('lists recent chats in the search before anything is typed', async () => {
+    await boot();
+    const asked = watch('/assistant/chats');
+    await userEvent.keyboard('{Meta>}k{/Meta}');
+    const found = screen.getByRole('dialog', { name: 'Search chats' });
+    expect((await within(found).findAllByRole('option')).length).toBeGreaterThan(1);
+    expect(asked.some((u) => u.searchParams.get('q') === '')).toBe(false);
+  });
+
+  it('calls risks what the app calls them, two in one country apart', async () => {
+    await boot();
+    const top = await screen.findByRole('region', { name: 'Top risks' });
+    for (const name of within(top).getAllByRole('link').filter((a) => a.classList.contains('arow'))) {
+      expect(name.querySelector('.ap')!.textContent).toMatch(/ (through|in|at|near) |swings|sanctions list|A flaw/);
+    }
+  });
+
+  it('says "View only" to a viewer, never "read only"', async () => {
+    await boot('/agent', { role: 'viewer', portalRole: 'executive' });
+    expect(screen.getByRole('button', { name: /^Workspace:/ })).toHaveTextContent('View only');
+    expect(document.body).not.toHaveTextContent(/read only/i);
+  });
+
+  it('may use the microphone on our own pages only', () => {
+    expect(readFileSync('public/_headers', 'utf8')).toContain('Permissions-Policy: camera=(), microphone=(self), geolocation=()');
   });
 });
