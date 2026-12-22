@@ -27,6 +27,9 @@ const TRY = '@RiskPredict what are our biggest risks today?';
 
 const missing = (e: unknown) => e instanceof ApiError && e.status === 404;
 const dayOf = (iso: string) => new Date(iso).toDateString();
+/** Whether `p` carries on what `prev` was saying: the same voice, a moment later, the same day. */
+const sameVoice = (prev: Post, p: Post) => prev.from_agent === p.from_agent && prev.author.id === p.author.id && !p.pinned
+  && dayOf(prev.created_at) === dayOf(p.created_at) && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
 
 /**
  * Keeps a list of posts where the person has it: at the end while they are there, so what comes in is seen,
@@ -239,11 +242,10 @@ export function ChannelView({ id }: { id: string }) {
                 const day = !prev || dayOf(prev.created_at) !== dayOf(p.created_at);
                 const answer = answers.get(p.id);
                 const others = p.replies - (answer ? 1 : 0);
-                const joined = !day && !p.from_agent && !prev.from_agent && !p.pinned && !p.document && prev.author.id === p.author.id && !prev.replies
-                  && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
+                const joined = !day && sameVoice(prev, p) && !prev.replies;
                 return (
                   <div key={p.id} className="ch-item">
-                    {day && <h2 className="ch-day"><span>{dayName(p.created_at)}</span></h2>}
+                    {day && <h2 className="ag-day">{dayName(p.created_at)}</h2>}
                     <PostRow p={p} joined={joined} people={info?.members ?? []} channel={id} can={{ ...can, reply: (x) => toThread(x.id) }}>
                       {answer && <div className="cm-answer"><PostRow p={answer} people={[]} channel={id} can={can} /></div>}
                       {!answer && answering.has(p.id) && <Answering />}
@@ -397,9 +399,9 @@ function Thread({ ws, id, root, channel, listed, outbox, can, wide, onClose }: {
             {replies.length > 0 && <div className="ch-count">{plural(replies.length, 'reply', 'replies')}</div>}
             {replies.map((p, i) => {
               const prev = replies[i - 1];
-              const joined = !!prev && !p.from_agent && !prev.from_agent && !p.pinned && !p.document && prev.author.id === p.author.id && Date.parse(p.created_at) - Date.parse(prev.created_at) < JOIN;
+              const joined = !!prev && sameVoice(prev, p);
               return <div key={p.id} className="ch-item">
-                {prev && dayOf(prev.created_at) !== dayOf(p.created_at) && <h3 className="ch-day"><span>{dayName(p.created_at)}</span></h3>}
+                {prev && dayOf(prev.created_at) !== dayOf(p.created_at) && <h3 className="ag-day">{dayName(p.created_at)}</h3>}
                 <PostRow p={p} joined={joined} people={members} channel={id} can={can} />
               </div>;
             })}

@@ -128,9 +128,9 @@ describe('a channel', () => {
     await user().type(box(), '@RiskPredict what is our biggest risk?{Enter}');
     expect(box()).toHaveValue('');
     const mine = await post(/what is our biggest risk/);
-    expect(within(mine).getByRole('status')).toHaveTextContent('RiskPredict is answering');
+    expect(within(mine).getByRole('status')).toHaveTextContent('RiskPredict is looking into it');
     expect(await within(posts()).findByText(/Your highest open risk is shipping/, {}, { timeout: 3000 })).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('RiskPredict is answering')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('RiskPredict is looking into it')).not.toBeInTheDocument());
     expect(within(posts()).getAllByText(/what is our biggest risk/)).toHaveLength(1);
     expect(data.posts.filter((p) => p.body.includes('biggest risk?'))).toHaveLength(1);
   });

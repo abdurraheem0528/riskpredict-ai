@@ -5,16 +5,16 @@ import { useSession } from '../../../app/Session';
 import { useQueryClient } from '@tanstack/react-query';
 import { DownloadButton } from '../../../assistant/agent-cards';
 import { CardView } from '../../../assistant/cards';
-import { ReplyText } from '../../../assistant/text';
+import { Said } from '../../../assistant/say';
 import { agentKeys, postDocumentPath, useChannelActions, type Doc, type Person, type Post } from '../api';
 import { asksAgent, type Outgoing } from './channelData';
-import { AgentFace, Btn, Face, Field, FormError, MenuButton, Sheet, Spin, Sym, useGrow, type MenuItem } from './kit';
+import { AgentFace, Btn, Field, FormError, MenuButton, Sheet, Spin, Sym, useGrow, type MenuItem } from './kit';
 import { Preview } from './Preview';
 import { clock, inSentence, theKind, when } from './words';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A person's words, with "@RiskPredict" and the names of the people here set apart. */
-function Said({ text, people }: { text: string; people: Person[] }) {
+function Words({ text, people }: { text: string; people: Person[] }) {
   const names = ['RiskPredict', ...people.map((p) => p.name)].sort((a, b) => b.length - a.length).map(escape);
   const parts = text.split(new RegExp(`(@(?:${names.join('|')})(?!\\w))`, 'i'));
   return <p className="cm-text">{parts.map((part, i) => (i % 2 ? <b key={i} className="cm-at">{part}</b> : part))}</p>;
@@ -41,20 +41,25 @@ function Tools({ p, can, who }: { p: Post; can: PostActions; who: string }) {
   );
 }
 
-/** One row: who and when, then what they said. `joined` follows the same person a moment later. */
-function Row({ id, face, name, time, joined, pinned, agent, label, children, tools }: {
-  id?: string; face: ReactNode; name: string; time: string; joined?: boolean; pinned?: boolean; agent?: boolean; label: string; children: ReactNode; tools?: ReactNode;
+/**
+ * One post: the person's own on the right, everyone else's and RiskPredict's on the left, a name over the first
+ * of each run. `children` (the Agent's answer, how many replies) sit under it.
+ */
+function Row({ id, name, time, mine, joined, pinned, agent, label, body, children, tools }: {
+  id?: string; name: string; time: string; mine?: boolean; joined?: boolean; pinned?: boolean; agent?: boolean; label: string; body: ReactNode; children?: ReactNode; tools?: ReactNode;
 }) {
   return (
-    <article className={`cm${joined ? ' joined' : ''}${agent ? ' agent' : ''}`} data-post={id} aria-label={label}>
-      <div className="cm-gutter">{joined ? <Time iso={time} /> : face}</div>
-      <div className="cm-main">
-        {joined ? <span className="vh">{name}</span> : (
-          <p className="cm-who"><b>{name}</b><Time iso={time} />{pinned && <span className="cm-pinned"><Sym name="pin" size={12} />Pinned</span>}</p>
-        )}
-        {children}
+    <article className={`cm${mine ? ' mine' : ''}${joined ? ' joined' : ''}${agent ? ' agent' : ''}`} data-post={id} aria-label={label}>
+      {joined || mine ? <span className="vh">{name}</span> : (
+        <p className="cm-who">{agent && <AgentFace small />}<b>{name}</b><Time iso={time} /></p>
+      )}
+      {pinned && <p className="cm-pinned"><Sym name="pin" size={12} />Pinned</p>}
+      <div className="cm-line">
+        <div className="cm-main">{body}</div>
+        {tools}
+        {(joined || mine) && <span className="cm-when"><Time iso={time} /></span>}
       </div>
-      {tools}
+      {children}
     </article>
   );
 }
@@ -64,15 +69,17 @@ export function PostRow({ p, joined, people, can, channel, children }: {
 }) {
   const name = p.from_agent ? 'RiskPredict' : p.author.name;
   return (
-    <Row id={p.id} agent={p.from_agent} joined={joined} pinned={p.pinned} time={p.created_at} name={name} label={`${name}, ${clock(p.created_at)}`}
-      face={p.from_agent ? <AgentFace /> : <Face name={p.author.name} />} tools={<Tools p={p} can={can} who={name} />}>
-      {p.from_agent ? (
-        <div className="ag-answer">
-          <ReplyText text={p.body} />
-          {p.cards.map((c, i) => <CardView key={i} card={c} />)}
-        </div>
-      ) : p.body ? <Said text={p.body} people={people} /> : null}
-      {p.document && <DocCard p={p} channel={channel} />}
+    <Row id={p.id} agent={p.from_agent} mine={p.mine && !p.from_agent} joined={joined} pinned={p.pinned} time={p.created_at} name={name} label={`${name}, ${clock(p.created_at)}`}
+      tools={<Tools p={p} can={can} who={name} />}
+      body={<>
+        {p.from_agent ? (
+          <div className="ag-answer says">
+            <Said text={p.body} />
+            {p.cards.map((c, i) => <CardView key={i} card={c} />)}
+          </div>
+        ) : p.body ? <Words text={p.body} people={people} /> : null}
+        {p.document && <DocCard p={p} channel={channel} />}
+      </>}>
       {children}
     </Row>
   );
@@ -155,7 +162,7 @@ function DocCard({ p, channel }: { p: Post; channel: string }) {
 
 export const Answering = () => (
   <div className="cm-answering" role="status">
-    <AgentFace small /><span>RiskPredict is answering</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
+    <AgentFace small /><span>RiskPredict is looking into it</span><i aria-hidden="true" /><i aria-hidden="true" /><i aria-hidden="true" />
   </div>
 );
 
@@ -171,14 +178,16 @@ function Failed({ o, onRetry, onDiscard }: { o: Outgoing; onRetry: () => void; o
 export function OutgoingRow({ o, me, people, onRetry, onDiscard }: { o: Outgoing; me: string; people: Person[]; onRetry: () => void; onDiscard: () => void }) {
   const at = new Date(o.at).toISOString();
   return (
-    <Row id={o.key} name={me} time={at} face={<Face name={me} />} label={`${me}, ${o.error ? 'not sent' : 'sending'}`}>
-      {o.body && <Said text={o.body.trim()} people={people} />}
-      {o.doc && (
-        <div className="cm-doc">
-          <DocHead d={o.doc} />
-          {o.approver && <div className="cd-state"><p className="cd-word"><Sym name="history" size={16} pen={2} />Waiting for {o.approver.name}</p></div>}
-        </div>
-      )}
+    <Row id={o.key} mine name={me} time={at} label={`${me}, ${o.error ? 'not sent' : 'sending'}`}
+      body={<>
+        {o.body && <Words text={o.body.trim()} people={people} />}
+        {o.doc && (
+          <div className="cm-doc">
+            <DocHead d={o.doc} />
+            {o.approver && <div className="cd-state"><p className="cd-word"><Sym name="history" size={16} pen={2} />Waiting for {o.approver.name}</p></div>}
+          </div>
+        )}
+      </>}>
       {o.error ? <Failed o={o} onRetry={onRetry} onDiscard={onDiscard} />
         : asksAgent(o.body) ? <Answering /> : <p className="cm-sending" role="status"><Spin size={11} />Sending</p>}
     </Row>
