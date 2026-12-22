@@ -12,6 +12,7 @@ import { AppNames, CardView } from '../../src/assistant/cards';
 import { dayWords, taskNow } from '../../src/assistant/agent-cards';
 import type { Message } from '../../src/assistant/api';
 import * as agent from '../../src/screens/agent/api';
+import type { S } from '../../src/api/queries';
 import { API, WS, risks } from '../fixtures/data';
 import { riskCard, story } from '../fixtures/assistant';
 import { agentHandlers, cards, deck, formosa, longChat, weekly } from '../fixtures/agent-chat';
@@ -153,4 +154,65 @@ it('says when, and where a watch stands, in words', () => {
   expect(taskNow(formosa)).toBe('Now 37');
   expect(taskNow({ ...weekly, state: 'paused' })).toBe('Paused');
   expect(taskNow({ ...formosa, watch: { ...formosa.watch!, target: 'source', current: 5 } })).toBe('Updated 5 hours ago');
+});
+
+const several: S['AssistantProposalCard'] = {
+  kind: 'proposal', action: 'tasks', state: 'proposed', title: 'Give the team 3 tasks', detail: null,
+  confirm_label: 'Add 3 tasks', done_label: 'Tasks added', link: null,
+  items: ['Call the carrier', 'Count stock', 'Find a second supplier'].map((title) => (
+    { title, detail: 'Bilal · due Friday · Taiwan Strait', link: { label: 'Open the risk', to: `/risks/${risks[0].id}` } })),
+};
+
+it('several tasks on one card: untick one, the button counts, and each row says what happened', async () => {
+  const sent: unknown[] = [];
+  server.use(http.post(`${API}/v1/assistant/messages/:m/proposals/:i`, async ({ request }) => {
+    sent.push(await request.json());
+    if (sent.length === 1) return HttpResponse.json({ type: 'about:blank', title: 'No', status: 404, code: 'not_found', detail: 'That risk was deleted, so none were added.' }, { status: 404 });
+    const items = several.items!.map((x, i) => (i === 1 ? { ...x, state: 'skipped', note: 'Left out' } : { ...x, state: 'done', note: 'Added' }));
+    return HttpResponse.json({ ...longChat.messages[0], id: 'm1', cards: [{ ...several, state: 'done', items }] });
+  }));
+  await show(<CardView card={several} message="m1" index={0} />);
+  const card = screen.getByRole('article', { name: 'To confirm: Give the team 3 tasks' });
+  const boxes = within(card).getAllByRole('checkbox');
+  expect(boxes).toHaveLength(3);
+  for (const box of boxes) await userEvent.click(box);
+  expect(within(card).getByRole('button', { name: 'Add tasks' })).toBeDisabled();
+  await userEvent.click(boxes[0]);
+  expect(within(card).getByRole('button', { name: 'Add task' })).toBeEnabled();
+  await userEvent.click(boxes[2]);
+  await userEvent.click(within(card).getByRole('button', { name: 'Add 2 tasks' }));
+  expect(await within(card).findByRole('alert')).toHaveTextContent('none were added');
+  await userEvent.click(within(card).getByRole('button', { name: 'Add 2 tasks' }));
+  expect(await within(card).findByText('Tasks added')).toBeVisible();
+  expect(sent).toEqual([{ decision: 'confirm', items: [0, 2] }, { decision: 'confirm', items: [0, 2] }]);
+  expect(within(card).queryByRole('checkbox')).toBeNull();
+  expect(within(card).getByText('Left out')).toBeInTheDocument();
+  expect(within(card).getAllByText('Added')).toHaveLength(2);
+  expect(within(card).getAllByRole('link', { name: /^Open the risk:/ })).toHaveLength(3);
+});
+
+it('the team’s tasks each open their page, and a late one says so in words', async () => {
+  const card: S['AssistantTeamTasksCard'] = {
+    kind: 'team_tasks', title: 'Open tasks', total: 3, rows: [
+      { title: 'Count stock', person: 'Bilal', day: '4 days late', late: true, about: 'Taiwan Strait', link: { label: 'Open', to: `/risks/${risks[0].id}` } },
+      { title: 'Renew certificate', person: 'Nobody yet', day: 'No day set', late: false, about: '', link: { label: 'Open', to: '/compliance?tab=tasks' } },
+    ],
+  };
+  await show(<CardView card={card} />);
+  const all = screen.getByRole('article', { name: 'Open tasks' });
+  expect(within(all).getByRole('link', { name: /Count stock.*Bilal.*4 days late/ })).toHaveAttribute('href', `/risks/${risks[0].id}`);
+  expect(within(all).getByRole('link', { name: /Renew certificate.*Nobody yet/ })).toHaveAttribute('href', '/compliance?tab=tasks');
+  expect(all).toHaveTextContent('1 more not shown.');
+});
+
+it('suppliers side by side mark the riskier value with a word', async () => {
+  const card: S['AssistantComparisonCard'] = {
+    kind: 'comparison', columns: [{ name: 'Atlas', link: { label: 'Open', to: '/register' } }, { name: 'Beryl', link: { label: 'Open', to: '/register' } }],
+    rows: [{ label: 'Open risks', values: ['3', '1'], marked: [0], word: 'More' }, { label: 'Country', values: ['Taiwan', 'Not set'], marked: [], word: null }],
+  };
+  await show(<CardView card={card} />);
+  const table = screen.getByRole('table');
+  expect(within(table).getByRole('row', { name: /Open risks/ })).toHaveTextContent('3More1');
+  expect(within(table).getByRole('columnheader', { name: 'Beryl' })).toBeInTheDocument();
+  expect(within(table).getByRole('rowheader', { name: 'Country' })).toBeInTheDocument();
 });

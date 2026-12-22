@@ -245,8 +245,18 @@ export function ProposalCard({ c, message, index, onMessage }: {
   const [now, setNow] = useState(c);
   useEffect(() => setNow(c), [c]);
   const outcome = useRef<HTMLDivElement & HTMLParagraphElement>(null);
+  // Rows the person has unticked. Everything starts ticked.
+  const [off, setOff] = useState<ReadonlySet<number>>(new Set());
+  const items = now.items ?? [];
+  const ticked = items.map((_, i) => i).filter((i) => !off.has(i));
+  const tick = (i: number) => setOff((was) => {
+    const next = new Set(was);
+    if (!next.delete(i)) next.add(i);
+    return next;
+  });
   const decide = useMutation({
-    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision),
+    mutationFn: (decision: 'confirm' | 'dismiss') => decideProposal(workspace.id, message!, index!, decision,
+      decision === 'confirm' && items.length ? ticked : undefined),
     onSuccess: (m) => {
       const card = m.cards?.[index!];
       if (card?.kind === 'proposal') setNow(card);
@@ -256,8 +266,11 @@ export function ProposalCard({ c, message, index, onMessage }: {
     },
   });
   const pending = decide.isPending ? decide.variables : null;
-  const icon = now.action === 'channel_post' ? 'channel' : now.action === 'risk_task' ? 'tasks' : 'approve';
+  const tasks = now.action === 'tasks' || now.action === 'task_change';
+  const icon = now.action === 'channel_post' ? 'channel' : tasks ? 'tasks' : 'approve';
   const open = now.state === 'proposed' && message !== undefined && index !== undefined;
+  // The button says how many are ticked.
+  const confirm = now.action === 'tasks' && items.length ? (ticked.length > 1 ? `Add ${ticked.length} tasks` : ticked.length ? 'Add task' : 'Add tasks') : now.confirm_label;
   return (
     <article className={`gc gc-ask${now.state === 'dismissed' ? ' gc-quiet' : ''}`} aria-label={`${now.state === 'proposed' ? 'To confirm' : now.state === 'done' ? now.done_label : 'Not done'}: ${now.title}`}>
       <div className="gc-head">
@@ -266,11 +279,18 @@ export function ProposalCard({ c, message, index, onMessage }: {
           {now.state === 'dismissed' ? <p className="gc-s" ref={outcome} tabIndex={-1} role="status">Not done. Nothing was changed.</p>
             : now.detail && <p className="gc-detail">{now.detail}</p>}</div>
       </div>
+      {items.length > 0 && now.state !== 'dismissed' && (
+        <ul className="gc-picks" aria-label={now.state === 'proposed' ? 'What will be added' : 'What happened'}>
+          {items.map((item, i) => (
+            <ProposalRow key={i} item={item} on={!off.has(i)} tick={open && items.length > 1 ? () => tick(i) : undefined} busy={!!pending} />
+          ))}
+        </ul>
+      )}
       {decide.isError && <Problem>{errorText(decide.error)}</Problem>}
       {open ? (
         <div className="gc-foot">
-          <button type="button" className="gc-btn gc-pri" disabled={!!pending} aria-busy={pending === 'confirm'} onClick={() => decide.mutate('confirm')}>
-            {pending === 'confirm' && <span className="gc-spin" />}{decide.isError && decide.variables === 'confirm' ? 'Try again' : now.confirm_label}
+          <button type="button" className="gc-btn gc-pri" disabled={!!pending || (items.length > 0 && !ticked.length)} aria-busy={pending === 'confirm'} onClick={() => decide.mutate('confirm')}>
+            {pending === 'confirm' && <span className="gc-spin" />}{decide.isError && decide.variables === 'confirm' && !items.length ? 'Try again' : confirm}
           </button>
           <button type="button" className="gc-btn" disabled={!!pending} onClick={() => decide.mutate('dismiss')}>Not now</button>
         </div>
@@ -280,6 +300,85 @@ export function ProposalCard({ c, message, index, onMessage }: {
           {now.link && <Link to={now.link.to} className="gc-btn">{now.link.label}</Link>}
         </div>
       )}
+    </article>
+  );
+}
+
+type ProposalItem = NonNullable<S['AssistantProposalCard']['items']>[number];
+
+/** One thing a card will do: a tick before the click, what happened to it after. */
+function ProposalRow({ item, on, tick, busy }: { item: ProposalItem; on: boolean; tick?: () => void; busy: boolean }) {
+  const said = item.state ? item.note ?? { done: 'Added', skipped: 'Left out', already: 'Already on the list' }[item.state] : null;
+  const words = <span className="gc-tx"><b>{item.title}</b>{item.detail && <small>{item.detail}</small>}{said && <small className="gc-said">{said}</small>}</span>;
+  return (
+    <li className={item.state === 'skipped' || (tick && !on) ? 'gc-off' : undefined}>
+      {tick ? (
+        <button type="button" role="checkbox" aria-checked={on} className="gc-pick" disabled={busy} onClick={tick}>
+          <i>{on && <AgentIcon name="check" size={13} stroke={2.6} />}</i>{words}
+        </button>
+      ) : (
+        <div className="gc-pick"><i className="gc-plain">{item.state === 'done' && <AgentIcon name="check" size={16} stroke={2} />}</i>{words}</div>
+      )}
+      {item.link && <Link to={item.link.to} className="gc-go" aria-label={`${item.link.label}: ${item.title}`}><AgentIcon name="right" size={16} /></Link>}
+    </li>
+  );
+}
+
+// --- the team's tasks ----------------------------------------------------------------------------
+
+export function TeamTasksCard({ c }: { c: S['AssistantTeamTasksCard'] }) {
+  const rest = c.total - c.rows.length;
+  return (
+    <article className="gc" aria-label={c.title}>
+      <h3 className="gc-lead">{c.title}</h3>
+      <ul className="gc-rows">
+        {c.rows.map((r, i) => (
+          <li key={i}>
+            <Link to={r.link.to} className="gc-row">
+              <span className="gc-tx"><b>{r.title}</b>
+                <small>{r.person} · <span className={r.late ? 'gc-late' : undefined}>{r.day}</span>{r.about && ` · ${r.about}`}</small></span>
+              <AgentIcon name="right" size={16} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {rest > 0 && <p className="gc-line"><span>{rest} more not shown. Ask for one person’s tasks, or only the late ones.</span></p>}
+    </article>
+  );
+}
+
+// --- suppliers side by side ----------------------------------------------------------------------
+
+/** One column each. A riskier value says so in a word, so it is not told by colour alone. */
+export function ComparisonCard({ c }: { c: S['AssistantComparisonCard'] }) {
+  const names = c.columns.map((x) => x.name).join(', ');
+  return (
+    <article className="gc" aria-label={`Comparison of ${names}`}>
+      <div className="gc-scroll" role="region" aria-label={`Comparison of ${names}, as a table`} tabIndex={0}>
+        <table className="gc-table">
+          <thead>
+            <tr>
+              <td />
+              {c.columns.map((x) => <th key={x.name} scope="col"><Link to={x.link.to}>{x.name}</Link></th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {c.rows.map((row) => (
+              <tr key={row.label}>
+                <th scope="row">{row.label}</th>
+                {row.values.map((v, i) => {
+                  const marked = row.marked.includes(i) && !!row.word;
+                  return (
+                    <td key={i} className={v === 'Not set' ? 'gc-unset' : undefined}>
+                      {v}{marked && <span className="gc-mark"><AgentIcon name="warning" size={13} />{row.word}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </article>
   );
 }

@@ -88,10 +88,10 @@ export const OPENING: S['AgentHome']['opening'] = {
   links: [{ text: 'shipping through the Taiwan Strait', to: '/risks/6371ba28-fdd5-5345-b9ef-cd233adb9bf6', kind: 'risk', level: 'low' }],
 };
 export const home: S['AgentHome'] = {
-  last_seen_at: F.iso(4 * D), changes, unread: 2, approvals: 1, opening: OPENING,
+  mode: 'assist', last_seen_at: F.iso(4 * D), changes, unread: 2, approvals: 1, opening: OPENING,
   results: [result({}), result({ id: id(302), task_id: formosa.id, task_title: formosa.title, headline: 'Formosa Microcircuits reached 62, over your limit of 60', detail: 'Shipping through the Taiwan Strait went up.', document_id: null, document_version: null, risk_id: F.risks[0].id, created_at: F.iso(26 * H) })],
 };
-export const quietHome: S['AgentHome'] = { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING };
+export const quietHome: S['AgentHome'] = { mode: 'assist', last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING };
 
 // --- chats ---------------------------------------------------------------------------------------
 const noFocus: S['AssistantFocus'] = { countries: [], ports: [], chokepoints: [], entity_ids: [], risk_ids: [] };
