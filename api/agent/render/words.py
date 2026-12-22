@@ -126,8 +126,9 @@ def figures(snap: dict) -> list[Figure]:
                   f"{fresh:,} new {moved['when']}" if fresh else f"None new {moved['when']}" if moved else "")]  # fmt: skip
     out.append(Figure(score_text(totals["highest"]) if totals["risks"] else "None", "highest score, out of 100", level=totals["level"]))
     if s["suppliers"]:
-        sole = f"{plural(s['sole_exposed'], 'is', 'are')} your only source" if s["sole_exposed"] else ""
-        out.append(Figure(f"{s['exposed']:,} of {s['suppliers']:,}", "suppliers exposed", sole))
+        n = s["sole_exposed"]
+        sole = "" if not n else "It is your only source" if s["exposed"] == 1 else f"{plural(n, 'is', 'are')} your only source"
+        out.append(Figure(f"{s['exposed']:,} of {s['suppliers']:,}", "supplier exposed" if s["suppliers"] == 1 else "suppliers exposed", sole))
     else:
         out.append(Figure("None", "suppliers added yet"))
     out.append(_spend(s))
@@ -138,14 +139,19 @@ def _spend(s: dict) -> Figure:
     """Money is added up only within one currency."""
     rows = s["spend"]
     if not rows:
-        return Figure("Not set", "yearly spend", "No supplier has a yearly spend yet")
-    label = "yearly spend with them" if s["exposed"] else "yearly spend with suppliers"
-    key = "exposed" if s["exposed"] else "total"
-    value = " + ".join(money(r[key], r["currency"]) for r in rows[:2])
-    note = "of " + " + ".join(money(r["total"], r["currency"]) for r in rows[:2]) if s["exposed"] else ""
+        return Figure("Not set", "yearly spend", "No supplier has a yearly spend yet" if s["suppliers"] else "")
+    if not s["exposed"]:
+        return Figure(_sum(rows, "total"), "yearly spend with suppliers")
+    everything = all(r["exposed"] == r["total"] for r in rows)
+    note = "all of your supplier spend" if everything else f"of {_sum(rows, 'total')}"
+    return Figure(_sum(rows, "exposed"), "yearly spend with it" if s["exposed"] == 1 else "yearly spend with them", note)
+
+
+def _sum(rows: list[dict], key: str) -> str:
+    """"$11.8M + €1.3M", at most two currencies; "$11.8M and 3 more currencies"."""
     if len(rows) > 2:
-        note = f"{note}, and {plural(len(rows) - 2, 'more currency', 'more currencies')}".removeprefix(", ")
-    return Figure(value, label, note)
+        return f"{money(rows[0][key], rows[0]['currency'])} and {plural(len(rows) - 1, 'more currency', 'more currencies')}"
+    return " + ".join(money(r[key], r["currency"]) for r in rows)
 
 
 def level_counts(snap: dict) -> list[tuple[str, int]]:
@@ -168,13 +174,15 @@ def left_out(snap: dict) -> str:
 
 
 def actions(snap: dict, limit: int = 5) -> list[tuple[str, dict]]:
-    """The first step for each of the highest risks, each step once: ``[(step, risk)]``."""
+    """What to do, each step once and tied to its risk: the first step for each of the highest risks, and
+    their next steps too when there are fewer risks than ``limit``. ``[(step, risk)]``, by risk."""
     out: list[tuple[str, dict]] = []
-    for risk in snap["risks"]:
-        step = risk["steps"][0] if risk["steps"] else None
-        if step and step not in [s for s, _ in out]:
-            out.append((step, risk))
-    return out[:limit]
+    for turn in range(max((len(r["steps"]) for r in snap["risks"]), default=0)):
+        for risk in snap["risks"]:
+            step = risk["steps"][turn] if turn < len(risk["steps"]) else None
+            if step and len(out) < limit and step not in [s for s, _ in out]:
+                out.append((step, risk))
+    return sorted(out, key=lambda pair: pair[1]["rank"])
 
 
 class Change(NamedTuple):
@@ -226,7 +234,8 @@ def supplier_takeaway(snap: dict) -> str:
     if not s["exposed"]:
         return f"No open risk reaches any of your {plural(s['suppliers'], 'supplier')}" if s["suppliers"] > 1 else (
             "No open risk reaches your one supplier")  # fmt: skip
-    whom = "your one supplier" if s["suppliers"] == 1 else f"{s['exposed']:,} of {s['suppliers']:,} suppliers"
+    whom = "your one supplier" if s["suppliers"] == 1 else (
+        f"all {s['suppliers']:,} suppliers" if s["exposed"] == s["suppliers"] else f"{s['exposed']:,} of {s['suppliers']:,} suppliers")  # fmt: skip
     rows = s["spend"]
     spend = f" and {money(rows[0]['exposed'], rows[0]['currency'])} of yearly spend" if len(rows) == 1 and rows[0]["exposed"] else ""
     return f"{'One open risk reaches' if snap['totals']['risks'] == 1 else 'Open risks reach'} {whom}{spend}"
@@ -235,15 +244,18 @@ def supplier_takeaway(snap: dict) -> str:
 def supplier_facts(snap: dict) -> list[str]:
     """The few facts that matter about the suppliers an open risk reaches."""
     s, out = snap["supplier_totals"], []
-    if s["sole_exposed"]:
-        out.append("One of them is your only source of what it makes." if s["sole_exposed"] == 1 else
-                   f"{s['sole_exposed']:,} of them are your only source of what they make.")  # fmt: skip
+    one = s["exposed"] == 1
+    if n := s["sole_exposed"]:
+        out.append("It is your only source of what it makes." if one else "One of them is your only source of what it makes." if n == 1 else
+                   f"{n:,} of them are your only source of what they make.")  # fmt: skip
     if top := s["largest"]:
-        share = 100 * top["spend"] / s["spend"][0]["total"]
-        out.append(f"{cut(top['name'], 60)} is the largest: {money(top['spend'], top['currency'])} a year, {share:.0f}% of your spend.")
+        name, spend = cut(top["name"], 60), money(top["spend"], top["currency"])
+        share = f"{100 * top['spend'] / s['spend'][0]['total']:.0f}% of your spend"
+        out.append(f"{name} is the largest: {spend} a year, {share}." if not one else
+                   f"You spend {spend} a year with {name}" + (f", {share}." if s["suppliers"] > 1 else "."))  # fmt: skip
     if due := s["next_delivery"]:
         worth = f"{money(due['due_value'], due['due_currency'])} from " if due["due_value"] else "from "
-        out.append(f"The next delivery from one of them is {worth}{cut(due['name'], 60)}, due {day(due['due'])}.")
+        out.append(f"The next delivery{'' if one else ' from one of them'} is {worth}{cut(due['name'], 60)}, due {day(due['due'])}.")
     if late := s["late_deliveries"]:
         out.append("One delivery was due before today. Check that it has arrived." if late == 1 else
                    f"{late:,} deliveries were due before today. Check that they have arrived.")  # fmt: skip

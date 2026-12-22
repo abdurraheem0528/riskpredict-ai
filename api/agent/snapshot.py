@@ -285,7 +285,7 @@ def _sources(conn, params: dict) -> dict:
     scored = conn.execute("SELECT max(last_scored_at) AS at FROM biz.risks WHERE workspace_id = %(ws)s", params).fetchone()["at"]
     return {
         "reports": sorted(reports.values(), key=lambda r: (-r["reports"], r["name"])),
-        "own": [{"name": r["name"], "rows": int(r["n"]), "updated": _day(r["last_synced_at"])} for r in own],
+        "own": [{"name": r["name"], "rows": int(r["n"]), "updated": _day(r["last_synced_at"])} for r in own if r["n"]],
         "scored": _day(scored),
     }
 
