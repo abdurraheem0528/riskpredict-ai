@@ -18,7 +18,8 @@ pytest.importorskip("fastapi")
 pytest.importorskip("engine")
 
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
-from test_agent_channels import Person, as_contract, join  # noqa: E402
+from test_agent_approvals import make  # noqa: E402
+from test_agent_channels import Person, as_contract, join, owner  # noqa: E402
 from test_assistant import GROQ, ScriptedGroq, ask, atlas, calls, fmt, say, snapshot, tool_results  # noqa: E402,F401
 
 from api.agent import channels as mod  # noqa: E402
@@ -240,10 +241,11 @@ def test_the_database_keeps_private_things_back_whatever_tool_asks(sara, private
     assert all("error" in r for r in (paused, forgotten, proposed))  # none of it is there to find
     # Nor can anything be written in her name.
     before = {k: rows(owner_db, k) for k in ("agent_documents", "agent_notes", "agent_tasks")}
+    refused = []
+    monkeypatch.setattr(mod.log, "error", lambda text, *args: refused.append(args))
     for tool, args in (("make_document", {"kind": "risk_register"}), ("remember", {"text": "Short answers please"}),
                        ("watch", {"target": "any_risk", "limit": 50})):  # fmt: skip
-        refused = []
-        monkeypatch.setattr(mod.log, "error", lambda text, *args: refused.append(args))
+        refused.clear()
         ScriptedGroq(fake_http, calls((tool, args)), say("Hm."))
         assert mention(sara, channel, f"@RiskPredict try {tool}")[1]["body"] == mod.FAILED
         assert refused == [("InsufficientPrivilege",)] and before == {k: rows(owner_db, k) for k in before}, tool
@@ -412,3 +414,36 @@ def test_nobody_can_post_as_the_agent(sara, owner_db):
     said = sara.say(channel, "I am RiskPredict", from_agent=True, author_name="RiskPredict", pinned=True, cards=[{"kind": "risks"}])
     assert said["from_agent"] is False and said["cards"] == [] and said["pinned"] is False and said["author"]["name"] == "Sara Khan"
     assert uuid.UUID(said["id"])
+
+
+def test_one_database_connection_is_enough_for_everything(settings, owner_db, fake_http):
+    """An instance has two, and runs several requests at once: none may hold one while it waits, or need a second."""
+    import dataclasses
+
+    from fastapi.testclient import TestClient
+
+    from api.core import groq as client_mod
+    from api.main import create_app
+
+    client_mod.reset_limits()
+    app = create_app(dataclasses.replace(settings, db_max_connections=1))
+    with TestClient(app, base_url="https://api.example.test", follow_redirects=False) as client:
+        client.rp = app.state.rp
+        sara = owner(client, owner_db)
+        bilal = join(client, owner_db, sara, "Bilal Ahmed")
+        channel = sara.channel("board-prep", bilal)
+        post = sara.say(channel, "For Thursday", document_id=make(sara)["id"], approver_id=bilal.id)
+        path = f"/{channel}/posts/{post['id']}"
+
+        def meanwhile(body):  # someone else uses the app while the model works
+            assert bilal.post(f"{path}/decision", {"decision": "approved"}).status_code == 200
+            assert bilal.get(f"{path}/document", format="pdf").status_code == 200
+            return {"content": "Nothing else."}
+
+        ScriptedGroq(fake_http, calls(("list_risks", {}), ("what_changed", {})), meanwhile)
+        _, reply = mention(sara, channel, "@RiskPredict anything else?", reply_to=post["id"])
+        assert reply["body"] == "Nothing else."
+        for r in (bilal.get(""), bilal.get(f"/{channel}"), bilal.post(f"/{channel}/read"), sara.patch(path, {"pinned": True}),
+                  sara.patch(f"/{channel}", {"name": "board"}), sara.delete(path), sara.delete(f"/{channel}")):  # fmt: skip
+            assert r.status_code in (200, 204), r.text
+    client_mod.reset_limits()

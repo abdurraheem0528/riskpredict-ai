@@ -96,6 +96,10 @@ def join(client, owner_db, sara: Person, name: str, role: str = "viewer", portal
 
 @pytest.fixture
 def sara(client, owner_db) -> Person:
+    return owner(client, owner_db)
+
+
+def owner(client, owner_db) -> Person:
     auth = sign_up(client, "sara@example.test", workspace="Kestrel Components")
     owner_db.execute("UPDATE biz.users SET display_name = 'Sara Khan' WHERE id = %s", (auth["user"]["id"],))
     return Person(client, auth, auth["workspace_id"], "Sara Khan")
@@ -139,7 +143,7 @@ def test_a_workspace_channel_is_there_for_everyone_and_only_its_creator_manages_
     for person in (bilal, omar):  # they can see it, so they are told why, not that it is missing
         assert person.patch(f"/{channel}", {"name": "mine-now"}).status_code == 403
         assert person.delete(f"/{channel}").status_code == 403
-    [made] = audited(owner_db, "agent.channel_created")
+    [made] = audited(owner_db, "agent.channel_made")
     assert made["target_id"] == channel and made["details"] == {"visibility": "workspace", "people_added": 0}
 
 

@@ -163,7 +163,7 @@ def test_the_approver_approves_once(sara, bilal, omar, owner_db):  # noqa: F811
         again = decide(omar, post, decision, note="changed my mind")
         assert again.status_code == 409 and again.json()["code"] == "conflict"
     assert sara.see(channel)[0]["approval"] == approval
-    [asked], [decided] = audited(owner_db, "agent.approval_requested"), audited(owner_db, "agent.approval_decided")
+    [asked], [decided] = audited(owner_db, "agent.approval_asked"), audited(owner_db, "agent.approval_decided")
     assert asked["details"] == {"channel_id": channel, "approver_id": omar.id} and asked["target_id"] == post["id"]
     assert decided["details"] == {"channel_id": channel, "decision": "approved"} and decided["target_id"] == post["id"]
 
