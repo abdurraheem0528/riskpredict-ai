@@ -1,0 +1,211 @@
+/* The conversation, the new-chat screen and the box to write in (Chat.tsx, Welcome.tsx, Composer.tsx).
+   One centred column of 736px. Tokens in DESIGN.md. */
+.hx.ag .ag-talk { overflow:hidden }
+.ag-chatpage { position:relative; flex:1 1 0 !important; min-height:0; display:flex; flex-direction:column }
+.ag-scroll { flex:1 1 0; min-height:0; overflow:hidden auto; overscroll-behavior:contain; overflow-anchor:none; scrollbar-width:thin; scrollbar-color:#3A3B40 transparent; display:flex; flex-direction:column }
+.ag-thread, .ag-welcome, .ag-composer { width:100%; max-width:792px; margin:0 auto; padding-inline:28px; box-sizing:border-box }
+
+/* --- the thread ------------------------------------------------------------------------------------- */
+.ag-thread { display:flex; flex-direction:column; gap:20px; padding-block:28px 24px }
+.ag-day { margin:8px 0 -4px; text-align:center; font-size:12px; font-weight:500; color:rgba(235,235,245,.54) }
+.ag-mine { display:flex; flex-direction:column; align-items:flex-end; gap:6px }
+.ag-bubble { max-width:80%; padding:9px 15px 10px; border-radius:18px 18px 5px 18px; background:#3A3B40; color:#fff; font-size:15px; line-height:1.45; white-space:pre-wrap; overflow-wrap:anywhere; box-sizing:border-box }
+.ag-given { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; max-width:80% }
+.ag-given li { display:flex; align-items:center; gap:7px; min-width:0; height:30px; padding:0 12px 0 9px; border-radius:9px; background:#1C1D20; font-size:13px; color:rgba(235,235,245,.85) }
+.ag-given svg { flex:none; color:rgba(235,235,245,.7) }
+.ag-given span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ag-answer { display:flex; flex-direction:column; gap:14px; min-width:0 }
+.ag-answer :is(.cbody,.cbody p) { font-size:15px; line-height:1.6; color:#fff; text-wrap:pretty; overflow-wrap:anywhere }
+.ag-answer .cbody { max-width:72ch }
+.ag-answer .ctext { gap:8px }
+.ag-answer .clist li+li { margin-top:4px }
+/* there when the answer is pointed at or reached by the keyboard; its place is always kept */
+.ag-tools { display:flex; gap:2px; margin:-8px 0 -10px -7px; opacity:0; transition:opacity .15s ease-out }
+.ag-answer:is(:hover,:focus-within) .ag-tools, .ag-tools:has(.ag-on) { opacity:1 }
+.hx .hib.ag-on { color:#fff }
+.ag-square { display:block; width:11px; height:11px; border-radius:2.5px; background:currentColor }
+.ag-follow { list-style:none; margin:4px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px }
+.ag-follow .gc-btn { height:auto; min-height:34px; padding:7px 14px; border-radius:17px; font-weight:500; white-space:normal; text-align:left; line-height:1.35 }
+
+/* --- while it works, and when it did not -------------------------------------------------------------- */
+.ag-progress { display:flex; flex-direction:column; gap:6px }
+.ag-progress ul { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px }
+.ag-progress li { display:flex; align-items:center; gap:9px; font-size:14px; line-height:1.4; color:rgba(235,235,245,.54); animation:ag-fade 240ms ease-out both }
+.ag-progress li svg { flex:none }
+.ag-progress .ag-earlier { padding-left:24px }
+.ag-unanswered { display:flex; align-items:center; gap:12px; padding:12px 14px 12px 16px; border-radius:14px; background:#1C1D20 }
+.ag-warn { flex:none; color:#fff; display:grid }
+.ag-unanswered p { flex:1; min-width:0; margin:0; display:flex; flex-direction:column; gap:1px; font-size:14px; line-height:1.4 }
+.ag-unanswered p span { font-size:13px; color:rgba(235,235,245,.7); text-wrap:pretty }
+.hx.ag .ag-unanswered .btn { flex:none; height:32px; padding:0 16px; border:0; border-radius:16px; background:#2A2B2F; color:#fff; font:600 13px/1 inherit; font-family:inherit; cursor:pointer }
+.hx.ag .ag-unanswered .btn:hover:not(:disabled) { background:#3A3B40 }
+.hx.ag .ag-unanswered .btn:disabled { opacity:.6; cursor:default; font-variant-numeric:tabular-nums }
+.ag-loading { display:flex; flex-direction:column; gap:18px }
+.ag-loading i { display:block; height:14px; width:88%; border-radius:7px; background:#1C1D20; animation:hx-pulse 1.4s ease-in-out infinite }
+.ag-loading i:nth-child(1) { align-self:flex-end; width:38%; height:40px; border-radius:18px 18px 5px 18px }
+.ag-loading i:nth-child(4) { width:52% }
+.ag-lost { display:flex; flex-direction:column; align-items:center; gap:10px; margin:12vh auto; text-align:center }
+.ag-lost h2 { margin:0; font-size:20px; font-weight:700 }
+.ag-lost p { margin:0; font-size:14px; color:rgba(235,235,245,.7) }
+.hx.ag .ag-lost .btn, .hx.ag .ag-first .btn { height:36px; margin-top:6px; padding:0 20px; border:0; border-radius:18px; background:#fff; color:#000; font-family:inherit; font-size:14px; font-weight:600; cursor:pointer }
+.hx.ag :is(.ag-lost,.ag-first) .btn:hover { background:#e5e5ea }
+
+/* --- the existing cards, in this column and in channel posts (assistant/cards.tsx) ------------------------ */
+.hx.ag .acard { display:flex; flex-direction:column; gap:12px; border-radius:14px; background:#1C1D20; color:#fff; min-width:0 }
+.hx.ag .acard :is(.ar,.aem,dt,.asec,.asc-note,.aringc small) { color:rgba(235,235,245,.7) }
+.hx.ag .agroup { border-radius:14px; background:none; padding:4px }
+.hx.ag .agroup>*+* { box-shadow:none }
+.hx.ag .agroup>[role=listitem] { position:relative }
+.hx.ag .agroup>[role=listitem]+[role=listitem]::before { content:''; position:absolute; top:0; left:64px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .arow { min-height:58px; padding:8px 12px; border-radius:10px }
+.hx.ag .arow:hover, .hx.ag .asrc:hover, .hx.ag a.aevl:hover { background:rgba(235,235,245,.07) }
+.hx.ag .ap { font-size:15px; font-weight:600; line-height:1.3 }
+.hx.ag .ar { font-size:13px; line-height:1.4 }
+.hx.ag .ach { width:16px; height:16px; color:rgba(235,235,245,.54) }
+.hx.ag .amore { align-self:stretch; min-height:44px; margin-top:-12px; padding:0 16px; color:#fff; font-size:13px; font-weight:500; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .aanswer { padding:8px 16px 14px }
+.hx.ag .aanswer>.arow { margin:0 -12px; width:auto; padding:8px 12px }
+.hx.ag .aanswer>.arow :is(.ap,.ar) { white-space:normal }
+.hx.ag .acard>h3 { margin:0; padding:6px 0 0; font-size:15px; font-weight:600; line-height:1.3 }
+.hx.ag .acard .acard-sub { padding:0; margin:4px 0 -6px; font-size:13px; color:rgba(235,235,245,.7) }
+.hx.ag .akv { flex-direction:row; flex-wrap:wrap; gap:4px 28px }
+.hx.ag .akv>div { flex-direction:column; align-items:flex-start; gap:1px; padding:0; box-shadow:none }
+.hx.ag .akv dd { text-align:left; font-size:15px }
+.hx.ag .abody2 { line-height:1.5; text-wrap:pretty }
+.hx.ag .asteps { list-style:none; padding:0; gap:8px; counter-reset:step; line-height:1.45 }
+.hx.ag .asteps li { display:flex; align-items:baseline; gap:10px; counter-increment:step }
+.hx.ag .asteps li::before { content:counter(step); flex:none; display:grid; place-items:center; width:20px; height:20px; border-radius:50%; background:#2A2B2F; font-size:12px; font-weight:600 }
+.hx.ag .aev { gap:0; margin:0 -10px -8px }
+.hx.ag .aevl, .hx.ag .asrc { flex-direction:row; align-items:center; gap:12px; min-height:48px; padding:6px 10px; border-radius:10px; color:#fff; text-decoration:none }
+.hx.ag a.aevl .aeh { color:#fff }
+.hx.ag .aeh { font-size:14px; font-weight:500; line-height:1.35 }
+.hx.ag .aem { font-size:13px }
+.hx.ag .aevl>svg { flex:none; color:rgba(235,235,245,.54) }
+.hx.ag a.aevl>svg:last-child { transform:rotate(-135deg) }
+.hx.ag .aanswer .agroup { margin:0 -10px; padding:0 }
+.hx.ag .aanswer .agroup>[role=listitem]+[role=listitem]::before { left:10px }
+.hx.ag .asrc>.ar { flex:none }
+.hx.ag .aanswer .asec { margin:0; font-size:13px }
+.hx.ag .asc-result { padding:10px 16px 16px; gap:14px }
+.hx.ag .arings { justify-content:flex-start; gap:18px; padding:0 }
+.hx.ag .aringc { flex-direction:row; gap:12px; max-width:none; text-align:left }
+.hx.ag .aringc strong { display:block; font-size:14px; font-weight:600; line-height:1.3 }
+.hx.ag .aringc small { font-size:13px }
+.hx.ag .asc-note { margin:0; font-size:13px; line-height:1.45 }
+.hx.ag .achg { gap:0 }
+.hx.ag .achg li { min-height:48px; padding:6px 0; border-top:1px solid rgba(84,84,88,.55) }
+.hx.ag .asc-value { font-size:15px; font-weight:600; font-variant-numeric:tabular-nums }
+.hx.ag .acard .abtn { align-self:flex-start; display:inline-flex; align-items:center; height:32px; padding:0 16px; border-radius:16px; background:#2A2B2F; color:#fff; font-size:13px; font-weight:600; box-shadow:none; text-decoration:none }
+.hx.ag .acard .abtn:hover { background:#3A3B40 }
+
+/* --- a new chat ----------------------------------------------------------------------------------------- */
+.ag-welcome { flex:1 0 auto; display:flex; flex-direction:column; gap:28px; padding-block:40px 20px }
+.ag-welcome header p { margin:6px 0 0; font-size:15px; line-height:1.45; color:rgba(235,235,245,.7) }
+.ag-hello { font-size:28px; font-weight:700; letter-spacing:-.01em; line-height:1.15 }
+.ag-welcome section>h2 { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:0 0 10px 2px; font-size:17px; font-weight:600; line-height:1.3 }
+.ag-welcome section>h2 a { display:inline-flex; align-items:center; gap:2px; font-size:13px; font-weight:400; color:rgba(235,235,245,.7) }
+.ag-welcome section>h2 a:hover { color:#fff }
+.ag-since { animation:ag-fade 240ms ease-out both }
+.hx.ag .ag-since .row { min-height:52px }
+.hx.ag .ag-since .rt b { font-size:14px; white-space:normal }
+.hx.ag .ag-since .rt small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ag-time { flex:none; font-size:13px; color:rgba(235,235,245,.54) }
+.ag-turn { display:grid; flex:none; color:rgba(235,235,245,.54); transition:transform .2s ease-out }
+.ag-turn.on { transform:rotate(180deg) }
+.ag-inline { padding:0 0 4px 32px }
+.ag-inline .gc { background:none }
+.ag-inline .gc-lead { display:none }
+.hx.ag .ag-risks .acard { gap:0 }
+.ag-hold { padding:4px }
+.ag-hold i { display:block; height:58px; margin:0; border-radius:10px; background:linear-gradient(#2A2B2F,#2A2B2F) 12px 9px/40px 40px no-repeat, linear-gradient(#2A2B2F,#2A2B2F) 64px 16px/38% 11px no-repeat, linear-gradient(#2A2B2F,#2A2B2F) 64px 34px/24% 9px no-repeat; animation:hx-pulse 1.4s ease-in-out infinite }
+.ag-welcome header .ag-bone { width:46%; height:14px; margin-top:12px; border-radius:7px; background:#2A2B2F; animation:hx-pulse 1.4s ease-in-out infinite }
+.ag-note { font-size:14px; color:rgba(235,235,245,.7) }
+.ag-note button { border:0; padding:0; background:none; color:#fff; font:inherit; font-weight:600; cursor:pointer }
+.ag-ideas { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:auto }
+.ag-ideas button { display:flex; align-items:center; gap:12px; width:100%; min-height:48px; padding:8px 16px; border:0; border-radius:12px; background:#1C1D20; color:#fff; font:inherit; font-size:14px; font-weight:500; text-align:left; cursor:pointer; transition:background-color .15s ease-out }
+.ag-ideas button:hover { background:#2A2B2F }
+.ag-ideas button:active { background:#3A3B40 }
+.ag-ideas svg { flex:none; color:rgba(235,235,245,.7) }
+.ag-first { display:flex; flex-direction:column; align-items:center; gap:8px; margin:auto; padding:0 0 8vh; text-align:center; max-width:440px }
+.ag-first-i { display:grid; place-items:center; width:52px; height:52px; margin-bottom:8px; border-radius:14px; background:#2A2B2F; color:rgba(235,235,245,.85) }
+.ag-welcome .ag-first h2 { margin:0; font-size:20px; font-weight:700; justify-content:center }
+.ag-first p { font-size:14px; line-height:1.5; color:rgba(235,235,245,.7); text-wrap:pretty }
+
+/* --- the box ----------------------------------------------------------------------------------------------- */
+.ag-foot { position:relative; flex:none; background:#111214 }
+.ag-end { position:absolute; left:50%; top:-48px; z-index:2; width:36px; height:36px; margin-left:-18px; display:grid; place-items:center; border:0; border-radius:50%; background:#2A2B2F; color:#fff; box-shadow:0 0 0 1px rgba(84,84,88,.55), 0 4px 14px rgba(0,0,0,.4); cursor:pointer; animation:ag-fade 180ms ease-out }
+.ag-end:hover { background:#3A3B40 }
+.ag-composer { padding-block:4px 0 }
+.ag-box { border-radius:24px; background:#2A2B2F; cursor:text; transition:box-shadow .15s ease-out }
+.ag-box:has(textarea:focus-visible) { box-shadow:0 0 0 2px rgba(235,235,245,.5) }
+.ag-line { display:flex; align-items:flex-end; gap:4px; padding:6px }
+.ag-plus { flex:none; display:grid }
+.hx.ag .ag-line .hib { width:36px; height:36px; border-radius:50% }
+.ag-line textarea { flex:1; min-width:0; min-height:36px; padding:7px 6px; border:0; outline:0; resize:none; background:none; color:#fff; font:400 15px/22px inherit; font-family:inherit; box-sizing:border-box; scrollbar-width:thin; scrollbar-color:#5B5C62 transparent }
+.ag-line textarea::placeholder { color:rgba(235,235,245,.6) }
+.ag-send { flex:none; width:36px; height:36px; display:grid; place-items:center; padding:0; border:0; border-radius:50%; background:#3A3B40; color:rgba(235,235,245,.54); cursor:default; transition:background-color .15s ease-out, color .15s ease-out }
+.ag-send.on { background:#fff; color:#000; cursor:pointer }
+.ag-send.on:hover { background:#e5e5ea }
+.ag-send.on:active { background:#d1d1d6 }
+.ag-send:focus-visible, .ag-end:focus-visible, .ag-ideas button:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:2px }
+.ag-under { min-height:18px; margin:6px 0 10px; padding:0 18px; font-size:12px; line-height:18px; text-align:center; color:rgba(235,235,245,.7); text-wrap:pretty }
+
+.ag-files { list-style:none; margin:0; padding:10px 10px 0; display:flex; flex-wrap:wrap; gap:8px }
+.ag-file { display:flex; align-items:center; gap:10px; min-width:0; max-width:260px; padding:6px 4px 6px 8px; border-radius:12px; background:#1C1D20 }
+.ag-file-i { flex:none; display:grid; place-items:center; width:32px; height:32px; border-radius:8px; background:#2A2B2F; color:rgba(235,235,245,.85) }
+.ag-file-t { flex:1; min-width:0; display:flex; flex-direction:column; line-height:1.3 }
+.ag-file-t b { font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.ag-file-t small { font-size:12px; color:rgba(235,235,245,.7) }
+.ag-failed { max-width:340px }
+.ag-failed .ag-file-t small { color:#fff }
+.hx.ag .ag-files .hib { width:28px; height:28px; flex:none }
+.ag-mode { display:flex; align-items:center; gap:8px; height:36px; align-self:center; padding:0 4px 0 12px; border-radius:18px; background:#3A3B40; font-size:13px; font-weight:600 }
+
+/* listening: three bars that move, and the ring of the box stays on */
+.ag-listening { box-shadow:0 0 0 2px #fff !important }
+.hx.ag .ag-mic.ag-on { background:#fff; color:#000 }
+.ag-hear { display:flex; align-items:center; gap:3px; height:16px }
+.ag-hear i { width:3px; height:6px; border-radius:2px; background:currentColor; animation:ag-hear .9s ease-in-out infinite alternate }
+.ag-hear i:nth-child(2) { animation-delay:.25s }
+.ag-hear i:nth-child(3) { animation-delay:.5s }
+@keyframes ag-hear { to { height:16px } }
+
+.ag-drop { position:absolute; inset:12px; z-index:6; display:grid; place-items:center; border-radius:16px; background:rgba(17,18,20,.86); box-shadow:inset 0 0 0 2px rgba(235,235,245,.6); pointer-events:none; animation:ag-fade 140ms ease-out }
+.ag-drop span { display:flex; align-items:center; gap:10px; font-size:17px; font-weight:600 }
+
+@media (max-width:760px) {
+  /* The conversation scrolls between the toolbar and the box, which stays above the tab bar. */
+  .hx.ag.win:has(.ag-talk) { display:flex; flex-direction:column; height:100dvh; overflow:hidden }
+  .hx.ag:has(.ag-talk) .hmain { flex:1 1 0; min-height:0; display:grid; grid-template-rows:52px minmax(0,1fr) }
+  .hx.ag:has(.ag-talk) .tabbar { position:static; flex:none }
+  .hx.ag .ag-talk { padding:0 }
+  .ag-thread, .ag-welcome, .ag-composer { padding-inline:16px }
+  .ag-thread { padding-block:20px 16px }
+  .ag-bubble, .ag-given { max-width:86% }
+  .ag-welcome { gap:24px; padding-block:24px 16px }
+  .ag-hello { font-size:26px }
+  .ag-ideas button { min-height:52px; padding:8px 12px; gap:10px }
+  .ag-composer { padding-block:4px }
+  .hx.ag .ag-line .hib, .ag-send { width:44px; height:44px }
+  .ag-box { border-radius:28px }
+  .ag-line textarea { font-size:16px; min-height:44px; padding:11px 4px }
+  .ag-under:empty { display:none }
+  .ag-under { margin:6px 0 }
+  .hx.ag .ag-files .hib { width:44px; height:44px; margin:-6px 0 }
+  .ag-file, .ag-failed { max-width:100% }
+  .ag-mode { height:40px }
+  .ag-follow .gc-btn { min-height:44px; border-radius:22px }
+  .ag-unanswered { flex-wrap:wrap }
+  .hx.ag .ag-unanswered .btn { height:44px; border-radius:22px; margin-left:30px }
+  .ag-inline { padding-left:0 }
+}
+/* a finger does not point: the tools are always there, quietly */
+@media (hover:none) {
+  .ag-tools { opacity:1 }
+  .hx.ag .ag-tools .hib { width:44px; height:44px; color:rgba(235,235,245,.54) }
+  .ag-tools { margin:-10px 0 -14px -13px }
+}
+@media (prefers-reduced-motion:reduce) {
+  .ag-since, .ag-end, .ag-drop, .ag-progress li, .ag-loading i, .ag-hold i, .ag-bone { animation:none !important }
+  .ag-hear i { animation-duration:2s }
+}

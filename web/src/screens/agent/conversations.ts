@@ -69,6 +69,7 @@ export class Conversations {
   private uploads = new Map<string, AbortController>();
   private follow = new Map<string, string[]>();
   private unseen = new Set<string>();
+  private pages = new Map<string, string>();
   private onScreen: string | null = null;
   private seen: Overview = { working: new Set(), unseen: new Set(), away: [] };
   /** The conversation /agent shows. It gets its chat's id with the first answer. */
@@ -102,6 +103,8 @@ export class Conversations {
     if (this.unseen.delete(key)) this.emit();
     return () => { if (this.onScreen === key) this.onScreen = null; };
   }
+  /** A new conversation keeps its page when it gets its address, with the scroll place and what is being typed. */
+  pageOf = (key: string) => this.pages.get(key) ?? key;
   /** A blank page. What is being answered on the present one goes on. */
   newChat() {
     if (this.runs.has(this.newKey)) this.newKey = `new:${++seq}`;
@@ -277,6 +280,7 @@ export class Conversations {
       if (draft) this.composers.set(id, draft);
       this.composers.delete(key);
       if (this.newKey === key) this.newKey = `new:${++seq}`;
+      this.pages.set(id, key);
       if (watched && window.location.pathname === '/agent') navigate(chatTo(id), { replace: true });
     }
     if (!watched) this.unseen.add(id);

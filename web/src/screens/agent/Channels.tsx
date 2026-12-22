@@ -19,7 +19,7 @@ export function Channels({ onNew }: { onNew: () => void }) {
         {items.length > 0 && <Btn pri icon="plus" onClick={onNew}>New channel</Btn>}
       </div>
       {channels.isPending ? <SkeletonRows rows={3} label="Loading your channels" /> : !items.length ? (
-        <Nothing title="No channels yet" text="A channel is where your team shares documents, asks for approval and asks @RiskPredict together.">
+        <Nothing icon="channel" title="No channels yet" text="A channel is where your team shares documents, asks for approval and asks @RiskPredict together.">
           <Btn pri icon="plus" onClick={onNew}>New channel</Btn>
         </Nothing>
       ) : (

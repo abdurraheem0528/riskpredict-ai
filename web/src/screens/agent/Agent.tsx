@@ -173,7 +173,7 @@ export function Agent() {
           </div>
         </header>
         <div id="hx-main" tabIndex={-1} className={`ed-view ag-view${place.at === 'chat' ? ' ag-talk' : ''}`}>
-          {place.at === 'chat' ? <Chat key={chatId ?? newKey} talk={talk} id={chatId} thread={thread} />
+          {place.at === 'chat' ? <Chat key={talk.pageOf(chatId ?? newKey)} talk={talk} chat={chatId ?? newKey} id={chatId} thread={thread} />
             : place.at === 'channel' ? <ChannelView key={place.id} id={place.id} />
               : place.name === 'tasks' ? <TasksView /> : place.name === 'documents' ? <DocumentsView /> : place.name === 'memory' ? <MemoryView />
                 : <Channels onNew={() => setSheet({ ask: 'channel' })} />}
