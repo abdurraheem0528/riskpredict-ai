@@ -617,3 +617,13 @@ def test_no_open_risks_in_words(client, owner_db, atlas):
     for t, says in ((any_risk, "There are no open risks right now."),
                     (formosa, "Formosa Microcircuits has no open risks right now.")):  # fmt: skip
         assert client.post(f"{TASKS}/{t['id']}/run", headers=hdr(atlas)).json()["headline"] == says
+
+
+@pytest.mark.parametrize("body", [
+    {"report": {"document": ["board_deck"], "cadence": "daily", "time": "09:00", "timezone": "UTC"}},
+    {"report": {"document": "board_deck", "cadence": "once", "time": "09:00", "timezone": "UTC", "date": 5}},
+    {"watch": {"target": ["risk"], "threshold": 60}},
+])  # fmt: skip
+def test_values_of_the_wrong_type_are_refused_not_a_server_error(client, atlas, body):  # noqa: F811
+    r = client.post(TASKS, headers=hdr(atlas), json=body)
+    assert r.status_code == 422, r.text
