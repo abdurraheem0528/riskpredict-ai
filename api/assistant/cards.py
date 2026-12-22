@@ -242,6 +242,12 @@ def _found(cards: list[dict]) -> str:
         elif c["kind"] == "changes":
             lines.append(f"- {c['changes']['text']}")
             lines.extend(f"- {x['name']}: {_moved(x)}" for k in ("new", "up", "down", "closed") for x in c["changes"][k][:3])
+        elif c["kind"] == "team_tasks":
+            lines.append(f"- **{c['title']}:** {c['total']}" if c["total"] else f"- **{c['title']}:** none")
+            lines.extend(f"- {r['title']}: {r['person']}, {r['day'][:1].lower()}{r['day'][1:]}" for r in c["rows"][:3])
+        elif c["kind"] == "comparison":
+            top = next(r for r in c["rows"] if r["label"] == "Highest open risk")
+            lines.extend(f"- **{col['name']}:** {value}" for col, value in zip(c["columns"], top["values"], strict=False))
         elif c["kind"] == "open":
-            lines.append(f"- {c['link']['label']}: use the button below.")
+            lines.append(f"- {c['link']['label']}: the button below takes you there.")
     return "\n".join(lines)

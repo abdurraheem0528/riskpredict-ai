@@ -183,8 +183,9 @@ SCHEMAS: list[dict] = [
 INSTRUCTIONS = """
 - You can also do the work. When this person asks for something a tool does, do it with the tool at once instead of \
 explaining how. Ask one short question only when something essential is missing, e.g. which risk or who.
-- Documents, schedules, alerts and notes are private to this person and happen at once: say what is ready or set, using \
-only the tool's result. Nothing is emailed; reports and alerts appear in Tasks.
+- Documents, schedules, alerts and notes are private to this person and happen at once: never ask before making one, and \
+never ask them to do a step you have a tool for. Say what is ready or set, using only the tool's result. Nothing is \
+emailed; reports and alerts appear in Tasks.
 - A big request ("look into it, make a plan and give the team tasks") is several steps: do them one after the other in \
 this turn, then report once. Don't stop after the first step to ask whether to go on.
 - What colleagues see, or what changes a risk, you only propose: the card waits for this person's click. Say it is ready \
@@ -331,7 +332,7 @@ def make_document(ctx, args: MakeDocument, asked: Asking) -> tuple[dict, dict]:
         note, left_out = "", True  # a document holds stored rows and the person's own words, never the model's
     with ctx.tx() as conn:
         doc = documents.create(conn, ctx, args.kind, title=args.title, note=note, origin="chat", timezone=asked.timezone)
-    result = {"done": f"Made the {KIND_WORDS[args.kind]} “{doc['title']}” ({doc['summary']}). It is in Documents.",
+    result = {"done": f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents.",
               **_document_words(doc)}  # fmt: skip
     if left_out:
         result["note"] = "your note was left out: only the person's own words go into a document"
@@ -368,7 +369,7 @@ def schedule_report(ctx, args: ScheduleReport, asked: Asking) -> tuple[dict, dic
                 raise ToolError(f"this is scheduled already: “{t['title']}”, {t['summary']}. Tell the person; nothing new was made")
         task = tasks.create(conn, ctx, title=args.title, report=report)
     after = _next_words(task, asked)
-    done = f"Scheduled “{task['title']}”: {task['summary'][:1].lower()}{task['summary'][1:]}. It will appear in Tasks."
+    done = f"**{task['title']}** is set: {task['summary'][:1].lower()}{task['summary'][1:]}. Each one will be in Tasks."
     return {"done": done, "title": task["title"], "when": task["summary"], "first_run": after, **times(args.time),
             "where": "Tasks"}, {"kind": "task", "task": task}  # fmt: skip
 
@@ -397,9 +398,9 @@ def watch(ctx, args: Watch, asked: Asking) -> tuple[dict, dict]:
         task = tasks.create(conn, ctx, watch=what)
     found, already = task["watch"], task["last_result"]
     # Over the limit from the start: that is an alert now, and the next one comes only after it went under again.
-    done = (f"Set the alert “{task['title']}”. {already['headline']} The next alert comes when it goes under the limit and "
-            "reaches it again." if already else
-            f"Set the alert: {task['summary'][:1].lower()}{task['summary'][1:]}. It will appear in Tasks.")  # fmt: skip
+    done = (f"**{task['title']}** is set. {already['headline']} I'll tell you again when it goes under the limit and "
+            "reaches it once more." if already else
+            f"**{task['title']}** is set: {task['summary'][:1].lower()}{task['summary'][1:]}. I'll tell you in Tasks.")  # fmt: skip
     result = {"done": done, "title": task["title"], "when": task["summary"], "checked": "every time the data updates",
               "where": "Tasks"}  # fmt: skip
     if found.get("current") is not None:
@@ -436,13 +437,13 @@ def change_task(ctx, args: ChangeTask, asked: Asking) -> tuple[dict, dict | None
         title = found["title"]
         if args.action == "delete":
             tasks.delete(conn, UUID(found["id"]))
-            return {"done": f"Deleted “{title}” and its results.", "title": title, "state": "deleted"}, None
+            return {"done": f"**{title}** and its results are deleted.", "title": title, "state": "deleted"}, None
         state = "paused" if args.action == "pause" else "active"
         if found["state"] == state:
             raise ToolError(f"“{title}” is {state} already")
         task = tasks.set_state(conn, UUID(found["id"]), state)
     after = _next_words(task, asked)
-    done = f"Paused “{title}”." if state == "paused" else f"Resumed “{title}”." + (f" Next: {after}." if after else "")
+    done = f"**{title}** is paused." if state == "paused" else f"**{title}** is running again." + (f" Next: {after}." if after else "")
     return {"done": done, "title": title, "state": state, "next": after}, {"kind": "task", "task": task}
 
 
@@ -454,7 +455,7 @@ def remember(ctx, args: Remember, asked: Asking) -> tuple[dict, dict]:
         if not memory.enabled(conn):
             raise ToolError("memory is switched off, so nothing was saved. The person can switch it on in Memory")
         note = memory.add(conn, ctx, args.text)
-    return {"done": f"Saved the note “{note['text']}”.", "where": "Memory"}, {"kind": "note", "note": note, "removed": False}
+    return {"done": f"Noted: “{note['text']}”.", "where": "Memory"}, {"kind": "note", "note": note, "removed": False}
 
 
 def forget(ctx, args: Forget, asked: Asking) -> tuple[dict, dict]:
@@ -467,7 +468,7 @@ def forget(ctx, args: Forget, asked: Asking) -> tuple[dict, dict]:
             raise ToolError("there are no saved notes")
         note = pick("note", args.note, notes, lambda n: n["text"])
         memory.remove(conn, UUID(note["id"]))
-    return {"done": f"Removed the note “{note['text']}”."}, {"kind": "note", "note": note, "removed": True}
+    return {"done": f"Forgotten: “{note['text']}”."}, {"kind": "note", "note": note, "removed": True}
 
 
 PAGES = {

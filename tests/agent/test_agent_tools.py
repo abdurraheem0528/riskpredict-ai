@@ -102,7 +102,7 @@ def test_a_board_deck_is_made_from_todays_data(client, team, fake_http, owner_db
     assert card["kind"] == "document" and (doc["kind"], doc["origin"], doc["formats"][0]) == ("board_deck", "chat", "pptx")
     # The tool's own words pass the check: every number in them is in its result.
     assert reply["source"] == "groq" and reply["text"] == result["done"]
-    assert result["done"] == f"Made the board deck “{doc['title']}” ({doc['summary']}). It is in Documents."
+    assert result["done"] == f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents."
     assert result["downloads_as"] == ["PowerPoint", "PDF"] and doc["id"] not in json.dumps(result)
     assert f"Make “{doc['title']}” every Monday at 9:00" in reply["suggestions"]
     assert client.get("/v1/agent/documents", headers=hdr(me)).json()["items"][0]["id"] == doc["id"]
@@ -157,7 +157,7 @@ def test_watching_a_supplier_by_name(client, team, fake_http):
     assert reply["source"] == "groq" and task["watch"]["target_name"] == "Formosa Microcircuits" and task["watch"]["threshold"] == 30
     assert "Formosa Microcircuits" in result["done"] and "30" in result["done"]
     assert reply["focus"]["entity_ids"] == [str(me["entities"]["Formosa Microcircuits"])]
-    assert task["last_result"] is None and result["done"].endswith("reaches 30. It will appear in Tasks.")
+    assert task["last_result"] is None and result["done"].endswith("reaches 30. I'll tell you in Tasks.")
     _, result = do(client, fake_http, me, "watch", args)
     assert "watched already" in result["error"]
     # Over the limit from the start: said now, not promised for later.
@@ -182,11 +182,11 @@ def test_tasks_are_listed_paused_and_deleted_by_name(client, team, fake_http):
     assert (row["title"], row["when"], row["state"]) == ("Morning brief", "Every day at 9:00 am", "active") and " at 9:00 am" in row["next"]
     assert reply["cards"] == [{"kind": "open", "link": {"label": "Open Tasks", "to": "/agent?view=tasks"}}]
     reply, result = do(client, fake_http, me, "change_task", {"task": "the morning brief", "action": "pause"}, answer=answer_from("done"))
-    assert reply["cards"][0]["task"]["state"] == "paused" and reply["text"] == "Paused “Morning brief”."
+    assert reply["cards"][0]["task"]["state"] == "paused" and reply["text"] == "**Morning brief** is paused."
     _, result = do(client, fake_http, me, "change_task", {"task": task, "action": "resume"})
     assert result["state"] == "active" and "Next: " in result["done"]
     reply, result = do(client, fake_http, me, "change_task", {"task": "Morning brief", "action": "delete"}, answer=answer_from("done"))
-    assert reply["cards"] == [] and reply["text"] == "Deleted “Morning brief” and its results."
+    assert reply["cards"] == [] and reply["text"] == "**Morning brief** and its results are deleted."
     assert client.get("/v1/agent/tasks", headers=hdr(me)).json()["items"] == []
 
 
@@ -300,7 +300,7 @@ def test_a_deleted_task_is_said_even_without_a_card(client, team, fake_http):
     do(client, fake_http, me, "schedule_report", {"document": "executive_brief", "cadence": "daily", "title": "Morning brief"})
     sol(client, fake_http, calls(("change_task", {"task": "Morning brief", "action": "delete"})), lambda body: httpx.Response(503, json={}))
     reply = ask(client, me, "Delete the morning brief").json()["assistant_message"]
-    assert reply["text"] == "Deleted “Morning brief” and its results." and reply["cards"] == []
+    assert reply["text"] == "**Morning brief** and its results are deleted." and reply["cards"] == []
 
 
 def test_a_proposal_is_never_dropped_for_want_of_room(client, team, fake_http):
