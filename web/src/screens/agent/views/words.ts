@@ -14,10 +14,14 @@ export const ABOUT: Record<DocKind, string> = {
   mitigation_plan: 'The steps suggested for each open risk, and the tasks already under way',
   compliance_report: 'Regulations, open gaps and compliance tasks',
   scenario_report: 'What your what-if scenarios would do to the risk index and suppliers',
+  continuity_plan: 'What you depend on most, what could stop it, and what to do in the first hour, day and week',
+  incident_playbook: 'For one risk: when to act, what to do, who decides and messages ready to send',
+  supplier_comparison: 'Two to eight suppliers side by side, with the riskier value in each row marked',
+  financial_exposure: 'The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet',
 };
 export const KINDS = Object.keys(ABOUT) as DocKind[];
 /** "an executive brief", "a board deck" */
-export const aKind = (k: DocKind) => `${k === 'executive_brief' ? 'an' : 'a'} ${KIND_NAME[k].toLowerCase()}`;
+export const aKind = (k: DocKind) => `${/^[aeiou]/i.test(KIND_NAME[k]) ? 'an' : 'a'} ${KIND_NAME[k].toLowerCase()}`;
 /** "the board deck" */
 export const theKind = (k: DocKind) => `the ${KIND_NAME[k].toLowerCase()}`;
 

@@ -1916,6 +1916,25 @@ paths:
         "401": {$ref: "#/components/responses/Unauthorized"}
         "404": {$ref: "#/components/responses/NotFound"}
 
+  /v1/agent/documents/{document_id}/sheets:
+    get:
+      tags: [agent]
+      operationId: previewAgentSheets
+      summary: A workbook's first sheets as rows of text
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+      responses:
+        "200":
+          description: The sheets
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentSheetPreview"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
   /v1/agent/documents/{document_id}/refresh:
     post:
       tags: [agent]
@@ -4652,7 +4671,7 @@ components:
     AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv]}
     AgentDocumentKind:
       type: string
-      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report]
+      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan, incident_playbook, supplier_comparison, financial_exposure]
     AgentDocument:
       type: object
       required: [id, kind, title, note, summary, version, origin, formats, as_of, created_at, updated_at]
@@ -4818,6 +4837,20 @@ components:
       required: [items]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/AgentDocument"}}
+    AgentSheetPreview:
+      type: object
+      required: [sheets, more_sheets]
+      properties:
+        sheets:
+          type: array
+          items:
+            type: object
+            required: [name, rows, more_rows]
+            properties:
+              name: {type: string}
+              rows: {type: array, items: {type: array, items: {type: string}}}
+              more_rows: {type: integer, minimum: 0}
+        more_sheets: {type: array, items: {type: string}, description: "Names of the sheets not shown"}
     AgentDocumentInput:
       type: object
       required: [kind]
@@ -4826,6 +4859,15 @@ components:
         title: {type: [string, "null"], minLength: 1, maxLength: 120}
         note: {type: string, maxLength: 1000}
         timezone: {type: string, maxLength: 64}
+        about:
+          oneOf: [{$ref: "#/components/schemas/AgentAbout"}, {type: "null"}]
+    AgentAbout:
+      type: object
+      description: "What a document is about: the risk of a playbook (default: the highest), or the suppliers of a comparison (default: the most exposed)"
+      additionalProperties: false
+      properties:
+        risk_id: {type: [string, "null"], format: uuid}
+        supplier_ids: {type: [array, "null"], items: {type: string, format: uuid}, minItems: 2, maxItems: 8}
     AgentDocumentPatch:
       type: object
       minProperties: 1

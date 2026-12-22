@@ -17,7 +17,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from api.agent import look, shape
+from api.agent import look, plans, shape
 from api.agent import snapshot as snap
 from api.core import serialize as ser
 from api.core.errors import Problem, invalid, not_found
@@ -28,19 +28,21 @@ TITLE_CHARS, NOTE_CHARS, SUMMARY_CHARS = 120, 1000, 300
 
 
 def create(conn, who, kind: str, *, title: str | None = None, note: str = "", origin: str = "form",
-           timezone: str | None = "UTC", now: datetime | None = None) -> dict:  # fmt: skip
+           timezone: str | None = "UTC", now: datetime | None = None, about: dict | None = None) -> dict:  # fmt: skip
     """A new document from today's data: the ``AgentDocument`` JSON."""
-    return store(conn, who, prepare(conn, who, kind, title=title, note=note, timezone=timezone, now=now), origin=origin)
+    return store(conn, who, prepare(conn, who, kind, title=title, note=note, timezone=timezone, now=now, about=about),
+                 origin=origin)
 
 
 def prepare(conn, who, kind: str, *, title: str | None = None, note: str = "", timezone: str | None = "UTC",
-            now: datetime | None = None) -> dict:  # fmt: skip
+            now: datetime | None = None, about: dict | None = None) -> dict:  # fmt: skip
     """The snapshot a new document would start with. Its parts can be chosen before it is stored, with no
     transaction open while slides are counted."""
     if kind not in snap.KINDS:
         raise invalid([{"field": "/kind", "message": "choose one of the document kinds"}])
     _room(conn)
-    return _build(conn, who, kind, title=_title(title) or snap.KINDS[kind].title, note=_note(note), timezone=timezone, now=now)
+    return _build(conn, who, kind, title=_title(title) or snap.KINDS[kind].title, note=_note(note), timezone=timezone, now=now,
+                  about=plans.check_about(kind, about))
 
 
 def store(conn, who, data: dict, *, origin: str) -> dict:
@@ -65,7 +67,7 @@ def refresh(conn, who, document_id: UUID, *, now: datetime | None = None) -> dic
 
 def _today(conn, who, row: dict, last: dict, now: datetime | None) -> dict:
     """Today's data in the shape the document has."""
-    data = _build(conn, who, row["kind"], title=row["title"], note=row["note"], timezone=last.get("timezone"), now=now)
+    data = _build(conn, who, row["kind"], title=row["title"], note=row["note"], timezone=last.get("timezone"), now=now, about=last.get("about"))
     return data | {key: last[key] for key in ("shape", "audience") if key in last}
 
 
@@ -295,11 +297,12 @@ def _summary(data: dict) -> str:
     return snap.summary(data)[:SUMMARY_CHARS]
 
 
-def _build(conn, who, kind: str, *, title: str, note: str, timezone: str | None, now: datetime | None) -> dict:
+def _build(conn, who, kind: str, *, title: str, note: str, timezone: str | None, now: datetime | None,
+           about: dict | None = None) -> dict:
     person = conn.execute("SELECT coalesce(nullif(btrim(display_name), ''), email) AS name FROM biz.users WHERE id = %s",
                           (who.user_id,)).fetchone()  # fmt: skip
     return snap.build(conn, who.workspace_id, kind, title=title, note=note, prepared_by=person["name"] if person else "",
-                      timezone=timezone, now=now or datetime.now(UTC))  # fmt: skip
+                      timezone=timezone, now=now or datetime.now(UTC), about=about)  # fmt: skip
 
 
 def _locked(conn, document_id: UUID) -> dict:

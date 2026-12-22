@@ -43,6 +43,41 @@ TYPES: dict[str, PartType] = {
     "evidence": PartType("Evidence", (1, 30), ("short", "full"), needs="no report with a source is stored for these risks"),
     "text": PartType("Your words"),
     "about": PartType("Sources and method"),
+    # The continuity plan's own parts (render/plans.py).
+    "purpose": PartType("Purpose and what it covers", add=False),
+    "depend": PartType("What you depend on most", (3, 30), add=False),
+    "threats": PartType("What could stop them", (3, 30), add=False),
+    "first_hour": PartType("The first hour", add=False),
+    "first_day": PartType("The first day", add=False),
+    "first_week": PartType("The first week", add=False),
+    "normal": PartType("Back to normal", add=False),
+    "alternatives": PartType("Other ways to get it", (1, 30), add=False),
+    "roles": PartType("Who does what", add=False),
+    "underway": PartType("What is under way", (3, 30), add=False),
+    "testing": PartType("How this plan is tested and reviewed", add=False),
+    "method": PartType("Sources and method", add=False),
+    # The incident playbook's own parts.
+    "situation": PartType("What is happening", add=False),
+    "hit": PartType("Who and what is hit", (1, 30), add=False),
+    "levels": PartType("When to act", add=False),
+    "contain": PartType("Contain", add=False),
+    "assess": PartType("Assess", add=False),
+    "act": PartType("Act", add=False),
+    "tell": PartType("Tell people", add=False),
+    "recover": PartType("Recover", add=False),
+    "messages": PartType("Messages ready to send", add=False),
+    "deciders": PartType("Who decides", add=False),
+    "log": PartType("Incident log", add=False),
+    # The sheets of the supplier comparison and the financial exposure analysis (render/exposure.py).
+    "side": PartType("Side by side", add=False),
+    "by_supplier": PartType("Risks by supplier", add=False),
+    "missing": PartType("What is missing", add=False),
+    "x_summary": PartType("Summary", add=False),
+    "x_supplier": PartType("By supplier", add=False),
+    "x_country": PartType("By country", add=False),
+    "x_kind": PartType("By kind of risk", add=False),
+    "x_deliveries": PartType("Deliveries due", add=False),
+    "whatif": PartType("What if", add=False),
 }  # fmt: skip
 
 # What each kind is made of, for each way it is drawn. The first entry of PRIMARY is what parts are counted in.
@@ -62,15 +97,26 @@ USUAL: dict[tuple[str, str], tuple[str, ...]] = {
     ("sheets", "mitigation_plan"): ("actions", "tasks", "about", "evidence"),
     ("sheets", "compliance_report"): ("stand", "gaps", "compliance_tasks", "regulations"),
     ("sheets", "scenario_report"): ("stand", "scenarios", "about"),
+    ("pages", "continuity_plan"): ("purpose", "depend", "threats", "first_hour", "first_day", "first_week", "normal", "alternatives",
+                                   "roles", "underway", "testing", "evidence", "method"),
+    ("pages", "incident_playbook"): ("situation", "hit", "levels", "contain", "assess", "act", "tell", "recover", "messages",
+                                     "deciders", "log", "evidence", "method"),
 }
-PRIMARY = {"board_deck": "deck", "risk_register": "sheets"}
+USUAL |= {
+    ("sheets", "supplier_comparison"): ("side", "by_supplier", "missing", "about"),
+    ("sheets", "financial_exposure"): ("x_summary", "x_supplier", "x_country", "x_kind", "x_deliveries", "whatif", "about"),
+}
+# Kinds whose parts are all their own: only a person's words can be added to them.
+OWN_KINDS = ("continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure")
+PRIMARY = {"board_deck": "deck", "risk_register": "sheets", "supplier_comparison": "sheets", "financial_exposure": "sheets"}
 # Names a part goes by when it is not the usual one for its kind.
 NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "Summary", ("mitigation_plan", "actions"): "Steps for each risk",
          ("compliance_report", "about"): "How the index is counted", ("scenario_report", "stand"): "The scenarios side by side"}  # fmt: skip
 # How many rows a part shows when nobody said.
 DEFAULT_ROWS = {("executive_brief", "top_risks"): 5, ("board_deck", "top_risks"): 8, ("board_deck", "suppliers"): 8,
                 ("board_deck", "actions"): 5, ("executive_brief", "actions"): 5, ("supplier_report", "suppliers"): 500,
-                ("board_deck", "evidence"): 8, ("executive_brief", "evidence"): 5}  # fmt: skip
+                ("board_deck", "evidence"): 8, ("continuity_plan", "evidence"): 5,
+                ("continuity_plan", "depend"): 10, ("continuity_plan", "threats"): 8, ("executive_brief", "evidence"): 5}  # fmt: skip
 ANY_ROWS = {"top_risks": 10, "suppliers": 10, "compare": 8, "spend": 6, "actions": 5, "tasks": 10, "changes": 8, "whatifs": 6, "evidence": 10}
 NOT_IN = {"map": ("pages", "sheets"), "cover": ("pages", "sheets")}  # media that cannot draw it
 
@@ -209,6 +255,8 @@ def spend_at_risk(snap: dict) -> dict | None:
 
 def has(snap: dict, kind_of_part: str) -> bool:
     """Whether a part of this type would have something to show."""
+    if snap["kind"] in OWN_KINDS:
+        return kind_of_part == "text"
     v = view(snap)
     risks = v.get("risks") or []
     if kind_of_part in ("top_risks", "map"):
@@ -329,6 +377,9 @@ def apply(snap: dict, changes: list[dict]) -> Result:
             old = next((p for p in shape if p["type"] == what), None)
             if old is not None and not old.get("off") and old in shown():
                 not_done.append(f"{name_of(kind, old)} is already there.")
+                continue
+            if kind in OWN_KINDS and what != "text":
+                not_done.append(f"{info.name} is not a part of this kind of document. You can add your own words to it.")
                 continue
             if not has(snap, what):
                 not_done.append(f"{info.name} was not added: {info.needs or 'there is nothing to show'}.")

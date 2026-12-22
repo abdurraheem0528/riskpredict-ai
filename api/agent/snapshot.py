@@ -47,6 +47,15 @@ KINDS: dict[str, Kind] = {
                               "Regulations, open gaps and compliance tasks", "Compliance report"),
     "scenario_report": Kind("Scenario report", ("pdf", "pptx", "xlsx"),
                             "What your what-if scenarios would do to the risk index and suppliers", "Scenario report"),
+    "continuity_plan": Kind("Business continuity plan", ("docx", "pdf"),
+                            "What you depend on most, what could stop it, and what to do in the first hour, day and week",
+                            "Business continuity plan"),
+    "incident_playbook": Kind("Incident response playbook", ("pdf", "docx"),
+                              "For one risk: when to act, what to do, who decides and messages ready to send", "Incident response playbook"),
+    "supplier_comparison": Kind("Supplier comparison", ("xlsx",),
+                                "Two to eight suppliers side by side, with the riskier value in each row marked", "Supplier comparison"),
+    "financial_exposure": Kind("Financial exposure analysis", ("xlsx",),
+                               "The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet", "Financial exposure"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7
@@ -59,10 +68,12 @@ _SUPPLIERS = {"executive_brief": 0, "board_deck": 8, "mitigation_plan": 0}
 
 
 def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", prepared_by: str = "",
-          timezone: str | None = "UTC", now: datetime | None = None) -> dict:  # fmt: skip
+          timezone: str | None = "UTC", now: datetime | None = None, about: dict | None = None) -> dict:  # fmt: skip
     """The snapshot for ``kind`` from the workspace's rows as they are now."""
     if kind not in KINDS:
         raise ValueError(f"unknown document kind {kind!r}")
+    from api.agent import plans
+
     now = now or datetime.now(UTC)
     tz = changes.zone(timezone)
     ws = conn.execute("SELECT id, name, base_currency, interests FROM biz.workspaces WHERE id = %s", (workspace_id,)).fetchone()
@@ -72,6 +83,11 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
         "timezone": str(tz), "as_of": ser.ts(now), "date": today.isoformat(),
     }  # fmt: skip
     look.apply(snap, look.current(conn, workspace_id))
+    if kind in plans.KINDS:  # the continuity plan and its kin gather their own
+        plans.build(conn, ws, snap, about, now, tz)
+        if kind == plans.ABOUT_RISK and title == KINDS[kind].title:  # named for its risk, unless the person named it
+            snap["title"] = f"Incident playbook: {snap['risk']['name']}"[:120]
+        return snap
     own_figures = kind not in ("compliance_report", "scenario_report")
     figures, every = _risk_parts(conn, ws, kind if own_figures else "board_deck", now, tz)
     if kind == "compliance_report":
@@ -549,6 +565,8 @@ def override_words(override: dict, known: dict[str, str], base_currency: str | N
 
 def summary(snapshot: dict) -> str:
     """One line from the data: "17 open risks, highest 37 (Low)"."""
+    from api.agent import plans
+
     kind = snapshot["kind"]
     if kind == "compliance_report":
         c = snapshot["compliance"]
@@ -563,6 +581,8 @@ def summary(snapshot: dict) -> str:
         worst = max(items, key=lambda s: s["index"][1] or 0)
         index = naming.score_text(worst["index"][1])
         return f"{naming.plural(snapshot['scenarios']['total'], 'scenario')}, highest risk index {index} ({worst['name'][:80]})"
+    if kind in plans.KINDS:
+        return plans.summary(snapshot)
     totals = snapshot["totals"]
     line = "No open risks"
     if totals["risks"]:

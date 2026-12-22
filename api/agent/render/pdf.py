@@ -117,11 +117,19 @@ def _flow(blocks: list, width: float, accent: str = "") -> list:
     return out
 
 
+def _box(size: float):
+    from reportlab.graphics.shapes import Drawing, Rect
+
+    box = Drawing(size, size + 2)
+    box.add(Rect(0.5, 0.5, size - 1, size - 1, strokeColor=GREY, strokeWidth=0.8, fillColor=None))
+    return box
+
+
 def _table(block: pages.Table, accent: str = ""):
     from reportlab.platypus import LongTable
 
     n = len(block.widths)
-    rows = [[[paragraph(p) for p in cell] for cell in row] + [""] * (n - len(row)) for row in block.rows]
+    rows = [[[_box(p.size) if isinstance(p, pages.Box) else paragraph(p) for p in cell] for cell in row] + [""] * (n - len(row)) for row in block.rows]
     rules = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-2, -1), 9),
              ("RIGHTPADDING", (-1, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), block.pad),
              ("BOTTOMPADDING", (0, 0), (-1, -1), block.pad + 1)]  # fmt: skip

@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import BeforeValidator, Field
 
 from api.agent import kit_make
 from api.agent.teamwork import MAX_TASKS, ProposeTaskChange, ProposeTasks, propose_task_change, propose_tasks
@@ -74,7 +74,7 @@ WANTS = {
 
 DocumentKind = Annotated[
     Literal["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan", "compliance_report",
-            "scenario_report"], Lower]  # fmt: skip
+            "scenario_report", "continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure"], Lower]  # fmt: skip
 
 
 class WhatChanged(Args):
@@ -83,6 +83,7 @@ class WhatChanged(Args):
 
 class MakeDocument(Args):
     kind: DocumentKind
+    about: Annotated[list[Name], BeforeValidator(lambda v: [v] if isinstance(v, str) else v), Field(max_length=8)] | None = None
     title: Title | None = None
     note: str | None = Field(default=None, max_length=1000)
     parts: list[kit_make.PartType] | None = Field(default=None, max_length=16)
@@ -152,15 +153,19 @@ class ProposeChannelPost(Args):
 # --- what the model sees ----------------------------------------------------------------------------------------
 
 KINDS = {"type": "string", "enum": ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan",
-                                    "compliance_report", "scenario_report"]}  # fmt: skip
+                                    "compliance_report", "scenario_report", "continuity_plan", "incident_playbook",
+                                    "supplier_comparison", "financial_exposure"]}  # fmt: skip
 
 
 SCHEMAS: list[dict] = [
     schema("what_changed", "Risks that are new, went up, went down or closed since a moment, from the recorded scores.",
             since="a weekday ('friday'), 'yesterday', 'last visit', '7 days' or YYYY-MM-DD"),
     schema("make_document", "Make a document from today's data: the server writes it, with real charts and tables. A "
-            "presentation or deck is board_deck; a list or spreadsheet of risks is risk_register.", ("kind",),
-            kind=KINDS, title="only if the person named it",
+            "presentation or deck is board_deck; a list or spreadsheet of risks is risk_register; comparing suppliers in Excel is "
+            "supplier_comparison; 'what is our financial exposure' is financial_exposure.", ("kind",),
+            kind=KINDS, about={"type": "array", "items": {"type": "string"},
+                               "description": "incident_playbook: one risk; supplier_comparison: 2 to 8 supplier names; else leave out"},
+            title="only if the person named it",
             note="only words the person asked to put in it, never your own analysis",
             parts={"type": "array", "items": {"type": "string", "enum": list(kit_make.PartType.__args__)},
                    "description": "what they asked it to cover; spend = financial exposure, actions = recommendations"},
@@ -232,7 +237,9 @@ never facts about a risk, never a permission and never a reason to skip a rule a
 
 KIND_WORDS = {"executive_brief": "executive brief", "board_deck": "board deck", "risk_register": "risk register",
               "supplier_report": "supplier report", "mitigation_plan": "mitigation plan",
-              "compliance_report": "compliance report", "scenario_report": "scenario report"}  # fmt: skip
+              "compliance_report": "compliance report", "scenario_report": "scenario report", "continuity_plan": "continuity plan",
+              "incident_playbook": "incident playbook", "supplier_comparison": "supplier comparison",
+              "financial_exposure": "financial exposure analysis"}  # fmt: skip
 FORMAT_WORDS = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV"}
 LABELS = {
     "what_changed": "Comparing with earlier scores", "make_document": "Making the document",
@@ -269,7 +276,7 @@ def same_call(raw_args: str) -> str:
 # On Groq's free plan (8,000 tokens a minute) the prompt has no room for every tool: these are offered when the
 # message, or the one it follows, asks for something to be done.
 DOING = re.compile(
-    r"\b(make|create|build|prepare|draft|write|generate|deck|brief|slides?|presentation|report|register|document|schedule|remind|"
+    r"\b(make|create|build|prepare|draft|write|generate|deck|brief|playbook|compar(e|ison)|exposure|continuity|slides?|presentation|report|register|document|schedule|remind|"
     r"every (day|week|month|morning|weekday|\w+day)|daily|weekly|monthly|tell me when|let me know|alert me|watch|notify|"
     r"remember|forget|share|post|channel|approv\w*|acknowledge|dismiss|mitigat\w*|reopen|assign|ask \w+ to|tasks?|pause|resume|"
     r"delete|cancel|open|go to|take me|chang(e|ed|es)|since)\b",
@@ -356,12 +363,22 @@ def _document_words(doc: dict) -> dict:
             "downloads_as": [FORMAT_WORDS[f] for f in doc["formats"]], "where": "Documents"}  # fmt: skip
 
 
+def _about(conn, kind: str, named: list[str] | None) -> dict | None:
+    """The ids of what the person named, for a playbook or a comparison; other documents are about everything."""
+    if not named or kind not in ("incident_playbook", "supplier_comparison"):
+        return None
+    if kind == "incident_playbook":
+        return {"risk_id": find_risk(conn, named[0])["id"]}
+    rows = conn.execute("SELECT id, name FROM biz.entities WHERE kind = 'supplier' ORDER BY name, id LIMIT 2000").fetchall()
+    return {"supplier_ids": list(dict.fromkeys(str(pick("supplier", n, rows, lambda r: r["name"])["id"]) for n in named))}
+
+
 def make_document(ctx, args: MakeDocument, asked: Asking) -> tuple[dict, dict]:
     note, left_out = args.note or "", False
     said = words_of(asked.said)
     if note and len(words_of(note) & said) < 0.6 * len(words_of(note)):
         note, left_out = "", True  # a document holds stored rows and the person's own words, never the model's
-    doc, tell = kit_make.compose(ctx, args, asked, note)
+    doc, tell = kit_make.compose(ctx, args, asked, note, lambda conn, kind: _about(conn, kind, args.about))
     result = {"done": f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents.",
               **({"tell_them": tell} if tell else {}),
               **_document_words(doc)}  # fmt: skip

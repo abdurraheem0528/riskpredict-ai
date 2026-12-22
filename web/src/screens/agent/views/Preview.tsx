@@ -20,7 +20,7 @@ const ZOOMS = [1, 1.5, 2, 3];
  * The pages at `path` (a PDF). `wait` is what to say while it is being made or fetched, `off`
  * the download to offer when it cannot be shown. `path` null means there is no PDF of it.
  */
-export function Preview({ ws, path, title, wait, busy, off }: { ws: string; path: string | null; title: string; wait: string; busy?: boolean; off?: ReactNode }) {
+export function Preview({ ws, path, title, wait, busy, off, instead }: { ws: string; path: string | null; title: string; wait: string; busy?: boolean; off?: ReactNode; instead?: ReactNode }) {
   const file = useFile(ws, path);
   const [pdf, setPdf] = useState<{ of: Blob; doc: Pdf; ratio: number } | null>(null);
   const [bad, setBad] = useState<{ of: Blob; error: unknown } | null>(null);
@@ -100,6 +100,8 @@ export function Preview({ ws, path, title, wait, busy, off }: { ws: string; path
           </div>
         ) : failed && !busy ? (
           <Trouble error={path && file.isError ? failed : new Error()} title="The preview did not load" retry={() => { setBad(null); void file.refetch(); }} />
+        ) : !path && !busy && instead ? (
+          instead
         ) : !path && !busy ? (
           <div className="pv-none"><p>There is no preview of this one.</p>{off}</div>
         ) : (

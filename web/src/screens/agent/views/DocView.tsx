@@ -10,6 +10,7 @@ import { DocEdit } from './DocEdit';
 import { SaveTemplateSheet } from './DocSheets';
 import { Btn, Choose, Field, FormError, MenuButton, Seg, Sheet, Trouble, useGrow, useWide, type MenuItem } from './kit';
 import { Preview } from './Preview';
+import { SheetPreview } from './SheetPreview';
 import { ShareSheet } from './Share';
 import { ORIGIN, inSentence, theKind, when } from './words';
 import './docedit.css';
@@ -73,7 +74,8 @@ export function DocView({ ws, id, version, onVersion, base, onDelete, gone }: Pr
     </header>
     <div className={editing ? 'dwork editing' : 'dwork'}>
       {editing && latest && <DocEdit d={latest} edits={edits} />}
-      <Preview ws={ws} path={previewPath(id, old ?? d.version)} title={d.title} busy={updating || edits.change.isPending || edits.restore.isPending}
+      <Preview ws={ws} path={d.formats.includes('pdf') ? previewPath(id, old ?? d.version) : null} title={d.title} busy={updating || edits.change.isPending || edits.restore.isPending}
+        instead={d.formats.includes('xlsx') ? <SheetPreview ws={ws} id={id} version={old ?? d.version} /> : undefined}
         wait={updating ? `Updating ${theKind(d.kind)} with today’s data` : 'Opening the document'} />
     </div>
     {sheet === 'name' && <NameSheet ws={ws} d={d} onClose={() => setSheet(null)} />}

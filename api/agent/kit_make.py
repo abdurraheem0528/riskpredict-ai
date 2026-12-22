@@ -94,7 +94,7 @@ def plan(data: dict, wanted: list[str], slides: int | None) -> tuple[dict, list[
     return data, said
 
 
-def compose(ctx, args, asked: Asking, note: str) -> tuple[dict, list[str]]:
+def compose(ctx, args, asked: Asking, note: str, about=None) -> tuple[dict, list[str]]:
     """A new document for ``make_document``: ``(AgentDocument, what to tell the person)``."""
     from api.agent import documents, templates
 
@@ -108,7 +108,8 @@ def compose(ctx, args, asked: Asking, note: str) -> tuple[dict, list[str]]:
             if note:
                 data["note"] = note
         else:
-            data = documents.prepare(conn, ctx, args.kind, title=args.title, note=note, timezone=asked.timezone)
+            data = documents.prepare(conn, ctx, args.kind, title=args.title, note=note, timezone=asked.timezone,
+                                     about=about(conn, args.kind) if about else None)
     if args.audience and words_of(args.audience) <= words_of(asked.said):
         who = re.sub(r"^(for )?(the |our )?", "", args.audience.strip(), flags=re.I)
         data["audience"] = f"For the {who}"

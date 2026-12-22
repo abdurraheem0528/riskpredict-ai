@@ -58,6 +58,12 @@ class Picture(NamedTuple):
     about: str
 
 
+class Box(NamedTuple):
+    """An empty box to tick, in a table's cell."""
+
+    size: float = 9
+
+
 class Rule(NamedTuple):
     """A line in the company's colour."""
 
@@ -544,7 +550,7 @@ def _spend(snap: dict, part: dict, **_) -> Section | None:
 def _evidence(snap: dict, part: dict, *, tight: bool, evidence: int, **_) -> Section | None:
     """The reports behind each risk shown, under its number."""
     found, detail = shape.evidence_for(snap), part.get("detail")
-    most = part.get("rows") or (5 if snap["kind"] == "executive_brief" else len(snap.get("risks") or []) or 10)
+    most = part.get("rows") or (5 if snap["kind"] in ("executive_brief", "continuity_plan") else len(snap.get("risks") or []) or 10)
     per = min(1 if detail == "short" else 5, evidence)
     risks = shape.risk_list(snap, most)
     if not any(found.get(r["id"], {}).get("items") for r in risks):
@@ -598,3 +604,6 @@ SECTIONS = {
 
 def moved(pair: Sequence[float | None]) -> Par:
     return par((Run(f"{score_text(pair[0])} → ", colour=GREY), Run(score_text(pair[1]), "semibold")), 9.5)
+
+
+from api.agent.render import plans as _plans  # noqa: E402,F401  (its sections add themselves)

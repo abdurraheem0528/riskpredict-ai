@@ -506,7 +506,7 @@ def _sheet_of_lines(book, name: str, snap: dict):
 def _printing(sheet, snap: dict) -> None:
     """A4 on its side, one page wide, the header repeated, "Page 1 of 3" at the foot."""
     sheet.page_setup.orientation, sheet.page_setup.paperSize = "landscape", 9
-    sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight = 1, 0
+    sheet.page_setup.fitToWidth, sheet.page_setup.fitToHeight = 1, int(getattr(sheet, "one_page", False))
     sheet.sheet_properties.pageSetUpPr = sheet.sheet_properties.pageSetUpPr or _fit()
     sheet.sheet_properties.pageSetUpPr.fitToPage = True
     if sheet.freeze_panes:
@@ -555,3 +555,6 @@ def guard(text: str) -> str:
     """Text a spreadsheet would run as a formula gets an apostrophe in front, which makes it text."""
     text = office(text)
     return "'" + text if text.lstrip()[:1] in tuple("=+-@＝＋－＠") else text
+
+
+from api.agent.render import exposure as _exposure  # noqa: E402,F401  (its sheets add themselves)

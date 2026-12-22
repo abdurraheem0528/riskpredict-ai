@@ -21,7 +21,9 @@ from api.core.errors import invalid, not_found
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
 Kind = Literal["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan",
-               "compliance_report", "scenario_report"]  # fmt: skip
+               "compliance_report", "scenario_report",
+               "continuity_plan", "incident_playbook",
+               "supplier_comparison", "financial_exposure"]  # fmt: skip
 Format = Literal["pdf", "docx", "pptx", "xlsx", "csv"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
 CHANGES_AN_HOUR, PREVIEWS_AN_HOUR, LOOKS_AN_HOUR = 600, 900, 60
@@ -29,11 +31,19 @@ PartType = Literal["cover", "stand", "top_risks", "map", "suppliers", "compare",
                    "changes", "whatifs", "scenarios", "gaps", "compliance_tasks", "regulations", "evidence", "text", "about"]  # fmt: skip
 
 
+class About(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    risk_id: UUID | None = None
+    supplier_ids: list[UUID] | None = Field(default=None, min_length=2, max_length=8)
+
+
 class DocumentInput(BaseModel):
     kind: Kind
     title: str | None = Field(default=None, min_length=1, max_length=documents.TITLE_CHARS)
     note: str = Field(default="", max_length=documents.NOTE_CHARS)
     timezone: str = Field(default="UTC", max_length=64)
+    about: About | None = None
 
 
 class DocumentPatch(BaseModel):
@@ -126,7 +136,8 @@ def list_documents(ctx: WsCtx) -> dict:
 def create_document(body: DocumentInput, ctx: WsCtx) -> dict:
     limit_made(ctx)
     with ctx.tx() as conn:
-        return documents.create(conn, ctx, body.kind, title=body.title, note=body.note, timezone=body.timezone)
+        return documents.create(conn, ctx, body.kind, title=body.title, note=body.note, timezone=body.timezone,
+                                about=body.about.model_dump(mode="json", exclude_none=True) if body.about else None)
 
 
 def _opened(ctx: Ctx, document_id: UUID, version: int | None = None) -> dict:
@@ -265,6 +276,21 @@ def refresh_document(document_id: UUID, ctx: WsCtx) -> dict:
         out = documents.refresh(conn, ctx, document_id)
         documents.log(conn, ctx, "agent.document_made", out, {"kind": out["kind"], "origin": "refresh"})
     return out
+
+
+@router.get("/documents/{document_id}/sheets")
+def preview_sheets(document_id: UUID, ctx: WsCtx, version: Annotated[int | None, Query(ge=1)] = None) -> dict:
+    """A workbook's first sheets as rows, for the preview."""
+    with ctx.tx() as conn:
+        found = documents.load(conn, document_id, version)
+    if found is None:
+        raise not_found("document not found")
+    data = found[1]
+    if "xlsx" not in render.formats(data):
+        raise invalid([{"field": "/document_id", "message": "this document has no sheets"}])
+    from api.agent.render import tables
+
+    return tables.preview(data)
 
 
 @router.get("/documents/{document_id}/download")
