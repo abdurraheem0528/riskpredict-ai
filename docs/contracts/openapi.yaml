@@ -1935,6 +1935,83 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
+  /v1/agent/documents/{document_id}/screen:
+    get:
+      tags: [agent]
+      operationId: showAgentDocumentScreen
+      summary: What a heat map, dashboard or email shows on screen
+      description: >
+        The latest version of a heat map or dashboard is drawn from today's data and stored nowhere (live).
+        With version, that version's own figures. An email is always its stored words.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+        - {name: timezone, in: query, schema: {type: string, maxLength: 64}}
+      responses:
+        "200":
+          description: What to draw
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentScreen"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+  /v1/agent/documents/{document_id}/screen/file:
+    get:
+      tags: [agent]
+      operationId: downloadAgentDocumentScreen
+      summary: The heat map or dashboard on screen as a picture or PDF
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: format, in: query, required: true, schema: {type: string, enum: [png, pdf]}}
+        - {name: version, in: query, schema: {type: integer, minimum: 1}}
+        - {name: timezone, in: query, schema: {type: string, maxLength: 64}}
+        - {name: theme, in: query, schema: {type: string, enum: [light, dark]}}
+        - {name: category, in: query, schema: {type: string, maxLength: 200}, description: "Heat map: kinds of risk, comma separated; empty for all"}
+        - {name: country, in: query, schema: {type: string, maxLength: 100}, description: "Heat map: one country; empty for all"}
+      responses:
+        "200":
+          description: The file
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+  /v1/agent/documents/{document_id}/email:
+    patch:
+      tags: [agent]
+      operationId: editAgentDocumentEmail
+      summary: Change an email draft's address, subject or words
+      description: A new version, so it can be undone. Nothing is sent.
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: document_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                to: {type: string, maxLength: 254}
+                subject: {type: string, maxLength: 200}
+                body: {type: string, maxLength: 6000}
+      responses:
+        "200":
+          description: The draft as it is now
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentScreen"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
   /v1/agent/documents/{document_id}/refresh:
     post:
       tags: [agent]
@@ -4668,10 +4745,10 @@ components:
       properties:
         label: {type: string}
         to: {type: string, pattern: "^/", description: "A path in the dashboard"}
-    AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv]}
+    AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv, png]}
     AgentDocumentKind:
       type: string
-      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan, incident_playbook, supplier_comparison, financial_exposure]
+      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan, incident_playbook, supplier_comparison, financial_exposure, risk_heatmap, dashboard, supplier_email]
     AgentDocument:
       type: object
       required: [id, kind, title, note, summary, version, origin, formats, as_of, created_at, updated_at]
@@ -4718,7 +4795,7 @@ components:
             look_differs: {type: boolean, description: "The company look has changed since this version was made"}
     AgentPartType:
       type: string
-      enum: [cover, stand, top_risks, map, suppliers, compare, spend, reaches, actions, tasks, changes, whatifs, scenarios, gaps, compliance_tasks, regulations, evidence, text, about, purpose, depend, threats, first_hour, first_day, first_week, normal, alternatives, roles, underway, testing, method, situation, hit, levels, contain, assess, act, tell, recover, messages, deciders, log, side, by_supplier, missing, x_summary, x_supplier, x_country, x_kind, x_deliveries, whatif]
+      enum: [cover, stand, top_risks, map, suppliers, compare, spend, reaches, actions, tasks, changes, whatifs, scenarios, gaps, compliance_tasks, regulations, evidence, text, about, purpose, depend, threats, first_hour, first_day, first_week, normal, alternatives, roles, underway, testing, method, situation, hit, levels, contain, assess, act, tell, recover, messages, deciders, log, side, by_supplier, missing, x_summary, x_supplier, x_country, x_kind, x_deliveries, whatif, heat, mail, d_levels, d_highest, d_exposed, d_spend, d_overdue, d_quiet, d_history, d_kinds, d_countries, d_compare, d_top, d_deliveries, d_changes, d_team, d_reports, d_map]
     AgentPart:
       type: object
       description: "A slide, section or sheet of a document"
@@ -4745,12 +4822,126 @@ components:
         text: {type: [string, "null"], description: "A part in the person's words"}
         title: {type: [string, "null"], description: "A heading the person gave it"}
         fixed: {type: boolean, description: "The cover: it stays, first"}
+    AgentScreen:
+      type: object
+      required: [kind, as_of, live, heatmap, tiles, email]
+      properties:
+        kind: {$ref: "#/components/schemas/AgentDocumentKind"}
+        as_of: {type: string, format: date-time}
+        live: {type: boolean, description: "Today's data, stored nowhere. False for a version's own figures"}
+        heatmap:
+          type: [object, "null"]
+          required: [risks, categories, countries, chosen, left_out]
+          properties:
+            risks:
+              type: array
+              items:
+                type: object
+                required: [id, name, category, kind, score, level, likelihood, impact, entity, reach, countries, to]
+                properties:
+                  id: {type: string, format: uuid}
+                  name: {type: string}
+                  category: {type: string}
+                  kind: {type: string, description: "The kind of risk in words"}
+                  score: {type: number}
+                  level: {type: string, enum: [low, medium, high, critical]}
+                  likelihood: {type: integer, minimum: 1, maximum: 5}
+                  impact: {type: integer, minimum: 1, maximum: 5}
+                  entity: {type: string}
+                  reach: {type: string}
+                  countries: {type: array, items: {type: string}}
+                  to: {type: string}
+            categories:
+              type: array
+              items:
+                type: object
+                required: [key, name]
+                properties:
+                  key: {type: string}
+                  name: {type: string}
+            countries: {type: array, items: {type: string}}
+            chosen:
+              type: object
+              required: [categories, country]
+              properties:
+                categories: {type: array, items: {type: string}}
+                country: {type: [string, "null"]}
+            left_out: {type: [string, "null"]}
+        tiles:
+          type: [array, "null"]
+          items: {$ref: "#/components/schemas/AgentTile"}
+        email:
+          type: [object, "null"]
+          required: [to, to_name, subject, body, language, mailto, cut, note, address_from]
+          properties:
+            to: {type: string}
+            to_name: {type: string}
+            subject: {type: string}
+            body: {type: string}
+            language: {type: string}
+            mailto: {type: string, description: "Opens the person's mail app with everything filled in"}
+            cut: {type: boolean, description: "The words were too long for a link, so the link holds the first part"}
+            note: {type: [string, "null"], description: "What is missing"}
+            address_from: {type: [string, "null"]}
+    AgentTile:
+      type: object
+      required: [id, type, name, size, form, to, empty]
+      properties:
+        id: {type: string}
+        type: {$ref: "#/components/schemas/AgentPartType"}
+        name: {type: string}
+        size: {type: string, enum: [small, wide, tall]}
+        form: {type: string, enum: [figure, line, bars, list, map]}
+        to: {type: string, description: "The page behind it"}
+        empty: {type: [string, "null"], description: "Why there is nothing to show"}
+        value: {type: string}
+        sub: {type: [string, "null"]}
+        was: {type: [string, "null"]}
+        level: {type: [string, "null"]}
+        levels:
+          type: array
+          items:
+            type: object
+            required: [level, n]
+            properties:
+              level: {type: string, enum: [low, medium, high, critical]}
+              n: {type: integer}
+        bars:
+          type: array
+          items:
+            type: object
+            required: [label, value, text, to]
+            properties:
+              label: {type: string}
+              value: {type: number}
+              text: {type: string}
+              level: {type: [string, "null"]}
+              to: {type: string}
+        points:
+          type: array
+          items:
+            type: object
+            required: [day, value]
+            properties:
+              day: {type: string, format: date}
+              value: {type: number}
+        rows:
+          type: array
+          items:
+            type: object
+            required: [title, sub, value, level, to]
+            properties:
+              title: {type: string}
+              sub: {type: string}
+              value: {type: string}
+              level: {type: [string, "null"]}
+              to: {type: string}
     AgentPartChange:
       type: object
       additionalProperties: false
       required: [do]
       properties:
-        do: {type: string, enum: [add, remove, restore, move, rename, rows, shorter, fuller, set_text, title, note, look, update]}
+        do: {type: string, enum: [add, remove, restore, move, rename, rows, shorter, fuller, set_text, title, note, look, update, size]}
         part: {type: string, maxLength: 12}
         add: {$ref: "#/components/schemas/AgentPartType"}
         to: {type: integer, minimum: 1, maximum: 100, description: "move: the position among the parts that are not removed"}
@@ -4758,6 +4949,7 @@ components:
         title: {type: string, maxLength: 1000, description: "rename, set_text, add; and the new name or note"}
         text: {type: string, maxLength: 4000}
         rows: {type: integer, minimum: 1, maximum: 500}
+        size: {type: string, enum: [small, wide, tall], description: "A dashboard tile: how much room it takes"}
     AgentDocumentChanges:
       type: object
       additionalProperties: false

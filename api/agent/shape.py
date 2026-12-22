@@ -12,6 +12,8 @@ from __future__ import annotations
 
 from typing import NamedTuple
 
+from api.agent import dashboard
+
 MAX_PARTS, MAX_OWN, TEXT_CHARS, HEADING_CHARS = 40, 10, 4000, 120
 
 
@@ -78,7 +80,11 @@ TYPES: dict[str, PartType] = {
     "x_kind": PartType("By kind of risk", add=False),
     "x_deliveries": PartType("Deliveries due", add=False),
     "whatif": PartType("What if", add=False),
+    "heat": PartType("Heat map", add=False),
+    "mail": PartType("Email", add=False),
 }  # fmt: skip
+# The tiles of a dashboard (api/agent/dashboard.py).
+TYPES |= {t: PartType(tile.name) for t, tile in dashboard.TILES.items()}
 
 # What each kind is made of, for each way it is drawn. The first entry of PRIMARY is what parts are counted in.
 USUAL: dict[tuple[str, str], tuple[str, ...]] = {
@@ -106,8 +112,10 @@ USUAL |= {
     ("sheets", "supplier_comparison"): ("side", "by_supplier", "missing", "about"),
     ("sheets", "financial_exposure"): ("x_summary", "x_supplier", "x_country", "x_kind", "x_deliveries", "whatif", "about"),
 }
+USUAL |= {("pages", "risk_heatmap"): ("heat",), ("pages", "dashboard"): dashboard.USUAL_TILES, ("pages", "supplier_email"): ("mail",)}
 # Kinds whose parts are all their own: only a person's words can be added to them.
-OWN_KINDS = ("continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure")
+OWN_KINDS = ("continuity_plan", "incident_playbook", "supplier_comparison", "financial_exposure", "risk_heatmap",
+             "dashboard", "supplier_email")
 PRIMARY = {"board_deck": "deck", "risk_register": "sheets", "supplier_comparison": "sheets", "financial_exposure": "sheets"}
 # Names a part goes by when it is not the usual one for its kind.
 NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "Summary", ("mitigation_plan", "actions"): "Steps for each risk",
@@ -119,6 +127,14 @@ DEFAULT_ROWS = {("executive_brief", "top_risks"): 5, ("board_deck", "top_risks")
                 ("continuity_plan", "depend"): 10, ("continuity_plan", "threats"): 8, ("executive_brief", "evidence"): 5}  # fmt: skip
 ANY_ROWS = {"top_risks": 10, "suppliers": 10, "compare": 8, "spend": 6, "actions": 5, "tasks": 10, "changes": 8, "whatifs": 6, "evidence": 10}
 NOT_IN = {"map": ("pages", "sheets"), "cover": ("pages", "sheets")}  # media that cannot draw it
+
+
+def fits(kind: str, part_type: str) -> bool:
+    """Whether this kind of document can have such a part: a dashboard holds tiles, a heat map and an email
+    nothing else, and no other document holds a tile."""
+    if kind == "dashboard":
+        return part_type in dashboard.TILES
+    return kind not in ("risk_heatmap", "supplier_email") and part_type not in dashboard.TILES
 
 
 def medium(kind: str) -> str:
@@ -255,6 +271,8 @@ def spend_at_risk(snap: dict) -> dict | None:
 
 def has(snap: dict, kind_of_part: str) -> bool:
     """Whether a part of this type would have something to show."""
+    if snap["kind"] == "dashboard":
+        return True  # a tile with nothing to show says why
     if snap["kind"] in OWN_KINDS:
         return kind_of_part == "text"
     v = view(snap)
@@ -289,7 +307,7 @@ def can_add(snap: dict) -> list[str]:
     here = {p["type"] for p in listed(snap) if not p.get("off")}
     on = medium(snap["kind"])
     return [t for t, info in TYPES.items()
-            if info.add and on not in NOT_IN.get(t, ()) and (t == "text" or t not in here and has(snap, t))]  # fmt: skip
+            if info.add and fits(snap["kind"], t) and on not in NOT_IN.get(t, ()) and (t == "text" or t not in here and has(snap, t))]  # fmt: skip
 
 
 def needs_data(snap: dict, changes: list[dict]) -> bool:
@@ -355,8 +373,10 @@ def apply(snap: dict, changes: list[dict]) -> Result:
         do = c["do"]
         if do == "add":
             what = c.get("add") or ("text" if c.get("text") else "")
+            if kind == "dashboard":
+                what = dashboard.ALIASES.get(what, what)
             info = TYPES.get(what)
-            if info is None or not info.add or on in NOT_IN.get(what, ()):
+            if info is None or not info.add or on in NOT_IN.get(what, ()) or not fits(kind, what):
                 not_done.append(f"There is no part like that for this kind of document ({what or 'none named'}).")
                 continue
             if len(shown()) >= MAX_PARTS:
@@ -378,7 +398,7 @@ def apply(snap: dict, changes: list[dict]) -> Result:
             if old is not None and not old.get("off") and old in shown():
                 not_done.append(f"{name_of(kind, old)} is already there.")
                 continue
-            if kind in OWN_KINDS and what != "text":
+            if kind in OWN_KINDS and kind != "dashboard" and what != "text":
                 not_done.append(f"{info.name} is not a part of this kind of document. You can add your own words to it.")
                 continue
             if not has(snap, what):
@@ -386,6 +406,8 @@ def apply(snap: dict, changes: list[dict]) -> Result:
                 continue
             part = {**(old or {"id": _next_id(shape), "type": what}), "added": True}
             part.pop("off", None)
+            if what in dashboard.TILES and c.get("size") in dashboard.SIZES:
+                part["size"] = c["size"]
             if old is not None:
                 shape.remove(old)
             shape.insert(_place(shape, c.get("after")), part)
@@ -442,6 +464,15 @@ def apply(snap: dict, changes: list[dict]) -> Result:
                 done.append(f"Renamed {_quote(label)} to {_quote(title)}")
             elif part.pop("title", None):
                 done.append(f"{_quote(label)} has its usual heading again")
+        elif do == "size":
+            tile, size = dashboard.TILES.get(part["type"]), c.get("size")
+            if tile is None or size not in dashboard.SIZES:
+                not_done.append(f"{_quote(label)} cannot be made wider or narrower.")
+            elif (part.get("size") or tile.size) == size:
+                not_done.append(f"{_quote(label)} is already {size}.")
+            else:
+                part["size"] = size
+                done.append(f"Made {_quote(label)} {size}")
         elif do == "rows":
             if info.rows is None:
                 not_done.append(f"{_quote(label)} has no rows to count.")
@@ -494,7 +525,7 @@ def apply(snap: dict, changes: list[dict]) -> Result:
 
 def template_of(snap: dict) -> list[dict]:
     """The parts to keep as a template: no data, only the shape and the person's own words."""
-    keep = ("type", "title", "rows", "detail", "text", "added")
+    keep = ("type", "title", "rows", "detail", "text", "added", "size")
     return [{k: p[k] for k in keep if k in p} for p in listed(snap) if not p.get("off")]
 
 

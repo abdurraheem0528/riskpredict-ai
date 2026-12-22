@@ -63,6 +63,12 @@ def build(conn, ws: dict, snap: dict, about: dict | None, now: datetime, tz) -> 
 
 def check_about(kind: str, about: dict | None) -> dict | None:
     """``about`` as a request gave it, or what is wrong with it for this kind of document."""
+    from api.agent import dashboard, emails
+
+    if kind == emails.KIND:
+        return emails.check_about(about)
+    if kind == "risk_heatmap":
+        return dashboard.check_about(about)
     about = {k: v for k, v in (about or {}).items() if v}
     if not about:
         return None

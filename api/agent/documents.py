@@ -17,7 +17,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from api.agent import look, plans, shape
+from api.agent import dashboard, emails, look, plans, shape
 from api.agent import snapshot as snap
 from api.core import serialize as ser
 from api.core.errors import Problem, invalid, not_found
@@ -41,8 +41,13 @@ def prepare(conn, who, kind: str, *, title: str | None = None, note: str = "", t
     if kind not in snap.KINDS:
         raise invalid([{"field": "/kind", "message": "choose one of the document kinds"}])
     _room(conn)
-    return _build(conn, who, kind, title=_title(title) or snap.KINDS[kind].title, note=_note(note), timezone=timezone, now=now,
+    data = _build(conn, who, kind, title=_title(title) or snap.KINDS[kind].title, note=_note(note), timezone=timezone, now=now,
                   about=plans.check_about(kind, about))
+    if kind == "dashboard":  # the tiles that fit what it is called and the person's job
+        data["shape"] = dashboard.parts_for(dashboard.pick(data["title"], getattr(who, "portal_role", None)))
+    if kind == emails.KIND and not _title(title):
+        data["title"] = emails.title_for(data["email"]["to_name"])
+    return data
 
 
 def store(conn, who, data: dict, *, origin: str) -> dict:
@@ -71,6 +76,32 @@ def _today(conn, who, row: dict, last: dict, now: datetime | None) -> dict:
     return data | {key: last[key] for key in ("shape", "audience") if key in last}
 
 
+def today(conn, who, document_id: UUID, *, timezone: str | None = None, now: datetime | None = None) -> dict:
+    """The latest version with today's data, stored nowhere: what a live document shows."""
+    row = conn.execute("SELECT * FROM biz.agent_documents WHERE id = %s", (document_id,)).fetchone()
+    if row is None:
+        raise not_found("document not found")
+    last = _snapshot(conn, document_id, row["version"])
+    return _today(conn, who, row, last | ({"timezone": timezone} if timezone else {}), now)
+
+
+def edit_about(conn, who, document_id: UUID, kind: str, given: dict, *, now: datetime | None = None) -> dict:
+    """Change what a document of ``kind`` is about (an email's address and words): a new version, undone like any."""
+    row = _locked(conn, document_id)
+    if row["kind"] != kind:
+        raise not_found("document not found")
+    last = _snapshot(conn, document_id, row["version"])
+    about = {**last["about"], **given}
+    if about == last["about"]:
+        return as_json(row)
+    data = _today(conn, who, row, last | {"about": about}, now)
+    said = [word for key, word in (("to", "the address"), ("subject", "the subject"), ("body", "the words")) if about.get(key) != last["about"].get(key)]
+    data["change"] = {"text": f"Changed {' and '.join(said) or 'the draft'}", "from": row["version"]}
+    out = _next(conn, who, row, data)
+    log(conn, who, "agent.document_changed", out, {"changes": len(said)})
+    return as_json(out)
+
+
 def edit(conn, who, document_id: UUID, *, title: str | None = None, note: str | None = None) -> dict:
     """Change the title or note: a new version with the same data, so earlier files stay as they were."""
     changes = [{"do": do, "title": value} for do, value in (("title", title), ("note", note)) if value is not None]
@@ -86,6 +117,8 @@ def change(conn, who, document_id: UUID, changes: list[dict], *, now: datetime |
     row = _locked(conn, document_id)
     before = _snapshot(conn, document_id, row["version"])
     data, done, not_done = dict(before), [], []
+    if row["kind"] in dashboard.KINDS:  # these show today's data, so a change keeps today's
+        data = _today(conn, who, row, before, now)
     if any(c["do"] == "update" for c in changes):
         data = _today(conn, who, row, before, now)
         done.append("Updated it with today’s data")

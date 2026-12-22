@@ -56,6 +56,10 @@ KINDS: dict[str, Kind] = {
                                 "Two to eight suppliers side by side, with the riskier value in each row marked", "Supplier comparison"),
     "financial_exposure": Kind("Financial exposure analysis", ("xlsx",),
                                "The yearly spend your open risks reach, by supplier, country and kind, with a what-if sheet", "Financial exposure"),
+    "risk_heatmap": Kind("Risk heat map", ("png", "pdf"), "Open risks by likelihood and impact, on screen and as a picture",
+                         "Risk heat map"),
+    "dashboard": Kind("Dashboard", ("pdf",), "Tiles you choose: figures, charts and lists that show today's data", "Dashboard"),
+    "supplier_email": Kind("Supplier email", ("docx",), "An email to a supplier, ready for your mail app", "Supplier email"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7
@@ -72,7 +76,7 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
     """The snapshot for ``kind`` from the workspace's rows as they are now."""
     if kind not in KINDS:
         raise ValueError(f"unknown document kind {kind!r}")
-    from api.agent import plans
+    from api.agent import dashboard, emails, plans
 
     now = now or datetime.now(UTC)
     tz = changes.zone(timezone)
@@ -83,6 +87,12 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
         "timezone": str(tz), "as_of": ser.ts(now), "date": today.isoformat(),
     }  # fmt: skip
     look.apply(snap, look.current(conn, workspace_id))
+    if kind in dashboard.KINDS:
+        dashboard.build(conn, ws, snap, about, now, tz)
+        return snap
+    if kind == emails.KIND:
+        emails.build(conn, snap, about)
+        return snap
     if kind in plans.KINDS:  # the continuity plan and its kin gather their own
         plans.build(conn, ws, snap, about, now, tz)
         return snap
@@ -563,9 +573,13 @@ def override_words(override: dict, known: dict[str, str], base_currency: str | N
 
 def summary(snapshot: dict) -> str:
     """One line from the data: "17 open risks, highest 37 (Low)"."""
-    from api.agent import plans
+    from api.agent import dashboard, emails, plans
 
     kind = snapshot["kind"]
+    if kind in dashboard.KINDS:
+        return dashboard.summary(snapshot)
+    if kind == emails.KIND:
+        return emails.summary(snapshot)
     if kind == "compliance_report":
         c = snapshot["compliance"]
         if not c["regulations"] and not c["tasks"]:

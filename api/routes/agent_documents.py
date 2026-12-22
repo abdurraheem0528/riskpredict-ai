@@ -23,12 +23,13 @@ router = APIRouter(prefix="/v1/agent", tags=["agent"])
 Kind = Literal["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan",
                "compliance_report", "scenario_report",
                "continuity_plan", "incident_playbook",
-               "supplier_comparison", "financial_exposure"]  # fmt: skip
-Format = Literal["pdf", "docx", "pptx", "xlsx", "csv"]
+               "supplier_comparison", "financial_exposure", "risk_heatmap", "dashboard", "supplier_email"]  # fmt: skip
+Format = Literal["pdf", "docx", "pptx", "xlsx", "csv", "png"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
 CHANGES_AN_HOUR, PREVIEWS_AN_HOUR, LOOKS_AN_HOUR = 600, 900, 60
 PartType = Literal["cover", "stand", "top_risks", "map", "suppliers", "compare", "spend", "reaches", "actions", "tasks",
-                   "changes", "whatifs", "scenarios", "gaps", "compliance_tasks", "regulations", "evidence", "text", "about"]  # fmt: skip
+                   "changes", "whatifs", "scenarios", "gaps", "compliance_tasks", "regulations", "evidence", "text", "about", "heat", "mail",
+                   "d_levels", "d_highest", "d_exposed", "d_spend", "d_overdue", "d_quiet", "d_history", "d_kinds", "d_countries", "d_compare", "d_top", "d_deliveries", "d_changes", "d_team", "d_reports", "d_map"]  # fmt: skip
 
 
 class About(BaseModel):
@@ -57,7 +58,7 @@ class Body(BaseModel):
 
 class PartChange(Body):
     do: Literal["add", "remove", "restore", "move", "rename", "rows", "shorter", "fuller", "set_text", "title", "note",
-                "look", "update"]  # fmt: skip
+                "look", "update", "size"]  # fmt: skip
     part: str | None = Field(default=None, max_length=12)
     add: PartType | None = None
     to: int | None = Field(default=None, ge=1, le=100)
@@ -65,6 +66,7 @@ class PartChange(Body):
     title: str | None = Field(default=None, max_length=documents.NOTE_CHARS)
     text: str | None = Field(default=None, max_length=4000)
     rows: int | None = Field(default=None, ge=1, le=500)
+    size: Literal["small", "wide", "tall"] | None = None
 
 
 class DocumentChanges(Body):

@@ -17,8 +17,9 @@ MIME: dict[str, str] = {
     "pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     "csv": "text/csv; charset=utf-8",
+    "png": "image/png",
 }
-FORMAT_NAMES = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV"}
+FORMAT_NAMES = {"pdf": "PDF", "docx": "Word", "pptx": "PowerPoint", "xlsx": "Excel", "csv": "CSV", "png": "PNG"}
 
 
 def formats(snapshot: dict) -> tuple[str, ...]:
@@ -43,6 +44,18 @@ def render(snapshot: dict, fmt: str) -> bytes:
     """The file. ``ValueError`` when this kind of document does not come in ``fmt``."""
     if fmt not in formats(snapshot):
         raise ValueError(f"{snapshot['kind']} is not made as {fmt}")
+    if snapshot["kind"] == "risk_heatmap":
+        from api.agent.render import picture
+
+        return picture.heatmap(snapshot, fmt)
+    if snapshot["kind"] == "dashboard":
+        from api.agent.render import picture
+
+        return picture.board(snapshot)
+    if snapshot["kind"] == "supplier_email":
+        from api.agent import emails
+
+        return emails.docx(snapshot)
     from api.agent.render import deck, pdf, sheets, word
 
     if fmt == "pptx" or (fmt == "pdf" and snapshot["kind"] == "board_deck"):
@@ -55,6 +68,9 @@ def layout(snapshot: dict) -> dict[str, tuple[int, int, str]]:
     """``{part id: (first, last, heading)}``: where each part falls, counted as the person counts it (slides in a
     deck, sections in a report, sheets in a workbook). A part with nothing to show is not in it."""
     from api.agent import shape
+    if snapshot["kind"] in ("risk_heatmap", "dashboard", "supplier_email"):  # one section a part
+        shown = [p for p in shape.listed(snapshot) if not p.get("off")]
+        return {p["id"]: (n, n, shape.name_of(snapshot["kind"], p)) for n, p in enumerate(shown, 1)}
     from api.agent.render import deck, pages, sheets
 
     on = shape.medium(snapshot["kind"])
