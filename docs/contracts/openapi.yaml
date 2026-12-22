@@ -1771,6 +1771,7 @@ paths:
       summary: "What the Agent opens with: what changed since the person was last here, and unread results"
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: timezone, in: query, schema: {type: string, maxLength: 64}, description: "The person's IANA time zone, so \"since Friday\" means their Friday. Without it, the zone of their latest report is used, else UTC"}
       responses:
         "200":
           description: The opening facts

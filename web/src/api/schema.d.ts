@@ -5638,7 +5638,10 @@ export interface operations {
     };
     getAgentHome: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The person's IANA time zone, so "since Friday" means their Friday. Without it, the zone of their latest report is used, else UTC */
+                timezone?: string;
+            };
             header: {
                 /** @description The workspace to act on; the caller must be a member. */
                 "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];

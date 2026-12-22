@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from pydantic import BaseModel, Field
 
 from api.agent import changes, tasks
@@ -53,11 +53,11 @@ def _up_to_date(ctx: Ctx, read: Callable[..., dict]) -> dict:
 
 
 @router.get("/home")
-def get_home(ctx: WsCtx) -> dict:
-    return _up_to_date(ctx, lambda conn: _home(conn, ctx))
+def get_home(ctx: WsCtx, timezone: str | None = Query(default=None, max_length=64)) -> dict:
+    return _up_to_date(ctx, lambda conn: _home(conn, ctx, timezone))
 
 
-def _home(conn, ctx: Ctx) -> dict:
+def _home(conn, ctx: Ctx, timezone: str | None) -> dict:
     last = conn.execute(
         "INSERT INTO biz.agent_prefs AS p (workspace_id, user_id, seen_at) VALUES (%s, %s, now())"
         " ON CONFLICT (workspace_id, user_id) DO UPDATE SET seen_at = now(), prev_seen_at ="
@@ -67,7 +67,7 @@ def _home(conn, ctx: Ctx) -> dict:
     results, unread = tasks.unread(conn, HOME_RESULTS)
     waiting = conn.execute("SELECT count(*) AS n FROM biz.agent_approvals WHERE approver_id = %s AND decision IS NULL",
                            (ctx.user_id,)).fetchone()["n"]  # fmt: skip
-    since = changes.since(conn, ctx.workspace_id, last, timezone=tasks.person_zone(conn)) if last else None
+    since = changes.since(conn, ctx.workspace_id, last, timezone=timezone or tasks.person_zone(conn)) if last else None
     return {"last_seen_at": ser.ts(last), "changes": since, "results": results, "unread": unread, "approvals": int(waiting)}
 
 

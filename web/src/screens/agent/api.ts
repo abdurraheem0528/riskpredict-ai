@@ -59,7 +59,7 @@ const header = (ws: string) => ({ header: wsh(ws) });
 // --- home ----------------------------------------------------------------------------------------
 export const useAgentHome = (ws: string) => useQuery({
   queryKey: keys.home(ws), staleTime: 5 * 60_000,
-  queryFn: () => unwrap(api.GET('/v1/agent/home', { params: header(ws) })),
+  queryFn: () => unwrap(api.GET('/v1/agent/home', { params: { ...header(ws), query: { timezone: timeZone() } } })),
 });
 
 // --- documents -----------------------------------------------------------------------------------

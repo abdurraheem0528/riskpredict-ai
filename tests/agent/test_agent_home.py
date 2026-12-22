@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -54,6 +54,17 @@ def test_first_visit_same_visit_and_the_next_one(client, owner_db, settings, fak
     # Looking again in the same visit still compares with the visit before, not with a minute ago.
     away(db, me, "10 minutes")
     assert home(client, me)["last_seen_at"] == back["last_seen_at"]
+
+
+def test_since_is_said_in_the_persons_own_time_zone(client, owner_db):
+    me = sign_up(client)
+    home(client, me)
+    last = (datetime.now(timezone.utc) - timedelta(days=3)).replace(hour=20, minute=30)  # already the next day in Karachi
+    owner_db.execute("UPDATE biz.agent_prefs SET seen_at = %s WHERE user_id = %s", (last, me["user"]["id"]))
+    said = [client.get("/v1/agent/home", headers=hdr(me), params=q).json()["changes"]["text"]
+            for q in ({}, {"timezone": "Asia/Karachi"}, {"timezone": "Not/AZone"})]  # fmt: skip
+    utc, karachi = f"since {last:%A}", f"since {last + timedelta(hours=5):%A}"
+    assert [utc in said[0], karachi in said[1], utc in said[2]] == [True] * 3, said
 
 
 def test_the_marker_is_each_persons_own(client, owner_db):
