@@ -241,11 +241,12 @@ async def _lines(question: Question, ctx):
 
 class Decision(BaseModel):
     decision: Literal["confirm", "dismiss"]
+    items: list[int] | None = Field(default=None, max_length=16)  # the ticked rows of a card that has rows; none: all
 
 
 @router.post("/v1/assistant/messages/{message_id}/proposals/{index}")
-def decide_proposal(message_id: UUID, index: Annotated[int, Path(ge=0, le=3)], body: Decision, ctx: WsCtx) -> dict:
-    return message(proposals.decide(ctx, message_id, index, body.decision))
+def decide_proposal(message_id: UUID, index: Annotated[int, Path(ge=0, le=5)], body: Decision, ctx: WsCtx) -> dict:
+    return message(proposals.decide(ctx, message_id, index, body.decision, body.items))
 
 
 @router.get("/v1/assistant/chats")

@@ -114,9 +114,9 @@ export async function askStream(ws: string, question: Question, { signal, onStep
 }
 
 /** Confirm or turn down a change the assistant proposed; the message comes back with its cards as they are now. */
-export function decideProposal(ws: string, message: string, index: number, decision: S['AssistantProposalInput']['decision']): Promise<Message> {
+export function decideProposal(ws: string, message: string, index: number, decision: S['AssistantProposalInput']['decision'], items?: number[]): Promise<Message> {
   return unwrap(api.POST('/v1/assistant/messages/{message_id}/proposals/{index}', {
-    params: { header: wsh(ws), path: { message_id: message, index } }, body: { decision },
+    params: { header: wsh(ws), path: { message_id: message, index } }, body: { decision, ...(items ? { items } : {}) },
   }));
 }
 

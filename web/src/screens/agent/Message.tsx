@@ -1,6 +1,6 @@
 // One message in the conversation. The person's is a bubble on the right with what they attached; the answer is one to
 // three short bubbles on the left, its cards below them, and Copy and Read aloud when it is pointed at.
-import { memo, useLayoutEffect, useRef, type Ref } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../app/Toast';
 import { CardView } from '../../assistant/cards';
@@ -8,6 +8,7 @@ import type { ChatDetail, Message as Msg } from '../../assistant/api';
 import { Said, wordsOf } from '../../assistant/say';
 import { threadKey } from './chats';
 import { AgentIcon } from './icons';
+import { Popover } from './views/kit';
 import { canSpeak, speak, stopSpeaking, useSpeaking } from './voice';
 
 /** `asked` marks the question the page keeps in view while it is answered. */
@@ -27,6 +28,31 @@ function ReadAloud({ m }: { m: Msg }) {
     <button type="button" className={`hib${on ? ' ag-on' : ''}`} aria-label={label} title={label} aria-pressed={on} onClick={() => (on ? stopSpeaking() : speak(m.id, m.text))}>
       {on ? <i className="ag-square" /> : <AgentIcon name="speaker" size={17} />}
     </button>
+  );
+}
+
+/** What this answer was built from, in words: the records it read, the pages, the files. */
+function LookedAt({ lines }: { lines: string[] }) {
+  const button = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
+  const close = () => {
+    setOpen(false);
+    button.current?.focus();
+  };
+  return (
+    <>
+      <button ref={button} type="button" className={`hib${open ? ' ag-on' : ''}`} aria-label="What I looked at" title="What I looked at" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => setOpen(true)}><AgentIcon name="search" size={16} /></button>
+      {open && (
+        <Popover anchor={button.current} onClose={close} width={300} onPlaced={() => list.current?.focus({ preventScroll: true })}>
+          <div ref={list} role="dialog" aria-label="What I looked at" className="ag-looked" tabIndex={-1} onKeyDown={(e) => { if (e.key === 'Tab') { e.preventDefault(); close(); } }}>
+            <h3>What I looked at</h3>
+            <ul>{lines.map((l) => <li key={l}>{l}</li>)}</ul>
+          </div>
+        </Popover>
+      )}
+    </>
   );
 }
 
@@ -68,6 +94,7 @@ export const Answer = memo(function Answer({ m, ws, chat, arriving, onArrive }: 
         <div className="ag-tools">
           <button type="button" className="hib" aria-label="Copy" title="Copy" onClick={() => void copy()}><AgentIcon name="copy" size={16} /></button>
           {canSpeak() && <ReadAloud m={m} />}
+          {!!m.trace?.length && <LookedAt lines={m.trace} />}
         </div>
       )}
     </article>

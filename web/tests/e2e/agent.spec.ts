@@ -5,7 +5,7 @@ import { test, expect, shot } from './fixtures';
 
 test.use({ colorScheme: 'dark' });
 
-const quiet: AgentOptions = { home: { last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING } };
+const quiet: AgentOptions = { home: { mode: 'assist', last_seen_at: null, changes: null, results: [], unread: 0, approvals: 0, opening: OPENING } };
 
 // The mocked stream arrives in one piece here, so the steps one by one are checked in tests/unit/agent-chat.test.tsx.
 test('a new chat shows it is working, answers with a card, and a change waits for Confirm', async ({ page, network }, info) => {

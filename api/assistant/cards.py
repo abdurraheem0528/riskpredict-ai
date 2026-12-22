@@ -23,7 +23,7 @@ from api.assistant import names
 from api.assistant.plain import BETWEEN
 
 MAX_FOCUS = 25
-MAX_CARDS = 4
+MAX_CARDS = 6
 MAX_PAGES = 6  # in one web card (openapi.yaml)
 # Cards of something done or proposed: never dropped, because the person must see it, and a proposal is confirmed on its card.
 KEPT = frozenset({"document", "task", "note", "proposal"})
@@ -58,6 +58,8 @@ def add(cards: list[dict], card: dict) -> list[dict]:
     if len(cards) < MAX_CARDS:
         return [*cards, card]
     spare = next((i for i, c in enumerate(cards) if c["kind"] not in KEPT), None)
+    if spare is None and card["kind"] == "proposal":  # it is confirmed on its card; what was made is also in its own screen
+        spare = next((i for i, c in enumerate(cards) if c["kind"] != "proposal"), None)
     if card["kind"] not in KEPT or spare is None:
         return cards
     return [*cards[:spare], *cards[spare + 1:], card]
@@ -240,6 +242,12 @@ def _found(cards: list[dict]) -> str:
         elif c["kind"] == "changes":
             lines.append(f"- {c['changes']['text']}")
             lines.extend(f"- {x['name']}: {_moved(x)}" for k in ("new", "up", "down", "closed") for x in c["changes"][k][:3])
+        elif c["kind"] == "team_tasks":
+            lines.append(f"- **{c['title']}:** {c['total']}" if c["total"] else f"- **{c['title']}:** none")
+            lines.extend(f"- {r['title']}: {r['person']}, {r['day'][:1].lower()}{r['day'][1:]}" for r in c["rows"][:3])
+        elif c["kind"] == "comparison":
+            top = next(r for r in c["rows"] if r["label"] == "Highest open risk")
+            lines.extend(f"- **{col['name']}:** {value}" for col, value in zip(c["columns"], top["values"], strict=False))
         elif c["kind"] == "open":
-            lines.append(f"- {c['link']['label']}: use the button below.")
+            lines.append(f"- {c['link']['label']}: the button below takes you there.")
     return "\n".join(lines)

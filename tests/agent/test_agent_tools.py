@@ -52,7 +52,7 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
 
     looking = {n for n in tools.TOOLS if n not in agent_tools.TOOLS} - {"search_web"}  # no web key in the tests
     assert offered("Why is Taiwan so high?", history) == looking
-    doing = agent_tools.CORE | agent_tools.TOOLS.keys()
+    doing = agent_tools.CORE | agent_tools.SMALL  # the kits' tools and a change to a task are for Azure
     assert offered("Make a board deck", history) == offered("Every Monday at 9, send me a brief") == doing
 
     on_azure(client)
@@ -102,7 +102,7 @@ def test_a_board_deck_is_made_from_todays_data(client, team, fake_http, owner_db
     assert card["kind"] == "document" and (doc["kind"], doc["origin"], doc["formats"][0]) == ("board_deck", "chat", "pptx")
     # The tool's own words pass the check: every number in them is in its result.
     assert reply["source"] == "groq" and reply["text"] == result["done"]
-    assert result["done"] == f"Made the board deck “{doc['title']}” ({doc['summary']}). It is in Documents."
+    assert result["done"] == f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents."
     assert result["downloads_as"] == ["PowerPoint", "PDF"] and doc["id"] not in json.dumps(result)
     assert f"Make “{doc['title']}” every Monday at 9:00" in reply["suggestions"]
     assert client.get("/v1/agent/documents", headers=hdr(me)).json()["items"][0]["id"] == doc["id"]
@@ -157,7 +157,7 @@ def test_watching_a_supplier_by_name(client, team, fake_http):
     assert reply["source"] == "groq" and task["watch"]["target_name"] == "Formosa Microcircuits" and task["watch"]["threshold"] == 30
     assert "Formosa Microcircuits" in result["done"] and "30" in result["done"]
     assert reply["focus"]["entity_ids"] == [str(me["entities"]["Formosa Microcircuits"])]
-    assert task["last_result"] is None and result["done"].endswith("reaches 30. It will appear in Tasks.")
+    assert task["last_result"] is None and result["done"].endswith("reaches 30. I'll tell you in Tasks.")
     _, result = do(client, fake_http, me, "watch", args)
     assert "watched already" in result["error"]
     # Over the limit from the start: said now, not promised for later.
@@ -182,11 +182,11 @@ def test_tasks_are_listed_paused_and_deleted_by_name(client, team, fake_http):
     assert (row["title"], row["when"], row["state"]) == ("Morning brief", "Every day at 9:00 am", "active") and " at 9:00 am" in row["next"]
     assert reply["cards"] == [{"kind": "open", "link": {"label": "Open Tasks", "to": "/agent?view=tasks"}}]
     reply, result = do(client, fake_http, me, "change_task", {"task": "the morning brief", "action": "pause"}, answer=answer_from("done"))
-    assert reply["cards"][0]["task"]["state"] == "paused" and reply["text"] == "Paused “Morning brief”."
+    assert reply["cards"][0]["task"]["state"] == "paused" and reply["text"] == "**Morning brief** is paused."
     _, result = do(client, fake_http, me, "change_task", {"task": task, "action": "resume"})
     assert result["state"] == "active" and "Next: " in result["done"]
     reply, result = do(client, fake_http, me, "change_task", {"task": "Morning brief", "action": "delete"}, answer=answer_from("done"))
-    assert reply["cards"] == [] and reply["text"] == "Deleted “Morning brief” and its results."
+    assert reply["cards"] == [] and reply["text"] == "**Morning brief** and its results are deleted."
     assert client.get("/v1/agent/tasks", headers=hdr(me)).json()["items"] == []
 
 
@@ -268,14 +268,15 @@ def test_executives_can_make_and_schedule_their_own(client, team, fake_http):
 
 def test_one_message_cannot_make_dozens_of_things(client, team, fake_http):
     me = team["sana"]
-    kinds = ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan"]
+    kinds = ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan", "compliance_report"]
     makes = [("make_document", {"kind": k}) for k in kinds]
-    model = sol(client, fake_http, calls(*makes[:3]), calls(makes[0], *makes[3:]), say("I made three documents."))
+    more = [("make_document", {"kind": k, "title": f"Second {i}"}) for i, k in enumerate(kinds[:4])]
+    model = sol(client, fake_http, calls(*makes[:4]), calls(makes[0], *makes[4:], more[0]), calls(*more[1:]), say("I made them."))
     reply = ask(client, me, "Make every document you can").json()["assistant_message"]
-    assert [c["document"]["kind"] for c in reply["cards"]] == kinds[:3]
-    refused = [i["output"] for i in model.bodies[2]["input"] if i.get("type") == "function_call_output"][3:]
-    assert "already done in this turn" in refused[0] and all("enough for one message" in x for x in refused[1:])
-    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 3
+    assert [c["document"]["kind"] for c in reply["cards"]] == kinds  # six cards; the other two things are in Documents
+    refused = [i["output"] for i in model.bodies[3]["input"] if i.get("type") == "function_call_output"]
+    assert "already done in this turn" in refused[4] and "enough for one message" in refused[-1] and "enough for one message" in refused[-2]
+    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 8
 
 
 @pytest.mark.parametrize("failure", ["down", "made-up number", "no text"])
@@ -299,15 +300,16 @@ def test_a_deleted_task_is_said_even_without_a_card(client, team, fake_http):
     do(client, fake_http, me, "schedule_report", {"document": "executive_brief", "cadence": "daily", "title": "Morning brief"})
     sol(client, fake_http, calls(("change_task", {"task": "Morning brief", "action": "delete"})), lambda body: httpx.Response(503, json={}))
     reply = ask(client, me, "Delete the morning brief").json()["assistant_message"]
-    assert reply["text"] == "Deleted “Morning brief” and its results." and reply["cards"] == []
+    assert reply["text"] == "**Morning brief** and its results are deleted." and reply["cards"] == []
 
 
 def test_a_proposal_is_never_dropped_for_want_of_room(client, team, fake_http):
-    look = [("list_risks", {}), ("get_sources", {}), ("list_risks", {"limit": 3})]
-    sol(client, fake_http, calls(*look), calls(("list_risks", {"limit": 2}), ("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})),
+    look = [("list_risks", {}), ("get_sources", {}), ("list_risks", {"limit": 3}), ("list_risks", {"limit": 1})]
+    sol(client, fake_http, calls(*look), calls(("list_risks", {"limit": 2}), ("list_risks", {"limit": 4}),
+                                             ("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})),
         say("It is ready to confirm."))  # fmt: skip
     cards = ask(client, team["sana"], "Acknowledge Taiwan").json()["assistant_message"]["cards"]
-    assert len(cards) == 4 and cards[-1]["kind"] == "proposal"
+    assert len(cards) == 6 and cards[-1]["kind"] == "proposal"
 
 
 def test_claiming_something_that_did_not_happen_is_corrected(client, team, fake_http):

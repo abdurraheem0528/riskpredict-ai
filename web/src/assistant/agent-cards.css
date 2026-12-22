@@ -71,6 +71,36 @@
 .gc-tx > p:focus { outline:none }
 .gc-open { margin:0; display:flex }
 
+/* a proposal with several things: one row each, with its tick */
+.gc-picks { list-style:none; margin:0; padding:0 4px 6px }
+.gc-picks li { display:flex; align-items:stretch; position:relative }
+.gc-picks li::before { content:''; position:absolute; top:0; left:12px; right:12px; border-top:1px solid rgba(84,84,88,.55) }
+.gc-pick { flex:1; min-width:0; display:flex; align-items:flex-start; gap:12px; margin:0; padding:10px 12px; border:0; border-radius:10px; background:none; color:inherit; font:inherit; text-align:left }
+button.gc-pick { cursor:pointer }
+button.gc-pick:hover { background:rgba(235,235,245,.07) }
+button.gc-pick:disabled { cursor:default; opacity:.6 }
+.gc-pick > i { display:grid; place-items:center; flex:none; width:20px; height:20px; margin:0 8px; border-radius:6px; box-shadow:inset 0 0 0 1.5px rgba(235,235,245,.54); color:#000; font-style:normal }
+.gc-pick[aria-checked="true"] > i { background:#fff; box-shadow:none }
+.gc-pick > i.gc-plain { box-shadow:none; color:#30D158 }
+.gc-pick b { font-size:14px; font-weight:600; line-height:1.35; overflow-wrap:anywhere }
+.gc-pick small { font-size:13px; line-height:1.4; color:rgba(235,235,245,.7); overflow-wrap:anywhere }
+.gc-pick small.gc-said { color:#fff }
+.gc-off .gc-pick b { color:rgba(235,235,245,.6) }
+.gc a.gc-go { display:grid; place-items:center; flex:none; width:44px; min-height:44px; border-radius:10px; color:rgba(235,235,245,.54) }
+.gc a.gc-go:hover { background:rgba(235,235,245,.07); color:#fff }
+.gc-late { color:#FF9230; font-weight:600 }
+
+/* suppliers side by side; more columns than fit scroll sideways, the labels stay */
+.gc-scroll { overflow-x:auto; border-radius:16px }
+.gc-table { width:100%; border-collapse:collapse; font-size:13px; line-height:1.4 }
+.gc-table th, .gc-table td { min-width:112px; padding:9px 12px; text-align:left; vertical-align:top; border-top:1px solid rgba(84,84,88,.55) }
+.gc-table thead th, .gc-table thead td { border-top:0; padding-top:14px; font-size:14px; font-weight:600 }
+.gc-table tr > :first-child { position:sticky; left:0; min-width:104px; width:26%; background:var(--k2,#1C1D20); padding-left:16px; font-weight:400; color:rgba(235,235,245,.7) }
+.gc-table thead a { text-decoration:underline; text-underline-offset:2px; text-decoration-color:rgba(235,235,245,.4) }
+.gc-mark { display:flex; align-items:center; gap:4px; margin-top:2px; color:#FF9230; font-weight:600 }
+.gc-unset { color:rgba(235,235,245,.54) }
+.gc-scroll:focus-visible, .gc-pick:focus-visible, .gc a.gc-go:focus-visible, .gc-table a:focus-visible { outline:2px solid rgba(235,235,245,.6); outline-offset:-2px }
+
 @container (max-width:540px) {
   .gc-head { flex-wrap:wrap }
   .gc-tx { flex-basis:calc(100% - 48px) }
@@ -92,6 +122,9 @@
   .gc-split > .gc-btn.gc-more { width:46px; border-radius:0 22px 22px 0 }
   .gc-more::before { top:12px; bottom:12px }
   .gc-row { min-height:56px }
+  .gc-pick { min-height:56px }
+  .gc-table thead a { display:inline-flex; align-items:center; min-height:44px }
+  .gc-table thead th { padding-top:4px; padding-bottom:2px }
   .gc-line a { min-height:44px; display:inline-flex; align-items:center }
   .gc-line:has(a) { padding:0 }
 }

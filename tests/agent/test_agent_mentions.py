@@ -278,7 +278,7 @@ def test_only_tools_that_look_things_up_are_offered(sara, private, fake_http, se
     assert {"list_risks", "get_risk", "find_entities", "get_sources", "search_events"} <= offered
     # A tool added to the assistant later is not in channels until someone adds it here on purpose.
     assert {"run_scenario", "make_document", "schedule_report", "watch", "list_tasks", "change_task", "remember", "forget",
-            "open_page", "propose_risk_status", "propose_risk_task", "propose_channel_post"}.isdisjoint(mod.CHANNEL_TOOLS)  # fmt: skip
+            "open_page", "propose_risk_status", "propose_tasks", "propose_task_change", "propose_channel_post"}.isdisjoint(mod.CHANNEL_TOOLS)  # fmt: skip
 
 
 def test_a_post_cannot_talk_it_into_more(sara, bilal, private, fake_http, owner_db):

@@ -1193,6 +1193,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Choose how much the Agent does by itself */
+        patch: operations["setAgentMode"];
+        trace?: never;
+    };
+    "/v1/agent/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What the Agent did for this person, newest first */
+        get: operations["listAgentActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent/documents": {
         parameters: {
             query?: never;
@@ -2782,7 +2816,49 @@ export interface components {
             }[];
         };
         /** @description Built by the server from tool results. The dashboard draws its numbers from these, never from the text. */
-        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"] | components["schemas"]["AssistantDocumentCard"] | components["schemas"]["AssistantTaskCard"] | components["schemas"]["AssistantNoteCard"] | components["schemas"]["AssistantChangesCard"] | components["schemas"]["AssistantProposalCard"] | components["schemas"]["AssistantOpenCard"];
+        AssistantCard: components["schemas"]["AssistantRisksCard"] | components["schemas"]["AssistantRiskCard"] | components["schemas"]["AssistantScenarioCard"] | components["schemas"]["AssistantSourcesCard"] | components["schemas"]["AssistantWebCard"] | components["schemas"]["AssistantDocumentCard"] | components["schemas"]["AssistantTaskCard"] | components["schemas"]["AssistantNoteCard"] | components["schemas"]["AssistantChangesCard"] | components["schemas"]["AssistantProposalCard"] | components["schemas"]["AssistantOpenCard"] | components["schemas"]["AssistantTeamTasksCard"] | components["schemas"]["AssistantComparisonCard"];
+        /** @description Mitigation and compliance tasks together, the soonest due first */
+        AssistantTeamTasksCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "team_tasks";
+            title: string;
+            total: number;
+            rows: {
+                title: string;
+                /** @description "Nobody yet" when it is not given to anyone */
+                person: string;
+                /** @description In words: "4 days late", "Due Friday 26 December", "No day set", "Done" */
+                day: string;
+                late: boolean;
+                /** @description The risk's name, or the regulation's code */
+                about: string;
+                link: components["schemas"]["AgentLink"];
+            }[];
+        };
+        /** @description Suppliers side by side, one column each. No verdict: only stored figures */
+        AssistantComparisonCard: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "comparison";
+            columns: {
+                name: string;
+                link: components["schemas"]["AgentLink"];
+            }[];
+            rows: {
+                label: string;
+                /** @description One for each column; "Not set" when it is not stored */
+                values: string[];
+                /** @description The columns with the riskier value */
+                marked: number[];
+                /** @description What a marked value is called, so it is not told by colour alone */
+                word: string | null;
+            }[];
+        };
         /** @description What the globe should ring, derived from the cards (each list at most 25) */
         AssistantFocus: {
             countries: components["schemas"]["Country"][];
@@ -2862,6 +2938,8 @@ export interface components {
              */
             source?: "groq" | "template";
             model?: string | null;
+            /** @description On an assistant message: what was looked at to write it, in words */
+            trace?: string[];
             /** @description On a user message: what was attached to it */
             files?: {
                 /** Format: uuid */
@@ -3023,6 +3101,8 @@ export interface components {
         AssistantProposalInput: {
             /** @enum {string} */
             decision: "confirm" | "dismiss";
+            /** @description For a card with `items`: the rows to do, by their position. Left out, all of them */
+            items?: number[];
         };
         AssistantDocumentCard: {
             /**
@@ -3066,7 +3146,7 @@ export interface components {
              */
             kind: "proposal";
             /** @enum {string} */
-            action: "risk_status" | "risk_task" | "channel_post";
+            action: "risk_status" | "tasks" | "task_change" | "channel_post";
             /** @enum {string} */
             state: "proposed" | "done" | "dismissed";
             /** @description The change in words, e.g. "Acknowledge Shipping through the Taiwan Strait" */
@@ -3091,6 +3171,19 @@ export interface components {
             payload?: {
                 [key: string]: unknown;
             };
+            /** @description A card that does several things has one row each, which the person can untick. All ticked ones are done, or none */
+            items?: {
+                title: string;
+                detail: string | null;
+                link: components["schemas"]["AgentLink"] | null;
+                /**
+                 * @description After the click: added, left out, or someone had added it already
+                 * @enum {string}
+                 */
+                state?: "done" | "skipped" | "already";
+                /** @description The same in words */
+                note?: string;
+            }[];
         };
         AssistantOpenCard: {
             /**
@@ -3323,7 +3416,37 @@ export interface components {
             /** @description All changes, also those beyond the ones listed */
             total: number;
         };
+        /** @description One request and what became of it, in words. Only its person can read it */
+        AgentActivity: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            source: "chat" | "task" | "channel";
+            request: string;
+            looked_at: string[];
+            changed: string[];
+            /**
+             * @description `waiting`: something still needs a click
+             * @enum {string}
+             */
+            outcome: "done" | "waiting" | "declined" | "failed";
+            /** @description Who confirmed what others see; null when nothing needed it */
+            approved_by: string | null;
+            /** @description The conversation, task or channel it was in */
+            link: components["schemas"]["AgentLink"] | null;
+        };
+        AgentMode: {
+            /**
+             * @description How much the Agent does by itself for this person. `ask`: it only looks, explains and recommends. `assist`: private things happen at once, the rest waits for a click. `auto`: as `assist`, and tasks may also do what was allowed beforehand
+             * @enum {string}
+             */
+            mode: "ask" | "assist" | "auto";
+        };
         AgentHome: {
+            /** @enum {string} */
+            mode: "ask" | "assist" | "auto";
             /**
              * Format: date-time
              * @description The visit before this one; null on the first
@@ -5689,6 +5812,68 @@ export interface operations {
                     "application/json": components["schemas"]["AgentHome"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    setAgentMode: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentMode"];
+            };
+        };
+        responses: {
+            /** @description The choice as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentMode"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    listAgentActivity: {
+        parameters: {
+            query?: {
+                limit?: number;
+                /** @description Opaque; from the previous page's `next_cursor` */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the record */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page"] & {
+                        items: components["schemas"]["AgentActivity"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
         };

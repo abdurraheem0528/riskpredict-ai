@@ -44,19 +44,22 @@ from datetime import datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from api.agent import activity, autonomy
 from api.agent import tools as agent_tools
 from api.assistant import cards as cardmod
-from api.assistant import grounding, links, orientation, stories, tools
+from api.assistant import grounding, links, orientation, roles, stories, tools
 from api.assistant.plain import BETWEEN, bare, plain
 from api.core import groq
 
 log = logging.getLogger("riskpredict.assistant")
 
 MAX_TOOL_ROUNDS = 3
-# A stronger model (Azure) reads more before it answers: more rounds and time (Vercel allows 300 s).
-AZURE_MAX_TOOL_ROUNDS = 5
-AZURE_TURN_BUDGET_SECONDS = 90.0
+# A stronger model (Azure) does a big job in one go: more rounds and time. A request may take 300 s with saving,
+# and a simple question is no slower: the model stops when it has the answer.
+AZURE_MAX_TOOL_ROUNDS = 10
+AZURE_TURN_BUDGET_SECONDS = 200.0
 MAX_CALLS_PER_ROUND = 3
+AZURE_MAX_CALLS_PER_ROUND = 4
 HISTORY_MESSAGES = 6
 HISTORY_CHARS = 1200
 TURN_BUDGET_SECONDS = 45.0
@@ -64,8 +67,11 @@ MIN_CALL_SECONDS = 6.0  # don't start a Groq call with less time left than this
 MAX_TEXT = 4000
 RESEARCH_ROUNDS = 8
 RESEARCH_SECONDS = 150.0
+AZURE_RESEARCH_ROUNDS = 12
+AZURE_RESEARCH_SECONDS = 220.0
 RESEARCH_SEARCHES = 2  # at least this many differently worded web searches
 MAX_ACTIONS = 3  # things made or proposed per question, so one message can never create dozens
+AZURE_MAX_ACTIONS = 8
 FILE_CHARS = 40_000
 # Groq's free plan takes 8,000 tokens a minute, in one call or many: less of a file, and a shorter history.
 GROQ_FILE_CHARS = 6_000  # half of it when the tools that do things are offered too: they take the room
@@ -156,6 +162,12 @@ RESEARCH MODE: this person wants a careful look, but the web cannot be searched 
 data with several tools, say in one plain sentence that you could not search the web, and answer from that data."""
 NO_WEB = "I could not search the web for this, so it comes from RiskPredict's own data only."
 
+ASK = """
+
+ASK MODE: this person chose that you only look, explain and recommend. You have no tool that makes, saves, schedules or \
+proposes anything, so never say you did one of those. Say what you found and what you recommend, then in one sentence what \
+you would do for them in Assist, which they can choose with the plus button under "How much I do myself"."""
+
 
 @dataclass(frozen=True)
 class Asked:
@@ -179,6 +191,11 @@ class TurnResult:
     links: list[dict] = field(default_factory=list)  # names in the text that open something
     tool_calls: int = 0
     notes: list[str] = field(default_factory=list)  # counts and reasons only (safe to log)
+    # For the record (api/agent/activity.py), all in words a person reads.
+    looked_at: list[str] = field(default_factory=list)
+    changed: list[str] = field(default_factory=list)  # done in this turn
+    waiting: bool = False  # something was proposed and waits for a click
+    failed: bool = False  # there is no answer and nothing was done
 
 
 def _newest(notes: list[str], chars: int) -> list[str]:
@@ -207,9 +224,12 @@ class Turn:
         self.step = on_step or (lambda step, label: None)
         azure = provider == groq.AZURE
         self.research = self.asked.mode == "research"
-        self.max_rounds = RESEARCH_ROUNDS if self.research else AZURE_MAX_TOOL_ROUNDS if azure else MAX_TOOL_ROUNDS
-        self.deadline = clock() + (RESEARCH_SECONDS if self.research
-                                   else AZURE_TURN_BUDGET_SECONDS if azure else TURN_BUDGET_SECONDS)  # fmt: skip
+        rounds, seconds = ((AZURE_RESEARCH_ROUNDS, AZURE_RESEARCH_SECONDS) if azure else (RESEARCH_ROUNDS, RESEARCH_SECONDS)) \
+            if self.research else (AZURE_MAX_TOOL_ROUNDS, AZURE_TURN_BUDGET_SECONDS) if azure else (MAX_TOOL_ROUNDS, TURN_BUDGET_SECONDS)  # fmt: skip
+        self.max_rounds, self.deadline = rounds, clock() + seconds
+        self.max_calls = AZURE_MAX_CALLS_PER_ROUND if azure else MAX_CALLS_PER_ROUND
+        self.max_actions = AZURE_MAX_ACTIONS if azure else MAX_ACTIONS
+        self.mode = "assist"  # ask | assist | auto (api/agent/autonomy.py): read with the rest
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
@@ -218,6 +238,8 @@ class Turn:
         self.before: list[dict] = []  # what earlier replies in this chat made or proposed
         self.did: list[str] = []  # done in this turn, in words
         self.proposed: list[str] = []  # waiting for the person's click
+        self.looked: list[str] = []  # what the tools read, in words
+        self.changed: list[str] = []  # what they changed, in words
         self.taken: set[tuple[str, str]] = set()  # actions already taken in this turn
         self.scenario_runs = 0
         self.searches: list[str] = []
@@ -228,7 +250,10 @@ class Turn:
         return self.deadline - self.clock()
 
     def _schemas(self) -> list[dict]:
-        return tools.schemas(self.ctx.settings, self.allowed_tools)
+        out = tools.schemas(self.ctx.settings, self.allowed_tools)
+        if self.mode == "ask":
+            out = [t for t in out if t["function"]["name"] not in agent_tools.ACTIONS]
+        return out
 
     def _call(self, messages: list[dict], tool_choice: str) -> dict:
         left = self.left()
@@ -239,14 +264,22 @@ class Turn:
 
     def _refused(self, name: str, raw: str) -> str | None:
         """Why this call is not run, in words for the model."""
+        if self.tool_calls and self.left() < MIN_CALL_SECONDS:
+            return "there is no time left for this; tell the person what is done and what they can ask for next"
         if name == "run_scenario" and self.scenario_runs >= 1:
             return "only one what-if per question; answer with the one already run"
+        if name == "propose_tasks" and any(c.get("action") == "tasks" for c in self.cards):
+            return "the tasks are on one card already; tell the person what is left and that they can ask for it next"
         if name in agent_tools.ACTIONS:
+            if self.mode == "ask":
+                return "this person chose Ask: nothing is made or proposed. Say what you would do in Assist"
             if (name, raw) in self.taken:
                 return "this was already done in this turn; don't do it again"
-            if len(self.did) + len(self.proposed) >= MAX_ACTIONS:
-                return (f"that is enough for one message: {MAX_ACTIONS} things are done or proposed. Tell the person what "
+            if len(self.did) + len(self.proposed) >= self.max_actions:
+                return (f"that is enough for one message: {self.max_actions} things are done or proposed. Tell the person what "
                         "is left and that they can ask for it next")  # fmt: skip
+            if sum(c["kind"] == "proposal" for c in self.cards) >= cardmod.MAX_CARDS:  # a proposal is confirmed on its card
+                return "that is enough for one message: there is no room for another card to confirm"
         if name == "search_web" and self.research and raw.casefold() in self.searches:
             return "you already searched for exactly this; word it differently"
         return None
@@ -271,6 +304,10 @@ class Turn:
                 # Something was already done: the turn has to end with a reply that says so.
                 log.warning("tool %s failed after an action (%s)", name, type(exc).__name__)
                 result, card = {"error": "this did not work just now"}, None
+            if "error" not in result:
+                self.looked.append(activity.looked(name, card, tools.label(name, args), name in agent_tools.ACTIONS))
+                if "done" in result:
+                    self.changed.append(activity.changed(name, result))
             if name in agent_tools.ACTIONS and "error" not in result:
                 self.taken.add((name, raw))
                 self.did.extend([result["done"]] if "done" in result else [])
@@ -294,6 +331,7 @@ class Turn:
     def _read(self, history: list[dict], question: str) -> tuple[dict, list[str], list[dict], bool]:
         """Everything the prompt needs from the database, in one short transaction."""
         with self.ctx.tx() as conn:
+            self.mode = autonomy.mode(conn)
             snap = stories.snapshot(conn, self.ctx.workspace_id)
             # A workspace with nothing to talk about yet gets the fixed orientation; otherwise an
             # open question goes to the model like any other (it briefs from SNAPSHOT and the web).
@@ -321,6 +359,10 @@ class Turn:
         offered = {t["function"]["name"] for t in self._schemas()}
         system = SYSTEM
         system += agent_tools.instructions(offered)
+        if self.private:
+            system += roles.prompt(getattr(self.ctx, "role", None), getattr(self.ctx, "portal_role", None))
+        if self.mode == "ask":
+            system += ASK
         if self.research:
             system += RESEARCH if "search_web" in offered else RESEARCH_OFFLINE
         if self.asked.extra:
@@ -388,7 +430,7 @@ class Turn:
                 break
             if msg["tool_calls"] and rounds < self.max_rounds:
                 rounds += 1
-                calls = msg["tool_calls"][:MAX_CALLS_PER_ROUND]
+                calls = msg["tool_calls"][: self.max_calls]
                 messages.append({"role": "assistant", "content": msg["content"] or "", "tool_calls": calls})
                 messages.extend(self._tool(c) for c in calls)
                 self.step("thinking", "Reading the results")
@@ -404,7 +446,7 @@ class Turn:
                 messages += [{"role": "assistant", "content": text}, {"role": "user", "content": again}]
                 text = None
 
-        source = "groq"
+        source, failed = "groq", False
         if text is not None:
             src = grounding.Sources.of(*self.inputs)
             chk, claim = grounding.check(bare(text), src), self._untrue(text)
@@ -420,6 +462,7 @@ class Turn:
                         text = None
         if text is None:
             source, text = "template", cardmod.template_text(self.cards, self.did)
+            failed = not self.cards and not self.did
         if self.research and not self.searched and "web" not in text.casefold():
             text = f"{text.strip()[: MAX_TEXT - len(NO_WEB) - 5]}{BETWEEN}{NO_WEB}"
         text = text.strip()[:MAX_TEXT]
@@ -427,7 +470,9 @@ class Turn:
                           links=links.find(self.ctx, text, self.cards, snap["top_stories"]),
                           suggestions=cardmod.suggestions(cardmod.card_stories(self.cards), asked=question,
                                                           cards=self.cards if self.private else ()),
-                          source=source, model=self.model, tool_calls=self.tool_calls, notes=log_notes)  # fmt: skip
+                          source=source, model=self.model, tool_calls=self.tool_calls, notes=log_notes,
+                          looked_at=activity.lines_looked(self.looked, self.cards, names), changed=self.changed,
+                          waiting=bool(self.proposed), failed=failed)  # fmt: skip
 
     def _not_yet(self, text: str) -> str | None:
         """What is missing before this can be the answer, said to the model, which may then use its tools."""

@@ -5,13 +5,15 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
-from api.agent import changes, opening, tasks
+from api import pagination
+from api.agent import activity, autonomy, changes, opening, tasks
 from api.assistant.plain import BETWEEN
 from api.context import Ctx, WsCtx
 from api.core import serialize as ser
@@ -78,7 +80,27 @@ def _home(conn, ctx: Ctx, timezone: str | None) -> dict:
                  (Jsonb({"text": BETWEEN.join(said["messages"]), "links": said["links"]}), ctx.user_id))  # fmt: skip
     since = moved and {k: v for k, v in moved.items() if k not in ("counts", "when")}
     return {"last_seen_at": ser.ts(last), "changes": since, "results": results, "unread": unread, "approvals": int(waiting),
-            "opening": said}  # fmt: skip
+            "opening": said, "mode": autonomy.mode(conn)}  # fmt: skip
+
+
+class ModeInput(BaseModel):
+    mode: Literal["ask", "assist", "auto"]
+
+
+@router.patch("/mode")
+def set_mode(body: ModeInput, ctx: WsCtx) -> dict:
+    """How much the Agent does by itself for this person. Their own choice: a viewer and an executive have one too."""
+    with ctx.tx() as conn:
+        return {"mode": autonomy.set_mode(conn, ctx, body.mode)}
+
+
+@router.get("/activity")
+def list_activity(ctx: WsCtx, limit: int = Query(default=30, ge=1, le=100), cursor: str | None = Query(default=None, max_length=2000)) -> dict:
+    """What the Agent did for this person, newest first."""
+    after = pagination.decode(cursor, 2)
+    with ctx.tx() as conn:
+        rows = activity.listing(conn, limit=limit, after=after)
+    return pagination.page(rows, limit, ["created_at", "id"], activity.as_json)
 
 
 # --- tasks ------------------------------------------------------------------------------------------

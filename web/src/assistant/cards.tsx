@@ -6,7 +6,7 @@ import { Icon } from '../ui/Icon';
 import { money } from '../screens/exec/model';
 import { spendOf } from '../map/straits';
 import { IMPACT, KINDS, LIKELIHOOD, ago, feedName, fmtInt, levelOf, listWords, outOf5, placePhrase, plural, scoreText, type EntityKind } from '../lib/format';
-import { ChangesCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard } from './agent-cards';
+import { ChangesCard, ComparisonCard, DocumentCard, NoteCard, OpenCard, ProposalCard, TaskCard, TeamTasksCard } from './agent-cards';
 import type { Card, Message, RiskCard, RisksCard, ScenarioCard, SourcesCard, Story, WebCard } from './api';
 
 const LEVEL_VAR: Record<ReturnType<typeof levelOf>, string> = { low: 'var(--tx2)', med: 'var(--med-fill)', high: 'var(--high-fill)', crit: 'var(--crit-fill)' };
@@ -290,6 +290,10 @@ export function CardView({ card, limit, more, message, index, onMessage }: {
       return <NoteCard c={card} />;
     case 'changes':
       return <ChangesCard c={card} />;
+    case 'team_tasks':
+      return <TeamTasksCard c={card} />;
+    case 'comparison':
+      return <ComparisonCard c={card} />;
     case 'proposal':
       return <ProposalCard c={card} message={message} index={index} onMessage={onMessage} />;
     case 'open':

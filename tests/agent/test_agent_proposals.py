@@ -75,7 +75,7 @@ def test_two_clicks_at_once_make_one_change_on_two_connections(client, team, fak
     from api.main import create_app
 
     me = team["sana"]
-    message, index, _ = propose(client, fake_http, me, "propose_risk_task", {"risk": "Taiwan", "title": "call Formosa"})
+    message, index, _ = propose(client, fake_http, me, "propose_tasks", {"tasks": [{"risk": "Taiwan", "title": "call Formosa"}]})
     with TestClient(create_app(replace(settings, db_max_connections=2)), base_url="https://api.example.test") as live:
         with ThreadPoolExecutor(6) as pool:  # as on the live site: two connections per instance
             out = list(pool.map(lambda _: decide(live, me, message, index), range(6)))
@@ -110,7 +110,7 @@ def test_a_risk_that_changed_since_is_not_overwritten(client, team, fake_http, o
 def test_view_only_people_are_told_and_a_lost_role_is_checked_again(client, team, fake_http, owner_db):
     omar, bilal = team["omar"], team["bilal"]
     model = sol(client, fake_http, calls(("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"}),
-                                         ("propose_risk_task", {"risk": "Taiwan", "title": "Call them"})),
+                                         ("propose_tasks", {"tasks": [{"risk": "Taiwan", "title": "Call them"}]})),
                 say("Your account is view only, so I can't change this risk."))  # fmt: skip
     reply = ask(client, omar, "Acknowledge the Taiwan risk").json()["assistant_message"]
     assert reply["cards"] == [] and "view only" in last_result(model.bodies[1])["error"]
@@ -139,14 +139,15 @@ def test_only_the_persons_own_messages_and_only_proposals(client, team, fake_htt
 def test_a_task_names_the_colleague_and_the_day(client, team, fake_http, owner_db):
     me = team["sana"]
     args = {"risk": "Bab el-Mandeb", "title": "confirm the new route", "assignee": "bilal", "due": "friday"}
-    message, index, card = propose(client, fake_http, me, "propose_risk_task", args, "Ask Bilal to confirm the new route by Friday")
+    message, index, card = propose(client, fake_http, me, "propose_tasks", {"tasks": [args]}, "Ask Bilal to confirm the new route by Friday")
     today = date.today()
-    due = date.fromisoformat(card["payload"]["due_date"])
+    due = date.fromisoformat(card["payload"]["tasks"][0]["due_date"])
     assert due.weekday() == 4 and 0 < (due - today).days <= 8
     assert card["title"] == "Add a task for Bilal Khan"
-    assert card["detail"] == f"“Confirm the new route” on Shipping through Bab el-Mandeb, due Friday {due.day} {due:%B}."
+    [row] = card["items"]
+    assert (row["title"], row["detail"]) == ("Confirm the new route", f"Bilal Khan · due Friday {due.day} {due:%B} · Shipping through Bab el-Mandeb")
     assert decide(client, me, message, index).status_code == 200
-    risk = card["payload"]["risk_id"]
+    risk = card["payload"]["tasks"][0]["risk_id"]
     [task] = client.get(f"/v1/risks/{risk}/tasks", headers=hdr(me)).json()["items"]
     assert (task["title"], task["assignee_name"], task["due_date"]) == ("Confirm the new route", "Bilal Khan", due.isoformat())
 
@@ -154,8 +155,8 @@ def test_a_task_names_the_colleague_and_the_day(client, team, fake_http, owner_d
 def test_names_and_dates_that_do_not_fit_come_back_to_be_asked(client, team, fake_http, owner_db):
     me, yesterday = team["sana"], (date.today() - timedelta(days=3)).isoformat()
     base = {"risk": "Taiwan", "title": "Call Formosa"}
-    model = sol(client, fake_http, calls(("propose_risk_task", {**base, "assignee": "Fatima"})),
-                calls(("propose_risk_task", {**base, "due": yesterday}), ("propose_risk_task", {**base, "risk": "Suez"})),
+    model = sol(client, fake_http, calls(("propose_tasks", {"tasks": [{**base, "assignee": "Fatima"}]})),
+                calls(("propose_tasks", {"tasks": [{**base, "due": yesterday}]}), ("propose_tasks", {"tasks": [{**base, "risk": "Suez"}]})),
                 say("Who should do this? I found Sana Malik, Bilal Khan and Omar Siddiqui."))  # fmt: skip
     reply = ask(client, me, "Give this to Fatima").json()["assistant_message"]
     results = [i["output"] for i in model.bodies[2]["input"] if i.get("type") == "function_call_output"]

@@ -2,8 +2,8 @@
 
 * **Done at once**, because it is private to the person and can be undone: ``make_document``, ``schedule_report``,
   ``watch``, ``change_task``, ``remember``, ``forget``. The result says what happened in ``done``.
-* **Only proposed**, because others see it or it changes a risk: ``propose_risk_status``, ``propose_risk_task``,
-  ``propose_channel_post``. They write nothing; the card waits for the person's click (``proposals.py``). The
+* **Only proposed**, because others see it or it changes a risk: ``propose_risk_status``, ``propose_tasks``,
+  ``propose_task_change`` (``teamwork.py``), ``propose_channel_post``. They write nothing; the card waits for the person's click (``proposals.py``). The
   result says so in ``proposed``.
 * **Only looked up**: ``what_changed``, ``list_tasks``, ``open_page``.
 
@@ -23,6 +23,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from api.agent.teamwork import MAX_TASKS, ProposeTaskChange, ProposeTasks, propose_task_change, propose_tasks
 from api.agent.toolbase import (
     DAYS, Args, Asking, Clock, Lower, Name, Title, as_uuid, day_of, day_words, editor, find_person, find_risk, path_to, pick, proposal,
     safely, schema, sourced, times, wanted, words_of,
@@ -33,7 +34,7 @@ from api.context import ROLE_RANK
 from api.core import serialize as ser
 
 ACTIONS = frozenset({"make_document", "schedule_report", "watch", "change_task", "remember", "forget",
-                     "propose_risk_status", "propose_risk_task", "propose_channel_post"})  # fmt: skip
+                     "propose_risk_status", "propose_tasks", "propose_task_change", "propose_channel_post"})  # fmt: skip
 WATCH_AT = 60  # where High starts: the limit when the person names none
 STALE_HOURS = 24
 
@@ -115,13 +116,6 @@ class ProposeRiskStatus(Args):
     status: Annotated[Literal["acknowledged", "mitigating", "dismissed", "open"], Lower]
 
 
-class ProposeRiskTask(Args):
-    risk: Name
-    title: str = Field(min_length=1, max_length=300)
-    assignee: Name | None = None
-    due: str | None = Field(default=None, max_length=20)
-
-
 class ProposeChannelPost(Args):
     channel: Annotated[str, Field(min_length=1, max_length=60)]
     text: str = Field(default="", max_length=2000)
@@ -165,9 +159,21 @@ SCHEMAS: list[dict] = [
     schema("propose_risk_status", "Propose a new status for a risk. Nothing changes until the person confirms.",
             ("risk", "status"), risk="its id or name",
             status={"type": "string", "enum": ["acknowledged", "mitigating", "dismissed", "open"]}),
-    schema("propose_risk_task", "Propose a task on a risk for a colleague (or the person). Nothing is saved until they confirm.",
-            ("risk", "title"), risk="the id or name of the risk it is about", title="what to do, starting with a verb",
-            assignee="a colleague's name, or 'me'", due="YYYY-MM-DD, 'tomorrow' or a weekday"),
+    schema("propose_tasks", "Propose tasks for the team on one card, all in one call. Saved only when confirmed.", ("tasks",),
+            tasks={"type": "array", "minItems": 1, "maxItems": MAX_TASKS, "items": {
+                "type": "object", "required": ["title"], "additionalProperties": False, "properties": {
+                    "title": {"type": "string", "description": "what to do, starting with a verb"},
+                    "risk": {"type": "string", "description": "id or name, for a mitigation task"},
+                    "compliance": {"type": "boolean", "description": "true for a compliance task instead"},
+                    "regulation": {"type": "string", "description": "code or title, for a compliance task"},
+                    "assignee": {"type": "string", "description": "a name, or 'me'"},
+                    "due": {"type": "string", "description": "YYYY-MM-DD, 'tomorrow' or a weekday"},
+                    "priority": {"type": "string", "enum": ["low", "medium", "high", "critical"]}}}}),
+    schema("propose_task_change", "Propose another person, day or status for a task that exists. Nothing changes until the "
+            "person confirms.", ("task",), task="its title or id", assignee="a colleague's name, or 'me'",
+            due="YYYY-MM-DD, 'tomorrow' or a weekday",
+            status={"type": "string", "enum": ["not_started", "in_progress", "blocked", "complete"]},
+            evidence="to finish a compliance task: the person's own words on what shows it is done"),
     schema("propose_channel_post", "Propose a post in a team channel, with one of the person's documents if they want to share "
             "it, and someone to approve it. Nothing is posted until they confirm.", ("channel",), channel="its name",
             text="the message, short, as the person would write it", document="the title or kind of their document",
@@ -177,8 +183,9 @@ SCHEMAS: list[dict] = [
 INSTRUCTIONS = """
 - You can also do the work. When this person asks for something a tool does, do it with the tool at once instead of \
 explaining how. Ask one short question only when something essential is missing, e.g. which risk or who.
-- Documents, schedules, alerts and notes are private to this person and happen at once: say what is ready or set, using \
-only the tool's result. Nothing is emailed; reports and alerts appear in Tasks.
+- Documents, schedules, alerts and notes are private to this person and happen at once: never ask before making one, and \
+never ask them to do a step you have a tool for. Say what is ready or set, using only the tool's result. Nothing is \
+emailed; reports and alerts appear in Tasks.
 - A big request ("look into it, make a plan and give the team tasks") is several steps: do them one after the other in \
 this turn, then report once. Don't stop after the first step to ask whether to go on.
 - What colleagues see, or what changes a risk, you only propose: the card waits for this person's click. Say it is ready \
@@ -201,7 +208,8 @@ LABELS = {
     "schedule_report": "Scheduling the report", "watch": "Setting up the alert", "list_tasks": "Looking at your tasks",
     "change_task": "Changing the task", "remember": "Saving a note", "forget": "Removing the note",
     "open_page": "Finding the page", "propose_risk_status": "Preparing the change for you to confirm",
-    "propose_risk_task": "Preparing the task for you to confirm", "propose_channel_post": "Preparing the post for you to confirm",
+    "propose_tasks": "Preparing the tasks for you to confirm", "propose_task_change": "Preparing the change to the task",
+    "propose_channel_post": "Preparing the post for you to confirm",
 }  # fmt: skip
 
 
@@ -250,10 +258,12 @@ def for_small_model(known: Collection[str], history: list[dict], question: str, 
 # --- "I've done it" ------------------------------------------------------------------------------------------------
 
 _I_HAVE = r"\bI(?:['’]ve|\s+have|['’]d)?\s+(?:(?:just|now|also|already|successfully)\s+)*(?:gone ahead and\s+)?"
+# "I made nothing" is the truth, not a claim.
+_BUT_NOTHING = r"(?!\s+(?:nothing|none|no)\b)"
 MADE = re.compile(_I_HAVE + r"(made|created|prepared|generated|built|scheduled|set up|saved|remembered|deleted|removed|paused|"
-                  r"resumed|cancell?ed|forgotten|added|updated)\b", re.I)  # fmt: skip
+                  r"resumed|cancell?ed|forgotten|added|updated)\b" + _BUT_NOTHING, re.I)  # fmt: skip
 SHARED = re.compile(_I_HAVE + r"(acknowledged|dismissed|reopened|marked|posted|shared|sent|emailed|assigned|asked|notified|told|"
-                    r"messaged|informed)\b", re.I)  # fmt: skip
+                    r"messaged|informed)\b" + _BUT_NOTHING, re.I)  # fmt: skip
 
 
 def untrue_claim(text: str, *, did: list[str], proposed: list[str], before: list[dict]) -> str | None:
@@ -324,7 +334,7 @@ def make_document(ctx, args: MakeDocument, asked: Asking) -> tuple[dict, dict]:
         note, left_out = "", True  # a document holds stored rows and the person's own words, never the model's
     with ctx.tx() as conn:
         doc = documents.create(conn, ctx, args.kind, title=args.title, note=note, origin="chat", timezone=asked.timezone)
-    result = {"done": f"Made the {KIND_WORDS[args.kind]} “{doc['title']}” ({doc['summary']}). It is in Documents.",
+    result = {"done": f"**{doc['title']}** is ready, from today's data: {doc['summary']}. It is in Documents.",
               **_document_words(doc)}  # fmt: skip
     if left_out:
         result["note"] = "your note was left out: only the person's own words go into a document"
@@ -361,7 +371,7 @@ def schedule_report(ctx, args: ScheduleReport, asked: Asking) -> tuple[dict, dic
                 raise ToolError(f"this is scheduled already: “{t['title']}”, {t['summary']}. Tell the person; nothing new was made")
         task = tasks.create(conn, ctx, title=args.title, report=report)
     after = _next_words(task, asked)
-    done = f"Scheduled “{task['title']}”: {task['summary'][:1].lower()}{task['summary'][1:]}. It will appear in Tasks."
+    done = f"**{task['title']}** is set: {task['summary'][:1].lower()}{task['summary'][1:]}. Each one will be in Tasks."
     return {"done": done, "title": task["title"], "when": task["summary"], "first_run": after, **times(args.time),
             "where": "Tasks"}, {"kind": "task", "task": task}  # fmt: skip
 
@@ -390,9 +400,9 @@ def watch(ctx, args: Watch, asked: Asking) -> tuple[dict, dict]:
         task = tasks.create(conn, ctx, watch=what)
     found, already = task["watch"], task["last_result"]
     # Over the limit from the start: that is an alert now, and the next one comes only after it went under again.
-    done = (f"Set the alert “{task['title']}”. {already['headline']} The next alert comes when it goes under the limit and "
-            "reaches it again." if already else
-            f"Set the alert: {task['summary'][:1].lower()}{task['summary'][1:]}. It will appear in Tasks.")  # fmt: skip
+    done = (f"**{task['title']}** is set. {already['headline']} I'll tell you again when it goes under the limit and "
+            "reaches it once more." if already else
+            f"**{task['title']}** is set: {task['summary'][:1].lower()}{task['summary'][1:]}. I'll tell you in Tasks.")  # fmt: skip
     result = {"done": done, "title": task["title"], "when": task["summary"], "checked": "every time the data updates",
               "where": "Tasks"}  # fmt: skip
     if found.get("current") is not None:
@@ -429,13 +439,13 @@ def change_task(ctx, args: ChangeTask, asked: Asking) -> tuple[dict, dict | None
         title = found["title"]
         if args.action == "delete":
             tasks.delete(conn, UUID(found["id"]))
-            return {"done": f"Deleted “{title}” and its results.", "title": title, "state": "deleted"}, None
+            return {"done": f"**{title}** and its results are deleted.", "title": title, "state": "deleted"}, None
         state = "paused" if args.action == "pause" else "active"
         if found["state"] == state:
             raise ToolError(f"“{title}” is {state} already")
         task = tasks.set_state(conn, UUID(found["id"]), state)
     after = _next_words(task, asked)
-    done = f"Paused “{title}”." if state == "paused" else f"Resumed “{title}”." + (f" Next: {after}." if after else "")
+    done = f"**{title}** is paused." if state == "paused" else f"**{title}** is running again." + (f" Next: {after}." if after else "")
     return {"done": done, "title": title, "state": state, "next": after}, {"kind": "task", "task": task}
 
 
@@ -447,7 +457,7 @@ def remember(ctx, args: Remember, asked: Asking) -> tuple[dict, dict]:
         if not memory.enabled(conn):
             raise ToolError("memory is switched off, so nothing was saved. The person can switch it on in Memory")
         note = memory.add(conn, ctx, args.text)
-    return {"done": f"Saved the note “{note['text']}”.", "where": "Memory"}, {"kind": "note", "note": note, "removed": False}
+    return {"done": f"Noted: “{note['text']}”.", "where": "Memory"}, {"kind": "note", "note": note, "removed": False}
 
 
 def forget(ctx, args: Forget, asked: Asking) -> tuple[dict, dict]:
@@ -460,7 +470,7 @@ def forget(ctx, args: Forget, asked: Asking) -> tuple[dict, dict]:
             raise ToolError("there are no saved notes")
         note = pick("note", args.note, notes, lambda n: n["text"])
         memory.remove(conn, UUID(note["id"]))
-    return {"done": f"Removed the note “{note['text']}”."}, {"kind": "note", "note": note, "removed": True}
+    return {"done": f"Forgotten: “{note['text']}”."}, {"kind": "note", "note": note, "removed": True}
 
 
 PAGES = {
@@ -531,23 +541,6 @@ def propose_risk_status(ctx, args: ProposeRiskStatus, asked: Asking) -> tuple[di
             "status_now": risk["status"], "waiting_for": "the person's click on the card"}, card  # fmt: skip
 
 
-def propose_risk_task(ctx, args: ProposeRiskTask, asked: Asking) -> tuple[dict, dict]:
-    sourced(asked, args.title, "task")
-    with ctx.tx() as conn:
-        editor(ctx)
-        risk = find_risk(conn, args.risk)
-        person = find_person(conn, ctx, args.assignee) if args.assignee else None
-    due = day_of(args.due, asked.now().date()) if args.due else None
-    task = args.title[:1].upper() + args.title[1:]
-    detail = f"“{task}” on {risk['name']}" + (f", due {day_words(due)}" if due else "") + "."
-    card = proposal("risk_task", title=f"Add a task for {person['name']}" if person else "Add a task", detail=detail,
-                     confirm="Add task", done="Task added", link={"label": "Open the risk", "to": f"/risks/{risk['id']}"},
-                     payload={"risk_id": risk["id"], "title": task, "assignee_name": person["name"] if person else None,
-                              "due_date": due.isoformat() if due else None})  # fmt: skip
-    return {"proposed": f"{card['title']}: {detail}", "due": day_words(due) if due else None,
-            "waiting_for": "the person's click on the card"}, card  # fmt: skip
-
-
 def _own_document(conn, ref: str) -> dict:
     from api.agent import documents
 
@@ -616,10 +609,11 @@ TOOLS: dict[str, tuple[type[Args], Callable]] = {
     "forget": (Forget, safely(forget)),
     "open_page": (OpenPage, safely(open_page)),
     "propose_risk_status": (ProposeRiskStatus, safely(propose_risk_status)),
-    "propose_risk_task": (ProposeRiskTask, safely(propose_risk_task)),
+    "propose_tasks": (ProposeTasks, safely(propose_tasks)),
+    "propose_task_change": (ProposeTaskChange, safely(propose_task_change)),
     "propose_channel_post": (ProposeChannelPost, safely(propose_channel_post)),
 }
-SMALL = frozenset(TOOLS)  # what a model with little room is offered: these, never the kits'
+SMALL = frozenset(TOOLS) - {"propose_task_change"}  # what a model with little room is offered: these, never the kits'
 
 # --- the other parts' tools ------------------------------------------------------------------------------------------------
 
