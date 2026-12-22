@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import re
 import time
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -55,10 +56,22 @@ AGAIN = " Earlier messages in this chat are your earlier runs of this task: say 
 ONLY_NEW = (f" They only want to hear about it when something is new since your last run. When nothing is, reply with exactly: {NOTHING}")
 LOOK_ONLY = " They asked you only to look and tell them: do not make, change or propose anything."
 TEAM_TASKS = " Where something needs doing by someone, propose it as a task with propose_tasks, all on one card."
+# What a task says is kept and read after the card was answered, so it must not say the card still waits.
+ON_A_CARD = "I put it on a card for your approval."
+KEPT = (f" Your answer is kept and read later, maybe after they have decided. When something needs their click, write "
+        f"“{ON_A_CARD}” Never write “confirm below”, “ready to confirm” or that it is still waiting.")
+_STILL_WAITS = re.compile(
+    r"\bconfirm(?:ing)? (?:it |them |this |that )?below\b|\bbelow to confirm\b|\b(?:ready|waiting|waits|left) (?:for you )?to confirm\b"
+    r"|\bfor you to confirm\b|\b(?:once|when|after|if|as soon as|until) you(?:'ve| have|’ve)? (?:confirm|approve|click)"
+    r"|\b(?:click|press|tap) (?:to )?confirm\b|\b(?:waiting|waits) (?:for|on) your (?:approval|confirmation|click|decision|ok)\b"
+    r"|\bwaiting for you to (?:confirm|approve|decide)\b|\b(?:needs|awaits|awaiting) your (?:approval|confirmation|click|ok)\b"
+    r"|\bconfirm (?:it|them|this) (?:on|with) the card\b", re.I)  # fmt: skip
 
 RUN_SELECT = """
 SELECT r.*, EXISTS (SELECT 1 FROM biz.chat_messages m WHERE m.id = r.message_id
-       AND m.cards @> '[{"kind": "proposal", "state": "proposed"}]'::jsonb) AS waiting
+       AND m.cards @> '[{"kind": "proposal", "state": "proposed"}]'::jsonb) AS waiting,
+    (SELECT jsonb_agg(c ->> 'state') FROM biz.chat_messages m, jsonb_array_elements(m.cards) c
+       WHERE m.id = r.message_id AND c ->> 'kind' = 'proposal') AS decided
 FROM biz.agent_runs r
 """
 
@@ -155,13 +168,45 @@ def run_json(r: dict, *, full: bool = False) -> dict:
     out = {
         "id": str(r["id"]), "state": state, "trigger": r["trigger"], "steps": r["steps"], "error": r["error"],
         "stopping": r["state"] == "running" and r["stop_asked"],
-        "document_id": str(r["document_id"]) if r["document_id"] else None,
+        "document_id": str(r["document_id"]) if r["document_id"] else None, "outcome": _outcome(r.get("decided") or []),
         "message_id": str(r["message_id"]) if r["message_id"] else None,
         "created_at": ser.ts(r["created_at"]), "started_at": ser.ts(r["started_at"]), "finished_at": ser.ts(r["finished_at"]),
     }  # fmt: skip
     if full:
         out["answer"] = r["answer"]
     return out
+
+
+def _outcome(states: list[str]) -> str | None:
+    """How the run's cards were answered, once none of them waits."""
+    done, dropped = states.count("done"), states.count("dismissed")
+    if not states or done + dropped < len(states):
+        return None
+    return "Approved" if not dropped else "Dismissed" if not done else f"{done} approved, {dropped} dismissed"
+
+
+def lasting(text: str) -> str:
+    """The answer with any "confirm below" swapped, once, for words that stay true after the card is answered."""
+    from api.assistant.plain import BETWEEN
+
+    said = ON_A_CARD in text
+    parts = []
+    for part in text.split(BETWEEN):
+        lines = []
+        for line in part.split("\n"):
+            kept = []
+            for sentence in re.split(r"(?<=[.!?])\s+", line):
+                if not _STILL_WAITS.search(sentence):
+                    kept.append(sentence)
+                elif not said:
+                    kept.append(ON_A_CARD)
+                    said = True
+            joined = " ".join(kept)
+            if joined or not line.strip():
+                lines.append(joined)
+        if "\n".join(lines).strip():
+            parts.append("\n".join(lines))
+    return BETWEEN.join(parts)
 
 
 def history(conn, task_id: UUID, limit: int = 20) -> list[dict]:
@@ -348,7 +393,7 @@ def execute(state, who, run_id: UUID, *, seconds: float = RUN_SECONDS) -> dict |
         question = f"{run['cause']} {t['instruction']}" if run["cause"] else t["instruction"]
         here = utcnow().astimezone(zone(t["timezone"] or "UTC"))
         rules = RUN_RULES.format(now=f"{here:%A} {here.day} {here:%B %Y}, {clock(here.time())}")
-        rules += (AGAIN if history else "") + (ONLY_NEW if history and t["only_new"] else "")
+        rules += KEPT + (AGAIN if history else "") + (ONLY_NEW if history and t["only_new"] else "")
         rules += LOOK_ONLY if mode == "ask" else TEAM_TASKS if t["give_tasks"] else ""
         without = NOT_IN_A_RUN | ({"propose_channel_post"} if post_to else set())
         if mode == "ask":
@@ -432,8 +477,10 @@ def _finish(ctx, run: dict, question: str, result, *, history: list[dict], mode:
         if nothing:
             headline = "Nothing new since the last time."
         else:
+            if not stopped and (post_to or any(c["kind"] == "proposal" for c in cards)):
+                result.text = lasting(result.text)
             if post_to and not stopped:
-                cards = [*cards[:3], _post_card(post_to, t["title"], result.text, document)]
+                cards = [*cards[:3], _post_card(post_to, t["title"], result.text.replace(ON_A_CARD, ""), document)]
                 result.cards, result.waiting = cards, True
             chat_id = t["chat_id"]
             if chat_id and conn.execute("SELECT 1 FROM biz.chats WHERE id = %s", (chat_id,)).fetchone() is None:

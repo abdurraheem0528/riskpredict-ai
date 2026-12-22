@@ -200,10 +200,35 @@ branch `codex/agent-preview`, which is not merged and should not be: its chat co
 needed its own hosting. The new one is part of this app and uses the same deploy.
 
 - The chat does the work; the Tasks, Documents, Memory and Channels screens show the result.
-- It uses this file's design rules. The only change to the approved Executive and Risk manager views is one more entry,
-  Agent, in their view switch.
-- Merging it to `main` also applies `infra/migrations/093_agent.sql` to the live database within about 30 minutes, because
-  `feeds.yml` runs the migrations. The migration only adds; the version of the app before it keeps working.
+- It uses this file's design rules. The Executive and Risk manager views keep their design. They gain the Agent in the
+  view switch, open filtered or filled in when the Agent asks, show without their frame in its side panel, and draw the
+  new chat cards.
+
+### State of the work
+
+Branch `feat/agent`. Not merged and not deployed.
+
+- Built: the chat and its modes, side panel, folders and branches, tasks and runs, documents with parts, look and
+  templates, heat map, dashboard and supplier email, channels, memory, research with specialists, and Arabic in files.
+- Tests stand in for the model.
+- Open: the Activity page (`/agent?view=activity`) has no menu link. An answer in a chat can still say a change is
+  ready to confirm after its card was answered (task answers no longer do). Right-to-left in Word, PowerPoint and
+  Excel is checked by tests only, not opened in Office. Some rarer Arabic-script letters (Pashto, Sindhi) are not
+  joined in PDFs.
+
+### Merge and go-live
+
+Merge through a pull request with CI green, and only with the owner's yes. Then it goes live in two steps.
+
+1. **On merge**, within about 30 minutes: `feeds.yml` applies migrations `093` to `101` to the live database. It skips
+   them while the platform is switched off or the database secret is missing. They add tables and columns and widen
+   allowed values; the live version of the app keeps working.
+2. **Also from the merge:** `worker.yml` runs the new worker code after each feeds run. For every member it starts a
+   chat about risks that are new or have risen (critical and high at once, medium daily). The first run only records
+   what is already open. These chats show in the live app's chat history, even before step 3.
+3. **By hand:** run the `deploy` workflow. Only this puts the new API (Vercel) and web app (Cloudflare Pages) live. It
+   applies any missing migration first. Set the secrets `AZURE_OPENAI_BASE_URL`, `AZURE_OPENAI_API_KEY` and
+   `PARALLEL_API_KEY` before it, if the Azure model and web search are wanted (`README.md`).
 
 ## Consolidated Risk Manager review candidate (draft, no merge or deployment)
 

@@ -211,9 +211,9 @@ Private to one person in one workspace: the policy `owner` checks `app.workspace
 
 | Table | `rp_app` | Holds |
 |---|---|---|
-| `biz.agent_documents` | SELECT, INSERT, UPDATE, DELETE | a brief, deck or register the person made: its title, note, one-line summary and current version |
+| `biz.agent_documents` | SELECT, INSERT, UPDATE, DELETE | a document the person made (every kind): its title, note, one-line summary and current version |
 | `biz.agent_document_versions` | SELECT, INSERT, DELETE | the data each version is drawn from; never changed afterwards |
-| `biz.agent_tasks` | SELECT, INSERT, UPDATE, DELETE | scheduled reports and watches |
+| `biz.agent_tasks` | SELECT, INSERT, UPDATE, DELETE | scheduled reports, watches and, from 095, jobs |
 | `biz.agent_results` | SELECT, INSERT, UPDATE | what each run found; one row per occurrence (`UNIQUE (task_id, due_at)`) |
 | `biz.agent_files` | SELECT, INSERT, DELETE, UPDATE (`chat_id`) | the text of a file attached to a chat, never the file; it can only be attached to the person's own chat |
 | `biz.agent_notes`, `biz.agent_prefs` | SELECT, INSERT, UPDATE (notes also DELETE) | what the person asked the Agent to remember, whether that is on, and their last visit |
@@ -226,13 +226,39 @@ Shared: a workspace channel with every member, a private one with its creator an
 
 | Table | `rp_app` | Holds |
 |---|---|---|
-| `biz.agent_channels` | SELECT, INSERT, DELETE, UPDATE (`name`, `visibility`, `member_ids`) | channels; only the creator changes or deletes one |
+| `biz.agent_channels` | SELECT, INSERT, DELETE, UPDATE (`name`, `visibility`, `member_ids`) | channels; who may change or delete one is in the 098 rules below |
 | `biz.agent_posts` | SELECT, INSERT, DELETE, UPDATE (`pinned`) | posts, with a frozen copy of a shared document; seen by whoever can see the channel |
 | `biz.agent_approvals` | SELECT, INSERT, UPDATE (`decision`, `note`, `decided_at`) | one approval per post; only the approver can decide, once, and never the person who asked |
 
 The policies on posts and approvals look the channel up under the channel's own policy, so removing a person from
 `member_ids` ends their access at once. The same migration adds `biz.chats.pinned` (a pinned chat is not pruned) and lets
-`rp_app` update `biz.chat_messages.cards`, where a confirmed proposal is marked as done. No function is added.
+`rp_app` update `biz.chat_messages.cards`, where a confirmed proposal is marked as done. `093` adds no function.
+
+## Added by `094` to `101`
+
+Every new table has forced RLS and explicit grants. No function is `SECURITY DEFINER`, and `098` takes `EXECUTE` on the
+`biz.agent_*` functions away from `PUBLIC`.
+
+| Table | `rp_app` | Who sees it, and what it holds |
+|---|---|---|
+| `biz.agent_runs` (095) | SELECT, INSERT, UPDATE | its person: one run of a job |
+| `biz.agent_updates`, `biz.agent_told` (095) | SELECT, INSERT, UPDATE | its person: what to tell them about, and what was told |
+| `biz.agent_looks` (096) | SELECT, INSERT, UPDATE, DELETE | every member; the API lets only an admin change it |
+| `biz.agent_templates` (096) | SELECT, INSERT, UPDATE, DELETE | its maker, and everyone when shared; only the maker changes it |
+| `biz.agent_folders` (097) | SELECT, INSERT, DELETE, UPDATE (`name`) | its person: folders for chats |
+| `biz.agent_shared_notes` (098) | SELECT, INSERT, DELETE, UPDATE (`heading`, `text`) | company notes: all read, editors and above change (not executive accounts). Channel notes: the people on the channel |
+
+Changes to existing tables:
+
+* `094`: `biz.chat_messages.trace`, what a reply looked at.
+* `097`: `biz.chats` gets `folder_id` and `branched_from`; the `prune` policy keeps a chat that is in a folder. Pictures
+  are allowed in `biz.agent_files`.
+* `098`: channels get `purpose`, `builtin`, `members_at` (`UPDATE` on `purpose`, `members_at`); posts get `state`,
+  `mentions` (`UPDATE` on `body`, `cards`, `document`, `state`, `created_at`, held by triggers so that nothing a person
+  wrote is rewritten); `biz.agent_approvals` allows `UPDATE` of `approver_id`, `approver_name` when the approver has left
+  the channel; `biz.agent_notes` gets `heading`, `from_chat_id`. A channel is changed by whoever made it, by an admin when
+  everyone is on it, or by its people once the maker has left; never the default one.
+* `095`, `099`, `100`, `101`: more kinds of task and document. No new grants.
 
 ## Rules for later migrations
 

@@ -3988,6 +3988,8 @@ export interface components {
             answer?: string | null;
             /** Format: uuid */
             document_id: string | null;
+            /** @description How its cards were answered, in words, once none waits */
+            outcome?: string | null;
             /** Format: uuid */
             message_id: string | null;
             /** Format: date-time */

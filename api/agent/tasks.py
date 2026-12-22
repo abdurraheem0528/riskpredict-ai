@@ -50,7 +50,7 @@ ABOUT_RISKS = ("executive_brief", "board_deck", "risk_register", "mitigation_pla
 _RESULT = ("id", "task_id", "status", "headline", "detail", "document_id", "document_version", "risk_id", "due_at",
            "created_at", "read_at")  # fmt: skip
 _RUN = ("id", "state", "trigger", "steps", "error", "stop_asked", "document_id", "message_id", "created_at", "started_at",
-        "finished_at", "waiting")  # fmt: skip
+        "finished_at", "waiting", "decided")  # fmt: skip
 TASK_SELECT = f"""
 SELECT t.*, (SELECT count(*) FROM biz.agent_results u WHERE u.task_id = t.id AND u.read_at IS NULL) AS unread,
        (SELECT c.name FROM biz.agent_channels c WHERE c.id = t.post_channel_id) AS post_channel,
