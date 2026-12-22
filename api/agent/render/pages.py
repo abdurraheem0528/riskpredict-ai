@@ -515,15 +515,15 @@ def _compare(snap: dict, part: dict, **_) -> Section | None:
     for s in listed:
         spend = money(s["spend"], s["currency"]) if s["spend"] else "Not set"
         share = s["spend"] / largest if s["spend"] and s["currency"] == currency and largest else 0
-        rows.append([cell(s["name"], weight="semibold"), cell(spend, colour=INK if s["spend"] else GREY), [_bar(share, words.accent(snap) or INK)],
+        rows.append([cell(s["name"], weight="semibold"), cell(spend, colour=INK if s["spend"] else GREY), [_bar(share, words.accent(snap) or INK, 10)],
                      [score(s["score"], s["level"])] if s["risks"] else cell("No open risk", colour=GREY),
-                     [_bar((s["score"] or 0) / 100, MARK[s["level"]] if s["level"] else GREY)]])  # fmt: skip
+                     [_bar((s["score"] or 0) / 100, MARK[s["level"]] if s["level"] else GREY, 10)]])  # fmt: skip
     return Section([Heading("Suppliers side by side"), Table([147, 70, 80, 110, 80], rows, after=12)])
 
 
-def _bar(share: float, colour: str) -> Par:
+def _bar(share: float, colour: str, most: int = 14) -> Par:
     """A bar as long as its share of the column, drawn with blocks so that PDF and Word draw it alike."""
-    blocks = round(max(0.0, min(share, 1.0)) * 14)
+    blocks = round(max(0.0, min(share, 1.0)) * most)
     return par((Run("■" * max(blocks, 1 if share > 0 else 0), colour=colour),), 8)
 
 
