@@ -337,7 +337,7 @@ def set_state(conn, task_id: UUID, state: str, now: datetime | None = None) -> d
     return update(conn, task_id, {"state": state}, now)
 
 
-def remove(conn, task_id: UUID) -> dict:
+def delete(conn, task_id: UUID) -> dict:
     """Delete a task and its results; the documents it made stay. Returns the task as it was."""
     task = get(conn, task_id)
     conn.execute("DELETE FROM biz.agent_tasks WHERE id = %s", (task_id,))
@@ -432,11 +432,11 @@ def due(conn, now: datetime | None = None, *, limit: int = 5, recheck: timedelta
 def run_due(db, who, *, limit: int = 5, now: datetime | None = None) -> int:
     """Run what is due for one person, one short transaction each. How many ran. Never raises: a page that asks for
     this must still open. A report being made elsewhere at this moment is waited for, so its result is there."""
-    now = now or utcnow()
+    start = now or utcnow()
     try:
         with db.workspace_tx(who.workspace_id, who.user_id) as conn:
-            ids = due(conn, now, limit=limit)
-        return sum(_run_one(db, who, i, now, now - RECHECK, wait=True) for i in ids)
+            ids = due(conn, start, limit=limit)
+        return sum(_run_one(db, who, i, now or utcnow(), start - RECHECK, wait=True) for i in ids)
     except Exception as exc:
         log.warning("agent tasks could not run (%s)", type(exc).__name__)
         return 0
@@ -444,7 +444,7 @@ def run_due(db, who, *, limit: int = 5, now: datetime | None = None) -> int:
 
 def worker_pass(db, workspace_id: UUID, budget) -> int:
     """Everything due in one workspace, for each member whose account is not disabled. How many tasks ran."""
-    now = utcnow()
+    start = utcnow()
     with db.workspace_tx(workspace_id) as conn:  # with no person set, this reads who the members are and none of their tasks
         people = [r["user_id"] for r in conn.execute(
             "SELECT m.user_id FROM biz.memberships m JOIN biz.users u ON u.id = m.user_id"
@@ -452,12 +452,12 @@ def worker_pass(db, workspace_id: UUID, budget) -> int:
         todo = []
         for user_id in people:
             set_user(conn, user_id)
-            todo += [(user_id, i) for i in due(conn, now, limit=MAX_TASKS, recheck=timedelta(0))]
+            todo += [(user_id, i) for i in due(conn, start, limit=MAX_TASKS, recheck=timedelta(0))]
     done = 0
     for user_id, task_id in todo:
         if budget.spent:
             break
-        done += _run_one(db, Who(workspace_id, user_id), task_id, now, now)
+        done += _run_one(db, Who(workspace_id, user_id), task_id, utcnow(), start)
     return done
 
 

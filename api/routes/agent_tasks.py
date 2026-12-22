@@ -104,7 +104,7 @@ def update_task(task_id: UUID, body: TaskPatch, ctx: WsCtx) -> dict:
 @router.delete("/tasks/{task_id}", status_code=204)
 def delete_task(task_id: UUID, ctx: WsCtx) -> Response:
     with ctx.tx() as conn:
-        tasks.remove(conn, task_id)
+        tasks.delete(conn, task_id)
     return Response(status_code=204)
 
 
