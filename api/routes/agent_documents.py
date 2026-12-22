@@ -11,7 +11,7 @@ from urllib.parse import quote
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.agent import documents, render
 from api.context import Ctx, WsCtx
@@ -26,11 +26,19 @@ Format = Literal["pdf", "docx", "pptx", "xlsx", "csv"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
 
 
+class About(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    risk_id: UUID | None = None
+    supplier_ids: list[UUID] | None = Field(default=None, min_length=2, max_length=8)
+
+
 class DocumentInput(BaseModel):
     kind: Kind
     title: str | None = Field(default=None, min_length=1, max_length=documents.TITLE_CHARS)
     note: str = Field(default="", max_length=documents.NOTE_CHARS)
     timezone: str = Field(default="UTC", max_length=64)
+    about: About | None = None
 
 
 class DocumentPatch(BaseModel):
@@ -72,7 +80,8 @@ def list_documents(ctx: WsCtx) -> dict:
 def create_document(body: DocumentInput, ctx: WsCtx) -> dict:
     limit_made(ctx)
     with ctx.tx() as conn:
-        return documents.create(conn, ctx, body.kind, title=body.title, note=body.note, timezone=body.timezone)
+        return documents.create(conn, ctx, body.kind, title=body.title, note=body.note, timezone=body.timezone,
+                                about=body.about.model_dump(mode="json", exclude_none=True) if body.about else None)
 
 
 @router.get("/documents/{document_id}")

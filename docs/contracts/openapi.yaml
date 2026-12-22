@@ -4287,6 +4287,15 @@ components:
         title: {type: [string, "null"], minLength: 1, maxLength: 120}
         note: {type: string, maxLength: 1000}
         timezone: {type: string, maxLength: 64}
+        about:
+          oneOf: [{$ref: "#/components/schemas/AgentAbout"}, {type: "null"}]
+    AgentAbout:
+      type: object
+      description: "What a document is about: the risk of a playbook (default: the highest), or the suppliers of a comparison (default: the most exposed)"
+      additionalProperties: false
+      properties:
+        risk_id: {type: [string, "null"], format: uuid}
+        supplier_ids: {type: [array, "null"], items: {type: string, format: uuid}, minItems: 2, maxItems: 8}
     AgentDocumentPatch:
       type: object
       minProperties: 1
