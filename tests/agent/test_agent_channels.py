@@ -229,6 +229,11 @@ def test_another_workspace_sees_nothing_even_with_the_ids(sara, dana):
     assert dana.listed()["supply-chain"]["people"] == 1
 
 
+def test_a_private_channel_has_room_for_two_hundred(sara):
+    r = sara.post("", {"name": "big", "visibility": "private", "member_ids": [str(uuid.uuid4()) for _ in range(201)]})
+    assert r.status_code == 422 and "up to 200 people" in r.json()["detail"]
+
+
 def test_names(sara, bilal):
     channel = sara.channel("supply-chain")
     other = sara.channel("logistics")
@@ -237,10 +242,10 @@ def test_names(sara, bilal):
     renamed = sara.patch(f"/{other}", {"name": "routes-2026"})
     assert renamed.status_code == 200 and as_contract(renamed.json(), "AgentChannelDetail")["name"] == "routes-2026"
     assert set(bilal.listed()) == {"supply-chain", "routes-2026"}
-    for bad in ("Supply Chain", "#supply", "a", "x" * 41, "-a-", "a--b", "", None, "naïve"):
-        r = sara.post("", {"name": bad, "visibility": "workspace"})
-        assert r.status_code == 422 and r.json()["errors"][0]["field"] == "/name", bad
-        assert sara.patch(f"/{channel}", {"name": bad}).status_code == 422
+    for bad in ("Supply Chain", "#supply", "a", "x" * 41, "-a-", "a--b", "", "naïve", "two\n", None):
+        for r in (sara.post("", {"name": bad, "visibility": "workspace"}), sara.patch(f"/{channel}", {"name": bad})):
+            assert r.status_code == 422 and r.json()["errors"][0]["field"] == "/name", bad
+            assert bad is None or "like supply-chain" in r.json()["detail"]  # a sentence, where the app shows one
     assert sara.patch(f"/{channel}", {}).status_code == 422
     assert sara.patch(f"/{channel}", {"visibility": None}).status_code == 422
 
@@ -308,7 +313,8 @@ def test_what_a_post_needs(sara, owner_db):
     for body in ({}, {"body": ""}, {"body": "  \n "}, {"body": "\x00"}):
         r = sara.post(f"/{channel}/posts", body)
         assert r.status_code == 422 and r.json()["errors"][0]["field"] == "/body", body
-    assert sara.post(f"/{channel}/posts", {"body": "x" * 4001}).status_code == 422
+    long = sara.post(f"/{channel}/posts", {"body": "x" * 4001})
+    assert long.status_code == 422 and long.json()["detail"] == "A post can be up to 4,000 characters."
     assert sara.say(channel, "x" * 4000)["body"] == "x" * 4000
     assert sara.say(channel, "a\x00b")["body"] == "ab"  # not a character the database can hold
     assert sara.post(f"/{channel}/posts", {"body": "x", "reply_to": str(uuid.uuid4())}).status_code == 404

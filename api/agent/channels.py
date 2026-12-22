@@ -23,14 +23,15 @@ from psycopg.types.json import Jsonb
 from api.context import Ctx, audit
 from api.core import serialize as ser
 from api.core.db import set_user
-from api.core.errors import conflict, forbidden, invalid, not_found
+from api.core.errors import Problem, conflict, forbidden, invalid, not_found
 
 log = logging.getLogger("riskpredict.agent")
 
 POSTS_PER_HOUR = 60  # a person, over all channels
 CHANNELS_EACH = 50  # channels one person may have made
 PINNED_SHOWN = 50
-BODY_CHARS = 4000
+BODY_CHARS, NOTE_CHARS = 4000, 500
+PEOPLE = 200  # on a private channel, besides its creator
 SHARED_FIELDS = ("kind", "title", "note", "summary", "version", "formats", "as_of")
 
 NO_CHANNEL = "This channel is not here. It may have been deleted, or you are not on it."
@@ -110,6 +111,11 @@ WHERE p.workspace_id = %(ws)s AND p.channel_id = %(channel)s
 
 
 # --- shapes ------------------------------------------------------------------------------------
+
+
+def _refused(field: str, why: str) -> Problem:
+    """A 422 whose sentence is where the app looks for one, as well as beside the field."""
+    return invalid([{"field": field, "message": why}], why)
 
 
 def _person(user_id: UUID | None, name: str) -> dict:
@@ -230,18 +236,28 @@ def _own(conn: psycopg.Connection, who, channel_id: UUID | str) -> dict:
     return row
 
 
+def _valid_name(name: str) -> str:
+    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or not 2 <= len(name) <= 40:
+        raise _refused("/name", "Name it with 2 to 40 small letters and numbers, and hyphens between words, like supply-chain.")
+    return name
+
+
 def _people(conn: psycopg.Connection, who, ids: Iterable[UUID]) -> list[UUID]:
     """The other people on a private channel, each of them a member of the workspace."""
     wanted = [i for i in dict.fromkeys(ids) if i != who.user_id]  # its creator is always on it
+    if len(wanted) > PEOPLE:
+        raise _refused("/member_ids", f"A private channel can have up to {PEOPLE} people. Open it to everyone instead.")
     if wanted:
         rows = conn.execute("SELECT user_id FROM biz.memberships WHERE workspace_id = %s AND user_id = ANY (%s)",
                             (who.workspace_id, wanted)).fetchall()  # fmt: skip
         if len(rows) != len(wanted):
-            raise invalid([{"field": "/member_ids", "message": "Someone on the list is not in this workspace."}])
+            raise _refused("/member_ids", "Someone on the list is not in this workspace.")
     return wanted
 
 
 def create(conn: psycopg.Connection, who, name: str, visibility: str, member_ids: Collection[UUID] = ()) -> dict:
+    """A new channel (``AgentChannelDetail`` JSON). ``member_ids``: who else is on a private one."""
+    name = _valid_name(name)
     people = _people(conn, who, member_ids) if visibility == "private" else []
     made = conn.execute("SELECT count(*) AS n FROM biz.agent_channels WHERE created_by = %s", (who.user_id,)).fetchone()["n"]
     if made >= CHANNELS_EACH:
@@ -262,6 +278,10 @@ def change(conn: psycopg.Connection, who, channel_id: UUID, changes: dict) -> di
     """Rename a channel, open or close it, or change who is on it. ``changes`` holds only what was sent, and only
     that is written: a rename can never put back someone who was being removed at the same moment."""
     row = _own(conn, who, channel_id)
+    if not changes:
+        raise _refused("", "Say what should change.")
+    if "name" in changes:
+        _valid_name(changes["name"])
     new = {k: changes[k] for k in ("name", "visibility") if k in changes}
     if new.get("visibility", row["visibility"]) == "private":
         if "member_ids" in changes:
@@ -375,8 +395,7 @@ def _approver(conn: psycopg.Connection, channel_id: UUID | str, user_id: UUID) -
         (channel_id, user_id),
     ).fetchone()
     if row is None:
-        raise invalid([{"field": "/approver_id", "message": "Choose someone who can see this channel."}],
-                      "The person you asked to approve cannot see this channel.")  # fmt: skip
+        raise _refused("/approver_id", "Choose someone who can see this channel to approve it.")
     return row["name"][:200]
 
 
@@ -388,13 +407,13 @@ def post(ctx, channel_id: UUID | str, *, body: str = "", reply_to: UUID | str | 
     body = (body or "").replace("\x00", "").strip()
     approver_id = UUID(str(approver_id)) if approver_id else None
     if not body and not document_id:
-        raise invalid([{"field": "/body", "message": "Write something, or choose a document to share."}])
+        raise _refused("/body", "Write something, or choose a document to share.")
     if len(body) > BODY_CHARS:
-        raise invalid([{"field": "/body", "message": f"A post can be up to {BODY_CHARS:,} characters."}])
+        raise _refused("/body", f"A post can be up to {BODY_CHARS:,} characters.")
     if approver_id and not document_id:
-        raise invalid([{"field": "/approver_id", "message": "Choose the document they should approve."}])
+        raise _refused("/approver_id", "Choose the document they should approve.")
     if approver_id == ctx.user_id:
-        raise invalid([{"field": "/approver_id", "message": "Ask someone else: you cannot approve your own document."}])
+        raise _refused("/approver_id", "Ask someone else: you cannot approve your own document.")
     ctx.state.limiter.hit(f"agent-post-hour:{ctx.user_id}", POSTS_PER_HOUR, 3600,
                           f"That is {POSTS_PER_HOUR} posts in an hour. Wait a little before the next one.")  # fmt: skip
     asked = MENTION.search(body) is not None
@@ -466,6 +485,9 @@ def delete_post(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID) 
 
 def decide(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, decision: str, note: str | None = None) -> dict:
     """The approver approves a shared document or sends it back, once."""
+    note = (note or "").replace("\x00", "").strip() or None
+    if note and len(note) > NOTE_CHARS:
+        raise _refused("/note", f"A note can be up to {NOTE_CHARS} characters.")
     _seen(conn, channel_id)
     _row(conn, channel_id, post_id)
     asked = conn.execute("SELECT approver_id, decision FROM biz.agent_approvals WHERE post_id = %s", (post_id,)).fetchone()
@@ -477,7 +499,7 @@ def decide(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, decis
     done = conn.execute(
         "UPDATE biz.agent_approvals SET decision = %s, note = %s, decided_at = now()"
         " WHERE post_id = %s AND decision IS NULL RETURNING post_id",
-        (decision, (note or "").replace("\x00", "").strip() or None, post_id),
+        (decision, note, post_id),
     ).fetchone()
     if done is None:
         raise conflict("You have already decided on this.")

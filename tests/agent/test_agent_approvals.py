@@ -44,7 +44,8 @@ def refused(person: Person, channel: str, field: str, **body) -> str:
     r = person.post(f"/{channel}/posts", body)
     assert r.status_code == 422 and [e["field"] for e in r.json()["errors"]] == [field], r.text
     assert len(person.see(channel)) == before
-    return r.json()["errors"][0]["message"]
+    assert r.json()["detail"] == r.json()["errors"][0]["message"]  # the app shows the detail
+    return r.json()["detail"]
 
 
 # --- sharing --------------------------------------------------------------------------------------------------

@@ -6,13 +6,11 @@ source or a supplier. So these use a plain ``ctx.tx()``, and the database's own 
 
 from __future__ import annotations
 
-import re
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Query, Response
-from pydantic import AfterValidator, BaseModel, Field, model_validator
-from pydantic_core import PydanticCustomError
+from pydantic import BaseModel
 
 from api.agent import channels
 from api.context import WsCtx
@@ -21,39 +19,26 @@ from api.routes.agent_documents import Format, file_response, limit_downloads
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
 
-def _channel_name(name: str) -> str:
-    if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name) or not 2 <= len(name) <= 40:
-        raise PydanticCustomError("channel_name", "Use 2 to 40 small letters and numbers, with hyphens between words, like supply-chain.")
-    return name
-
-
-ChannelName = Annotated[str, AfterValidator(_channel_name)]
 Visibility = Literal["workspace", "private"]
-People = Annotated[list[UUID], Field(max_length=200)]
 
 
+# Lengths and names are checked in ``api.agent.channels``, which answers with a sentence for the person.
 class ChannelInput(BaseModel):
-    name: ChannelName
+    name: str
     visibility: Visibility
-    member_ids: People = []
+    member_ids: list[UUID] = []
 
 
 class ChannelPatch(BaseModel):
-    """Only what was sent is changed; ``null`` is not a value for any of them."""
+    """Only what was sent is changed. ``null`` is not a value for any of them."""
 
-    name: ChannelName = ""
+    name: str = ""
     visibility: Visibility = "workspace"
-    member_ids: People = []
-
-    @model_validator(mode="after")
-    def _something(self) -> ChannelPatch:
-        if not self.model_fields_set:
-            raise PydanticCustomError("nothing_sent", "Send what should change.")
-        return self
+    member_ids: list[UUID] = []
 
 
 class PostInput(BaseModel):
-    body: str = Field(default="", max_length=channels.BODY_CHARS)
+    body: str = ""
     reply_to: UUID | None = None
     document_id: UUID | None = None
     approver_id: UUID | None = None
@@ -65,7 +50,7 @@ class PostPatch(BaseModel):
 
 class DecisionInput(BaseModel):
     decision: Literal["approved", "returned"]
-    note: str | None = Field(default=None, max_length=500)
+    note: str | None = None
 
 
 @router.get("/channels")
