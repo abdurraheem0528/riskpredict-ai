@@ -27,12 +27,14 @@ class ChannelInput(BaseModel):
     name: str
     visibility: Visibility
     member_ids: list[UUID] = []
+    purpose: str = ""
 
 
 class ChannelPatch(BaseModel):
     """Only what was sent is changed. ``null`` is not a value for any of them."""
 
     name: str = ""
+    purpose: str = ""
     visibility: Visibility = "workspace"
     member_ids: list[UUID] = []
 
@@ -46,6 +48,10 @@ class PostInput(BaseModel):
 
 class PostPatch(BaseModel):
     pinned: bool
+
+
+class ApproverInput(BaseModel):
+    approver_id: UUID
 
 
 class DecisionInput(BaseModel):
@@ -62,7 +68,7 @@ def list_channels(ctx: WsCtx) -> dict:
 @router.post("/channels", status_code=201)
 def create_channel(body: ChannelInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
-        return channels.create(conn, ctx, body.name, body.visibility, body.member_ids)
+        return channels.create(conn, ctx, body.name, body.visibility, body.member_ids, body.purpose)
 
 
 @router.get("/channels/{channel_id}")
@@ -120,6 +126,12 @@ def delete_post(channel_id: UUID, post_id: UUID, ctx: WsCtx) -> Response:
 def decide(channel_id: UUID, post_id: UUID, body: DecisionInput, ctx: WsCtx) -> dict:
     with ctx.tx() as conn:
         return channels.decide(conn, ctx, channel_id, post_id, body.decision, body.note)
+
+
+@router.patch("/channels/{channel_id}/posts/{post_id}/approval")
+def reassign(channel_id: UUID, post_id: UUID, body: ApproverInput, ctx: WsCtx) -> dict:
+    with ctx.tx() as conn:
+        return channels.reassign(conn, ctx, channel_id, post_id, body.approver_id)
 
 
 @router.get("/channels/{channel_id}/posts/{post_id}/document")

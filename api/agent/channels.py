@@ -15,7 +15,7 @@ import logging
 import re
 from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from psycopg.types.json import Jsonb
@@ -36,8 +36,13 @@ SHARED_FIELDS = ("kind", "title", "note", "summary", "version", "formats", "as_o
 
 NO_CHANNEL = "This channel is not here. It may have been deleted, or you are not on it."
 NO_POST = "This post is not here. It may have been deleted."
-NAME_TAKEN = "That name is taken. Choose another one."
-NOT_YOURS = "Only the person who made this channel can change it."
+NAME_TAKEN = "That name can't be used here. Try “{name}” instead."  # the same whether or not they can see who has it
+NOT_YOURS = "Only the person who made this channel, or a workspace admin, can change it."
+FOR_EVERYONE = "#riskpredict-ai is there for everyone, so it cannot be renamed, closed or deleted."
+
+# The channel every workspace has, without anyone making it.
+DEFAULT, DEFAULT_PURPOSE = "riskpredict-ai", "General company risk intelligence"
+PURPOSE_CHARS = 200
 
 NOBODY = UUID(int=0)  # no one's id: the author of a post whose account is gone, and who the Agent looks things up as
 
@@ -77,32 +82,45 @@ def _name(user: str, kept: str) -> str:
     return f"coalesce(nullif(btrim({user}.display_name), ''), split_part({user}.email, '@', 1), {kept})"
 
 
-# Whether member ``m`` can see channel ``c``: the same rule as the table's own policy.
-ON_CHANNEL = ("m.workspace_id = c.workspace_id AND (c.visibility = 'workspace' OR m.user_id = c.created_by"
-              " OR m.user_id = ANY (c.member_ids))")  # fmt: skip
+# Whether member ``m`` can see channel ``c``: the same rule as the table's own policy (098).
+_WHO = "c.workspace_id, c.visibility, c.created_by, c.created_at, c.member_ids, c.members_at"
+ON_CHANNEL = f"m.workspace_id = c.workspace_id AND biz.agent_on_channel({_WHO}, m.user_id)"
 
 # One statement for the whole list. Until someone first opens a channel, unread counts from when they joined the
 # workspace, so a new colleague does not start with years of it.
 CHANNELS = f"""
-SELECT c.id, c.name, c.visibility, c.created_at, c.created_by = %(me)s AS manage,
+SELECT c.id, c.name, c.purpose, c.builtin, c.visibility, c.created_at,
+       biz.agent_manages_channel({_WHO}, c.builtin, %(me)s) AS manage,
        (SELECT count(*) FROM biz.memberships m WHERE {ON_CHANNEL}) AS people,
        (SELECT max(p.created_at) FROM biz.agent_posts p
         WHERE p.workspace_id = c.workspace_id AND p.channel_id = c.id) AS last_post_at,
-       (SELECT count(*) FROM biz.agent_posts p
-        WHERE p.workspace_id = c.workspace_id AND p.channel_id = c.id AND p.author_id IS DISTINCT FROM %(me)s
-          AND p.created_at > coalesce(r.read_at, me.created_at)) AS unread
+       n.unread, n.mentions
 FROM biz.agent_channels c
 JOIN biz.memberships me ON me.workspace_id = c.workspace_id AND me.user_id = %(me)s
 LEFT JOIN biz.agent_channel_reads r ON r.channel_id = c.id AND r.user_id = me.user_id
+CROSS JOIN LATERAL (
+    SELECT count(*) AS unread, count(*) FILTER (WHERE %(me)s = ANY (p.mentions)) AS mentions
+    FROM biz.agent_posts p
+    WHERE p.workspace_id = c.workspace_id AND p.channel_id = c.id AND p.author_id IS DISTINCT FROM %(me)s
+      AND p.state = 'done' AND p.created_at > coalesce(r.read_at, me.created_at)) n
 WHERE c.workspace_id = %(ws)s
 """
+
+# An answer still "working" after this long was cut off: a request never takes more than five minutes.
+STALE_MINUTES = 6
+CUT_OFF = "I didn't finish this one. Mention me again."
 
 # A shared document's snapshot stays in the database: only what the card shows is read here.
 POSTS = f"""
 SELECT p.id, p.channel_id, p.author_id, p.from_agent, p.body, p.reply_to, p.cards, p.pinned, p.created_at,
+       p.state = 'working' AS working, p.created_at < now() - interval '{STALE_MINUTES} minutes' AS stale,
+       %(me)s = ANY (p.mentions) AS mentions_me,
        p.document - 'snapshot' AS document, {_name("u", "p.author_name")} AS author,
-       a.approver_id, {_name("v", "a.approver_name")} AS approver, a.decision, a.note, a.decided_at
+       a.approver_id, {_name("v", "a.approver_name")} AS approver, a.decision, a.note, a.decided_at, a.requested_by,
+       a.approver_id IS NOT NULL AND NOT biz.agent_on_channel({_WHO}, a.approver_id) AS approver_gone,
+       biz.agent_manages_channel({_WHO}, c.builtin, %(me)s) AS manage
 FROM biz.agent_posts p
+JOIN biz.agent_channels c ON c.workspace_id = p.workspace_id AND c.id = p.channel_id
 LEFT JOIN biz.users u ON u.id = p.author_id
 LEFT JOIN biz.agent_approvals a ON a.post_id = p.id
 LEFT JOIN biz.users v ON v.id = a.approver_id
@@ -126,6 +144,9 @@ def _channel(row: dict) -> dict:
     return {
         "id": str(row["id"]),
         "name": row["name"],
+        "purpose": row["purpose"],
+        "builtin": row["builtin"],
+        "mentions": row["mentions"],
         "visibility": row["visibility"],
         "manage": bool(row["manage"]),
         "people": row["people"],
@@ -138,12 +159,14 @@ def _channel(row: dict) -> dict:
 def _approval(row: dict, me: UUID) -> dict | None:
     if row["approver_id"] is None:
         return None
+    gone = row["decision"] is None and row["approver_gone"]
     return {
+        **({"gone": True, "can_reassign": row["manage"] or row["requested_by"] == me} if gone else {}),
         "approver": _person(row["approver_id"], row["approver"]),
         "status": row["decision"] or "pending",
         "note": row["note"],
         "decided_at": ser.ts(row["decided_at"]),
-        "can_decide": row["decision"] is None and row["approver_id"] == me,
+        "can_decide": row["decision"] is None and row["approver_id"] == me and not row["approver_gone"],
     }
 
 
@@ -154,7 +177,10 @@ def _post(row: dict, me: UUID, replies: int) -> dict:
         "author": _person(row["author_id"], row["author"]),
         "from_agent": row["from_agent"],
         "mine": row["author_id"] == me,
-        "body": row["body"].strip(),  # a document shared without a word is stored with a blank body
+        # A document shared without a word is stored with a blank body.
+        "body": CUT_OFF if row["working"] and row["stale"] else row["body"].strip(),
+        "working": row["working"] and not row["stale"],
+        "mentions_me": row["mentions_me"],
         "reply_to": str(row["reply_to"]) if row["reply_to"] else None,
         "replies": replies,
         "cards": row["cards"] or [],
@@ -180,10 +206,30 @@ def _shape(conn: psycopg.Connection, who, rows: list[dict]) -> list[dict]:
 # --- channels ------------------------------------------------------------------------------------
 
 
+def ensure_default(conn: psycopg.Connection, who) -> None:
+    """Every workspace has #riskpredict-ai, made the first time anyone looks at its channels. Two people looking at
+    once make one: the second insert waits for the first and then does nothing."""
+    if conn.execute("SELECT 1 FROM biz.agent_channels WHERE workspace_id = %s AND builtin", (who.workspace_id,)).fetchone():
+        return
+    conn.execute(
+        "INSERT INTO biz.agent_channels (workspace_id, name, purpose, visibility, builtin) VALUES (%s, %s, %s, 'workspace', true)"
+        " ON CONFLICT (workspace_id, name) DO NOTHING",
+        (who.workspace_id, DEFAULT, DEFAULT_PURPOSE),
+    )
+
+
 def visible(conn: psycopg.Connection, who) -> list[dict]:
-    """The channels this person can see, by name (``AgentChannel`` JSON)."""
-    rows = conn.execute(CHANNELS + " ORDER BY c.name", {"me": who.user_id, "ws": who.workspace_id}).fetchall()
+    """The channels this person can see, the one everyone has first, then by name (``AgentChannel`` JSON)."""
+    rows = _listed(conn, who)
+    if not any(r["builtin"] for r in rows):  # a workspace's first look: make the one everyone has
+        ensure_default(conn, who)
+        rows = _listed(conn, who)
     return [_channel(r) for r in rows]
+
+
+def _listed(conn: psycopg.Connection, who) -> list[dict]:
+    rows = conn.execute(CHANNELS + " ORDER BY c.builtin DESC, c.name", {"me": who.user_id, "ws": who.workspace_id}).fetchall()
+    return rows
 
 
 def clean_name(name: str) -> str:
@@ -194,6 +240,7 @@ def clean_name(name: str) -> str:
 def find(conn: psycopg.Connection, who, name: str) -> dict | None:
     """The channel called ``name`` ("#supply-chain", "Supply chain"), with its ``members``, or None when this
     person can see no such channel."""
+    ensure_default(conn, who)
     row = conn.execute(CHANNELS + " AND c.name = %(name)s",
                        {"me": who.user_id, "ws": who.workspace_id, "name": clean_name(name)}).fetchone()  # fmt: skip
     return {**_channel(row), "members": members(conn, row["id"])} if row else None
@@ -216,7 +263,7 @@ def detail(conn: psycopg.Connection, who, channel_id: UUID | str) -> dict:
     if row is None:
         raise not_found(NO_CHANNEL)
     pinned = conn.execute(POSTS + " AND p.pinned ORDER BY p.created_at DESC, p.id DESC LIMIT %(n)s",
-                          {"ws": who.workspace_id, "channel": channel_id, "n": PINNED_SHOWN}).fetchall()  # fmt: skip
+                          {"ws": who.workspace_id, "me": who.user_id, "channel": channel_id, "n": PINNED_SHOWN}).fetchall()  # fmt: skip
     return {**_channel(row), "members": members(conn, channel_id), "pinned": _shape(conn, who, pinned)}
 
 
@@ -228,12 +275,43 @@ def _seen(conn: psycopg.Connection, channel_id: UUID | str) -> dict:
     return row
 
 
-def _own(conn: psycopg.Connection, who, channel_id: UUID | str) -> dict:
-    """The channel's row, for the person who made it."""
-    row = _seen(conn, channel_id)
-    if row["created_by"] != who.user_id:
-        raise forbidden(NOT_YOURS)
+def _manage(conn: psycopg.Connection, who, channel_id: UUID | str) -> dict:
+    """The channel's row, for someone who may change it."""
+    row = conn.execute(f"SELECT c.*, biz.agent_manages_channel({_WHO}, c.builtin, %s) AS manage FROM biz.agent_channels c"
+                       " WHERE c.id = %s", (who.user_id, channel_id)).fetchone()  # fmt: skip
+    if row is None:
+        raise not_found(NO_CHANNEL)
+    if not row["manage"]:
+        raise forbidden(FOR_EVERYONE if row["builtin"] else NOT_YOURS)
     return row
+
+
+def _free_name(conn: psycopg.Connection, who, name: str) -> str:
+    """A name like ``name`` that nobody has. Channels this person cannot see count too, so each one is tried as an
+    insert that is taken back."""
+    for n in range(2, 30):
+        other = f"{name[:36].rstrip('-')}-{n}"
+        with conn.transaction():
+            free = conn.execute(
+                "INSERT INTO biz.agent_channels (workspace_id, name, visibility, created_by) VALUES (%s, %s, 'private', %s)"
+                " ON CONFLICT (workspace_id, name) DO NOTHING RETURNING id", (who.workspace_id, other, who.user_id)).fetchone()  # fmt: skip
+            if free:
+                raise psycopg.Rollback()
+        if free:
+            return other
+    return f"{name[:30].rstrip('-')}-{uuid4().hex[:6]}"
+
+
+def _taken(conn: psycopg.Connection, who, name: str) -> Problem:
+    words = NAME_TAKEN.format(name=_free_name(conn, who, name))
+    return Problem(409, "conflict", words, errors=[{"field": "/name", "message": words}])
+
+
+def _purpose(text: str) -> str:
+    text = " ".join((text or "").split())
+    if len(text) > PURPOSE_CHARS:
+        raise _refused("/purpose", f"Keep what it is for to {PURPOSE_CHARS} characters.")
+    return text
 
 
 def _valid_name(name: str) -> str:
@@ -255,47 +333,53 @@ def _people(conn: psycopg.Connection, who, ids: Iterable[UUID]) -> list[UUID]:
     return wanted
 
 
-def create(conn: psycopg.Connection, who, name: str, visibility: str, member_ids: Collection[UUID] = ()) -> dict:
+def create(conn: psycopg.Connection, who, name: str, visibility: str, member_ids: Collection[UUID] = (),
+           purpose: str = "") -> dict:  # fmt: skip
     """A new channel (``AgentChannelDetail`` JSON). ``member_ids``: who else is on a private one."""
-    name = _valid_name(name)
+    ensure_default(conn, who)
+    name, purpose = _valid_name(name), _purpose(purpose)
     people = _people(conn, who, member_ids) if visibility == "private" else []
     made = conn.execute("SELECT count(*) AS n FROM biz.agent_channels WHERE created_by = %s", (who.user_id,)).fetchone()["n"]
     if made >= CHANNELS_EACH:
         raise conflict(f"You have made {CHANNELS_EACH} channels. Delete one you no longer use first.")
     row = conn.execute(
-        "INSERT INTO biz.agent_channels (workspace_id, name, visibility, member_ids, created_by)"
-        " VALUES (%s, %s, %s, %s, %s) ON CONFLICT (workspace_id, name) DO NOTHING RETURNING id",
-        (who.workspace_id, name, visibility, people, who.user_id),
+        "INSERT INTO biz.agent_channels (workspace_id, name, purpose, visibility, member_ids, created_by)"
+        " VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (workspace_id, name) DO NOTHING RETURNING id",
+        (who.workspace_id, name, purpose, visibility, people, who.user_id),
     ).fetchone()
     if row is None:
-        raise conflict(NAME_TAKEN)
+        raise _taken(conn, who, name)
     audit(conn, who.workspace_id, who.user_id, "agent.channel_made", "agent_channel", str(row["id"]),
           {"visibility": visibility, "people_added": len(people)})  # fmt: skip
     return detail(conn, who, row["id"])
 
 
 def change(conn: psycopg.Connection, who, channel_id: UUID, changes: dict) -> dict:
-    """Rename a channel, open or close it, or change who is on it. ``changes`` holds only what was sent, and only
-    that is written: a rename can never put back someone who was being removed at the same moment."""
-    row = _own(conn, who, channel_id)
+    """Rename a channel, say what it is for, open or close it, or change who is on it. ``changes`` holds only what
+    was sent, and only that is written: a rename can never put back someone who was being removed at that moment."""
+    row = _manage(conn, who, channel_id)
     if not changes:
         raise _refused("", "Say what should change.")
     if "name" in changes:
         _valid_name(changes["name"])
     new = {k: changes[k] for k in ("name", "visibility") if k in changes}
+    if "purpose" in changes:
+        new["purpose"] = _purpose(changes["purpose"])
     if new.get("visibility", row["visibility"]) == "private":
-        if "member_ids" in changes:
-            new["member_ids"] = _people(conn, who, changes["member_ids"])
+        if "member_ids" in changes or row["visibility"] != "private":
+            people = _people(conn, who, changes.get("member_ids", []))
+            if row["created_by"] != who.user_id:  # an admin, or someone looking after it: they stay on it
+                people = [i for i in people if i != row["created_by"]] + [who.user_id]
+            new["member_ids"] = people
     elif "visibility" in new:
         new["member_ids"] = []  # everyone is on it now; closing it again starts from its creator
     if new:
+        sets = [f"{k} = %({k})s" for k in new] + (["members_at = now()"] if "member_ids" in new else [])
         try:
-            conn.execute(
-                "UPDATE biz.agent_channels SET " + ", ".join(f"{k} = %({k})s" for k in new) + " WHERE id = %(id)s",
-                {**new, "id": channel_id},
-            )
+            with conn.transaction():
+                conn.execute("UPDATE biz.agent_channels SET " + ", ".join(sets) + " WHERE id = %(id)s", {**new, "id": channel_id})
         except psycopg.errors.UniqueViolation:
-            raise conflict(NAME_TAKEN) from None
+            raise _taken(conn, who, new["name"]) from None
         before, after = set(row["member_ids"]), set(new.get("member_ids", row["member_ids"]))
         audit(conn, who.workspace_id, who.user_id, "agent.channel_changed", "agent_channel", str(channel_id),
               {"fields": sorted(new), "people_added": len(after - before), "people_removed": len(before - after)})  # fmt: skip
@@ -303,7 +387,7 @@ def change(conn: psycopg.Connection, who, channel_id: UUID, changes: dict) -> di
 
 
 def delete(conn: psycopg.Connection, who, channel_id: UUID) -> None:
-    _own(conn, who, channel_id)
+    _manage(conn, who, channel_id)
     posts = conn.execute("SELECT count(*) AS n FROM biz.agent_posts WHERE channel_id = %s", (channel_id,)).fetchone()["n"]
     conn.execute("DELETE FROM biz.agent_channels WHERE id = %s", (channel_id,))
     audit(conn, who.workspace_id, who.user_id, "agent.channel_deleted", "agent_channel", str(channel_id), {"posts": posts})
@@ -330,7 +414,7 @@ def posts(conn: psycopg.Connection, who, channel_id: UUID, *, before: UUID | Non
     """``AgentPostList`` JSON, oldest first: the latest posts that start a thread (or those older than ``before``),
     or one ``thread``, its first post and the replies."""
     _seen(conn, channel_id)
-    params = {"ws": who.workspace_id, "channel": channel_id, "n": limit + 1}
+    params = {"ws": who.workspace_id, "me": who.user_id, "channel": channel_id, "n": limit + 1}
     where = " AND p.reply_to IS NULL"
     if thread is not None:
         params["root"] = _root(conn, channel_id, thread)
@@ -363,7 +447,7 @@ def _root(conn: psycopg.Connection, channel_id: UUID | str, post_id: UUID | str)
 def _one(conn: psycopg.Connection, who, channel_id: UUID | str, post_id: UUID | str) -> dict:
     """``AgentPost`` JSON for one post."""
     row = conn.execute(POSTS + " AND p.id = %(id)s",
-                       {"ws": who.workspace_id, "channel": channel_id, "id": post_id}).fetchone()  # fmt: skip
+                       {"ws": who.workspace_id, "me": who.user_id, "channel": channel_id, "id": post_id}).fetchone()  # fmt: skip
     if row is None:
         raise not_found(NO_POST)
     return _shape(conn, who, [row])[0]
@@ -508,6 +592,28 @@ def decide(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, decis
     return _one(conn, who, channel_id, post_id)
 
 
+def reassign(conn: psycopg.Connection, who, channel_id: UUID, post_id: UUID, approver_id: UUID) -> dict:
+    """Ask someone else, when the person who was asked is no longer on the channel."""
+    _seen(conn, channel_id)
+    _row(conn, channel_id, post_id)
+    asked = conn.execute("SELECT requested_by, approver_id, decision FROM biz.agent_approvals WHERE post_id = %s",
+                         (post_id,)).fetchone()  # fmt: skip
+    if asked is None:
+        raise not_found("Nobody was asked to approve this post.")
+    if approver_id == (asked["requested_by"] or who.user_id):
+        raise _refused("/approver_id", "Ask someone else: nobody approves their own request.")
+    name = _approver(conn, channel_id, approver_id)
+    done = conn.execute(
+        "UPDATE biz.agent_approvals SET approver_id = %s, approver_name = %s WHERE post_id = %s AND decision IS NULL"
+        " AND approver_id = %s RETURNING post_id", (approver_id, name, post_id, asked["approver_id"])).fetchone()  # fmt: skip
+    if done is None:  # still there, already decided, or not this person's to give away
+        raise forbidden("This can only be given to someone else when the person asked has left the channel, "
+                        "by whoever asked or whoever manages the channel.")  # fmt: skip
+    audit(conn, who.workspace_id, who.user_id, "agent.approval_asked", "agent_post", str(post_id),
+          {"channel_id": str(channel_id), "approver_id": str(approver_id), "again": True})  # fmt: skip
+    return _one(conn, who, channel_id, post_id)
+
+
 # --- the Agent in a channel ----------------------------------------------------------------------------------
 
 
@@ -538,12 +644,13 @@ def _earlier(conn: psycopg.Connection, who, channel_id: UUID | str, post_id: UUI
     The Agent's own carry their cards, which the number check accepts as a source."""
     from api.assistant.turn import HISTORY_MESSAGES
 
-    where, order = " AND p.id <> %(post)s", ""
+    where, order = " AND p.id <> %(post)s AND p.state = 'done'", ""
     if root is not None:
         where += " AND (p.id = %(root)s OR p.reply_to = %(root)s)"
         order = "p.id = %(root)s DESC, "
     rows = conn.execute(POSTS + where + f" ORDER BY {order}p.created_at DESC, p.id DESC LIMIT %(n)s", {
-        "ws": who.workspace_id, "channel": channel_id, "post": post_id, "root": root, "n": HISTORY_MESSAGES}).fetchall()  # fmt: skip
+        "ws": who.workspace_id, "me": who.user_id, "channel": channel_id, "post": post_id, "root": root,
+        "n": HISTORY_MESSAGES}).fetchall()  # fmt: skip
     out = []
     for r in sorted(rows, key=lambda r: (r["created_at"], r["id"])):
         text = _said(r["body"], r["document"])

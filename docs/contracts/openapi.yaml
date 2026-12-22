@@ -2361,6 +2361,32 @@ paths:
         "409": {$ref: "#/components/responses/Conflict"}
         "422": {$ref: "#/components/responses/Unprocessable"}
 
+  /v1/agent/channels/{channel_id}/posts/{post_id}/approval:
+    patch:
+      tags: [agent]
+      operationId: reassignAgentApproval
+      summary: Ask someone else, when the approver has left the channel
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: channel_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: post_id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentApproverInput"}
+      responses:
+        "200":
+          description: The post
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentPost"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "403": {$ref: "#/components/responses/Forbidden"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+
   /v1/agent/channels/{channel_id}/posts/{post_id}/document:
     get:
       tags: [agent]
@@ -4470,7 +4496,10 @@ components:
         id: {type: string, format: uuid}
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
         visibility: {type: string, enum: [workspace, private]}
-        manage: {type: boolean, description: "This person made the channel, so can change or delete it"}
+        manage: {type: boolean, description: "This person may rename, open, close or delete it: its maker, a workspace admin for one everyone is on, or someone on it once its maker has left"}
+        purpose: {type: string, maxLength: 200, description: "One line: what it is for"}
+        builtin: {type: boolean, description: "#riskpredict-ai, which every workspace has"}
+        mentions: {type: integer, description: "Unread posts that mention this person by name"}
         people: {type: integer, description: "How many people can see it"}
         unread: {type: integer}
         last_post_at: {type: [string, "null"], format: date-time}
@@ -4495,11 +4524,13 @@ components:
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
         visibility: {type: string, enum: [workspace, private]}
         member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}, description: "private: who else is on it"}
+        purpose: {type: string, maxLength: 200}
     AgentChannelPatch:
       type: object
       minProperties: 1
       properties:
         name: {type: string, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$", minLength: 2, maxLength: 40}
+        purpose: {type: string, maxLength: 200}
         visibility: {type: string, enum: [workspace, private]}
         member_ids: {type: array, maxItems: 200, items: {type: string, format: uuid}}
     AgentSharedDocument:
@@ -4522,6 +4553,8 @@ components:
         note: {type: [string, "null"]}
         decided_at: {type: [string, "null"], format: date-time}
         can_decide: {type: boolean, description: "This person is the approver and has not decided yet"}
+        gone: {type: boolean, description: "Still waiting, and the approver is no longer on the channel"}
+        can_reassign: {type: boolean, description: "gone, and this person may ask someone else"}
     AgentPost:
       type: object
       required: [id, channel_id, author, from_agent, mine, body, reply_to, replies, cards, document, approval, pinned, created_at]
@@ -4538,6 +4571,8 @@ components:
         document: {oneOf: [{$ref: "#/components/schemas/AgentSharedDocument"}, {type: "null"}]}
         approval: {oneOf: [{$ref: "#/components/schemas/AgentApproval"}, {type: "null"}]}
         pinned: {type: boolean}
+        working: {type: boolean, description: "RiskPredict is still looking into it; the body says so until the answer replaces it"}
+        mentions_me: {type: boolean}
         created_at: {type: string, format: date-time}
     AgentPostList:
       type: object
@@ -4564,6 +4599,11 @@ components:
       required: [pinned]
       properties:
         pinned: {type: boolean}
+    AgentApproverInput:
+      type: object
+      required: [approver_id]
+      properties:
+        approver_id: {type: string, format: uuid}
     AgentDecisionInput:
       type: object
       required: [decision]

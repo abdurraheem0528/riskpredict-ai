@@ -1525,6 +1525,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent/channels/{channel_id}/posts/{post_id}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Ask someone else, when the approver has left the channel */
+        patch: operations["reassignAgentApproval"];
+        trace?: never;
+    };
     "/v1/agent/channels/{channel_id}/posts/{post_id}/document": {
         parameters: {
             query?: never;
@@ -3356,8 +3373,14 @@ export interface components {
             name: string;
             /** @enum {string} */
             visibility: "workspace" | "private";
-            /** @description This person made the channel, so can change or delete it */
+            /** @description This person may rename, open, close or delete it: its maker, a workspace admin for one everyone is on, or someone on it once its maker has left */
             manage: boolean;
+            /** @description One line: what it is for */
+            purpose?: string;
+            /** @description #riskpredict-ai, which every workspace has */
+            builtin?: boolean;
+            /** @description Unread posts that mention this person by name */
+            mentions?: number;
             /** @description How many people can see it */
             people: number;
             unread: number;
@@ -3380,9 +3403,11 @@ export interface components {
             visibility: "workspace" | "private";
             /** @description private: who else is on it */
             member_ids?: string[];
+            purpose?: string;
         };
         AgentChannelPatch: {
             name?: string;
+            purpose?: string;
             /** @enum {string} */
             visibility?: "workspace" | "private";
             member_ids?: string[];
@@ -3406,6 +3431,10 @@ export interface components {
             decided_at: string | null;
             /** @description This person is the approver and has not decided yet */
             can_decide: boolean;
+            /** @description Still waiting, and the approver is no longer on the channel */
+            gone?: boolean;
+            /** @description gone, and this person may ask someone else */
+            can_reassign?: boolean;
         };
         AgentPost: {
             /** Format: uuid */
@@ -3424,6 +3453,9 @@ export interface components {
             document: components["schemas"]["AgentSharedDocument"] | null;
             approval: components["schemas"]["AgentApproval"] | null;
             pinned: boolean;
+            /** @description RiskPredict is still looking into it; the body says so until the answer replaces it */
+            working?: boolean;
+            mentions_me?: boolean;
             /** Format: date-time */
             created_at: string;
         };
@@ -3449,6 +3481,10 @@ export interface components {
         };
         AgentPostPatch: {
             pinned: boolean;
+        };
+        AgentApproverInput: {
+            /** Format: uuid */
+            approver_id: string;
         };
         AgentDecisionInput: {
             /** @enum {string} */
@@ -6568,6 +6604,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AgentDecisionInput"];
+            };
+        };
+        responses: {
+            /** @description The post */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPost"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
+    reassignAgentApproval: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description The workspace to act on; the caller must be a member. */
+                "X-Workspace-Id": components["parameters"]["WorkspaceHeader"];
+            };
+            path: {
+                channel_id: string;
+                post_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentApproverInput"];
             };
         };
         responses: {

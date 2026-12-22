@@ -79,7 +79,9 @@ class Person:
         return as_contract(r.json(), "AgentPostList")["items"]
 
     def listed(self) -> dict[str, dict]:
-        return {c["name"]: c for c in as_contract(self.get("").json(), "AgentChannelList")["items"]}
+        """The channels people made, by name: every workspace also has #riskpredict-ai (test_agent_team.py)."""
+        items = as_contract(self.get("").json(), "AgentChannelList")["items"]
+        return {c["name"]: c for c in items if not c["builtin"]}
 
 
 def join(client, owner_db, sara: Person, name: str, role: str = "viewer", portal_role: str | None = None) -> Person:
@@ -268,7 +270,8 @@ def test_deleting_a_channel_takes_its_posts_with_it(sara, bilal, owner_db):
     bilal.post(f"/{channel}/read")
     assert sara.delete(f"/{channel}").status_code == 204 and sara.delete(f"/{channel}").status_code == 404
     for table in ("agent_channels", "agent_posts", "agent_channel_reads"):
-        assert owner_db.execute(f"SELECT count(*) AS n FROM biz.{table}").fetchone()["n"] == 0
+        own = " WHERE NOT builtin" if table == "agent_channels" else ""  # the channel everyone has stays
+        assert owner_db.execute(f"SELECT count(*) AS n FROM biz.{table}{own}").fetchone()["n"] == 0
     [gone] = audited(owner_db, "agent.channel_deleted")
     assert gone["target_id"] == channel and gone["details"] == {"posts": 2}
     sara.channel("supply-chain")  # its name is free again
@@ -468,8 +471,8 @@ def test_a_channel_is_found_by_the_name_people_write(client, sara, bilal, omar):
 
     for written in ("supply-chain", "#supply-chain", "Supply chain", " #Supply_Chain "):
         found, names = find(omar, written)
-        assert found["name"] == "supply-chain" and len(found["members"]) == 3 and names == ["supply-chain"]
+        assert found["name"] == "supply-chain" and len(found["members"]) == 3 and names == ["riskpredict-ai", "supply-chain"]
     assert find(omar, "board-prep")[0] is None and find(omar, "")[0] is None
     found, names = find(bilal, "#board-prep")
     assert found["id"] == private and [m["name"] for m in found["members"]] == ["Bilal Ahmed", "Sara Khan"]
-    assert names == ["board-prep", "supply-chain"]
+    assert names == ["riskpredict-ai", "board-prep", "supply-chain"]
