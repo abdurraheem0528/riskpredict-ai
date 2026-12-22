@@ -41,11 +41,10 @@ def _block(doc, block) -> None:
     from docx.shared import Pt
 
     if isinstance(block, pages.Together):
-        start = len(doc.paragraphs)
+        start = len(doc.element.body) - 1  # before the section settings, which stay last
         for inner in block.blocks:
             _block(doc, inner)
-        for made in doc.paragraphs[start:-1]:
-            made.paragraph_format.keep_with_next = True
+        _hold(doc.element.body[start:-1])
     elif isinstance(block, pages.Heading):
         doc.add_paragraph(style="Heading 1").add_run(office(block.text))
     elif isinstance(block, pages.Text):
@@ -57,6 +56,16 @@ def _block(doc, block) -> None:
         _figures(doc, block.figures)
     elif isinstance(block, pages.Table):
         _table(doc, block)
+
+
+def _hold(elements) -> None:
+    """Keeps these paragraphs and table rows on one page: each but the last goes with what follows it."""
+    from docx.oxml.ns import qn
+    from docx.text.paragraph import Paragraph
+
+    made = [Paragraph(p, None) for element in elements for p in element.iter(qn("w:p"))]
+    for paragraph in made[:-1]:
+        paragraph.paragraph_format.keep_with_next = True
 
 
 def _styles(doc) -> None:

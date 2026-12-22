@@ -263,7 +263,7 @@ def _suppliers(on, snap: dict) -> None:
         what = "Yearly spend by supplier" if len(bars) == spend["suppliers"] else "The largest supplier by yearly spend" if len(bars) == 1 else f"The {len(bars)} largest suppliers by yearly spend"
         if len(totals["spend"]) > 1:
             what += f", of those paid in {spend['currency']}"
-        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * (max(len(bars), 4) if len(bars) > 1 else 1))
+        tall = min(BOTTOM - y - (48 if mixed else 26), 44.0 * max(len(bars), 2))
         on.text(M, y, 560, 18, [par(what, 12, weight="semibold")])
         on.bars(M, y + 26, 560, tall, bars, money_format(spend["currency"]), "Yearly spend", f"Bar chart. {what}")
         if mixed:
@@ -287,7 +287,7 @@ def _suppliers(on, snap: dict) -> None:
 
 def _recommend(on, snap: dict) -> None:
     actions = words.actions(snap, 5)
-    y = _page(on, snap, words.steps_title(len(actions)))
+    y = _page(on, snap, words.steps_title(len(actions), snap["totals"]["risks"]))
     w, rows, told = CW - 40, [], set()
     for step, risk in actions:
         about = [Run(f"{risk['name']}, {risk['entity']}{SP * 3}", colour=GREY), *score_runs(risk["score"], risk["level"])]

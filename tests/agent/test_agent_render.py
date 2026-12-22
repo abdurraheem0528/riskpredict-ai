@@ -317,9 +317,9 @@ def test_one_scenario_is_said_on_one_slide(company):
 
 def test_the_small_print_is_never_alone_on_a_page(company):
     size, snaps = company
-    for kind in ("mitigation_plan", "risk_register"):
-        last = pdf_pages(render.render(snaps[kind], "pdf"))[-1]
-        assert "About these figures" not in last or size == "empty" or "●" in last, (size, kind)
+    for kind in ("mitigation_plan", "risk_register", "supplier_report"):
+        pages = pdf_pages(render.render(snaps[kind], "pdf"))
+        assert len(pages) == 1 or pages[-1].index("About these figures") > 100 if "About these figures" in pages[-1] else True, (size, kind)
 
 
 def test_the_map_and_the_steps_say_what_they_show(company):
@@ -328,6 +328,6 @@ def test_the_map_and_the_steps_say_what_they_show(company):
     if size == "empty":
         return
     titles = [s.shapes.title.text_frame.text for s in slides(render.render(deck, "pptx"))]
-    assert words.map_takeaway(deck) in titles and words.steps_title(len(words.actions(deck, 5))) in titles
+    assert words.map_takeaway(deck) in titles and words.steps_title(len(words.actions(deck, 5)), deck["totals"]["risks"]) in titles
     hurt = sum(sum(row) for row in deck["grid"][3:])
     assert size != "sixty" or f"of {deck['totals']['risks']} open risks" in words.map_takeaway(deck) and hurt

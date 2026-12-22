@@ -113,6 +113,17 @@ def about(snap: dict) -> list[Block]:
     return [Together([Heading("About these figures"), lines])]
 
 
+def closing(snap: dict, table: Table, *, heading: str = "", note: list[Block] = []) -> list[Block]:
+    """The last table and the small print, so that no page holds the small print alone: a short table
+    goes with it whole, a long one gives it its last two rows."""
+    top = [Heading(heading)] if heading else []
+    end = [*note, *about(snap)[0].blocks]
+    first = 1 if table.head else 0
+    if len(table.rows) - first <= 8:
+        return [Together([*top, table, *end])]
+    return [*top, table._replace(rows=table.rows[:-2], after=0), Together([table._replace(rows=table.rows[-2:], head=False), *end])]
+
+
 def reaches(risk: dict, limit: int = 2) -> str:
     """"Formosa Microcircuits, Kaohsiung Power Supplies and 3 more"."""
     everyone = [risk["entity"], *risk["also"]]
@@ -164,9 +175,10 @@ def _register(snap: dict) -> list[Block]:
                          cell(reaches(r), size=9), [score(r["score"], r["level"], 9)],
                          cell(r["status"], size=9, under=f"since {words.table_day(r['first_seen'])}"),
                          cell(r["why"] or r["what"], size=9), cell(r["steps"][0] if r["steps"] else "None yet", size=9)])  # fmt: skip
-        out.append(Table([26, 130, 110, 72, 90, 172, 146], rows, after=12))
+        note = []
         if snap["totals"]["risks"] > len(snap["risks"]):
-            out.append(small(f"Lists the {len(snap['risks']):,} highest of {snap['totals']['risks']:,} open risks."))
+            note.append(small(f"Lists the {len(snap['risks']):,} highest of {snap['totals']['risks']:,} open risks."))
+        return [*out, *closing(snap, Table([26, 130, 110, 72, 90, 172, 146], rows, after=12), note=note)]
     return [*out, *about(snap)]
 
 
@@ -200,7 +212,7 @@ def _suppliers(snap: dict) -> list[Block]:
             names = "; ".join(f"{r['name']} {score_text(r['score'])}" for r in s["risks"][:8])
             more = f"; and {len(s['risks']) - 8:,} more" if len(s["risks"]) > 8 else ""
             rows.append([cell(s["name"], weight="semibold"), cell(names + more)])
-        out += [Heading("What reaches them"), Table([142, 345], rows, after=12)]
+        return [*out, *closing(snap, Table([142, 345], rows, after=12), heading="What reaches them")]
     return [*out, *about(snap)]
 
 
@@ -231,11 +243,7 @@ def _plan(snap: dict) -> list[Block]:
         body += [par(step, 10, after=3, bullet=f"{i}.") for i, step in enumerate(r["steps"], 1)] or [par("No step suggested yet.", 10, colour=GREY)]
         rows += item(r["rank"], par(r["name"], 11.5, weight="semibold"), score(r["score"], r["level"], 11), body)
     note = [small(f"Covers the {len(snap['risks']):,} highest of {total:,} open risks.")] if total > len(snap["risks"]) else []
-    # The last risk goes where the small print goes, so that no page holds the small print alone.
-    if rows[:-2]:
-        out.append(Table(ITEM, rows[:-2], head=False, after=0, pad=9))
-    end = [Table(ITEM, rows[-2:], head=False, after=12, pad=9), *note]
-    return [*out, Together([*end, *about(snap)[0].blocks])]
+    return [*out, *closing(snap, Table(ITEM, rows, head=False, after=12, pad=9), note=note)]
 
 
 # --- compliance --------------------------------------------------------------------------------------------------------------------

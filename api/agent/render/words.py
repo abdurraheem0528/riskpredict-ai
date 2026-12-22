@@ -135,8 +135,10 @@ def map_takeaway(snap: dict) -> str:
     return f"{whom} open risks would hurt badly, but none of them is very likely"
 
 
-def steps_title(count: int) -> str:
-    return "One step to take now" if count == 1 else f"{number(count)} steps to take now, highest risks first"
+def steps_title(count: int, risks: int) -> str:
+    if count == 1:
+        return "One step to take now"
+    return f"{number(count)} steps to take now" + (", highest risks first" if risks > 1 else "")
 
 
 def figures(snap: dict) -> list[Figure]:
@@ -162,16 +164,22 @@ def _spend(s: dict) -> Figure:
     if not rows:
         return Figure("Not set", "yearly spend", "No supplier has a yearly spend yet" if s["suppliers"] else "")
     if not s["exposed"]:
+        if len(rows) > 2:
+            return Figure(money(rows[0]["total"], rows[0]["currency"]), "yearly spend with suppliers",
+                          f"in {rows[0]['currency']}, plus {len(rows) - 1:,} other currencies")  # fmt: skip
         return Figure(_sum(rows, "total"), "yearly spend with suppliers")
+    label = "yearly spend with it" if s["exposed"] == 1 else "yearly spend with them"
     everything = all(r["exposed"] == r["total"] for r in rows)
+    if len(rows) > 2:  # one currency in figures, the rest counted: the list would not fit
+        return Figure(money(rows[0]["exposed"], rows[0]["currency"]), label, f"in {rows[0]['currency']}, plus {len(rows) - 1:,} other currencies")
     note = "all of your supplier spend" if everything else f"of {_sum(rows, 'total')}"
-    return Figure(_sum(rows, "exposed"), "yearly spend with it" if s["exposed"] == 1 else "yearly spend with them", note)
+    return Figure(_sum(rows, "exposed"), label, note)
 
 
 def _sum(rows: list[dict], key: str) -> str:
-    """"$11.8M + €1.3M", at most two currencies; "$11.8M and 3 more currencies"."""
+    """"$11.8M + €1.3M"; of three or more currencies, the first and how many others."""
     if len(rows) > 2:
-        return f"{money(rows[0][key], rows[0]['currency'])} and {plural(len(rows) - 1, 'more currency', 'more currencies')}"
+        return f"{money(rows[0][key], rows[0]['currency'])} and {len(rows) - 1:,} other currencies"
     return " + ".join(money(r[key], r["currency"]) for r in rows)
 
 

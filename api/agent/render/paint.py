@@ -346,6 +346,7 @@ class Slides:
         tags = plot.data_labels
         tags.number_format, tags.number_format_is_linked, tags.position = money_format, False, XL_LABEL_POSITION.OUTSIDE_END
         tags.font.bold, tags.font.size, tags.font.name = True, Pt(11), "Arial"
+        tags._element.get_or_add_txPr().bodyPr.set("wrap", "none")  # "$4.2M" stays on one line
         for i, b in enumerate(bars):
             fill = plot.series[0].points[i].format.fill
             fill.solid()
