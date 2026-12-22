@@ -159,7 +159,7 @@ export const Answering = () => (
   </div>
 );
 
-export function Failed({ o, onRetry, onDiscard }: { o: Outgoing; onRetry: () => void; onDiscard: () => void }) {
+function Failed({ o, onRetry, onDiscard }: { o: Outgoing; onRetry: () => void; onDiscard: () => void }) {
   return (
     <div className="cm-failed">
       <FormError error={o.error} />

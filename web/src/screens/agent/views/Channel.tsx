@@ -11,7 +11,7 @@ import { agentKeys, useChannel, useChannelActions, useChannels, usePosts, type C
 import { channelTo, viewTo } from '../place';
 import { ChannelComposer, type ComposerHandle } from './ChannelComposer';
 import { asksAgent, fetchEarlier, savedAs, useAnswers, useOutbox, type Outbox, type Outgoing } from './channelData';
-import { Answering, Failed, OutgoingRow, PostRow, type PostActions } from './ChannelPost';
+import { Answering, OutgoingRow, PostRow, type PostActions } from './ChannelPost';
 import { PeopleSheet, RenameSheet, SharePostSheet } from './ChannelSheets';
 import { Btn, Confirm, Face, IconBtn, MenuButton, Nothing, Popover, Sym, Trouble, usePhone, useWide } from './kit';
 import { dayName, shortWhen } from './words';
@@ -405,7 +405,6 @@ function Thread({ ws, id, root, channel, listed, outbox, can, wide, onClose }: {
             })}
             {unsaved.map((o) => <OutgoingRow key={o.key} o={o} me={user.display_name || user.email} people={members} onRetry={() => outbox.retry(o)} onDiscard={() => outbox.discard(o)} />)}
             {answering && <Answering />}
-            {mine.filter((o) => o.error && !o.replyTo).map((o) => <Failed key={o.key} o={o} onRetry={() => outbox.retry(o)} onDiscard={() => outbox.discard(o)} />)}
           </>}
       </Scroll>
       {!gone && (
