@@ -52,7 +52,7 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
 
     looking = {n for n in tools.TOOLS if n not in agent_tools.TOOLS} - {"search_web"}  # no web key in the tests
     assert offered("Why is Taiwan so high?", history) == looking
-    doing = agent_tools.CORE | agent_tools.TOOLS.keys()
+    doing = agent_tools.CORE | agent_tools.SMALL  # what each part adds (its kit) goes to Azure only
     assert offered("Make a board deck", history) == offered("Every Monday at 9, send me a brief") == doing
 
     on_azure(client)
@@ -249,8 +249,8 @@ def test_open_page_leads_to_the_persons_own_view(client, team, fake_http):
 
 
 def test_strict_arguments_say_what_to_correct(client, team, fake_http):
-    _, result = do(client, fake_http, team["sana"], "make_document", {"kind": "board_deck", "slides": 23})
-    assert result == {"error": "the arguments do not match the tool's schema", "fix": "slides: Extra inputs are not permitted"}
+    _, result = do(client, fake_http, team["sana"], "make_document", {"kind": "board_deck", "pages": 23})
+    assert result == {"error": "the arguments do not match the tool's schema", "fix": "pages: Extra inputs are not permitted"}
 
 
 def test_executives_can_make_and_schedule_their_own(client, team, fake_http):

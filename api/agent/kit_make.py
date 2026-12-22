@@ -313,8 +313,10 @@ def _share_template(ctx, conn, payload: dict) -> None:
     templates.update(conn, ctx, payload["template_id"], shared=True)
 
 
-def _admin(ctx) -> bool:
-    return ROLE_RANK[ctx.role] >= ROLE_RANK["admin"] and ctx.portal_role != "executive"
+def _admin(ctx, conn) -> bool:
+    row = conn.execute("SELECT role, portal_role FROM biz.memberships WHERE workspace_id = %s AND user_id = %s",
+                       (ctx.workspace_id, ctx.user_id)).fetchone()  # fmt: skip
+    return bool(row) and ROLE_RANK[row["role"]] >= ROLE_RANK["admin"] and row["portal_role"] != "executive"
 
 
 ADMIN_ONLY = "Only a workspace admin can set the company look, so this was not done."
@@ -329,7 +331,9 @@ class CompanyLook(Args):
 def set_company_look(ctx, args: CompanyLook, asked: Asking) -> tuple[dict, dict]:
     from api.agent import look
 
-    if not _admin(ctx):
+    with ctx.tx() as conn:
+        admin = _admin(ctx, conn)
+    if not admin:
         raise ToolError(ADMIN_ONLY)
     if not (args.colour or args.name or args.remove):
         raise ToolError("ask for the colour as a code like #1B7F4D, or the name to print. A logo is added in Documents, "
@@ -349,7 +353,7 @@ def _company_look(ctx, conn, payload: dict) -> None:
     from api.agent import look
     from api.core.errors import conflict
 
-    if not _admin(ctx):
+    if not _admin(ctx, conn):
         raise conflict(ADMIN_ONLY)
     if payload["remove"]:
         look.remove(conn, ctx)
