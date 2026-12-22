@@ -40,6 +40,8 @@ function sectionOf(t: Task): Section {
   if (t.state === 'done') return t.run?.state === 'approval' ? 'Needs approval' : 'Completed';
   return t.kind === 'watch' ? 'Monitoring' : 'Scheduled';
 }
+/** A job to do once, right away, has nothing coming that could be paused. */
+const rightAway = (t: Task) => t.kind === 'job' && !t.job?.cadence;
 /** How it went last time, in one line. */
 function lastLine(t: Task): string | null {
   switch (t.run?.state) {
@@ -327,7 +329,7 @@ function Panel({ ws, id, base, opened, wide, listed, proposals, onEdit, onDelete
             {t.kind === 'watch' ? 'Check now' : latest?.status === 'failed' ? 'Retry' : 'Run now'}</Btn>}
       {t.kind === 'watch' && t.job && !going(run) && <Btn busy={act.work.isPending} onClick={() => start('work')}>{failed ? 'Retry' : 'Do it now'}</Btn>}
       {t.state === 'paused' ? <Btn onClick={() => setState('active')} busy={act.update.isPending}>Resume</Btn>
-        : t.state === 'active' && <Btn onClick={() => setState('paused')} busy={act.update.isPending}>Pause</Btn>}
+        : t.state === 'active' && !rightAway(t) && <Btn onClick={() => setState('paused')} busy={act.update.isPending}>Pause</Btn>}
       <Btn onClick={() => onEdit(t)}>Change</Btn>
       {t.chat_id && <Link className="btn ak-btn" to={`/agent?chat=${t.chat_id}`}>Open conversation</Link>}
       <IconBtn name="trash" label="Delete this task" className="end" onClick={() => onDelete(t)} />

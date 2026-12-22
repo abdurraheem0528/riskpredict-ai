@@ -151,7 +151,7 @@ export function TaskCard({ c }: { c: S['AssistantTaskCard'] }) {
             {act.run.isPending && <span className="gc-spin" />}{act.run.isPending ? 'Running' : t.kind === 'watch' ? 'Check now' : failed ? 'Retry' : 'Run now'}
           </button>
         )}
-        {t.state !== 'done' && (
+        {t.state !== 'done' && !(t.kind === 'job' && !t.job?.cadence) && (
           <button type="button" className="gc-btn" disabled={act.update.isPending}
             onClick={() => act.update.mutate({ id: t.id, state: t.state === 'paused' ? 'active' : 'paused' })}>{t.state === 'paused' ? 'Resume' : 'Pause'}</button>
         )}
