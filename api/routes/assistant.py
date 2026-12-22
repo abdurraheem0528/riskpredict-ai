@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Collection
 from typing import Annotated
 from uuid import UUID
 
@@ -86,16 +87,16 @@ def get_briefing(ctx: WsCtx) -> dict:
     return briefing.get(ctx)
 
 
-def answer(ctx, history: list[dict], text: str):
+def answer(ctx, history: list[dict], text: str, *, allowed_tools: Collection[str] | None = None):
     """One turn on the assistant's model (Azure when set up). When that model cannot answer at
-    all (nothing shown yet), Groq answers instead, if it is set up."""
+    all (nothing shown yet), Groq answers instead, if it is set up. ``allowed_tools``: see ``Turn``."""
     from api.assistant.orientation import is_overview
 
     provider, model = groq.chat_provider(ctx.settings)
     try:
         if provider == groq.GROQ and (history or not is_overview(text)):
             groq.check_day_budget(model, "chat")
-        return Turn(ctx, model, provider=provider).run(history, text)
+        return Turn(ctx, model, provider=provider, allowed_tools=allowed_tools).run(history, text)
     except groq.GroqUnavailable as exc:
         backup = groq.fallback_provider(ctx.settings, provider)
         if backup is None:
@@ -103,7 +104,7 @@ def answer(ctx, history: list[dict], text: str):
         log.warning("assistant: %s unavailable (%s); Groq answers", provider, exc)
         try:
             groq.check_day_budget(backup[1], "chat")
-            return Turn(ctx, backup[1], provider=backup[0]).run(history, text)
+            return Turn(ctx, backup[1], provider=backup[0], allowed_tools=allowed_tools).run(history, text)
         except groq.GroqUnavailable as exc2:
             # Both reasons are short and safe (never the prompt or a provider's message).
             raise groq.GroqUnavailable(f"{provider}: {exc}; {backup[0]}: {exc2}",

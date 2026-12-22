@@ -27,6 +27,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from api.assistant import cards as cardmod
@@ -111,8 +112,14 @@ class TurnResult:
 
 
 class Turn:
-    def __init__(self, ctx, model: str, *, clock=time.monotonic, provider: str = groq.GROQ):
+    """One turn. ``allowed_tools`` None offers every tool; a list offers and runs only those, and then
+    nothing private to the asker (notes, files, documents) enters the prompt: an answer in a channel
+    is read by other people."""
+
+    def __init__(self, ctx, model: str, *, clock=time.monotonic, provider: str = groq.GROQ,
+                 allowed_tools: Collection[str] | None = None):  # fmt: skip
         self.ctx, self.model, self.clock, self.provider = ctx, model, clock, provider
+        self.allowed_tools = None if allowed_tools is None else frozenset(allowed_tools)
         azure = provider == groq.AZURE
         self.max_rounds = AZURE_MAX_TOOL_ROUNDS if azure else MAX_TOOL_ROUNDS
         self.deadline = clock() + (AZURE_TURN_BUDGET_SECONDS if azure else TURN_BUDGET_SECONDS)
@@ -126,7 +133,8 @@ class Turn:
 
     def _call(self, messages: list[dict], tool_choice: str) -> dict:
         left = self.left()
-        return groq.chat_tools(self.ctx.settings, self.model, messages, tools.schemas(self.ctx.settings), tool_choice=tool_choice,
+        return groq.chat_tools(self.ctx.settings, self.model, messages,
+                               tools.schemas(self.ctx.settings, self.allowed_tools), tool_choice=tool_choice,
                                max_wait=max(0.0, min(groq.CHAT_MAX_WAIT_SECONDS, left - MIN_CALL_SECONDS)),
                                timeout=max(1.0, min(45.0 if self.provider == groq.AZURE else 30.0, left - 1.0)),
                                provider=self.provider)  # fmt: skip
@@ -138,7 +146,7 @@ class Turn:
         else:
             if name == "run_scenario":
                 self.scenario_runs += 1
-            result, card = tools.call(self.ctx, name, args)
+            result, card = tools.call(self.ctx, name, args, self.allowed_tools)
         self.tool_calls += 1
         self.inputs.append(result)
         if card is not None and len(self.cards) < cardmod.MAX_CARDS:
