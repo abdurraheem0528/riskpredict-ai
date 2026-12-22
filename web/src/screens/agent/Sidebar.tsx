@@ -68,7 +68,7 @@ export function Sidebar({ ref, place, open, onOpen, drawer, onNewChat, onNewChan
 
   return (
     <aside id="hx-sections" ref={ref} className="hside" aria-label={drawer ? 'Menu' : 'Sections'} role={drawer ? 'dialog' : undefined} aria-modal={drawer || undefined}>
-      <div className="wsm"><WorkspaceMenu expanded open={open === 'ws'} onToggle={() => onOpen(open === 'ws' ? null : 'ws')} onClose={() => onOpen(null)} /></div>
+      <div className="wsm"><WorkspaceMenu expanded viewOnly="View only" open={open === 'ws'} onToggle={() => onOpen(open === 'ws' ? null : 'ws')} onClose={() => onOpen(null)} /></div>
       <nav aria-label="Agent">
         <button type="button" className="si ag-new" title="New chat" aria-current={here(place.at === 'chat' && !place.id)} onClick={onNewChat}><AgentIcon name="compose" /><span>New chat</span></button>
         {PLACES.map(([name, label, icon]) => (

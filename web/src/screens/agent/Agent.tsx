@@ -98,7 +98,7 @@ export function Agent() {
   }, []);
   const closeDrawer = useCallback(() => {
     setDrawer(false);
-    back.current?.focus();
+    requestAnimationFrame(() => back.current?.focus()); // the page behind is inert until the drawer has gone
   }, []);
   useEffect(() => {
     if (!drawer) return;
