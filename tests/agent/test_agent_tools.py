@@ -249,8 +249,8 @@ def test_open_page_leads_to_the_persons_own_view(client, team, fake_http):
 
 
 def test_strict_arguments_say_what_to_correct(client, team, fake_http):
-    _, result = do(client, fake_http, team["sana"], "make_document", {"kind": "board_deck", "slides": 23})
-    assert result == {"error": "the arguments do not match the tool's schema", "fix": "slides: Extra inputs are not permitted"}
+    _, result = do(client, fake_http, team["sana"], "make_document", {"kind": "board_deck", "pages": 23})
+    assert result == {"error": "the arguments do not match the tool's schema", "fix": "pages: Extra inputs are not permitted"}
 
 
 def test_executives_can_make_and_schedule_their_own(client, team, fake_http):

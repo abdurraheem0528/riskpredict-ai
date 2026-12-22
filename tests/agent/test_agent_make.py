@@ -11,8 +11,10 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from agent_tasks_world import matches
+from agent_world import ask, calls, last_result, say, sol, team  # noqa: F401
 from apiservice_fixtures import *  # noqa: F403
 from apiservice_helpers import hdr, sign_up
+from test_assistant import atlas  # noqa: F401
 from test_agent_documents import URL, join, make, world  # noqa: F401
 
 from api.agent import documents, snapshot
@@ -322,3 +324,86 @@ def test_the_built_in_templates_make_documents(client, world, monkeypatch):
     monkeypatch.setattr(documents, "MAX_DOCUMENTS", 1)
     assert client.post(f"{TEMPLATES}/board-pack/document", json={}, headers=hdr(world)).status_code == 422
     assert client.post(f"{TEMPLATES}/nothing/document", json={}, headers=hdr(world)).status_code == 404
+
+
+# --- by asking -------------------------------------------------------------------------------------------------
+
+
+def turn(client, fake_http, me, text: str, tool: str, args: dict, chat_id=None):
+    """One message whose model calls ``tool`` once: ``(what the tool returned, the answer)``."""
+    seen: list[dict] = []
+    sol(client, fake_http, calls((tool, args)), say(lambda body: (seen.append(last_result(body)), "Done.")[1]))
+    r = ask(client, me, text, chat_id)
+    assert r.status_code == 201, r.text
+    return seen[-1], r.json()
+
+
+HIS = ("Create a 10-slide presentation for our board covering our biggest risks, financial exposure, affected suppliers "
+       "and recommended actions. Use our company branding.")  # fmt: skip
+THEN = "Remove slide four, add a comparison chart and make the recommendations more concise."
+
+
+def test_his_two_requests(client, team, fake_http):
+    me = team["sana"]
+    made, answer = turn(client, fake_http, me, HIS, "make_document",
+                        {"kind": "board_deck", "slides": 10, "audience": "board", "branding": True,
+                         "parts": ["top_risks", "spend", "suppliers", "actions"]})  # fmt: skip
+    card = answer["assistant_message"]["cards"][0]
+    doc = card["document"]
+    words = slides(client, me, doc["id"])
+    assert len(words) == 10 or any(f"{len(words)} slides, not 10" in said for said in made["tell_them"])
+    assert "For the board" in words[0] and any("No company look" in said for said in made["tell_them"])
+    before = open_(client, me, doc["id"])
+    fourth = next(p for p in shown(before) if p["number"] == 4)
+
+    out, answer = turn(client, fake_http, me, THEN, "edit_document", {"changes": [
+        {"do": "remove", "part": "slide four"}, {"do": "add", "add": "compare"},
+        {"do": "shorter", "part": "the recommendations"}]}, answer["chat_id"])  # fmt: skip
+    after = open_(client, me, doc["id"])
+    assert after["version"] == 2 and part(after, fourth["type"])["removed"]  # one new version for the three changes
+    assert answer["assistant_message"]["cards"][0]["change"].startswith("Removed") and part(after, "actions")["detail"] == "short"
+    assert out["not_done"] == [] or "two suppliers" in out["not_done"][0]
+
+    turn(client, fake_http, me, "Undo that", "edit_document", {"changes": [{"do": "undo"}]}, answer["chat_id"])
+    assert slides(client, me, doc["id"]) == words
+
+
+def test_parts_named_by_asking_and_what_cannot_be_named(client, team, fake_http):
+    me = team["sana"]
+    doc = make(client, me)
+    out, _ = turn(client, fake_http, me, "Remove the heat map and the last slide", "edit_document",
+                  {"changes": [{"do": "remove", "part": "heat map"}, {"do": "remove", "part": "last"}]})  # fmt: skip
+    assert part(open_(client, me, doc["id"]), "map")["removed"] and out["version"] == 2
+    for ref in ("slide 40", "the poem"):
+        out, _ = turn(client, fake_http, me, f"Remove {ref}", "edit_document", {"changes": [{"do": "remove", "part": ref}]})
+        assert "There are:" in out["error"]
+    assert open_(client, me, doc["id"])["version"] == 2
+    # the model's own words do not get in unasked, and a number must have a source
+    for text, message in (("Remove the map", "Buy everything now."), ("Add a note", "We will lose 4471 million.")):
+        out, _ = turn(client, fake_http, me, text, "edit_document", {"changes": [{"do": "add_text", "title": "Note", "text": message}]})
+        assert out["error"], text
+    assert open_(client, me, doc["id"])["version"] == 2
+
+
+def test_the_look_and_a_shared_template_wait_for_a_click(client, team, fake_http, owner_db):
+    me, bilal = team["sana"], team["bilal"]
+    out, _ = turn(client, fake_http, bilal, "Use our green #1B7F4D", "set_company_look", {"colour": "#1B7F4D"})
+    assert "admin" in out["error"]
+    out, answer = turn(client, fake_http, me, "Use our green #1B7F4D", "set_company_look", {"colour": "#1B7F4D"})
+    card = answer["assistant_message"]["cards"][0]
+    matches("AssistantProposalCard", card)
+    assert client.get(LOOK, headers=hdr(me)).json()["accent"] is None
+    url = f"/v1/assistant/messages/{answer['assistant_message']['id']}/proposals/0"
+    assert client.post(url, headers=hdr(me), json={"decision": "confirm"}).status_code == 200
+    assert client.get(LOOK, headers=hdr(bilal)).json()["accent"] == "#1B7F4D"
+
+    make(client, me)
+    out, answer = turn(client, fake_http, me, "Save this as a template called Weekly pack and share it with the team",
+                       "save_template", {"name": "Weekly pack", "share_with_team": True})  # fmt: skip
+    listed = lambda: [t["name"] for t in client.get(TEMPLATES, headers=hdr(bilal)).json()["items"] if not t["builtin"]]
+    assert listed() == []
+    url = f"/v1/assistant/messages/{answer['assistant_message']['id']}/proposals/0"
+    assert client.post(url, headers=hdr(me), json={"decision": "confirm"}).status_code == 200
+    assert listed() == ["Weekly pack"]
+    turn(client, fake_http, bilal, "Make the weekly pack", "make_document", {"kind": "board_deck", "template": "weekly pack"})
+    assert client.get(URL, headers=hdr(bilal)).json()["items"][0]["title"] == "Weekly pack"
