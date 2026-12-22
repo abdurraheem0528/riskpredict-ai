@@ -53,7 +53,7 @@ def test_each_question_is_recorded_in_words_and_completed_by_the_click(client, t
     sol(client, fake_http, calls(("list_risks", {}), ("make_document", {"kind": "board_deck"}),
                                  ("propose_tasks", {"tasks": [{"risk": "Taiwan", "title": "Call Formosa"}]})), say("Ready."))  # fmt: skip
     reply = ask(client, me, "Plan it").json()["assistant_message"]
-    assert reply["trace"] == ["Open risks", "The team's open tasks"]
+    assert reply["trace"] == ["Open risks", "The team's tasks"]
     listed = client.get("/v1/agent/activity", headers=hdr(me)).json()
     matches("AgentActivity", listed["items"][0])
     [row] = listed["items"]

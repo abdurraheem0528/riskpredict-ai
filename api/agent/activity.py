@@ -23,7 +23,7 @@ LOOKED = {
     "what_changed": "Earlier risk scores", "list_tasks": "Your scheduled reports and alerts", "open_page": "",
     "team_tasks": "The team's tasks", "compare_suppliers": "Your suppliers, side by side",
     "compliance_status": "Compliance records", "data_gaps": "Your suppliers and sources, for gaps",
-    "propose_tasks": "The team's open tasks", "propose_task_change": "The team's tasks", "propose_risk_status": "Open risks",
+    "propose_tasks": "The team's tasks", "propose_task_change": "The team's tasks", "propose_risk_status": "Open risks",
     "get_risk": "A risk and its evidence", "run_scenario": "A what-if in the risk engine", "search_web": "",
 }  # fmt: skip
 SUMMARY = "Your risk summary"  # what every answer starts from

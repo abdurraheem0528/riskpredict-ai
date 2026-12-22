@@ -258,10 +258,12 @@ def for_small_model(known: Collection[str], history: list[dict], question: str, 
 # --- "I've done it" ------------------------------------------------------------------------------------------------
 
 _I_HAVE = r"\bI(?:['’]ve|\s+have|['’]d)?\s+(?:(?:just|now|also|already|successfully)\s+)*(?:gone ahead and\s+)?"
+# "I made nothing" is the truth, not a claim.
+_BUT_NOTHING = r"(?!\s+(?:nothing|none|no)\b)"
 MADE = re.compile(_I_HAVE + r"(made|created|prepared|generated|built|scheduled|set up|saved|remembered|deleted|removed|paused|"
-                  r"resumed|cancell?ed|forgotten|added|updated)\b", re.I)  # fmt: skip
+                  r"resumed|cancell?ed|forgotten|added|updated)\b" + _BUT_NOTHING, re.I)  # fmt: skip
 SHARED = re.compile(_I_HAVE + r"(acknowledged|dismissed|reopened|marked|posted|shared|sent|emailed|assigned|asked|notified|told|"
-                    r"messaged|informed)\b", re.I)  # fmt: skip
+                    r"messaged|informed)\b" + _BUT_NOTHING, re.I)  # fmt: skip
 
 
 def untrue_claim(text: str, *, did: list[str], proposed: list[str], before: list[dict]) -> str | None:

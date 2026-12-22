@@ -68,3 +68,11 @@ def test_each_role_is_answered_and_greeted_in_its_own_way(client, team, fake_htt
     ask(client, me, "What matters today?")
     system = str(model.bodies[0]["input"][0])
     assert words in system and ("view only for risks and tasks" in system) == (portal == "executive")
+
+
+def test_saying_nothing_was_done_is_not_a_claim():
+    from api.agent.tools import untrue_claim
+
+    for text in ("You have me on Ask, so I made nothing.", "I have shared nothing.", "I created no tasks."):
+        assert untrue_claim(text, did=[], proposed=[], before=[]) is None, text
+    assert untrue_claim("I made a plan.", did=[], proposed=[], before=[]) == "I made"
