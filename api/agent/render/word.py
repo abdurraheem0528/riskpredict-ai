@@ -184,6 +184,8 @@ def _link(paragraph, run, url: str) -> None:
 
 def _cell(cell, pars: Sequence[Par], numbers) -> None:
     for i, p in enumerate(pars):
+        if isinstance(p, pages.Box):
+            p = par("\u2610", p.size + 3, colour=GREY)
         out = _paragraph(cell.paragraphs[0] if i == 0 else cell.add_paragraph(), p)
         if p.bullet:
             numbers(out, restart=p.bullet == "1.")

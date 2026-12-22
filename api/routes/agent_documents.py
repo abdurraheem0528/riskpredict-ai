@@ -20,7 +20,8 @@ from api.core.errors import invalid, not_found
 router = APIRouter(prefix="/v1/agent", tags=["agent"])
 
 Kind = Literal["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan",
-               "compliance_report", "scenario_report"]  # fmt: skip
+               "compliance_report", "scenario_report",
+               "continuity_plan"]  # fmt: skip
 Format = Literal["pdf", "docx", "pptx", "xlsx", "csv"]
 MADE_AN_HOUR, DOWNLOADS_AN_HOUR = 60, 200
 

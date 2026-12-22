@@ -4242,7 +4242,7 @@ components:
     AgentFormat: {type: string, enum: [pdf, docx, pptx, xlsx, csv]}
     AgentDocumentKind:
       type: string
-      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report]
+      enum: [executive_brief, board_deck, risk_register, supplier_report, mitigation_plan, compliance_report, scenario_report, continuity_plan]
     AgentDocument:
       type: object
       required: [id, kind, title, note, summary, version, origin, formats, as_of, created_at, updated_at]

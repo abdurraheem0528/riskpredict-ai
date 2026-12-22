@@ -43,6 +43,19 @@ TYPES: dict[str, PartType] = {
     "evidence": PartType("Evidence", (1, 30), ("short", "full"), needs="no report with a source is stored for these risks"),
     "text": PartType("Your words"),
     "about": PartType("Sources and method"),
+    # The continuity plan's own parts (render/plans.py).
+    "purpose": PartType("Purpose and what it covers", add=False),
+    "depend": PartType("What you depend on most", (3, 30), add=False),
+    "threats": PartType("What could stop them", (3, 30), add=False),
+    "first_hour": PartType("The first hour", add=False),
+    "first_day": PartType("The first day", add=False),
+    "first_week": PartType("The first week", add=False),
+    "normal": PartType("Back to normal", add=False),
+    "alternatives": PartType("Other ways to get it", (1, 30), add=False),
+    "roles": PartType("Who does what", add=False),
+    "underway": PartType("What is under way", (3, 30), add=False),
+    "testing": PartType("How this plan is tested and reviewed", add=False),
+    "method": PartType("Sources and method", add=False),
 }  # fmt: skip
 
 # What each kind is made of, for each way it is drawn. The first entry of PRIMARY is what parts are counted in.
@@ -62,7 +75,11 @@ USUAL: dict[tuple[str, str], tuple[str, ...]] = {
     ("sheets", "mitigation_plan"): ("actions", "tasks", "about", "evidence"),
     ("sheets", "compliance_report"): ("stand", "gaps", "compliance_tasks", "regulations"),
     ("sheets", "scenario_report"): ("stand", "scenarios", "about"),
+    ("pages", "continuity_plan"): ("purpose", "depend", "threats", "first_hour", "first_day", "first_week", "normal", "alternatives",
+                                   "roles", "underway", "testing", "evidence", "method"),
 }
+# Kinds whose parts are all their own: only a person's words can be added to them.
+OWN_KINDS = ("continuity_plan",)
 PRIMARY = {"board_deck": "deck", "risk_register": "sheets"}
 # Names a part goes by when it is not the usual one for its kind.
 NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "Summary", ("mitigation_plan", "actions"): "Steps for each risk",
@@ -70,7 +87,8 @@ NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "S
 # How many rows a part shows when nobody said.
 DEFAULT_ROWS = {("executive_brief", "top_risks"): 5, ("board_deck", "top_risks"): 8, ("board_deck", "suppliers"): 8,
                 ("board_deck", "actions"): 5, ("executive_brief", "actions"): 5, ("supplier_report", "suppliers"): 500,
-                ("board_deck", "evidence"): 8, ("executive_brief", "evidence"): 5}  # fmt: skip
+                ("board_deck", "evidence"): 8, ("continuity_plan", "evidence"): 5,
+                ("continuity_plan", "depend"): 10, ("continuity_plan", "threats"): 8, ("executive_brief", "evidence"): 5}  # fmt: skip
 ANY_ROWS = {"top_risks": 10, "suppliers": 10, "compare": 8, "spend": 6, "actions": 5, "tasks": 10, "changes": 8, "whatifs": 6, "evidence": 10}
 NOT_IN = {"map": ("pages", "sheets"), "cover": ("pages", "sheets")}  # media that cannot draw it
 
@@ -209,6 +227,8 @@ def spend_at_risk(snap: dict) -> dict | None:
 
 def has(snap: dict, kind_of_part: str) -> bool:
     """Whether a part of this type would have something to show."""
+    if snap["kind"] in OWN_KINDS:
+        return kind_of_part == "text"
     v = view(snap)
     risks = v.get("risks") or []
     if kind_of_part in ("top_risks", "map"):
@@ -329,6 +349,9 @@ def apply(snap: dict, changes: list[dict]) -> Result:
             old = next((p for p in shape if p["type"] == what), None)
             if old is not None and not old.get("off") and old in shown():
                 not_done.append(f"{name_of(kind, old)} is already there.")
+                continue
+            if kind in OWN_KINDS and what != "text":
+                not_done.append(f"{info.name} is not a part of this kind of document. You can add your own words to it.")
                 continue
             if not has(snap, what):
                 not_done.append(f"{info.name} was not added: {info.needs or 'there is nothing to show'}.")
