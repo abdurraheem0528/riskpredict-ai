@@ -12,6 +12,7 @@ import { AppNames, CardView } from '../../src/assistant/cards';
 import { dayWords, taskNow } from '../../src/assistant/agent-cards';
 import type { Message } from '../../src/assistant/api';
 import * as agent from '../../src/screens/agent/api';
+import { ActivityView } from '../../src/screens/agent/views/Activity';
 import type { S } from '../../src/api/queries';
 import { API, WS, risks } from '../fixtures/data';
 import { riskCard, story } from '../fixtures/assistant';
@@ -215,4 +216,25 @@ it('suppliers side by side mark the riskier value with a word', async () => {
   expect(within(table).getByRole('row', { name: /Open risks/ })).toHaveTextContent('3More1');
   expect(within(table).getByRole('columnheader', { name: 'Beryl' })).toBeInTheDocument();
   expect(within(table).getByRole('rowheader', { name: 'Country' })).toBeInTheDocument();
+});
+
+it('activity says what was asked, what changed, who confirmed it, and pages on', async () => {
+  const row = (id: string, request: string, more: Partial<S['AgentActivity']> = {}): S['AgentActivity'] => (
+    { id, at: '2026-12-20T09:00:00Z', source: 'chat', request, looked_at: ['Your risks'], changed: [], outcome: 'done', approved_by: null, link: null, ...more });
+  server.use(http.get(`${API}/v1/agent/activity`, ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('cursor')
+    ? { items: [row('b', 'What changed?')], next_cursor: null }
+    : { items: [row('a', 'Make tasks', { changed: ['Added 2 tasks'], approved_by: 'Sana', outcome: 'waiting', link: { label: 'Open the conversation', to: '/agent?chat=x' } })], next_cursor: 'n' })));
+  localStorage.setItem('rp.refresh', 'test-refresh-token');
+  localStorage.setItem('rp.workspace', WS);
+  __resetAuth();
+  await refresh();
+  render(<QueryClientProvider client={makeQueryClient()}><SessionProvider loading={null} error={() => null} noWorkspace={null}><ActivityView /></SessionProvider></QueryClientProvider>);
+  expect(await screen.findByRole('heading', { name: 'Make tasks' })).toBeInTheDocument();
+  expect(screen.getByText('Added 2 tasks')).toBeInTheDocument();
+  expect(screen.getByText('Confirmed by Sana')).toBeInTheDocument();
+  expect(screen.getByText('Waiting for your click')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open the conversation' })).toHaveAttribute('href', '/agent?chat=x');
+  await userEvent.click(screen.getByRole('button', { name: 'Show more' }));
+  expect(await screen.findByRole('heading', { name: 'What changed?' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
