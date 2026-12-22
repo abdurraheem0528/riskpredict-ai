@@ -223,6 +223,8 @@ export function agentViews(opts: Options = {}) {
       return d ? pdf(d, new URL(request.url).searchParams.get('format') as S['AgentFormat']) : gone();
     }),
 
+    http.get(u('/v1/agent/board'), () => HttpResponse.json({ approvals: { proposals: [], documents: [] }, team: { items: [], total: 0, overdue: 0 }, mode: 'assist' } satisfies S['AgentBoard'])),
+    http.get(u('/v1/agent/updates'), () => HttpResponse.json({ critical: 'now', high: 'now', medium: 'daily', low: 'never' } satisfies S['AgentUpdates'])),
     http.get(u('/v1/agent/tasks'), () => HttpResponse.json({ items: tasks.map(listed), unread: tasks.reduce((n, t) => n + t.unread, 0) } satisfies S['AgentTaskList'])),
     http.post(u('/v1/agent/tasks'), async ({ request }) => {
       const b = (await request.json()) as S['AgentTaskInput'];
