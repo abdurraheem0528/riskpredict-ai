@@ -25,6 +25,7 @@ from uuid import UUID
 from pydantic import Field, ValidationError
 
 from api.agent import tools as agent_tools
+from api.agent.naming import story_name
 from api.assistant import names, stories
 from api.assistant.toolkit import MAX_RESULT_CHARS, ToolError, _Args, fit  # noqa: F401  (part of this module)
 from api.core import serialize as ser
@@ -142,7 +143,7 @@ SCHEMAS: list[dict] = [
 
 
 def _model_story(s: dict) -> dict:
-    return {"id": s["id"], "title": s["title"], "category": s["category_name"], "score": s["score"],
+    return {"id": s["id"], "name": s["title"], "category": s["category_name"], "score": s["score"],
             "level": s["level"], "place": s["place"], "entity": s["entity"]["name"], "entity_kind": s["entity"]["kind"],
             "entities_reached": s["entity_count"], "suppliers_reached": s["supplier_count"], "signals": s["signal_count"],
             "last_seen": (s["last_seen_at"] or "")[:10] or None}  # fmt: skip
@@ -198,7 +199,7 @@ def get_risk(ctx, args: GetRiskArgs) -> tuple[dict, dict]:
     where = detail["where"] or {}
     risk = {
         **story,
-        "id": detail["id"], "title": stories.short(detail["title"]), "category": detail["category"],
+        "id": detail["id"], "title": story["title"], "category": detail["category"],
         "category_name": names.category_name(detail["category"]), "score": detail["score"],
         "level": names.level(detail["score"]), "likelihood": detail["likelihood"], "impact": detail["impact"],
         "status": detail["status"], "place": where.get("label") or detail["place"], "where": detail["where"],
@@ -206,9 +207,9 @@ def get_risk(ctx, args: GetRiskArgs) -> tuple[dict, dict]:
         "entity": entity, "explanation": stories.short(detail["explanation"], 700),
         "advice": stories.short((detail["advice"] or {}).get("text"), 600) or None, "evidence": evidence,
     }  # fmt: skip
-    result = {k: risk[k] for k in ("id", "title", "score", "level", "likelihood", "impact", "status", "place",
+    result = {k: risk[k] for k in ("id", "score", "level", "likelihood", "impact", "status", "place",
                                    "explanation", "advice")}  # fmt: skip
-    result.update(category=risk["category_name"], entity=entity,
+    result.update(name=risk["title"], category=risk["category_name"], entity=entity,
                   entities_reached=story["entity_count"], suppliers_reached=story["supplier_count"],
                   evidence=[{k: v for k, v in e.items() if k != "url"} for e in evidence])  # fmt: skip
     return fit(result), {"kind": "risk", "risk": risk}
@@ -228,7 +229,8 @@ def find_entities(ctx, args: FindEntitiesArgs) -> tuple[dict, None]:
     return fit({"entities": items}), None
 
 
-def _scenario_card(row: dict, inputs: dict, kinds: dict[str, str]) -> dict:
+def _scenario_card(row: dict, inputs: dict, kinds: dict[str, str], called: dict[str, str]) -> dict:
+    """``called``: the app's name of each open risk, by id; a risk only the what-if has keeps the engine's title."""
     res = row["results"] or {}
     base, scen = res.get("baseline") or {}, res.get("scenario") or {}
     changes = res.get("changes") or []
@@ -236,7 +238,8 @@ def _scenario_card(row: dict, inputs: dict, kinds: dict[str, str]) -> dict:
     for c in changes:
         if (c.get("delta") or 0) > 0:
             worse.setdefault(kinds.get(c["entity_id"], "other"), set()).add(c["entity_id"])
-    top = [{"risk_id": c.get("risk_id"), "entity_id": c["entity_id"], "title": stories.short(c["title"]),
+    top = [{"risk_id": c.get("risk_id"), "entity_id": c["entity_id"],
+            "title": stories.short(called.get(str(c.get("risk_id"))) or c["title"]),
             "entity_name": c["entity_name"], "category": c["category"],
             "category_name": names.category_name(c["category"]), "before": c["baseline_score"],
             "after": c["scenario_score"], "delta": c["delta"], "countries": c.get("countries") or []}
@@ -277,7 +280,10 @@ def run_scenario(ctx, args: RunScenarioArgs) -> tuple[dict, dict]:
     with ctx.tx() as conn:
         kinds = {str(r["id"]): r["kind"] for r in conn.execute(
             "SELECT id, kind FROM biz.entities WHERE id = ANY(%s::uuid[])", (ids,)).fetchall()} if ids else {}  # fmt: skip
-    card = _scenario_card(row, inputs.model_dump(mode="json", exclude_none=True), kinds)
+        risk_ids = [str(c["risk_id"]) for c in changes[:5] if c.get("risk_id")]
+        called = {str(r["id"]): story_name(ser.risk(r)) for r in conn.execute(
+            ser.RISK_SELECT + " WHERE r.id = ANY(%s::uuid[])", (risk_ids,)).fetchall()} if risk_ids else {}  # fmt: skip
+    card = _scenario_card(row, inputs.model_dump(mode="json", exclude_none=True), kinds, called)
     if card["status"] != "completed":
         return {"scenario_id": card["scenario_id"], "status": "failed", "error": row["error"]}, card
     # The model sees each score's level beside it, so it never works one out (the card is unchanged).
@@ -285,7 +291,7 @@ def run_scenario(ctx, args: RunScenarioArgs) -> tuple[dict, dict]:
                                    "entities_worse_by_kind")}  # fmt: skip
     result["index"] = _with_levels(card["index"])
     result["index_note"] = "risk index 0-100 over every entity (worst risk per category, weighted by criticality)"
-    result["top_changes"] = [{**{k: c[k] for k in ("title", "entity_name", "category_name")}, **_with_levels(c)}
+    result["top_changes"] = [{"name": c["title"], **{k: c[k] for k in ("entity_name", "category_name")}, **_with_levels(c)}
                              for c in card["top_changes"]]  # fmt: skip
     return fit(result), card
 

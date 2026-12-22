@@ -24,6 +24,7 @@ import pytest
 pytest.importorskip("fastapi")
 engine = pytest.importorskip("engine")
 
+from api.agent.naming import story_name  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr, sign_up  # noqa: E402
 from assistant_world import ATLAS_INTERESTS, add_atlas, add_feed_rows, score  # noqa: E402
@@ -298,8 +299,12 @@ def test_what_if_bab_el_mandeb_runs_the_engine_and_the_card_shows_its_result(cli
     assert card["index"] == {"before": res["baseline"]["portfolio_score"], "after": res["scenario"]["portfolio_score"]}
     assert card["stories"] == {"before": res["baseline"]["story_count"], "after": res["scenario"]["story_count"]}
     assert card["changed_risks"] == len(res["changes"])
+    def called(change):  # the app's name of an open risk; one only the what-if has keeps the engine's title
+        found = client.get(f"/v1/risks/{change['risk_id']}", headers=hdr(atlas)) if change.get("risk_id") else None
+        return story_name(found.json()) if found and found.status_code == 200 else change["title"]
+
     assert [(c["title"], c["before"], c["after"]) for c in card["top_changes"]] == [
-        (c["title"], c["baseline_score"], c["scenario_score"]) for c in res["changes"][:5]]
+        (called(c), c["baseline_score"], c["scenario_score"]) for c in res["changes"][:5]]
     owner_db.execute("SELECT set_config('app.workspace_id', %s, false)", (atlas["workspace_id"],))
     try:
         again = engine.run_scenario(owner_db, uuid.UUID(atlas["workspace_id"]), {"shocks": closure["shocks"]})

@@ -7,6 +7,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from uuid import UUID
 
+from api.agent.naming import story_name
 from api.assistant import names
 from api.core import serialize as ser
 from api.routes import data
@@ -38,7 +39,7 @@ def story_row(row: dict) -> dict:
     where = r["where"] or {}
     return {
         "id": r["id"],
-        "title": short(r["title"]),
+        "title": short(story_name(r)),  # the app's name for it, never the headline the engine wrote
         "category": r["category"],
         "category_name": names.category_name(r["category"]),
         "score": r["score"],
@@ -111,7 +112,7 @@ def snapshot(conn, workspace_id: UUID, *, now: datetime | None = None) -> dict:
         "open_stories_followed": level_counts(scores, follows),
         "open_stories_not_followed": {names.CATEGORY_NAMES[c]: n for c, n in not_followed(scores, follows).items()},
         "top_stories": [
-            {"id": s["id"], "title": s["title"], "category": s["category_name"], "score": s["score"],
+            {"id": s["id"], "name": s["title"], "category": s["category_name"], "score": s["score"],
              "level": s["level"], "place": s["place"], "entity": s["entity"]["name"],
              "entities_reached": s["entity_count"], "suppliers_reached": s["supplier_count"]}
             for s in tops

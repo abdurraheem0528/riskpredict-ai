@@ -23,6 +23,7 @@ from collections import OrderedDict
 from datetime import date, datetime
 from datetime import time as clock
 
+ENDINGS = frozenset(("", "pdf", "docx", "xlsx", "pptx", "csv", "tsv", "txt", "md"))
 PART_CHARS = 1500
 MAX_CHARS = 120_000
 MAX_PAGES = 60
@@ -653,13 +654,29 @@ def opened(data: bytes) -> zipfile.ZipFile:
     return book
 
 
+def ending(name: str) -> str:
+    """The name's ending, lower case, or "" without one ("Notes v1.2 final" has none)."""
+    found = re.search(r"\.((?=[^.\s]*[^\W\d])[^.\s]+)$", name.rstrip(". "))
+    return found[1].casefold() if found else ""
+
+
 def read(name: str, data: bytes, seconds: float) -> dict:
+    """By content, but only under a name we read: content that has words of its own (a picture, macros, an old
+    Office file) says them first."""
     parts, lower = Parts(seconds), name.casefold()
-    if b"%PDF-" in data[:1024]:
+    pdf = b"%PDF-" in data[:1024]
+    if not pdf and data[:8] == OLD_OFFICE:
+        # A password turns a .docx or .xlsx into this older container too.
+        raise Refused("password" if lower.endswith(("x", "m")) else "old")
+    if not pdf and (data[:4].startswith(PICTURES) or data[8:12] in (b"WEBP", b"heic", b"mif1")):
+        raise Refused("picture")
+    book = opened(data) if not pdf and data[:4] == b"PK\x03\x04" else None
+    if ending(name) not in ENDINGS:
+        raise Refused("type")
+    if pdf:
         kind = "pdf"
         read_pdf(data, parts)
-    elif data[:4] == b"PK\x03\x04":
-        book = opened(data)
+    elif book:
         names = set(book.namelist())
         if "word/document.xml" in names:
             kind = "docx"
@@ -672,11 +689,6 @@ def read(name: str, data: bytes, seconds: float) -> dict:
             read_pptx(data, parts)
         else:
             raise Refused("type")
-    elif data[:8] == OLD_OFFICE:
-        # A password turns a .docx or .xlsx into this older container too.
-        raise Refused("password" if lower.endswith(("x", "m")) else "old")
-    elif data[:4].startswith(PICTURES) or data[8:12] in (b"WEBP", b"heic", b"mif1"):
-        raise Refused("picture")
     elif lower.endswith((".csv", ".tsv")):
         kind = "csv"
         read_csv(data, parts)

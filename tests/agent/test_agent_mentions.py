@@ -71,7 +71,7 @@ def test_the_agent_answers_in_the_thread_for_everyone(sara, bilal, omar, fake_ht
     def answer(body):
         [listed] = tool_results(body)
         top = listed["stories"][0]
-        return f"**{top['title']}** is the highest, at {fmt(top['score'])} ({top['level'].title()})."
+        return f"**{top['name']}** is the highest, at {fmt(top['score'])} ({top['level'].title()})."
 
     groq = ScriptedGroq(fake_http, calls(("list_risks", {"limit": 3})), say(answer))
     post, reply = mention(bilal, channel, "@RiskPredict what is our biggest risk?")

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -14,6 +15,7 @@ pytest.importorskip("engine")
 
 from agent_world import *  # noqa: E402,F403
 from agent_world import ScriptedGroq, answer_from, ask, calls, ctx_of, last_result, on_azure, say, sol, tool_results  # noqa: E402
+from api.agent.naming import story_name  # noqa: E402
 from apiservice_fixtures import *  # noqa: E402,F401,F403  (fixtures)
 from apiservice_helpers import hdr  # noqa: E402
 
@@ -57,6 +59,25 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
     sol = ScriptedGroq(fake_http, say("Nothing to add."), prefix="riskpredict-test.openai.azure.com/openai/v1/responses")
     assistant.answer(ctx, history, "Why is Taiwan so high?")
     assert {t["name"] for t in sol.bodies[0]["tools"]} == tools.TOOLS.keys() - {"search_web"}
+
+
+def test_groqs_prompt_still_fits_with_long_notes_and_a_file(client, atlas, fake_http):  # noqa: F811
+    from api.assistant.turn import Asked
+    from api.routes import assistant
+
+    for i in range(20):
+        note = f"Rule {i}. " + "keep the answers short and in dollars. " * 9
+        assert client.post("/v1/agent/memory", headers=hdr(atlas), json={"text": note}).status_code == 201
+    upload = {**hdr(atlas), "Content-Type": "application/octet-stream"}
+    terms = client.post("/v1/agent/files", headers=upload, params={"file_name": "terms.txt"}, content=b"Payment is due in 45 days.\n" * 800)
+    history = [{"role": r, "text": "Taiwan and the strait. " * 60, "cards": []} for r in ("user", "assistant") * 3]
+    groq = ScriptedGroq(fake_http, say("Nothing to add."), say("Nothing to add."))
+    for question in ("Make a board deck from this", "What does it say about payment?"):
+        assistant.answer(ctx_of(client, atlas), history, question, asked=Asked(file_ids=(UUID(terms.json()["id"]),)))
+        body = groq.bodies[-1]
+        assert (len(json.dumps(body["messages"])) + len(json.dumps(body["tools"]))) // 3 + body["max_completion_tokens"] < 8000
+        assert "Rule 19. " in body["messages"][0]["content"] and "Rule 0. " not in body["messages"][0]["content"]
+        assert "Payment is due" in body["messages"][-2]["content"]
 
 
 # --- each tool, through a whole turn --------------------------------------------------------------------
@@ -350,3 +371,15 @@ def test_research_without_the_web_says_so(client, team, fake_http):
     reply = ask(client, team["sana"], "Look into the Red Sea", mode="research").json()["assistant_message"]
     assert "the web cannot be searched here" in model.bodies[0]["input"][0]["content"]
     assert reply["text"].endswith("I could not search the web for this, so it comes from RiskPredict's own data only.")
+
+
+def test_the_model_knows_a_risk_by_the_apps_name_for_it(client, team, fake_http):
+    me = team["sana"]
+    rows = client.get("/v1/risks", headers=hdr(me), params={"group": "story"}).json()["items"]
+    names = {r["id"]: story_name(r) for r in rows}
+    reply, listed = do(client, fake_http, me, "list_risks", {"limit": 10})
+    assert listed["stories"] and all(s["name"] == names[s["id"]] and "title" not in s for s in listed["stories"])
+    assert [c["title"] for c in reply["cards"][0]["items"]] == [s["name"] for s in listed["stories"]]
+    top = listed["stories"][0]
+    reply, one = do(client, fake_http, me, "get_risk", {"risk_id": top["id"]})
+    assert one["name"] == top["name"] == reply["cards"][0]["risk"]["title"] and "title" not in one
