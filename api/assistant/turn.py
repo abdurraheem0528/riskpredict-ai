@@ -166,6 +166,9 @@ class Asked:
     chat_id: UUID | None = None
     file_ids: tuple[UUID, ...] = ()  # of this message: not attached to the chat until the turn is saved
     extra: str = ""  # more instructions from the server itself, e.g. that nobody is there to answer a question
+    without: frozenset[str] = frozenset()  # tools this turn is not offered
+    seconds: float = 0.0  # a longer budget than a chat turn's, for work nobody is waiting on
+    stopped: Callable[[], bool] = lambda: False  # the person asked it to stop: what is done is kept
 
 
 @dataclass
@@ -210,6 +213,8 @@ class Turn:
         self.max_rounds = RESEARCH_ROUNDS if self.research else AZURE_MAX_TOOL_ROUNDS if azure else MAX_TOOL_ROUNDS
         self.deadline = clock() + (RESEARCH_SECONDS if self.research
                                    else AZURE_TURN_BUDGET_SECONDS if azure else TURN_BUDGET_SECONDS)  # fmt: skip
+        if self.asked.seconds:
+            self.max_rounds, self.deadline = RESEARCH_ROUNDS, clock() + self.asked.seconds
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
@@ -225,10 +230,11 @@ class Turn:
         self.tool_calls = 0
 
     def left(self) -> float:
-        return self.deadline - self.clock()
+        return 0.0 if self.asked.stopped() else self.deadline - self.clock()
 
     def _schemas(self) -> list[dict]:
-        return tools.schemas(self.ctx.settings, self.allowed_tools)
+        offered = tools.schemas(self.ctx.settings, self.allowed_tools)
+        return [t for t in offered if t["function"]["name"] not in self.asked.without]
 
     def _call(self, messages: list[dict], tool_choice: str) -> dict:
         left = self.left()
@@ -239,6 +245,10 @@ class Turn:
 
     def _refused(self, name: str, raw: str) -> str | None:
         """Why this call is not run, in words for the model."""
+        if name in self.asked.without:
+            return "this tool is not available here"
+        if self.asked.stopped():
+            return "the person stopped this"
         if name == "run_scenario" and self.scenario_runs >= 1:
             return "only one what-if per question; answer with the one already run"
         if name in agent_tools.ACTIONS:

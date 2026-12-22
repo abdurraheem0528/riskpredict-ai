@@ -44,7 +44,7 @@ def _inside(ctx: Ctx, conn) -> Ctx:
     check in ``Ctx.tx`` (session, membership, role, executives) runs again, as for the normal endpoint."""
     joined = _Joined(conn)
     state = replace(ctx.state, db=joined, limiter=RateLimiter(joined, ctx.settings.jwt_signing_key))
-    return Ctx(state, ctx.principal, ctx.workspace_id)
+    return replace(ctx, state=state)  # the same class too: a task's run has no session to check
 
 
 def _story(conn, risk_id: str) -> list[dict]:
