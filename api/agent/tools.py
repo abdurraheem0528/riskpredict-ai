@@ -166,11 +166,9 @@ KINDS = {"type": "string", "enum": ["executive_brief", "board_deck", "risk_regis
 SCHEMAS: list[dict] = [
     schema("what_changed", "Risks that are new, went up, went down or closed since a moment, from the recorded scores.",
             since="a weekday ('friday'), 'yesterday', 'last visit', '7 days' or YYYY-MM-DD"),
-    schema("make_document", "Make a document from today's data: the server writes it, with real charts and tables. A "
-            "presentation or deck is board_deck; a list or spreadsheet of risks is risk_register; comparing suppliers in Excel is "
-            "supplier_comparison; 'what is our financial exposure' is financial_exposure.", ("kind",),
-            kind=KINDS, about={"type": "array", "items": {"type": "string"},
-                               "description": "incident_playbook: one risk; supplier_comparison: 2 to 8 supplier names; else leave out"},
+    schema("make_document", "Make a document from today's data: with real charts and tables. A "
+            "presentation or deck is board_deck; a list or spreadsheet of risks is risk_register.", ("kind",),
+            kind=KINDS, about={"type": "array", "items": {"type": "string"}},
             title="only if the person named it",
             note="only words the person asked to put in it, never your own analysis",
             parts={"type": "array", "items": {"type": "string", "enum": list(kit_make.PartType.__args__)},
@@ -179,7 +177,7 @@ SCHEMAS: list[dict] = [
             branding={"type": "boolean", "description": "they asked for company branding"},
             template="a saved template or 'monthly board pack', when they name one"),
     schema("schedule_report", "Make a document on a schedule, in the person's time zone. Each result appears in Tasks.",
-            ("document", "cadence"), document=KINDS,
+            ("document", "cadence"), document={"type": "string", "description": "a make_document kind"},
             cadence={"type": "string", "enum": ["once", "daily", "weekdays", "weekly", "monthly"]},
             time="HH:MM, 24-hour; default 09:00", weekday={"type": "string", "enum": list(DAYS), "description": "for weekly"},
             month_day={"type": "integer", "minimum": 1, "maximum": 31, "description": "for monthly"},

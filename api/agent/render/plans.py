@@ -274,6 +274,9 @@ def _phase(snap: dict, phase: str, title: str, standard: list[tuple]) -> pg.Sect
 
 def _situation(snap: dict, part: dict, **_) -> pg.Section:
     r = snap["risk"]
+    if not r:
+        return pg.Section([pg.Heading("What is happening"), _text(
+            "There is no open risk today, so there is nothing to write steps for. Update this playbook when one appears.")])
     figure = par((Run(f"Score {naming.score_text(r['score'])} of 100   ", "bold"), *pg.level(r["level"], 12).runs), 12, after=6)
     lines = [figure, par(r["what"], 10.5, after=4)]
     if r["why"]:
@@ -427,4 +430,13 @@ SECTIONS = {
     "situation": _situation, "hit": _hit, "levels": _levels, "contain": _contain, "assess": _assess, "act": _act, "tell": _tell,
     "recover": _recover, "messages": _messages, "deciders": _deciders, "log": _log,
 }  # fmt: skip
+
+
+def _about_a_risk(section):
+    """A part that has nothing to say while there is no open risk."""
+    return lambda snap, part, **more: section(snap, part, **more) if snap["risk"] else None
+
+
+SECTIONS |= {k: _about_a_risk(SECTIONS[k]) for k in ("hit", "levels", "contain", "assess", "act", "tell", "recover", "messages",
+                                                     "deciders", "log")}  # fmt: skip
 pg.SECTIONS.update(SECTIONS)

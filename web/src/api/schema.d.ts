@@ -3295,7 +3295,7 @@ export interface components {
             look_differs: boolean;
         };
         /** @enum {string} */
-        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about";
+        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about" | "purpose" | "depend" | "threats" | "first_hour" | "first_day" | "first_week" | "normal" | "alternatives" | "roles" | "underway" | "testing" | "method" | "situation" | "hit" | "levels" | "contain" | "assess" | "act" | "tell" | "recover" | "messages" | "deciders" | "log" | "side" | "by_supplier" | "missing" | "x_summary" | "x_supplier" | "x_country" | "x_kind" | "x_deliveries" | "whatif";
         /** @description A slide, section or sheet of a document */
         AgentPart: {
             id: string;

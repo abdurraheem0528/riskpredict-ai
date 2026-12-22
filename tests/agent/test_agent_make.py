@@ -64,6 +64,10 @@ def files(client, auth, doc) -> None:
     for fmt in doc["formats"]:
         r = client.get(f"{URL}/{doc['id']}/download?format={fmt}", headers=hdr(auth))
         assert r.status_code == 200 and len(r.content) > 60, (doc["kind"], fmt, r.text[:200])
+    if doc["kind"] in ("supplier_comparison", "financial_exposure"):  # workbooks only: looked at as rows
+        r = client.get(f"{URL}/{doc['id']}/sheets", headers=hdr(auth))
+        assert r.status_code == 200 and r.json()["sheets"], r.text[:200]
+        return
     r = client.get(f"{URL}/{doc['id']}/preview", headers=hdr(auth))
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
 

@@ -116,6 +116,9 @@ def side_rows(snap: dict) -> list[tuple[str, str, list, set[int], str]]:
 
 def sheet_side(book, snap: dict, part: dict) -> None:
     chosen = snap["compared"]
+    if len(chosen) < 2:
+        xl._lines(book, "Side by side", snap, ["A comparison takes two suppliers or more. Add suppliers under Sources, then update it."])
+        return
     sheet = book.create_sheet("Side by side")
     sheet.sheet_view.showGridLines = False
     _head(sheet, 1, ["Fact", *[s["name"] for s in chosen]], [36.0, *[30.0] * len(chosen)])
