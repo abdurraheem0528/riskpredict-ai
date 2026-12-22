@@ -1999,10 +1999,15 @@ paths:
     post:
       tags: [agent]
       operationId: runAgentTask
-      summary: Run a task now, in this request
+      summary: Run a task now, in this request (a job takes up to a few minutes and goes on if the browser leaves)
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
         - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - name: part
+          in: query
+          required: false
+          description: "`work` does the job, `check` makes the report or measures the watch, `waiting` starts only a run already in line"
+          schema: {type: string, enum: [check, work, waiting]}
       responses:
         "201":
           description: The result
@@ -2013,6 +2018,76 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "409": {$ref: "#/components/responses/Conflict"}
         "429": {$ref: "#/components/responses/RateLimited"}
+
+  /v1/agent/tasks/{task_id}/stop:
+    post:
+      tags: [agent]
+      operationId: stopAgentTask
+      summary: Stop a task's run (a waiting one at once, a running one at its next step)
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: task_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        "200":
+          description: The task
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentTask"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+
+  /v1/agent/board:
+    get:
+      tags: [agent]
+      operationId: getAgentBoard
+      summary: What waits for this person's click, and the team's own unfinished tasks
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: The board
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentBoard"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+
+  /v1/agent/updates:
+    get:
+      tags: [agent]
+      operationId: getAgentUpdates
+      summary: Which new risks the Agent tells this person about by itself, and when
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      responses:
+        "200":
+          description: The choices
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentUpdates"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+    patch:
+      tags: [agent]
+      operationId: setAgentUpdates
+      summary: Change what the Agent tells this person about
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/AgentUpdatesPatch"}
+      responses:
+        "200":
+          description: The choices
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AgentUpdates"}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
 
   /v1/agent/results/read:
     post:
@@ -4305,6 +4380,99 @@ components:
         weekday: {type: [integer, "null"], minimum: 0, maximum: 6, description: "weekly: 0 is Monday"}
         month_day: {type: [integer, "null"], minimum: 1, maximum: 31, description: "monthly: a shorter month uses its last day"}
         date: {type: [string, "null"], format: date, description: "once"}
+        document_id: {type: [string, "null"], format: uuid, writeOnly: true, description: "Keep this document up to date: each run adds a version to it, and `document` is its kind"}
+    AgentJob:
+      type: object
+      description: "Work in the person's own words. With no `cadence` it runs once, right away; a watch carries one to do when it fires"
+      required: [instruction]
+      properties:
+        instruction: {type: string, minLength: 1, maxLength: 1000}
+        cadence: {type: [string, "null"], enum: [once, daily, weekdays, weekly, monthly, null]}
+        time: {type: [string, "null"], pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"}
+        timezone: {type: [string, "null"], maxLength: 64}
+        weekday: {type: [integer, "null"], minimum: 0, maximum: 6}
+        month_day: {type: [integer, "null"], minimum: 1, maximum: 31}
+        date: {type: [string, "null"], format: date}
+        research: {type: boolean, description: "Look at the web carefully"}
+        only_new: {type: boolean, description: "Only tell me when there is something new"}
+        post_channel_id: {type: [string, "null"], format: uuid, description: "Post the result here; by itself only on Auto, otherwise after a click"}
+        post_channel: {type: [string, "null"], readOnly: true}
+        give_tasks: {type: boolean, description: "Allow beforehand, on Auto: give the team the tasks it suggests"}
+    AgentRun:
+      type: object
+      required: [id, state, trigger, steps, error, document_id, message_id, created_at, started_at, finished_at]
+      properties:
+        id: {type: string, format: uuid}
+        state: {type: string, enum: [waiting, running, approval, done, failed, stopped]}
+        trigger: {type: string, enum: [hand, schedule, watch]}
+        steps: {type: array, items: {type: string}, description: What it has done, in words}
+        error: {type: [string, "null"], description: A plain reason}
+        stopping: {type: boolean}
+        answer: {type: [string, "null"]}
+        document_id: {type: [string, "null"], format: uuid}
+        message_id: {type: [string, "null"], format: uuid}
+        created_at: {type: string, format: date-time}
+        started_at: {type: [string, "null"], format: date-time}
+        finished_at: {type: [string, "null"], format: date-time}
+    AgentUpdates:
+      type: object
+      required: [critical, high, medium, low]
+      properties:
+        critical: {type: string, enum: [now, daily, weekly, never]}
+        high: {type: string, enum: [now, daily, weekly, never]}
+        medium: {type: string, enum: [now, daily, weekly, never]}
+        low: {type: string, enum: [now, daily, weekly, never]}
+    AgentUpdatesPatch:
+      type: object
+      minProperties: 1
+      properties:
+        critical: {type: string, enum: [now, daily, weekly, never]}
+        high: {type: string, enum: [now, daily, weekly, never]}
+        medium: {type: string, enum: [now, daily, weekly, never]}
+        low: {type: string, enum: [now, daily, weekly, never]}
+    AgentTeamTask:
+      type: object
+      description: "One of the app's own mitigation or compliance tasks that is not finished"
+      required: [kind, id, title, about, assignee, due_date, status, overdue, to]
+      properties:
+        kind: {type: string, enum: [risk, compliance]}
+        id: {type: string, format: uuid}
+        title: {type: string}
+        about: {type: [string, "null"]}
+        assignee: {type: [string, "null"]}
+        due_date: {type: [string, "null"], format: date}
+        status: {type: string}
+        overdue: {type: boolean}
+        to: {type: string, description: Its page in the app}
+    AgentWaiting:
+      type: object
+      required: [proposals, documents]
+      properties:
+        proposals:
+          type: array
+          items:
+            type: object
+            required: [message_id, index, card, chat_id, task_id, from, created_at]
+            properties:
+              message_id: {type: string, format: uuid}
+              index: {type: integer}
+              card: {$ref: "#/components/schemas/AssistantProposalCard"}
+              chat_id: {type: string, format: uuid}
+              task_id: {type: [string, "null"], format: uuid}
+              from: {type: string}
+              created_at: {type: string, format: date-time}
+        documents:
+          type: array
+          items:
+            type: object
+            required: [post_id, channel_id, title, from, channel, created_at]
+            properties:
+              post_id: {type: string, format: uuid}
+              channel_id: {type: string, format: uuid}
+              title: {type: string}
+              from: {type: string}
+              channel: {type: string}
+              created_at: {type: string, format: date-time}
     AgentWatch:
       type: object
       description: "Checked every time the data updates; a result is recorded when the limit is crossed"
@@ -4324,11 +4492,14 @@ components:
       properties:
         id: {type: string, format: uuid}
         title: {type: string, maxLength: 120}
-        kind: {type: string, enum: [report, watch]}
+        kind: {type: string, enum: [report, watch, job]}
         state: {type: string, enum: [active, paused, done]}
         summary: {type: string, description: "In words: \"Every Monday at 9:00 am\", \"When Formosa Microcircuits reaches 60\""}
         report: {oneOf: [{$ref: "#/components/schemas/AgentReport"}, {type: "null"}]}
         watch: {oneOf: [{$ref: "#/components/schemas/AgentWatch"}, {type: "null"}]}
+        job: {oneOf: [{$ref: "#/components/schemas/AgentJob"}, {type: "null"}]}
+        run: {oneOf: [{$ref: "#/components/schemas/AgentRun"}, {type: "null"}], description: The latest run of its job}
+        chat_id: {type: [string, "null"], format: uuid, description: The job's own conversation}
         next_run_at: {type: [string, "null"], format: date-time}
         unread: {type: integer}
         last_result: {oneOf: [{$ref: "#/components/schemas/AgentResult"}, {type: "null"}]}
@@ -4341,19 +4512,34 @@ components:
           required: [results]
           properties:
             results: {type: array, items: {$ref: "#/components/schemas/AgentResult"}, description: Newest first}
+            runs: {type: array, items: {$ref: "#/components/schemas/AgentRun"}, description: "Its job's runs, newest first, with what each said"}
     AgentTaskList:
       type: object
       required: [items, unread]
       properties:
         items: {type: array, items: {$ref: "#/components/schemas/AgentTask"}}
         unread: {type: integer}
+    AgentBoard:
+      type: object
+      required: [approvals, team, mode]
+      properties:
+        approvals: {$ref: "#/components/schemas/AgentWaiting"}
+        team:
+          type: object
+          required: [items, total, overdue]
+          properties:
+            items: {type: array, items: {$ref: "#/components/schemas/AgentTeamTask"}, description: Overdue first}
+            total: {type: integer}
+            overdue: {type: integer}
+        mode: {type: string, enum: [ask, assist, auto]}
     AgentTaskInput:
       type: object
-      description: "Exactly one of `report` and `watch`"
+      description: "One of `report`, `watch` and `job`; or a `watch` with the `job` to do when it fires"
       properties:
         title: {type: [string, "null"], minLength: 1, maxLength: 120, description: "Named from what it does when left out"}
         report: {$ref: "#/components/schemas/AgentReport"}
         watch: {$ref: "#/components/schemas/AgentWatch"}
+        job: {$ref: "#/components/schemas/AgentJob"}
     AgentTaskPatch:
       type: object
       minProperties: 1
@@ -4362,6 +4548,7 @@ components:
         state: {type: string, enum: [active, paused]}
         report: {$ref: "#/components/schemas/AgentReport"}
         watch: {$ref: "#/components/schemas/AgentWatch"}
+        job: {oneOf: [{$ref: "#/components/schemas/AgentJob"}, {type: "null"}]}
     AgentResult:
       type: object
       required: [id, task_id, task_title, status, headline, detail, document_id, document_version, risk_id, due_at, created_at, read_at]

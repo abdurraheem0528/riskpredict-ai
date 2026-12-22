@@ -52,7 +52,7 @@ def test_azure_gets_every_tool_and_groq_only_what_fits_its_minute(client, atlas,
 
     looking = {n for n in tools.TOOLS if n not in agent_tools.TOOLS} - {"search_web"}  # no web key in the tests
     assert offered("Why is Taiwan so high?", history) == looking
-    doing = agent_tools.CORE | agent_tools.TOOLS.keys()
+    doing = agent_tools.CORE | agent_tools.SMALL  # Groq never gets the kits' tools (kits.py)
     assert offered("Make a board deck", history) == offered("Every Monday at 9, send me a brief") == doing
 
     on_azure(client)

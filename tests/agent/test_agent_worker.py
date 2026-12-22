@@ -219,3 +219,39 @@ def test_unsent_files_go_after_a_day_and_nothing_else(client, owner_db, settings
         worker.db.close()
     assert Worker(settings).run_once() == 0
     assert names() == {"sent", "just attached"}
+
+
+def test_the_worker_says_what_is_new_and_how_many_jobs_wait(client, owner_db, app_dsn, settings, fake_http, tmp_path, monkeypatch):
+    """With the worker's own packages only, and the count the workflow's next step reads."""
+    me = sign_up(client, workspace="Atlas")
+    add_atlas(owner_db, me["workspace_id"])
+    add_feed_rows(owner_db)
+    output = tmp_path / "github_output"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    assert Worker(settings).run_once() == 0  # the first look
+    assert output.read_text() == "agent_jobs=0\n" and owner_db.execute("SELECT count(*) AS n FROM biz.chats").fetchone()["n"] == 0
+    make(client, me, job={"instruction": "Check sanctions"})
+    owner_db.execute("UPDATE biz.risks SET likelihood = 0.9, impact = 1")
+    owner_db.execute("UPDATE biz.agent_told SET rank = 0")
+
+    blocked = [m for m, dists in metadata.packages_distributions().items()
+               if not {re.sub(r"[-_.]+", "-", d).lower() for d in dists} & _distribution_names(ROOT / "worker/requirements.txt")]
+    code = """
+import json, os, sys
+blocked = set(json.loads(os.environ["BLOCKED"]))
+class OnlyTheWorkers:
+    def find_spec(self, name, path=None, target=None):
+        if name.partition(".")[0] in blocked or name in ("api.context", "api.routes"):
+            raise ModuleNotFoundError(f"No module named {name!r}", name=name)
+sys.meta_path.insert(0, OnlyTheWorkers())
+from api.agent import jobs, notices
+from api.core.db import Database
+db = Database(os.environ["DATABASE_URL_APP"]); db.open()
+print(notices.worker_pass(db, os.environ["WS"]), len(jobs.waiting(db, os.environ["WS"])))
+db.close()
+"""
+    out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True, timeout=60,
+                         env={"PATH": os.environ["PATH"], "DATABASE_URL_APP": app_dsn, "WS": me["workspace_id"],
+                              "BLOCKED": json.dumps(blocked), "PYTHONDONTWRITEBYTECODE": "1"})  # fmt: skip
+    assert out.returncode == 0, out.stderr[-800:]
+    assert out.stdout.strip() == "1 1"

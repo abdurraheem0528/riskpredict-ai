@@ -9,7 +9,8 @@
 # them, with the VERCEL_TOKEN secret; each is masked before use and handed to the worker
 # process in memory (infra/scripts/deploy.py worker-run). Nothing is copied by hand,
 # written to a file or uploaded. Skips with a notice until Deploy has run.
-# This repository is public: the worker logs counts, statuses and exception types only.
+# A second step runs the Agent's waiting jobs, when there are any (deploy.py agent-run).
+# This repository is public: both log counts, statuses and exception types only.
 name: worker
 
 on:
@@ -30,7 +31,7 @@ jobs:
     # After any finished feeds run (even a failed one touched the database); not after a cancelled one.
     if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -46,8 +47,28 @@ jobs:
         run: pip install -r worker/requirements.txt
 
       - name: Run the worker once
+        id: once
+        timeout-minutes: 10
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
           WORKER_ONCE_BUDGET_SECONDS: "480"
         run: python infra/scripts/deploy.py worker-run
+
+      # The Agent's jobs (api/agent/jobs.py) need the API's packages and the assistant's settings, so they are installed
+      # and run only when the worker found some waiting. Neither step can fail the worker's run.
+      - name: Install the API's packages
+        if: steps.once.outputs.agent_jobs != '' && steps.once.outputs.agent_jobs != '0'
+        id: api
+        continue-on-error: true
+        timeout-minutes: 4
+        run: pip install -r api/requirements.txt
+
+      - name: Run the Agent's waiting jobs
+        if: steps.api.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 11
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+        run: python infra/scripts/deploy.py agent-run
