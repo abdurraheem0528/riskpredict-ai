@@ -67,7 +67,12 @@ types are generated from it (`npm run gen:api` in `web/`). Change the contract f
 | `api/agent/tasks.py` | Scheduled reports and watches: create, run, the worker's pass |
 | `api/agent/files.py`, `reader_worker.py` | Text out of an attached file, in a separate short-lived process |
 | `api/agent/memory.py` | Notes |
-| `api/agent/tools.py` | The assistant's tools for all of the above, and its instructions for them |
+| `api/agent/toolbase.py` | What a tool is built from: strict arguments, finding what a name means, proposals, and `Kit` |
+| `api/agent/tools.py` | The assistant's tools for all of the above, its instructions for them, and the kits put together |
+| `api/agent/kits.py`, `kit_*.py` | The tools each part of the Agent adds, kept beside that part |
+| `api/agent/opening.py` | What the Agent says when it is opened |
+| `api/agent/activity.py`, `autonomy.py` | The record of what it did for a person; how much it may do by itself (ask, assist, auto) |
+| `api/assistant/saving.py` | Keeping a turn, and starting a chat for a person |
 | `api/agent/proposals.py` | Carrying out a confirmed proposal |
 | `api/agent/channels.py` | Channels, posts, approvals, and the Agent answering in a channel |
 | `api/routes/agent_*.py` | The endpoints |
@@ -118,9 +123,15 @@ post(ctx, channel_id, *, body, reply_to=None, document_id=None, approver_id=None
 
 ## Screens
 
-The Agent uses the app's own frame, not a look of its own: the same sidebar, toolbar, portal switch, colours and
-type as Executive and Risk manager (`web/src/screens/exec/hig.css`, `DESIGN.md`). Neutral greys, white primary
-buttons, colour only for severity. No blue, no orange, no eyebrow labels, no raw form controls.
+The Agent sits in the app's own frame (the same sidebar, toolbar and switch between the views as Executive and Risk manager:
+`web/src/screens/exec/hig.css`, `DESIGN.md`) with a dark grey look of its own, set as variables in `agent.css` and used by nothing
+outside it. Messages are bubbles, one to three short ones for each reply (`web/src/assistant/say.tsx`); the message box is one pill
+with plus, microphone and a button to talk. White main buttons, colour only for severity, links in light blue, the person's own
+messages in rust. No small-capital labels, no raw form controls.
+
+It speaks first: a new chat opens with what changed, what waits for the person and answers to choose from (`api/agent/opening.py`:
+real data, no model). It writes like a capable colleague: it does the work, then says what came out, and never hands work back
+("How you write" in `api/assistant/turn.py`).
 
 - **Sidebar:** workspace switcher; New chat; Tasks (unread count); Documents; Memory; Channels; Chats (pinned first,
   then recent, with rename, pin and delete); the account at the bottom.
