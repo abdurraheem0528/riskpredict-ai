@@ -198,6 +198,12 @@
   .ag-tools { margin:-10px 0 -14px -13px }
 }
 @media (prefers-reduced-motion:reduce) {
-  .ag-since, .ag-end, .ag-drop, .ag-progress li, .ag-loading i, .ag-hold i, .ag-bone { animation:none !important }
+  .ag-end, .ag-drop, .ag-progress li, .ag-loading i { animation:none !important }
   .ag-hear i { animation-duration:2s }
+}
+/* A phone keeps the answers to choose from on one line that slides, so the box never covers them. */
+@media (max-width:760px) {
+  .ag-follow { flex-wrap:nowrap; overflow-x:auto; margin-inline:-14px; padding-inline:14px; scrollbar-width:none }
+  .ag-follow::-webkit-scrollbar { display:none }
+  .ag-follow li { flex:none }
 }

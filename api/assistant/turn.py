@@ -319,8 +319,7 @@ class Turn:
         """The conversation the model gets. SNAPSHOT closes the system message; the question comes last."""
         offered = {t["function"]["name"] for t in self._schemas()}
         system = SYSTEM
-        if offered & agent_tools.ACTIONS:
-            system += agent_tools.INSTRUCTIONS
+        system += agent_tools.instructions(offered)
         if self.research:
             system += RESEARCH if "search_web" in offered else RESEARCH_OFFLINE
         if notes:

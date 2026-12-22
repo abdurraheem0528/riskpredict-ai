@@ -28,14 +28,13 @@ from zoneinfo import ZoneInfo
 import anyio
 from fastapi import APIRouter, Path, Query, Response
 from fastapi.responses import StreamingResponse
-from psycopg.types.json import Jsonb
 from psycopg_pool import PoolTimeout
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from api import pagination
 from api.agent import files, proposals
 from api.assistant import briefing
-from api.assistant import cards as cardmod
+from api.assistant.saving import TITLE_CHARS, message, save
 from api.assistant.turn import Asked, Turn
 from api.context import WsCtx
 from api.core import groq
@@ -48,7 +47,6 @@ router = APIRouter(tags=["assistant"])
 USER_PER_MINUTE = 6
 USER_PER_DAY = 80
 WORKSPACE_PER_DAY = 300
-TITLE_CHARS = 120
 HISTORY_READ = 6
 CHAT_MESSAGES_SHOWN = 200
 MAX_FILES = 5
@@ -96,23 +94,9 @@ class NewMessage(BaseModel):
         return v
 
 
-def message(row: dict) -> dict:
-    out = {"id": str(row["id"]), "role": row["role"], "text": row["text"], "created_at": ser.ts(row["created_at"])}
-    if row["role"] == "assistant":
-        out.update(cards=row["cards"] or [], links=row["links"], focus=row["focus"], source=row["source"], model=row["model"])
-    else:
-        out["files"] = row["cards"] or []  # a question has no cards: the column keeps what was attached, {id, name}
-    return out
-
-
 def chat_summary(row: dict) -> dict:
     return {"id": str(row["id"]), "title": row["title"], "pinned": row["pinned"], "created_at": ser.ts(row["created_at"]),
             "updated_at": ser.ts(row["updated_at"])}  # fmt: skip
-
-
-def title_of(text: str) -> str:
-    t = " ".join(text.split())
-    return t if len(t) <= TITLE_CHARS else t[: TITLE_CHARS - 1].rstrip() + "…"
 
 
 @router.get("/v1/assistant/briefing")
@@ -196,25 +180,7 @@ def _turn(q: Question, ctx, on_step: Callable[[str, str], None] | None = None) -
     log.info("assistant turn: %d tool calls, %d cards, source %s%s", result.tool_calls, len(result.cards),
              result.source, f" ({'; '.join(result.notes)})" if result.notes else "")  # fmt: skip
     with ctx.tx() as conn:
-        chat_id = body.chat_id
-        if chat_id is None:
-            chat_id = conn.execute(
-                "INSERT INTO biz.chats (workspace_id, user_id, title) VALUES (%s, %s, %s) RETURNING id",
-                (ctx.workspace_id, ctx.user_id, title_of(body.text)),
-            ).fetchone()["id"]
-        elif conn.execute("UPDATE biz.chats SET updated_at = now() WHERE id = %s RETURNING id", (chat_id,)).fetchone() is None:
-            raise not_found("chat not found")  # deleted while the turn ran
-        attached = files.attach(conn, ctx, chat_id, body.file_ids)
-        insert = ("INSERT INTO biz.chat_messages (workspace_id, chat_id, role, text, cards, focus, model, source, links)"
-                  " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s) RETURNING *")  # fmt: skip
-        if q.opening:
-            conn.execute(insert, (ctx.workspace_id, chat_id, "assistant", q.opening["text"], Jsonb([]), Jsonb(cardmod.focus([])), None,
-                                  "template", Jsonb(q.opening["links"])))  # fmt: skip
-        mine = conn.execute(insert, (ctx.workspace_id, chat_id, "user", body.text, Jsonb(attached), None, None, None, Jsonb([]))).fetchone()
-        reply = conn.execute(insert, (ctx.workspace_id, chat_id, "assistant", result.text, Jsonb(result.cards),
-                                      Jsonb(result.focus), result.model, result.source, Jsonb(result.links))).fetchone()  # fmt: skip
-    return {"chat_id": str(chat_id), "user_message": message(mine),
-            "assistant_message": {**message(reply), "suggestions": result.suggestions}}  # fmt: skip
+        return save(conn, ctx, body.text, result, chat_id=body.chat_id, file_ids=body.file_ids, opening=q.opening)
 
 
 @router.post("/v1/assistant/messages", status_code=201)

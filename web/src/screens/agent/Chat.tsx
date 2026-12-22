@@ -130,40 +130,38 @@ export function Chat({ talk, chat, id, thread }: { talk: Conversations; chat: st
   return (
     <div className="ag-chatpage" {...drop}>
       <div className="ag-scroll" data-scroll ref={scroll} onScroll={motion.onScroll}>
-        {(
-          <div className={`ag-thread${id ? '' : ' ag-fresh'}`} role="log" aria-label="Conversation" aria-live="polite" aria-busy={going}>
-            {!id && (!run || run.opening) && <><p className="ag-day">{stamp(came)}</p><Welcome began={run?.opening} onSay={say} /></>}
-            {loading && <div className="ag-loading" role="status" aria-label="Opening the chat"><i /><i /><i /><i /></div>}
-            {lost && (
-              <div className="ag-lost">
-                <h2>{thread.error instanceof ApiError && thread.error.status === 404 ? 'That chat is no longer there' : 'This chat did not open'}</h2>
-                {thread.error instanceof ApiError && thread.error.status === 404 ? <Btn pri onClick={() => navigate('/agent', { replace: true })}>New chat</Btn>
-                  : <><p>{errorText(thread.error)}</p><Btn pri onClick={() => void thread.refetch()}>Try again</Btn></>}
-              </div>
-            )}
-            {messages.map((m, i) => {
-              return (
-                <Fragment key={m.id}>
-                  {late(m.created_at) && <p className="ag-day">{stamp(m.created_at)}</p>}
-                  {m.role === 'user' ? <Question text={m.text} files={m.files} asked={i === lastAsked && !run} />
-                    : <Answer m={m} ws={workspace.id} chat={chat} arriving={talk.arrived === m.id} onArrive={motion.arrive} />}
-                </Fragment>
-              );
-            })}
-            {run && (
-              <>
-                {id && late(run.at) && <p className="ag-day">{stamp(new Date(run.at))}</p>}
-                <Question ref={motion.outgoing} text={run.text} files={run.files.map((f) => ({ id: f.key, name: f.name }))} asked />
-                {going ? <Progress run={run} /> : <Unanswered run={run} retry={() => talk.retry(chat)} />}
-              </>
-            )}
-            {!run && !!follow?.length && messages.at(-1)?.role === 'assistant' && (
-              <ul className="ag-follow" aria-label="Ask next">
-                {follow.map((s) => <li key={s}><button type="button" className="gc-btn" onClick={(e) => say(s, e.currentTarget)}>{s}</button></li>)}
-              </ul>
-            )}
-          </div>
-        )}
+        <div className={`ag-thread${id ? '' : ' ag-fresh'}`} role="log" aria-label="Conversation" aria-live="polite" aria-busy={going}>
+          {!id && (!run || run.opening) && <><p className="ag-day">{stamp(came)}</p><Welcome began={run?.opening} onSay={say} /></>}
+          {loading && <div className="ag-loading" role="status" aria-label="Opening the chat"><i /><i /><i /><i /></div>}
+          {lost && (
+            <div className="ag-lost">
+              <h2>{thread.error instanceof ApiError && thread.error.status === 404 ? 'That chat is no longer there' : 'This chat did not open'}</h2>
+              {thread.error instanceof ApiError && thread.error.status === 404 ? <Btn pri onClick={() => navigate('/agent', { replace: true })}>New chat</Btn>
+                : <><p>{errorText(thread.error)}</p><Btn pri onClick={() => void thread.refetch()}>Try again</Btn></>}
+            </div>
+          )}
+          {messages.map((m, i) => {
+            return (
+              <Fragment key={m.id}>
+                {late(m.created_at) && <p className="ag-day">{stamp(m.created_at)}</p>}
+                {m.role === 'user' ? <Question text={m.text} files={m.files} asked={i === lastAsked && !run} />
+                  : <Answer m={m} ws={workspace.id} chat={chat} arriving={talk.arrived === m.id} onArrive={motion.arrive} />}
+              </Fragment>
+            );
+          })}
+          {run && (
+            <>
+              {id && late(run.at) && <p className="ag-day">{stamp(new Date(run.at))}</p>}
+              <Question ref={motion.outgoing} text={run.text} files={run.files.map((f) => ({ id: f.key, name: f.name }))} asked />
+              {going ? <Progress run={run} /> : <Unanswered run={run} retry={() => talk.retry(chat)} />}
+            </>
+          )}
+          {!run && !!follow?.length && messages.at(-1)?.role === 'assistant' && (
+            <ul className="ag-follow" aria-label="Ask next">
+              {follow.map((s) => <li key={s}><button type="button" className="gc-btn" onClick={(e) => say(s, e.currentTarget)}>{s}</button></li>)}
+            </ul>
+          )}
+        </div>
       </div>
       <div className="ag-foot">
         {motion.away && !blank && <button type="button" className="ag-end" aria-label="To the latest message" title="To the latest message" onClick={() => toEnd()}><AgentIcon name="arrowdown" size={18} stroke={2} /></button>}

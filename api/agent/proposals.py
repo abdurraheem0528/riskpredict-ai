@@ -16,6 +16,7 @@ from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
+from api.agent.kits import ALL as KITS
 from api.context import Ctx
 from api.core import serialize as ser
 from api.core.errors import Problem, conflict, not_found
@@ -97,6 +98,7 @@ RUN: dict[str, Callable[[Ctx, object, dict], None]] = {
     "risk_status": _risk_status,
     "risk_task": _risk_task,
     "channel_post": _channel_post,
+    **{action: run for kit in KITS for action, run in kit.confirmed.items()},
 }
 
 
