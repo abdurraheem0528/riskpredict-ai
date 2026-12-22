@@ -536,9 +536,13 @@ def watch(ctx, args: Watch, asked: Asking) -> tuple[dict, dict]:
             if t["state"] == "active" and t["watch"] and all(t["watch"].get(k) == v for k, v in what.items()):
                 raise ToolError(f"this is watched already: “{t['title']}”. Tell the person; nothing new was made")
         task = tasks.create(conn, ctx, watch=what)
-    found = task["watch"]
-    result = {"done": f"Watching: {task['summary'][:1].lower()}{task['summary'][1:]}, an alert will appear in Tasks.",
-              "title": task["title"], "when": task["summary"], "checked": "every time the data updates", "where": "Tasks"}  # fmt: skip
+    found, already = task["watch"], task["last_result"]
+    # Over the limit from the start: that is an alert now, and the next one comes only after it went under again.
+    done = (f"Set the alert “{task['title']}”. {already['headline']} The next alert comes when it goes under the limit and "
+            "reaches it again." if already else
+            f"Set the alert: {task['summary'][:1].lower()}{task['summary'][1:]}. It will appear in Tasks.")  # fmt: skip
+    result = {"done": done, "title": task["title"], "when": task["summary"], "checked": "every time the data updates",
+              "where": "Tasks"}  # fmt: skip
     if found.get("current") is not None:
         result["hours_since_update" if source else "score_now"] = found["current"]
         if not source:
