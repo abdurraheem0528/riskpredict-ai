@@ -3636,7 +3636,7 @@ export interface components {
             look_differs: boolean;
         };
         /** @enum {string} */
-        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about" | "purpose" | "depend" | "threats" | "first_hour" | "first_day" | "first_week" | "normal" | "alternatives" | "roles" | "underway" | "testing" | "method" | "situation" | "hit" | "levels" | "contain" | "assess" | "act" | "tell" | "recover" | "messages" | "deciders" | "log" | "side" | "by_supplier" | "missing" | "x_summary" | "x_supplier" | "x_country" | "x_kind" | "x_deliveries" | "whatif";
+        AgentPartType: "cover" | "stand" | "top_risks" | "map" | "suppliers" | "compare" | "spend" | "reaches" | "actions" | "tasks" | "changes" | "whatifs" | "scenarios" | "gaps" | "compliance_tasks" | "regulations" | "evidence" | "text" | "about" | "purpose" | "depend" | "threats" | "first_hour" | "first_day" | "first_week" | "normal" | "alternatives" | "roles" | "underway" | "testing" | "method" | "situation" | "hit" | "levels" | "contain" | "assess" | "act" | "tell" | "recover" | "messages" | "deciders" | "log" | "side" | "by_supplier" | "missing" | "x_summary" | "x_supplier" | "x_country" | "x_kind" | "x_deliveries" | "whatif" | "r_summary" | "r_findings" | "r_timeline" | "r_exposure" | "r_disagree" | "r_reliability" | "r_actions" | "r_open" | "r_sources";
         /** @description A slide, section or sheet of a document */
         AgentPart: {
             id: string;
@@ -3819,7 +3819,7 @@ export interface components {
             state: "waiting" | "running" | "approval" | "done" | "failed" | "stopped";
             /** @enum {string} */
             trigger: "hand" | "schedule" | "watch";
-            /** @description What it has done */
+            /** @description What it has done, in words */
             steps: string[];
             /** @description A plain reason */
             error: string | null;

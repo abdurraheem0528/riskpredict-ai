@@ -8,14 +8,17 @@ import base64
 import io
 import re
 
-import openpyxl
 import pytest
-from apiservice_fixtures import *  # noqa: F403
-from apiservice_helpers import hdr, sign_up
-from pypdf import PdfReader
-from test_agent_documents import join, make, world  # noqa: F401
 
-from api.agent import kit_make, plans
+pytest.importorskip("fastapi")
+openpyxl = pytest.importorskip("openpyxl")
+pypdf = pytest.importorskip("pypdf")
+
+from apiservice_fixtures import *  # noqa: E402, F403
+from apiservice_helpers import hdr, sign_up  # noqa: E402
+from test_agent_documents import join, make, world  # noqa: E402, F401
+
+from api.agent import kit_make, plans  # noqa: E402
 
 URL = "/v1/agent/documents"
 KINDS = {"continuity_plan": ["docx", "pdf"], "incident_playbook": ["pdf", "docx"],
@@ -30,7 +33,7 @@ def download(client, auth, doc, fmt: str) -> bytes:
 
 
 def pdf_text(data: bytes) -> tuple[int, str]:
-    pages = PdfReader(io.BytesIO(data)).pages
+    pages = pypdf.PdfReader(io.BytesIO(data)).pages
     return len(pages), " ".join(" ".join(p.extract_text() for p in pages).split())
 
 
