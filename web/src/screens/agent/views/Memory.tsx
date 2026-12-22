@@ -118,7 +118,7 @@ export function MemoryView() {
                 onSave={(t) => act.change.mutate({ id: n.id, text: t }, { onSuccess: () => setEditing(null) })} />
             ) : (
               <div className="row static">
-                <span className="rt"><span className="say">{n.text}</span><small>{meta(n)}</small></span>
+                <span className="rt"><span className="memnote">{n.text}</span><small>{meta(n)}</small></span>
                 {may && <>
                   {where === 'you' && memory.data?.can_change_company && <Btn onClick={() => move(n, 'company')}>To Company</Btn>}
                   {where === 'company' && <Btn onClick={() => move(n, 'you')}>To You</Btn>}

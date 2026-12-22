@@ -8,8 +8,8 @@
 .hxp.mem .notes .row { cursor:default; min-height:62px; padding:10px 8px 10px 12px }
 .hxp.mem .notes .row:hover { background:none }
 .hxp.mem .notes>li+li .row::before { display:block; left:12px }
-.mem .notes .say { font-size:15px; line-height:1.4; overflow-wrap:anywhere; text-wrap:pretty }
-.mem .notes.off .say { color:var(--t2) }
+.mem .notes .memnote { font-size:15px; line-height:1.4; overflow-wrap:anywhere; text-wrap:pretty }
+.mem .notes.off .memnote { color:var(--t2) }
 .mem .notes .gone small { font-size:14px }
 .mem .idea { height:32px; padding:0 14px; border:0; border-radius:16px; background:var(--g3); color:#fff; font-size:13px; font-weight:500; cursor:pointer }
 .mem .idea:hover { background:var(--g4) }
