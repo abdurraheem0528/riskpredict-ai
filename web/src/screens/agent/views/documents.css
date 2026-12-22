@@ -32,7 +32,7 @@
   .hxp .dhd .ak-acts { flex-wrap:nowrap } .hxp .dhd .ak-acts>.ak-btn { padding:0 14px }
   .dhd { grid-template-columns:minmax(0,1fr); padding:16px 16px 12px; gap:14px }
   .dl-pri .gc-split { flex:1; min-width:0 } .dl-pri .gc-split>.gc-btn:first-child { flex:1 }
-  .dl-pri .gc-split .gc-btn { height:44px; font-size:15px } .dl-pri .gc-split>.gc-btn:first-child { border-radius:22px 6px 6px 22px } .dl-pri .gc-split .gc-more { width:44px; border-radius:6px 22px 22px 6px }
+  .dl-pri .gc-split .gc-btn { height:44px; font-size:15px } .dl-pri .gc-split .gc-more { width:44px }
   .hxp .dhd .dmeta .ak-choose { height:44px; font-size:15px } .hxp .dhd .dmeta .lnk { min-height:44px }
   .ak-panel.doc .pv { height:auto } .ak-panel.doc .pv-area { border-radius:0 0 14px 14px }
 }
