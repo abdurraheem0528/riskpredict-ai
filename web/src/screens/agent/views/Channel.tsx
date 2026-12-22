@@ -120,6 +120,8 @@ export function ChannelView({ id }: { id: string }) {
   const composer = useRef<ComposerHandle>(null);
   const [removing, setRemoving] = useState<Post | null>(null);
   const [sheet, setSheet] = useState<'share' | 'rename' | 'people' | 'delete' | null>(null);
+  // Their own deleting of it: the posts go before the page does, which is not "closed to you".
+  const [leaving, setLeaving] = useState(false);
 
   // Older than the latest hundred: fetched when asked for, and kept joined to them.
   const [pages, setPages] = useState(0);
@@ -180,7 +182,7 @@ export function ChannelView({ id }: { id: string }) {
   const known = () => new Set(items.map((p) => p.id));
 
   const gone = missing(detail.error) || missing(posts.error) || (channels.isSuccess && !listed && detail.isError);
-  if (gone) {
+  if (gone && !leaving) {
     return (
       <div className="hxp agv chan">
         <div className="ch-col"><Nothing icon="channel" title="This channel is not here" text="It may have been deleted, or you are no longer in it.">
@@ -276,7 +278,16 @@ export function ChannelView({ id }: { id: string }) {
       {sheet === 'delete' && info && (
         <Confirm title={`Delete #${info.name}?`} action="Delete" onClose={() => setSheet(null)}
           text="Every post in it is deleted, for everyone. Documents stay with the people who made them. This cannot be undone."
-          run={async () => { await act.remove.mutateAsync(id); navigate(viewTo('channels'), { replace: true }); }} />
+          run={async () => {
+            setLeaving(true);
+            try {
+              await act.remove.mutateAsync(id);
+            } catch (e) {
+              setLeaving(false);
+              throw e;
+            }
+            navigate(viewTo('channels'), { replace: true });
+          }} />
       )}
       {removing && (
         <Confirm title="Delete this post?" action="Delete" onClose={() => setRemoving(null)}

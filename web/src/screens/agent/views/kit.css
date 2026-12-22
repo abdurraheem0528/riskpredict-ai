@@ -254,14 +254,13 @@
 .ak-dl { display:contents }
 .ak-dl .gc-split, .dl-pri .gc-split { gap:0; flex:none }
 .ak-dl .gc-split:has(.gc-more)>.gc-btn:first-child, .dl-pri .gc-split:has(.gc-more)>.gc-btn:first-child { border-radius:16px 0 0 16px }
-.ak-dl .gc-split .gc-more, .dl-pri .gc-split .gc-more { position:relative; border-radius:0 16px 16px 0 }
+.ak-dl .gc-split>.gc-btn.gc-more, .dl-pri .gc-split>.gc-btn.gc-more { position:relative; border-radius:0 16px 16px 0 }
 .ak-dl .gc-more::before, .dl-pri .gc-more::before { content:""; position:absolute; left:0; top:7px; bottom:7px; width:1px; background:rgba(235,235,245,.24) }
 .dl-pri .gc-more::before { background:rgba(0,0,0,.18) }
 @media (max-width:760px) {
-  .ak-dl .gc-split .gc-btn { height:44px; font-size:15px }
-  .ak-dl .gc-split>.gc-btn:first-child { border-radius:22px }
+  .ak-dl .gc-split>.gc-btn { height:44px; font-size:15px; border-radius:22px }
   .ak-dl .gc-split:has(.gc-more)>.gc-btn:first-child { border-radius:22px 0 0 22px }
-  .ak-dl .gc-split .gc-more { width:44px; border-radius:0 22px 22px 0 }
-  .dl-pri .gc-split .gc-btn:first-child:not(.gc-more) { border-radius:22px 0 0 22px }
-  .dl-pri .gc-split .gc-more { border-radius:0 22px 22px 0 }
+  .ak-dl .gc-split>.gc-btn.gc-more { width:44px; border-radius:0 22px 22px 0 }
+  .dl-pri .gc-split:has(.gc-more)>.gc-btn:first-child { border-radius:22px 0 0 22px }
+  .dl-pri .gc-split>.gc-btn.gc-more { border-radius:0 22px 22px 0 }
 }
