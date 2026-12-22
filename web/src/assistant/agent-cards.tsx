@@ -109,7 +109,11 @@ function FirstPage({ ws, id, version, title }: { ws: string; id: string; version
     })().catch(() => undefined);
     return () => { left = true; };
   }, [ws, id, version]);
-  return <canvas ref={canvas} role="img" aria-label={`First page of ${title}`} style={{ width: 220, maxWidth: '100%', height: 'auto', borderRadius: 6, display: drawn ? 'block' : 'none' }} />;
+  return (
+    <div className="gc-page" hidden={!drawn}>
+      <Link to={documentTo(id)} aria-label={`Open ${title}`}><canvas ref={canvas} role="img" aria-label={`First page of ${title}`} /></Link>
+    </div>
+  );
 }
 
 export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
@@ -119,16 +123,13 @@ export function DocumentCard({ c }: { c: S['AssistantDocumentCard'] }) {
   // A newer version than the one on screen beside the chat: fetch it again.
   useEffect(() => { void qc.invalidateQueries({ queryKey: agentKeys.docs(workspace.id) }); }, [qc, workspace.id, d.id, d.version]);
   return (
-    <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={d.summary}
+    <Card label={`Document: ${d.title}`} icon={d.kind} title={d.title} sub={c.change ? `Version ${d.version}: ${c.change}` : d.summary}
       actions={<>
         <Link to={documentTo(d.id)} className="gc-btn">Open</Link>
         {/* The version this answer is about: its summary is the one shown here. */}
         <DownloadButton formats={d.formats} path={(f) => documentPath(d.id, f, d.version)} />
       </>}>
-      <div style={{ display: 'grid', gap: 8, padding: '8px 12px 12px', justifyItems: 'start' }}>
-        <p className="gc-s">{c.change ? `Version ${d.version}: ${c.change}` : `Version ${d.version}`}</p>
-        <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
-      </div>
+      <FirstPage ws={workspace.id} id={d.id} version={d.version} title={d.title} />
     </Card>
   );
 }

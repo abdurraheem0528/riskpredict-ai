@@ -14,6 +14,11 @@
 .gc-quiet .gc-t { color:rgba(235,235,245,.7) }
 .gc-quiet .gc-tile { color:rgba(235,235,245,.54) }
 .gc-acts, .gc-split { display:flex; align-items:center; flex:none }
+/* a document's first page, under its title */
+.gc-page { padding:0 16px 16px 64px }
+.gc-page a { display:inline-block; border-radius:6px; vertical-align:top }
+.gc-page canvas { display:block; width:240px; max-width:100%; height:auto; border-radius:6px }
+@container (max-width:460px) { .gc-page { padding-left:16px } }
 .gc-acts { gap:8px; flex-wrap:wrap }
 
 .gc-btn {
