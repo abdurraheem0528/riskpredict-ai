@@ -53,10 +53,12 @@ from api.core import groq
 log = logging.getLogger("riskpredict.assistant")
 
 MAX_TOOL_ROUNDS = 3
-# A stronger model (Azure) reads more before it answers: more rounds and time (Vercel allows 300 s).
-AZURE_MAX_TOOL_ROUNDS = 5
-AZURE_TURN_BUDGET_SECONDS = 90.0
+# A stronger model (Azure) does a big job in one go: more rounds and time. A request may take 300 s with saving,
+# and a simple question is no slower: the model stops when it has the answer.
+AZURE_MAX_TOOL_ROUNDS = 10
+AZURE_TURN_BUDGET_SECONDS = 200.0
 MAX_CALLS_PER_ROUND = 3
+AZURE_MAX_CALLS_PER_ROUND = 4
 HISTORY_MESSAGES = 6
 HISTORY_CHARS = 1200
 TURN_BUDGET_SECONDS = 45.0
@@ -64,8 +66,11 @@ MIN_CALL_SECONDS = 6.0  # don't start a Groq call with less time left than this
 MAX_TEXT = 4000
 RESEARCH_ROUNDS = 8
 RESEARCH_SECONDS = 150.0
+AZURE_RESEARCH_ROUNDS = 12
+AZURE_RESEARCH_SECONDS = 220.0
 RESEARCH_SEARCHES = 2  # at least this many differently worded web searches
 MAX_ACTIONS = 3  # things made or proposed per question, so one message can never create dozens
+AZURE_MAX_ACTIONS = 8
 FILE_CHARS = 40_000
 # Groq's free plan takes 8,000 tokens a minute, in one call or many: less of a file, and a shorter history.
 GROQ_FILE_CHARS = 6_000  # half of it when the tools that do things are offered too: they take the room
@@ -207,9 +212,11 @@ class Turn:
         self.step = on_step or (lambda step, label: None)
         azure = provider == groq.AZURE
         self.research = self.asked.mode == "research"
-        self.max_rounds = RESEARCH_ROUNDS if self.research else AZURE_MAX_TOOL_ROUNDS if azure else MAX_TOOL_ROUNDS
-        self.deadline = clock() + (RESEARCH_SECONDS if self.research
-                                   else AZURE_TURN_BUDGET_SECONDS if azure else TURN_BUDGET_SECONDS)  # fmt: skip
+        rounds, seconds = ((AZURE_RESEARCH_ROUNDS, AZURE_RESEARCH_SECONDS) if azure else (RESEARCH_ROUNDS, RESEARCH_SECONDS)) \
+            if self.research else (AZURE_MAX_TOOL_ROUNDS, AZURE_TURN_BUDGET_SECONDS) if azure else (MAX_TOOL_ROUNDS, TURN_BUDGET_SECONDS)  # fmt: skip
+        self.max_rounds, self.deadline = rounds, clock() + seconds
+        self.max_calls = AZURE_MAX_CALLS_PER_ROUND if azure else MAX_CALLS_PER_ROUND
+        self.max_actions = AZURE_MAX_ACTIONS if azure else MAX_ACTIONS
         self.cards: list[dict] = []
         self.inputs: list = []
         self.said = ""  # the person's own words in this chat
@@ -239,14 +246,18 @@ class Turn:
 
     def _refused(self, name: str, raw: str) -> str | None:
         """Why this call is not run, in words for the model."""
+        if self.tool_calls and self.left() < MIN_CALL_SECONDS:
+            return "there is no time left for this; tell the person what is done and what they can ask for next"
         if name == "run_scenario" and self.scenario_runs >= 1:
             return "only one what-if per question; answer with the one already run"
         if name in agent_tools.ACTIONS:
             if (name, raw) in self.taken:
                 return "this was already done in this turn; don't do it again"
-            if len(self.did) + len(self.proposed) >= MAX_ACTIONS:
-                return (f"that is enough for one message: {MAX_ACTIONS} things are done or proposed. Tell the person what "
+            if len(self.did) + len(self.proposed) >= self.max_actions:
+                return (f"that is enough for one message: {self.max_actions} things are done or proposed. Tell the person what "
                         "is left and that they can ask for it next")  # fmt: skip
+            if sum(c["kind"] == "proposal" for c in self.cards) >= cardmod.MAX_CARDS:  # a proposal is confirmed on its card
+                return "that is enough for one message: there is no room for another card to confirm"
         if name == "search_web" and self.research and raw.casefold() in self.searches:
             return "you already searched for exactly this; word it differently"
         return None
@@ -388,7 +399,7 @@ class Turn:
                 break
             if msg["tool_calls"] and rounds < self.max_rounds:
                 rounds += 1
-                calls = msg["tool_calls"][:MAX_CALLS_PER_ROUND]
+                calls = msg["tool_calls"][: self.max_calls]
                 messages.append({"role": "assistant", "content": msg["content"] or "", "tool_calls": calls})
                 messages.extend(self._tool(c) for c in calls)
                 self.step("thinking", "Reading the results")

@@ -244,7 +244,7 @@ class Decision(BaseModel):
 
 
 @router.post("/v1/assistant/messages/{message_id}/proposals/{index}")
-def decide_proposal(message_id: UUID, index: Annotated[int, Path(ge=0, le=3)], body: Decision, ctx: WsCtx) -> dict:
+def decide_proposal(message_id: UUID, index: Annotated[int, Path(ge=0, le=5)], body: Decision, ctx: WsCtx) -> dict:
     return message(proposals.decide(ctx, message_id, index, body.decision))
 
 

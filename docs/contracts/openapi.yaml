@@ -2422,7 +2422,7 @@ paths:
       parameters:
         - {$ref: "#/components/parameters/WorkspaceHeader"}
         - {name: message_id, in: path, required: true, schema: {type: string, format: uuid}}
-        - {name: index, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 3}, description: "The card's position in `cards`"}
+        - {name: index, in: path, required: true, schema: {type: integer, minimum: 0, maximum: 5}, description: "The card's position in `cards`"}
       requestBody:
         required: true
         content:
@@ -4011,7 +4011,7 @@ components:
           maxItems: 4
           description: "Names in the text that open something. Each `text` appears in the message exactly as written here"
           items: {$ref: "#/components/schemas/AssistantLink"}
-        cards: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantCard"}}
+        cards: {type: array, maxItems: 6, items: {$ref: "#/components/schemas/AssistantCard"}}
         focus:
           oneOf: [{$ref: "#/components/schemas/AssistantFocus"}, {type: "null"}]
         source: {type: string, enum: [groq, template], description: "`template`: the model's text failed the grounding check (or the turn ran out of time), so the text was built from the cards"}
@@ -4534,7 +4534,7 @@ components:
         body: {type: string, maxLength: 4000}
         reply_to: {type: [string, "null"], format: uuid}
         replies: {type: integer}
-        cards: {type: array, maxItems: 4, items: {$ref: "#/components/schemas/AssistantCard"}}
+        cards: {type: array, maxItems: 6, items: {$ref: "#/components/schemas/AssistantCard"}}
         document: {oneOf: [{$ref: "#/components/schemas/AgentSharedDocument"}, {type: "null"}]}
         approval: {oneOf: [{$ref: "#/components/schemas/AgentApproval"}, {type: "null"}]}
         pinned: {type: boolean}

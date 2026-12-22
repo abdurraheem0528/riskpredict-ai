@@ -268,14 +268,15 @@ def test_executives_can_make_and_schedule_their_own(client, team, fake_http):
 
 def test_one_message_cannot_make_dozens_of_things(client, team, fake_http):
     me = team["sana"]
-    kinds = ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan"]
+    kinds = ["executive_brief", "board_deck", "risk_register", "supplier_report", "mitigation_plan", "compliance_report"]
     makes = [("make_document", {"kind": k}) for k in kinds]
-    model = sol(client, fake_http, calls(*makes[:3]), calls(makes[0], *makes[3:]), say("I made three documents."))
+    more = [("make_document", {"kind": k, "title": f"Second {i}"}) for i, k in enumerate(kinds[:4])]
+    model = sol(client, fake_http, calls(*makes[:4]), calls(makes[0], *makes[4:], more[0]), calls(*more[1:]), say("I made them."))
     reply = ask(client, me, "Make every document you can").json()["assistant_message"]
-    assert [c["document"]["kind"] for c in reply["cards"]] == kinds[:3]
-    refused = [i["output"] for i in model.bodies[2]["input"] if i.get("type") == "function_call_output"][3:]
-    assert "already done in this turn" in refused[0] and all("enough for one message" in x for x in refused[1:])
-    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 3
+    assert [c["document"]["kind"] for c in reply["cards"]] == kinds  # six cards; the other two things are in Documents
+    refused = [i["output"] for i in model.bodies[3]["input"] if i.get("type") == "function_call_output"]
+    assert "already done in this turn" in refused[4] and "enough for one message" in refused[-1] and "enough for one message" in refused[-2]
+    assert len(client.get("/v1/agent/documents", headers=hdr(me)).json()["items"]) == 8
 
 
 @pytest.mark.parametrize("failure", ["down", "made-up number", "no text"])
@@ -303,11 +304,12 @@ def test_a_deleted_task_is_said_even_without_a_card(client, team, fake_http):
 
 
 def test_a_proposal_is_never_dropped_for_want_of_room(client, team, fake_http):
-    look = [("list_risks", {}), ("get_sources", {}), ("list_risks", {"limit": 3})]
-    sol(client, fake_http, calls(*look), calls(("list_risks", {"limit": 2}), ("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})),
+    look = [("list_risks", {}), ("get_sources", {}), ("list_risks", {"limit": 3}), ("list_risks", {"limit": 1})]
+    sol(client, fake_http, calls(*look), calls(("list_risks", {"limit": 2}), ("list_risks", {"limit": 4}),
+                                             ("propose_risk_status", {"risk": "Taiwan", "status": "acknowledged"})),
         say("It is ready to confirm."))  # fmt: skip
     cards = ask(client, team["sana"], "Acknowledge Taiwan").json()["assistant_message"]["cards"]
-    assert len(cards) == 4 and cards[-1]["kind"] == "proposal"
+    assert len(cards) == 6 and cards[-1]["kind"] == "proposal"
 
 
 def test_claiming_something_that_did_not_happen_is_corrected(client, team, fake_http):
