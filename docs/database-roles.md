@@ -219,6 +219,9 @@ Private to one person in one workspace: the policy `owner` checks `app.workspace
 | `biz.agent_notes`, `biz.agent_prefs` | SELECT, INSERT, UPDATE (notes also DELETE) | what the person asked the Agent to remember, whether that is on, and their last visit |
 | `biz.agent_channel_reads` | SELECT, INSERT, UPDATE | how far the person has read each channel |
 
+A file attached but never sent goes after a day: `biz.agent_files` has a `prune` policy like the one on `biz.chats` (070), so
+the worker's `DELETE FROM biz.agent_files` (a workspace, no person, no `WHERE`) removes exactly those and reads none.
+
 Shared: a workspace channel with every member, a private one with its creator and the people in `member_ids`.
 
 | Table | `rp_app` | Holds |
