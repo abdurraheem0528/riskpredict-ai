@@ -124,3 +124,5 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+# Last read by a person: 23 December 2026.
