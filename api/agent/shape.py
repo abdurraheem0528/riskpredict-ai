@@ -56,6 +56,18 @@ TYPES: dict[str, PartType] = {
     "underway": PartType("What is under way", (3, 30), add=False),
     "testing": PartType("How this plan is tested and reviewed", add=False),
     "method": PartType("Sources and method", add=False),
+    # The incident playbook's own parts.
+    "situation": PartType("What is happening", add=False),
+    "hit": PartType("Who and what is hit", (1, 30), add=False),
+    "levels": PartType("When to act", add=False),
+    "contain": PartType("Contain", add=False),
+    "assess": PartType("Assess", add=False),
+    "act": PartType("Act", add=False),
+    "tell": PartType("Tell people", add=False),
+    "recover": PartType("Recover", add=False),
+    "messages": PartType("Messages ready to send", add=False),
+    "deciders": PartType("Who decides", add=False),
+    "log": PartType("Incident log", add=False),
 }  # fmt: skip
 
 # What each kind is made of, for each way it is drawn. The first entry of PRIMARY is what parts are counted in.
@@ -77,9 +89,11 @@ USUAL: dict[tuple[str, str], tuple[str, ...]] = {
     ("sheets", "scenario_report"): ("stand", "scenarios", "about"),
     ("pages", "continuity_plan"): ("purpose", "depend", "threats", "first_hour", "first_day", "first_week", "normal", "alternatives",
                                    "roles", "underway", "testing", "evidence", "method"),
+    ("pages", "incident_playbook"): ("situation", "hit", "levels", "contain", "assess", "act", "tell", "recover", "messages",
+                                     "deciders", "log", "evidence", "method"),
 }
 # Kinds whose parts are all their own: only a person's words can be added to them.
-OWN_KINDS = ("continuity_plan",)
+OWN_KINDS = ("continuity_plan", "incident_playbook")
 PRIMARY = {"board_deck": "deck", "risk_register": "sheets"}
 # Names a part goes by when it is not the usual one for its kind.
 NAMED = {("risk_register", "top_risks"): "Risks", ("risk_register", "stand"): "Summary", ("mitigation_plan", "actions"): "Steps for each risk",

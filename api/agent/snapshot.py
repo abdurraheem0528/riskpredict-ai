@@ -50,6 +50,8 @@ KINDS: dict[str, Kind] = {
     "continuity_plan": Kind("Business continuity plan", ("docx", "pdf"),
                             "What you depend on most, what could stop it, and what to do in the first hour, day and week",
                             "Business continuity plan"),
+    "incident_playbook": Kind("Incident response playbook", ("pdf", "docx"),
+                              "For one risk: when to act, what to do, who decides and messages ready to send", "Incident response playbook"),
 }  # fmt: skip
 
 CHANGE_DAYS = 7
@@ -79,6 +81,8 @@ def build(conn, workspace_id: UUID, kind: str, *, title: str, note: str = "", pr
     look.apply(snap, look.current(conn, workspace_id))
     if kind in plans.KINDS:  # the continuity plan and its kin gather their own
         plans.build(conn, ws, snap, about, now, tz)
+        if kind == plans.ABOUT_RISK and title == KINDS[kind].title:  # named for its risk, unless the person named it
+            snap["title"] = f"Incident playbook: {snap['risk']['name']}"[:120]
         return snap
     own_figures = kind not in ("compliance_report", "scenario_report")
     figures, every = _risk_parts(conn, ws, kind if own_figures else "board_deck", now, tz)

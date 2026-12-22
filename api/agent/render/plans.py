@@ -4,6 +4,8 @@ here are the standard ones for a stop in supply, made concrete with the company'
 
 from __future__ import annotations
 
+import re
+
 from api.agent import naming, plans
 from api.agent.render import pages as pg
 from api.agent.render import words
@@ -240,8 +242,189 @@ def _method(snap: dict, part: dict, **_) -> pg.Section:
     return pg.Section([pg.Together([pg.Heading(part.get("title") or "Sources and method"), pg.small(*lines)])])
 
 
+# --- the incident playbook ------------------------------------------------------------------------------------------
+
+LEVELS = ((40, "Watch", "Ask the supplier for its status, note open orders, look at the score each day."),
+          (60, "Act", "Start this playbook: contain and assess. Contact second sources."),
+          (80, "Full response", "All phases. The executive decides daily. Customers are told."))  # fmt: skip
+# Which phase one of the engine's suggested steps belongs to; the first pattern that fits.
+_PHASE = (("act", r"alternative|another source|second source"),
+          ("contain", r"bring forward|split|buffer|hold|pause|limit|stop |before new orders|plan for delays"),
+          ("assess", r"^(ask|contact|check|monitor|confirm|review)\b"),
+          ("tell", r"\b(tell|notify|inform)\b"))  # fmt: skip
+
+
+def phase_of(step: str) -> str:
+    return next((phase for phase, pattern in _PHASE if re.search(pattern, step, re.IGNORECASE)), "act")
+
+
+def _hit_names(snap: dict) -> str:
+    named = [s["name"] for s in snap["hit"]] or [e["name"] for e in snap["also_hit"]]
+    return _few(named) if named else "the supplier concerned"
+
+
+def _phase(snap: dict, phase: str, title: str, standard: list[tuple]) -> pg.Section:
+    """The engine's steps for this risk first, then the standard ones."""
+    owner = {"contain": "risk_manager", "assess": "analyst", "act": "risk_manager", "tell": "risk_manager", "recover": "risk_manager"}[phase]
+    note = "Suggested by RiskPredict for this risk"
+    own = [(s, "compliance_officer" if "compliance" in s.lower() else owner, standard[0][2], note)
+           for s in snap["story_steps"] if phase_of(s) == phase]  # fmt: skip
+    return pg.Section([pg.Heading(title), _checklist(snap, [*own, *standard])])
+
+
+def _situation(snap: dict, part: dict, **_) -> pg.Section:
+    r = snap["risk"]
+    figure = par((Run(f"Score {naming.score_text(r['score'])} of 100   ", "bold"), *pg.level(r["level"], 12).runs), 12, after=6)
+    lines = [figure, par(r["what"], 10.5, after=4)]
+    if r["why"]:
+        lines.append(par((Run("Why it matters here: ", "semibold"), Run(r["why"])), 10.5, after=4))
+    lines.append(par(f"Likelihood {100 * r['likelihood']:.0f}%, impact {100 * r['impact']:.0f}%. {r['status']}."
+                     + (f" First seen {words.day(r['first_seen'])}." if r["first_seen"] else ""), 9, colour=words.GREY, after=4))  # fmt: skip
+    if r["headline"]:
+        lines.append(par((Run("Latest report: ", "semibold"), Run(r["headline"], url=r["url"] or ""), Run(
+            "  " + " · ".join(x for x in (r["reported_by"], words.day(r["reported_on"])) if x), colour=words.GREY)), 10, after=4))
+    return pg.Section([pg.Heading(f"What is happening: {r['name']}"), pg.Text(lines, 8)])
+
+
+def _hit(snap: dict, part: dict, **_) -> pg.Section:
+    out: list = [pg.Heading("Who and what is hit")]
+    if snap["hit"]:
+        rows = [pg.head("Supplier", "What you buy and how much it matters", "Next delivery", "Second source")]
+        others = {a["id"]: a["others"] for a in snap["alternatives"]}
+        for s in snap["hit"][: part.get("rows") or 12]:
+            second = _few([o["name"] for o in others.get(s["id"], [])], 2) or "None in your list"
+            rows.append([_cell(s["name"], weight="semibold", under=s["place"] or ""), _cell(plans.depends(s)),
+                         pg.cell(words.table_day(s["due"]) or "Not set", colour=words.INK if s["due"] else words.GREY,
+                                 under=words.delivery_note(s, snap["date"])), _cell(second)])  # fmt: skip
+        out.append(pg.Table([125.0, 189.0, 76.0, 97.0], rows))
+        if len(snap["hit"]) > len(rows) - 1:
+            out.append(pg.small(f"Shows {len(rows) - 1} of {len(snap['hit']):,} suppliers hit."))
+    else:
+        out.append(_text("No supplier in your list is hit directly."))
+    if snap["also_hit"]:
+        out.append(_text("Also reached: " + _few([f"{e['name']} ({e['kind']})" for e in snap["also_hit"]], 6) + "."))
+    return pg.Section(out)
+
+
+def _levels(snap: dict, part: dict, **_) -> pg.Section:
+    score = snap["risk"]["score"]
+    now = max((at for at, *_ in LEVELS if score >= at), default=0)
+    rows = [pg.head("From score", "Level", "What it means", "Today")]
+    for at, name, means in LEVELS:
+        rows.append([_cell(str(at), weight="semibold"), _cell(name, weight="semibold"), _cell(means),
+                     _cell(f"● {naming.score_text(score)} is here" if at == now else "", weight="semibold")])  # fmt: skip
+    out: list = [pg.Heading("When to act"), pg.Table([62.0, 85.0, 260.0, 80.0], rows)]
+    if not now:
+        out.append(_text(f"Today’s score is {naming.score_text(score)}, below the watch level of 40. Keep an eye on it;"
+                         " start sooner if the supplier says it cannot deliver."))  # fmt: skip
+    return pg.Section(out)
+
+
+def _contain(snap: dict, part: dict, **_) -> pg.Section:
+    names_, category = _hit_names(snap), snap["risk"]["category"].lower()
+    steps = [(f"Note every open order with {names_}: what, how much, when due and where it is now.", "analyst", "First hours"),
+             (f"Count the stock of what {names_} supply and set it aside for the customers it matters most to.", "analyst", "Day 1")]
+    if "sanction" in category:
+        steps.append((f"Hold new orders and payments to {names_} until the check is done.", "compliance_officer", "First hours"))
+    if "cyber" in category:
+        steps.append((f"Turn off or limit the access {names_} have to your systems and data.", "system_admin", "First hours"))
+    return _phase(snap, "contain", "1. Contain", steps)
+
+
+def _assess(snap: dict, part: dict, **_) -> pg.Section:
+    names_ = _hit_names(snap)
+    return _phase(snap, "assess", "2. Assess", [
+        (f"Get from {names_}, in writing: is it operating, which orders are late, by how much.", "risk_manager", "Day 1"),
+        ("Work out how many days the stock lasts, and which customer orders are short after that.", "analyst", "Day 1"),
+        ("Look at the score again against the levels above, and decide the level of response.", "risk_manager", "Each day"),
+    ])
+
+
+def _act(snap: dict, part: dict, **_) -> pg.Section:
+    second = list(dict.fromkeys(o["name"] for a in snap["alternatives"] for o in a["others"] if not o["same_risk"]))
+    none = [a["name"] for a in snap["alternatives"] if not a["others"]]
+    steps = [(f"Ask {_few(second)} for price, quantity and lead time." if second else
+              "Find a second source: your list has none that this risk does not also reach.", "risk_manager", "Day 2",
+              f"No second source in your list for {_few(none)}." if none else "")]  # fmt: skip
+    steps.append(("Ask your forwarder for another route or air freight for what cannot wait.", "risk_manager", "Day 2"))
+    steps.append(("Decide what to order from where, and what it may cost.", "executive", "Day 3"))
+    return _phase(snap, "act", "3. Act", steps)
+
+
+def _tell(snap: dict, part: dict, **_) -> pg.Section:
+    return _phase(snap, "tell", "4. Tell people", [
+        (f"Send {_hit_names(snap)} the message below and set a time for the answer.", "risk_manager", "First hours"),
+        ("Send the team the message below; after that, one update a day at a set time.", "risk_manager", "Day 1"),
+        ("Tell customers whose orders may be late. Say only what is confirmed.", "executive", "Day 3"),
+    ])
+
+
+def _recover(snap: dict, part: dict, **_) -> pg.Section:
+    return _phase(snap, "recover", "5. Recover", [
+        (f"Get dates from {_hit_names(snap)} for shipping again, and check the first delivery.", "analyst", "When it restarts"),
+        ("Decide whether to move orders back or keep the second source.", "executive", "Within 2 weeks"),
+        ("Write down what happened and what to change, and update this playbook.", "risk_manager", "Within 2 weeks"),
+        ("Update the risk’s status in RiskPredict.", "risk_manager", "Within 2 weeks"),
+    ])
+
+
+def messages(snap: dict) -> list[tuple[str, str, list[str]]]:
+    """``(to, subject, paragraphs)``: ready to send, with the names filled in and nothing that is not stored."""
+    r, company = snap["risk"], snap["company"]
+    about = words.inside(r["name"])
+    sign = f"{who(snap, 'risk_manager')}, {company}"
+    supplier = snap["hit"][0] if snap["hit"] else None
+    to = supplier["name"] if supplier else "the supplier"
+    due = f" In particular, please confirm our delivery due on {words.day(supplier['due'])}." if supplier and supplier["due"] and (
+        supplier["due"] >= snap["date"]) else ""  # fmt: skip
+    hit = _hit_names(snap)
+    level = words.level_name(r["level"]).lower()
+    return [
+        (f"To {to}" + (" (and each other supplier hit)" if len(snap["hit"]) > 1 else ""), f"{r['name']}: please confirm your status", [
+            "Hello,", f"We are following reports of {about}. Please tell us by the end of the next working day: whether your operations or"
+            f" shipments are affected, which of our open orders will be late and by how much, and what you are doing about it.{due}",
+            f"Thank you, {sign}"]),
+        ("To the team", f"{r['name']}: what we know", [
+            f"We are watching {about}. Score {naming.score_text(r['score'])} of 100 ({level}). It reaches {hit}.",
+            "We are checking stock, open orders and the suppliers’ status. Please send anything you hear to me, with the time and who told you.",
+            sign]),
+        ("To customers (only if their orders may be late)", "An update on your order", [
+            "Hello,", "We are following an event that may affect part of our supply. We have not confirmed a change to your order. We are checking"
+            " and will write again within two working days.", f"{sign}"]),
+    ]  # fmt: skip
+
+
+def _messages(snap: dict, part: dict, **_) -> pg.Section:
+    out: list = [pg.Heading("Messages ready to send")]
+    for to, subject, body in messages(snap):
+        lines = [par(to, 10.5, weight="semibold", after=2), par(f"Subject: {subject}", 9.5, colour=words.GREY, after=5),
+                 *[par(line, 10, after=4) for line in body]]  # fmt: skip
+        out.append(pg.Together([pg.Text(lines, 10)]))
+    return pg.Section(out)
+
+
+def _deciders(snap: dict, part: dict, **_) -> pg.Section:
+    rows = [pg.head("Decision", "Who decides", "E-mail")]
+    for decision, role in (("The level of response, and when the incident is over", "risk_manager"),
+                           ("Money for a second source or other freight", "executive"),
+                           ("What customers are told", "executive"),
+                           ("Holding orders or payments; anything that must be reported", "compliance_officer")):  # fmt: skip
+        found = _people(snap, role)
+        rows.append([_cell(decision, weight="semibold"), _cell(who(snap, role)), _or_not_set(found[0]["email"] if found else None)])
+    out: list = [pg.Heading("Who decides"), pg.Table([240.0, 112.0, 135.0], rows)]
+    if missing := plans.open_roles(snap["people"]):
+        out.append(pg.small(f"Nobody has the role of {words.join_words([m.lower() for m in missing])}. Name someone on each open line."))
+    return pg.Section(out)
+
+
+def _log(snap: dict, part: dict, **_) -> pg.Section:
+    return pg.Section([pg.Heading("Incident log"), _blank("Time", "What happened or was done", "Who", widths=[80.0, 312.0, 95.0], lines=8)])
+
+
 SECTIONS = {
     "purpose": _purpose, "depend": _depend, "threats": _threats, "first_hour": _hour, "first_day": _day, "first_week": _week,
     "normal": _normal, "alternatives": _alternatives, "roles": _roles, "underway": _underway, "testing": _testing, "method": _method,
+    "situation": _situation, "hit": _hit, "levels": _levels, "contain": _contain, "assess": _assess, "act": _act, "tell": _tell,
+    "recover": _recover, "messages": _messages, "deciders": _deciders, "log": _log,
 }  # fmt: skip
 pg.SECTIONS.update(SECTIONS)
