@@ -22,6 +22,8 @@ assert re.match(r"http://(127\.0\.0\.1|localhost)[:/]", API), "only an API on th
 CASES = [
     ("greeting", "sana", "chat", ["What needs my attention today?"], ()),
     ("why", "sana", "chat", ["Why is the Taiwan Strait risk scored like that, and what should we do about it?"], ()),
+    ("affects", "sana", "chat", ["Tell me about the China sanctions risk", "how does it affect my business what do i do from here?"], ()),
+    ("affects2", "sana", "chat", ["what do i do about the Taiwan Strait"], ()),
     ("big", "sana", "chat", [("Investigate our exposure to the Middle East conflict, identify affected suppliers, prepare a mitigation plan "
                               "and create tasks for my team.")], ("document", "proposal")),
     ("deck", "sana", "chat", [("Create a 10-slide presentation for our board covering our biggest risks, financial exposure, affected "

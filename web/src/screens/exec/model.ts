@@ -38,13 +38,32 @@ export function kindScores(stories: readonly Pick<Risk, 'category' | 'score'>[],
 }
 
 export type Supplier = { id: string; spend: number | null; currency: string | null };
-/** Yearly spend with the suppliers: live when every supplier with a spend uses one currency, else the sample. */
-export function yearlySpend(suppliers: readonly Supplier[], fallbackCurrency: string): { total: number; currency: string; live: boolean } {
+export type YearlySpend = { total: number; currency: string; live: boolean; counted: number; known: number };
+/**
+ * Yearly spend with the suppliers, always from their own rows. Amounts in different currencies are never added
+ * together: the currency most suppliers are paid in counts (`counted` of the `known` suppliers with a spend).
+ * With no usable amount the total is 0 and `live` is false; no figure is made up.
+ */
+export function yearlySpend(suppliers: readonly Supplier[], fallbackCurrency: string): YearlySpend {
   const withSpend = suppliers.filter((s) => s.spend != null && s.spend > 0);
-  const currencies = new Set(withSpend.map((s) => s.currency));
-  if (withSpend.length && currencies.size === 1 && !currencies.has(null))
-    return { total: withSpend.reduce((a, s) => a + (s.spend ?? 0), 0), currency: [...currencies][0]!, live: true };
-  return { total: demo.YEARLY_SPEND, currency: fallbackCurrency, live: false };
+  const by = new Map<string, { total: number; n: number }>();
+  for (const s of withSpend) {
+    if (!s.currency) continue;
+    const row = by.get(s.currency) ?? { total: 0, n: 0 };
+    by.set(s.currency, { total: row.total + s.spend!, n: row.n + 1 });
+  }
+  const [main] = [...by].sort(([a, x], [b, y]) => y.n - x.n || y.total - x.total || a.localeCompare(b));
+  if (!main) return { total: 0, currency: fallbackCurrency, live: false, counted: 0, known: withSpend.length };
+  return { total: main[1].total, currency: main[0], live: true, counted: main[1].n, known: withSpend.length };
+}
+
+/** The line under "Money at risk": what the amount is a share of, or what is missing. */
+export function spendNote(spend: YearlySpend, atRisk: number): string {
+  if (!spend.live) return spend.known ? 'Add a currency to your suppliers’ spend' : 'Add annual spend to your suppliers';
+  if (!(atRisk > 0)) return 'No risk touches a supplier with spend yet';
+  const share = Math.round((atRisk / spend.total) * 100);
+  const part = spend.counted < spend.known ? `, ${spend.counted} of ${spend.known} suppliers` : '';
+  return `${share < 1 ? 'Under 1' : share}% of ${money(spend.total, spend.currency)} yearly spend${part}`;
 }
 
 export type ChokeRow = { id: string; name: string; routes: number; spend: number; score: number | null };

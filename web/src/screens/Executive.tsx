@@ -535,7 +535,7 @@ export function Executive() {
     const endPoint = forecastPoints[forecastPoints.length - 1];
     const rows: (readonly unknown[])[] = [
       ['Section', 'Metric / Item', 'Value', 'Detail'],
-      ['Note', 'Illustrative values', 'Past scores, forecasts, decision details and expected savings', spend.live ? 'Route spend is estimated' : 'Spend is sample data'],
+      ['Note', 'Illustrative values', 'Past scores, forecasts, decision details and expected savings', spend.live ? 'Route spend is estimated' : 'No supplier spend yet'],
       ['Summary', 'Workspace', workspace.name, dateStamp],
       ['Summary', 'Overall Risk Posture', `${posture} of 100`, postureLine(posture, range)],
       ['Summary', 'Active Risks', storyCount, `${exposed} of ${suppliers.length} suppliers exposed`],
@@ -616,7 +616,7 @@ export function Executive() {
           <Kpi label="Open decisions" sub={open ? `Sample assignments · ${ownerless} unassigned` : 'No decisions pending'} value={<CountUp value={open} />} />
           <Kpi
             label="Spend at risk"
-            sub={`${spend.live ? 'Estimated' : 'Sample'} · ${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
+            sub={`Estimated · ${Math.round(totalShare * 100)}% of ${money(spend.total, spend.currency)}/yr`}
             value={money(atRisk, spend.currency)}
             tone={atRisk && totalShare >= 0.4 ? 'high' : undefined}
           />

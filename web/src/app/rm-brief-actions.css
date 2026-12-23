@@ -1,29 +1,28 @@
 .rm-brief-control { position:relative; flex:none }
-.hx.rm .rm-brief-popover {
+.hx .rm-brief-popover {
   position:absolute; right:0; top:calc(100% + 10px); z-index:26; width:min(360px,calc(100vw - 24px)); max-height:calc(100dvh - 86px);
   display:flex; flex-direction:column; gap:12px; overflow:auto; padding:16px; border:1px solid #45464a;
   border-radius:14px; background:#1c1d20; color:#fff; box-shadow:0 12px 36px rgba(0,0,0,.5);
 }
-.hx.rm .rm-brief-popover header { display:flex; align-items:center; justify-content:space-between; gap:8px }
-.hx.rm .rm-brief-popover h2 { margin:0; font-size:18px; line-height:1.2 }
-.hx.rm .rm-brief-popover :is(p,ul) { margin:0; color:rgba(235,235,245,.75); font-size:13px; line-height:1.45 }
-.hx.rm .rm-brief-popover .rm-included { padding:10px; background:#2a2b2f; border-radius:9px; font-size:13px }
-.hx.rm .rm-brief-popover ul { padding-left:18px; margin-top:5px }
-.hx.rm .rm-brief-popover fieldset { min-width:0; padding:0; margin:0; border:0; display:grid; gap:4px }
-.hx.rm .rm-brief-popover legend { padding:0 0 6px; font-weight:600; font-size:14px }
-.hx.rm .rm-brief-popover label { min-height:42px; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px }
-.hx.rm .rm-brief-popover label:has(:checked), .hx.rm .rm-brief-popover label:hover { background:#2a2b2f }
-.hx.rm .rm-brief-popover label span { display:flex; flex-direction:column }
-.hx.rm .rm-brief-popover label small { color:rgba(235,235,245,.75) }
-.hx.rm .rm-brief-popover label input { accent-color:#fff }
-.hx.rm .rm-brief-popover > .btn { align-self:flex-start; min-height:38px; border-radius:20px }
-.hx.rm .rm-brief-popover > input { min-width:0 }
-.hx.rm .rm-brief-popover :is(button,input):focus-visible { outline:2px solid #fff; outline-offset:-2px }
-.rm-brief-print { display:none }
-@media print {
-  body:has(> .rm-brief-print) > :not(.rm-brief-print) { display:none !important }
-  body > .rm-brief-print { display:block; margin:12mm; color:#000; background:#fff; font:12pt/1.5 system-ui,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere }
-}
+.hx .rm-brief-popover header { display:flex; align-items:center; justify-content:space-between; gap:8px }
+.hx .rm-brief-popover h2 { margin:0; font-size:18px; line-height:1.2 }
+.hx .rm-brief-popover :is(p,ul) { margin:0; color:rgba(235,235,245,.75); font-size:13px; line-height:1.45 }
+.hx .rm-brief-popover ul { padding-left:18px; margin-top:5px }
+.hx .rm-brief-popover fieldset { min-width:0; padding:0; margin:0; border:0; display:grid; gap:4px }
+.hx .rm-brief-popover legend { padding:0 0 6px; font-weight:600; font-size:14px }
+.hx .rm-brief-popover label { min-height:42px; display:flex; align-items:center; gap:8px; padding:6px 8px; border-radius:8px }
+.hx .rm-brief-popover label:has(:checked), .hx .rm-brief-popover label:hover { background:#2a2b2f }
+.hx .rm-brief-popover label span { display:flex; flex-direction:column }
+.hx .rm-brief-popover label small { color:rgba(235,235,245,.75) }
+.hx .rm-brief-popover label input { accent-color:#fff }
+.hx .rm-brief-popover > .btn { align-self:flex-start; min-height:38px; border-radius:20px }
+.hx .rm-brief-popover > input { min-width:0 }
+.hx .rm-brief-popover :is(button,input):focus-visible { outline:2px solid #fff; outline-offset:-2px }
+.hx .rm-brief-popover .rm-formats { display:flex; flex-wrap:wrap; gap:6px }
+.hx .rm-brief-popover .rm-formats label { min-height:36px; padding:0 12px; border-radius:18px; background:#2a2b2f; font-size:13px }
+.hx .rm-brief-popover .rm-formats label:has(:checked) { background:#fff; color:#000; font-weight:600 }
+.hx .rm-brief-popover .rm-formats label:has(:focus-visible) { outline:2px solid #fff; outline-offset:2px }
+.hx .rm-brief-popover .rm-formats input { position:absolute; opacity:0; pointer-events:none }
 @media (max-width:760px) {
   .hx.rm .rm-brief-control:has(> .exp), .hx.rm .rm-brief-control:has(> .hib[aria-label^="Copy"]) { display:none }
 }

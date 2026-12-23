@@ -14,8 +14,7 @@ import { useRiskSummary } from '../../api/queries';
 import { ManagerFeeds } from '../../app/ManagerFeeds';
 import { signOut } from '../../api/auth';
 import { PORTAL_META } from '../../api/portal';
-import { exportBrief } from '../../app/exportBrief';
-import { ManagerCopyLink, ManagerExport } from '../../app/ManagerBriefActions';
+import { ExportMenu, ManagerCopyLink } from '../../app/ManagerBriefActions';
 import { fmtInt, initials } from '../../lib/format';
 import { DASHBOARD_PATH, Link, navigate, useLocation } from '../../lib/router';
 import { lastPlace } from '../agent/place';
@@ -108,31 +107,6 @@ function activeKey(mode: FrameMode, path: string, query: URLSearchParams): Key |
   if (path.startsWith('/risks') || path === '/register') return 'risks';
   if (path.startsWith('/sources') || path === '/connect') return 'sources';
   return path.slice(1);
-}
-
-/** Export is the toolbar's main action unless the page has its own (a decision waiting). */
-function ExportAction({ label }: { label: string }) {
-  const { workspace } = useSession();
-  const qc = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const run = async () => {
-    setBusy(true);
-    setFailed(false);
-    try {
-      await exportBrief(qc, workspace.id, workspace.name);
-    } catch {
-      setFailed(true);
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <button type="button" className="btn pri exp" onClick={() => void run()} disabled={busy} aria-busy={busy}
-      title={failed ? 'The brief did not download. Try again.' : 'Download today’s brief'}>
-      {busy && <span className="spin" />}{failed ? 'Try again' : label}
-    </button>
-  );
 }
 
 function ShareAction() {
@@ -277,7 +251,7 @@ export function ExecutiveFrame({ children, onJump, mode = 'executive', bare = fa
             <Glyph name="search" size={15} /><span>Ask or search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
           </button>
           <button type="button" className="hib srch-ic" aria-label="Ask or search" onClick={onJump}><Glyph name="search" /></button>
-          {manager ? <><ManagerCopyLink /><ManagerExport /></> : <><ShareAction /><ExportAction label="Export…" /></>}
+          {manager ? <ManagerCopyLink /> : <ShareAction />}<ExportMenu />
         </div>
       </header>
       {manager && <RiskManagerNotice showLate={active === 'map' || active === 'ask'} />}

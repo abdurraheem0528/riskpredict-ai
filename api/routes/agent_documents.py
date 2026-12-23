@@ -137,6 +137,22 @@ def file_response(snapshot: dict, fmt: str) -> Response:
     })  # fmt: skip
 
 
+@router.get("/export")
+def export_now(ctx: WsCtx, kind: Literal["executive_brief", "board_deck", "risk_register", "risk_heatmap"], format: Format,
+               timezone: Annotated[str, Query(max_length=64)] = "UTC") -> Response:  # fmt: skip
+    """The Export menu of the Risk manager and Executive screens: today's data as a file, kept nowhere."""
+    limit_downloads(ctx)
+    with ctx.tx() as conn:
+        data = documents.for_export(conn, ctx, kind, timezone=timezone)
+        if format in render.formats(data):
+            conn.execute(
+                "INSERT INTO biz.audit_log (workspace_id, actor_type, actor_user_id, action, target_type, target_id, details)"
+                " VALUES (%s, 'user', %s, 'agent.exported', 'workspace', %s, %s)",
+                (ctx.workspace_id, ctx.user_id, str(ctx.workspace_id), Jsonb({"kind": kind, "format": format})),
+            )
+    return file_response(data, format)
+
+
 @router.get("/documents")
 def list_documents(ctx: WsCtx) -> dict:
     with ctx.tx() as conn:

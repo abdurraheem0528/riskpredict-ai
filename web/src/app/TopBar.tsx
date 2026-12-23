@@ -11,7 +11,7 @@ import { Icon } from '../ui/Icon';
 import { Link, navigate, useLocation } from '../lib/router';
 import { useAlerts, useConnections, useFeedHealth, useRiskSummary, useSources } from '../api/queries';
 import { feedSummary } from '../lib/feeds';
-import { exportBrief } from './exportBrief';
+import { exportFile } from './exportFile';
 import './rm-menus.css';
 import { MfaEnrollment } from './MfaEnrollment';
 import { api, unwrap } from '../api/client';
@@ -208,14 +208,13 @@ export function ShareButton() {
 
 export function ExportButton() {
   const { workspace } = useSession();
-  const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const run = async () => {
     setBusy(true);
     setFailed(false);
     try {
-      await exportBrief(qc, workspace.id, workspace.name);
+      await exportFile(workspace.id, 'executive_brief', 'pdf');
     } catch {
       setFailed(true);
     } finally {
@@ -223,7 +222,7 @@ export function ExportButton() {
     }
   };
   return (
-    <button type="button" className="tbp" onClick={() => void run()} disabled={busy} title={failed ? 'The brief did not load. Try again.' : 'Download today’s brief as a text file'}>
+    <button type="button" className="tbp" onClick={() => void run()} disabled={busy} title={failed ? 'The brief did not load. Try again.' : 'Download today’s brief as a PDF'}>
       {busy && <span className="spin" />}
       {failed ? 'Try again' : 'Export brief'}
     </button>

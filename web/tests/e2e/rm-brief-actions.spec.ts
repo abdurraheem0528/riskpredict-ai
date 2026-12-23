@@ -26,23 +26,27 @@ test('the manager can check from the real menu which alerts are unread', async (
   await expect(menu).toHaveCount(0);
 });
 
-test('the export chooser saves a genuine CSV; copy confirms in the toast', async ({ context, page }, info) => {
+test('the export menu saves the file the server drew; copy confirms in the toast', async ({ context, network, page }, info) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  network.use(http.get('*/v1/agent/export', ({ request }) => {
+    const q = new URL(request.url).searchParams;
+    return new HttpResponse(`${q.get('kind')} ${q.get('format')}`, { headers: {
+      'Content-Type': 'application/octet-stream', 'Access-Control-Expose-Headers': 'Content-Disposition',
+      'Content-Disposition': `attachment; filename="Executive brief 2026-12-10.${q.get('format')}"` } });
+  }));
   await page.goto('/dashboard');
   await openBriefing(page);
-  await page.getByRole('button', { name: 'Export brief' }).click();
-  const exportDialog = page.getByRole('dialog', { name: 'Export brief' });
-  await expect(exportDialog.getByRole('radio', { name: /PDF/ })).toBeChecked();
-  await exportDialog.getByRole('radio', { name: /CSV/ }).check();
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  const exportDialog = page.getByRole('dialog', { name: 'Export' });
+  await expect(exportDialog.getByRole('radio', { name: 'PDF' })).toBeChecked();
+  await exportDialog.getByRole('radio', { name: 'Word' }).check({ force: true });
   await shot(page, 'rm-export-chooser', info.project.name);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
     exportDialog.getByRole('button', { name: 'Download', exact: true }).click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^Kestrel Components risk brief .*\.csv$/);
-  const data = await readFile((await download.path())!, 'utf8');
-  expect(data).toContain('"Risk","Place","Score out of 100"');
-  expect(data).toContain('Bab el-Mandeb');
+  expect(download.suggestedFilename()).toBe('Executive brief 2026-12-10.docx');
+  expect(await readFile((await download.path())!, 'utf8')).toBe('executive_brief docx');
   await expect(exportDialog).toHaveCount(0);
   await page.getByRole('button', { name: 'Copy a link to this page' }).click();
   await expect(page.getByText('Link copied', { exact: true })).toBeVisible();

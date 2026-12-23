@@ -15,7 +15,7 @@ import { isLive } from '../../lib/feeds';
 import { Link } from '../../lib/router';
 import { rowPlace } from '../../ui/rows';
 import { ErrorState } from '../../ui/parts';
-import { money, reachWords } from './model';
+import { money, reachWords, spendNote } from './model';
 import { ACCURACY, DECISION_SAMPLE_NOTE, HELD_UP, change30, drivers, forecast, levelCountText, levelCounts, shortDate, summary } from './overview';
 import { Chev, Define, Down, Late, Note, SEV, SevGlyph, Up } from './parts';
 import { Chart, ChartKey, spanWords } from './Chart';
@@ -88,7 +88,6 @@ export function Overview() {
   const pastDays = past.length - 1;
   const rangeText = pastDays < 1 ? 'Today and the next 3 months' : `Past ${spanWords(pastDays)} and next 3 months`;
   const noMoney = x.atRiskBasis === 'none' && stories.length > 0;
-  const pctOfSpend = x.spend.total ? Math.round((x.atRisk / x.spend.total) * 100) : 0;
   const down = (health.data?.sources ?? []).filter((s) => !isLive(s));
   const lastOk = down.map((s) => s.last_success_at).filter(Boolean).sort()[0];
   const counts = levelCounts(stories);
@@ -141,14 +140,12 @@ export function Overview() {
         <h2 className="vh" id="h-fig">Key figures</h2>
         <section className="grp mets" aria-labelledby="h-fig">
           <Metric label="Money at risk" to="/executive?panel=brief" na={noMoney} value={noMoney ? 'Not estimated yet' : money(x.atRisk, x.spend.currency)} unit={noMoney ? '' : 'a year'}
-            delta={<span className="md">{noMoney ? (x.spend.live ? 'No risk touches a supplier with spend yet' : 'Add annual spend to your suppliers')
-              : !x.spend.live ? 'Estimated, add annual spend to your suppliers'
-                : `${pctOfSpend}% of ${money(x.spend.total, x.spend.currency)} spend${x.atRiskBasis === 'suppliers' ? ', estimated from supplier spend' : ''}`}</span>} />
+            delta={<span className="md">{spendNote(x.spend, x.atRisk)}</span>} />
           <Metric label="Operations at risk" to="/executive?panel=brief" value={`${x.ops}%`} unit="of operations"
             delta={<span className="md">{fmtInt(x.exposed)} of {fmtInt(x.suppliers.length)} suppliers exposed</span>} />
           <Metric label="Reputation risk" to="/executive?panel=brief" value={String(x.rep)} unit="of 100" tag={{ level: levelOf(x.rep), word: SEV[levelOf(x.rep)].word }} />
           <Metric label="Compliance" to="/compliance" na={noRules} value={noRules ? 'Not set up' : comp ? `${Math.round(comp.compliance_index)}%` : '–'}
-            unit={noRules ? '' : comp ? `${fmtInt(comp.open_gaps)} open gaps` : compliance.isError ? 'Not available' : 'Loading'}
+            unit={noRules ? '' : comp ? `${fmtInt(comp.open_gaps)} open ${comp.open_gaps === 1 ? 'gap' : 'gaps'}` : compliance.isError ? 'Not available' : 'Loading'}
             delta={noRules ? <span className="md">Add the rules you follow</span> : undefined}
             tag={comp && !noRules ? { level: comp.band === 'green' ? 'low' : comp.band === 'amber' ? 'med' : 'crit', word: comp.band === 'green' ? 'On track' : comp.band === 'amber' ? 'Watch' : 'At risk' } : undefined} />
           <Metric wide label="Where risks sit" to="/executive?panel=brief" value={fmtInt(x.storyCount)} unit={x.storyCount === 1 ? 'risk' : 'risks'}

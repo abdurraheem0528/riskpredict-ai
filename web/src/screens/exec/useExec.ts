@@ -24,7 +24,7 @@ export function useExec() {
   const ws = workspace.id;
   useGazetteer();
   const summary = useRiskSummary(ws);
-  const risks = useRisks(ws, { category: null, sort: '-score', limit: 50, entityId: null, group: 'story' });
+  const risks = useRisks(ws, { category: null, sort: '-score', limit: 200, entityId: null, group: 'story' });
   const list = useEntities(ws);
   const mapEntities = useMapEntities(ws);
   const disruptions = useDisruptions();

@@ -3,7 +3,7 @@
 .say { box-sizing:border-box; max-width:min(100%,640px); padding:11px 17px 12px; border-radius:22px; background:var(--k-say,#303030); color:var(--k-say-ink,#D8D8D8);
   font-size:15px; line-height:1.45; overflow-wrap:anywhere; text-wrap:pretty }
 .say p, .say ul, .say ol { margin:0; padding:0 }
-.say>*+* { margin-top:10px }
+.say>:is(p,ul,ol)+:is(p,ul,ol) { margin-top:10px }
 .say b { font-weight:600; color:var(--k-say-strong,#EDEDED) }
 .say ul, .say ol { display:flex; flex-direction:column; gap:7px; list-style:none; padding-left:4px; counter-reset:n }
 .say li { display:flex; gap:9px }
