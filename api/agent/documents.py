@@ -50,6 +50,11 @@ def prepare(conn, who, kind: str, *, title: str | None = None, note: str = "", t
     return data
 
 
+def for_export(conn, who, kind: str, *, timezone: str | None = "UTC", now: datetime | None = None) -> dict:
+    """Today's data as one of the documents, to download at once: stored nowhere, so it takes none of the person's room."""
+    return _build(conn, who, kind, title=snap.KINDS[kind].title, note="", timezone=timezone, now=now)
+
+
 def store(conn, who, data: dict, *, origin: str) -> dict:
     _room(conn)
     row = conn.execute(

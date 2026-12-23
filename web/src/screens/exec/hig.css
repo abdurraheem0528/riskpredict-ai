@@ -130,7 +130,7 @@
 .hxp .lhr{display:flex;align-items:baseline;justify-content:space-between}
 .hxp .more2{display:inline-flex;align-items:center;gap:2px;font-size:13px;color:rgba(235,235,245,.70)}
 .hxp .more2:hover{color:#FFFFFF}
-.hxp .met{display:flex;flex-direction:column;gap:4px;padding:14px 20px;box-shadow:inset 1px 0 0 rgba(84,84,88,.55)}
+.hxp .met{display:flex;flex-direction:column;gap:4px;min-width:0;padding:14px 16px;box-shadow:inset 1px 0 0 rgba(84,84,88,.55)}
 .hxp .met:hover{background:rgba(235,235,245,.04)}
 .hxp .met:first-child{box-shadow:none}
 .hxp .mvrow{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
@@ -139,7 +139,7 @@
 .hxp .ml{display:flex;align-items:center;justify-content:space-between;font-size:13px;color:rgba(235,235,245,.70);white-space:nowrap}
 .hxp .ml svg{color:rgba(235,235,245,.54)}
 .hxp .mv{font-size:20px;font-weight:700;line-height:1.2}
-.hxp .md{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:rgba(235,235,245,.70);white-space:nowrap}
+.hxp .md{display:inline-flex;align-items:center;gap:3px;font-size:12px;color:rgba(235,235,245,.70);line-height:1.35;overflow-wrap:anywhere}
 .hxp .lh{font-size:20px;font-weight:700;margin:0 0 10px 2px}
 .hxp .list{overflow:hidden;padding:4px}
 .hxp .row{display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 12px;position:relative;border-radius:10px}
@@ -255,7 +255,6 @@
 .hxp .met{padding:12px 14px}
 .hxp .met:nth-child(3){box-shadow:none}
 .hxp .met:nth-child(n+3){border-top:1px solid rgba(84,84,88,.55)}
-.hxp .md{white-space:normal}
 .hxp .rcol{gap:20px}
 .hxp .dm{gap:16px}
 }

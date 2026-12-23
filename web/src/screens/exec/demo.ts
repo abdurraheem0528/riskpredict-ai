@@ -1,7 +1,7 @@
 // SAMPLE DATA for the Executive screen's demo. Nothing in this file comes from the API.
 //
 // The app does not yet keep a posture history, owners, target dates or status on decisions,
-// the score of each kind of risk a month ago, or yearly spend in one currency. Until it does,
+// or the score of each kind of risk a month ago. Until it does,
 // the Executive screen fills those from here, and every caller keeps them apart from the live
 // numbers (scores, risks, feeds, routes, suppliers), which always come from the API. Each
 // value is deterministic, so the demo and its screenshots look the same on every load.
@@ -74,6 +74,3 @@ export const DECISIONS: DecisionMeta[] = [
   { owner: null, dueDays: 5, status: 'not_started', cutShare: 0.08 },
   { owner: 'Priya S.', dueDays: 40, status: 'in_review', cutShare: 0.03 },
 ];
-
-/** Yearly spend with the suppliers (sample), used when the live spend cannot be added up in one currency. */
-export const YEARLY_SPEND = 18_400_000;

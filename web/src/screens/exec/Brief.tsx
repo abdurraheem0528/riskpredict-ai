@@ -3,12 +3,11 @@
 // with its likely range, month by month (past and forecast are sample until the API keeps
 // them). Recommendations: every suggestion with Accept and Decline, and the history.
 import { useMemo, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { CATEGORIES, CATEGORY_ORDER, IMPACT as IMP, LIKELIHOOD as LIK, fmtInt, levelOf, outOf5, scoreText, type Level, type RiskCategory } from '../../lib/format';
 import { Link, navigate, useLocation } from '../../lib/router';
 import { rowPlace } from '../../ui/rows';
 import { ErrorState } from '../../ui/parts';
-import { exportBrief } from '../../app/exportBrief';
+import { exportFile } from '../../app/exportFile';
 import { isReadOnlyRole, useSession } from '../../app/Session';
 import { money, reachWords } from './model';
 import { DAY, DECISION_SAMPLE_NOTE, HELD_UP, forecast, shortDate, summary } from './overview';
@@ -205,17 +204,17 @@ export function Brief() {
   const x = useExec();
   const { query } = useLocation();
   const { workspace, role, portalRole } = useSession();
-  const qc = useQueryClient();
   const tab = (TABS.find(([t]) => t === query.get('tab'))?.[0] ?? 'heatmap') as Tab;
-  const [exporting, setExporting] = useState(false);
+  const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle');
   if (x.summary.isError || x.risks.isError)
     return <div className="hxp page"><ErrorState error={x.summary.error ?? x.risks.error} retry={() => { void x.summary.refetch(); void x.risks.refetch(); }} /></div>;
   return <div className="hxp page">
     <div className="phead"><h1>Executive brief</h1><p>{x.summary.data?.last_scored_at ? `Updated ${agoWords(x.summary.data.last_scored_at)}.` : ''}{isReadOnlyRole(role, portalRole) ? ' View only.' : ''}</p>
-      <button type="button" className="btn" disabled={exporting} onClick={async () => {
-        setExporting(true);
-        try { await exportBrief(qc, workspace.id, workspace.name); } finally { setExporting(false); }
-      }}>{exporting ? 'Preparing…' : 'Download brief'}</button></div>
+      {saving === 'failed' && <p role="alert">The brief could not be made.</p>}
+      <button type="button" className="btn" disabled={saving === 'busy'} aria-busy={saving === 'busy'} title="The executive brief as a PDF. Export has Word, PowerPoint and Excel." onClick={async () => {
+        setSaving('busy');
+        try { await exportFile(workspace.id, 'executive_brief', 'pdf'); setSaving('idle'); } catch { setSaving('failed'); }
+      }}>{saving === 'busy' ? 'Preparing…' : saving === 'failed' ? 'Try again' : 'Download PDF'}</button></div>
     <nav className="tabs" aria-label="Brief sections">
       {TABS.map(([t, label]) => <a key={t} href={`/executive?panel=brief&tab=${t}`} aria-current={t === tab ? 'page' : undefined}
         onClick={(e) => { e.preventDefault(); navigate(`/executive?panel=brief&tab=${t}`, { replace: true }); }}>{label}</a>)}

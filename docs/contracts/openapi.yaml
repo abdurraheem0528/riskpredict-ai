@@ -2170,6 +2170,27 @@ paths:
         "404": {$ref: "#/components/responses/NotFound"}
         "429": {$ref: "#/components/responses/RateLimited"}
 
+  /v1/agent/export:
+    get:
+      tags: [agent]
+      operationId: exportAgentDocument
+      summary: "The Export menu: today's data as a file. Nothing is kept in Documents"
+      parameters:
+        - {$ref: "#/components/parameters/WorkspaceHeader"}
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [executive_brief, board_deck, risk_register, risk_heatmap]}}
+        - {name: format, in: query, required: true, schema: {$ref: "#/components/schemas/AgentFormat"}}
+        - {name: timezone, in: query, schema: {type: string, maxLength: 64}}
+      responses:
+        "200":
+          description: The file, named for the person to keep
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/Unauthorized"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "422": {$ref: "#/components/responses/Unprocessable"}
+        "429": {$ref: "#/components/responses/RateLimited"}
+
   /v1/agent/documents/{document_id}/download:
     get:
       tags: [agent]

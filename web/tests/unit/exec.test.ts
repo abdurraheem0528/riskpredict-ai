@@ -5,7 +5,7 @@ import { risks, entities } from '../fixtures/data';
 import { spendOf } from '../../src/map/straits';
 import {
   chokeRows, chooseStep, firstStep, kindScores, money, postureLine, postureOf, reachWords, riskAction, riskStatement, shortAgo, spendAtRisk, storySpend,
-  spendAtRiskBySupplier, suppliersExposed, whoWords, yearlySpend,
+  spendAtRiskBySupplier, suppliersExposed, spendNote, whoWords, yearlySpend,
 } from '../../src/screens/exec/model';
 
 describe('executive model', () => {
@@ -37,10 +37,19 @@ describe('executive model', () => {
     expect(k[0].before).toBeLessThan(34);
   });
 
-  it('yearly spend is live only in one currency', () => {
-    expect(yearlySpend([{ id: 'a', spend: 100, currency: 'USD' }, { id: 'b', spend: 50, currency: 'USD' }], 'EUR')).toEqual({ total: 150, currency: 'USD', live: true });
-    expect(yearlySpend([{ id: 'a', spend: 100, currency: 'USD' }, { id: 'b', spend: 50, currency: 'TWD' }], 'EUR')).toEqual({ total: demo.YEARLY_SPEND, currency: 'EUR', live: false });
-    expect(yearlySpend([], 'USD').live).toBe(false);
+  it('yearly spend is always the suppliers’ own, in the currency most of them are paid in', () => {
+    const usd = (id: string, spend: number) => ({ id, spend, currency: 'USD' });
+    expect(yearlySpend([usd('a', 100), usd('b', 50)], 'EUR')).toEqual({ total: 150, currency: 'USD', live: true, counted: 2, known: 2 });
+    const mixed = yearlySpend([usd('a', 100), usd('b', 50), { id: 'c', spend: 900, currency: 'TWD' }, { id: 'd', spend: 7, currency: null }], 'EUR');
+    expect(mixed).toEqual({ total: 150, currency: 'USD', live: true, counted: 2, known: 4 });
+    expect(spendNote(mixed, 30)).toBe('20% of $150 yearly spend, 2 of 4 suppliers');
+  });
+
+  it('never makes a spend up: with none it is 0, and the note says what to add', () => {
+    const none = yearlySpend([{ id: 'a', spend: null, currency: null }], 'USD');
+    expect([none.total, none.live, spendNote(none, 0)]).toEqual([0, false, 'Add annual spend to your suppliers']);
+    expect(spendNote(yearlySpend([{ id: 'a', spend: 5, currency: null }], 'USD'), 0)).toBe('Add a currency to your suppliers’ spend');
+    expect(spendNote(yearlySpend([{ id: 'a', spend: 5, currency: 'USD' }], 'USD'), 0)).toBe('No risk touches a supplier with spend yet');
   });
 
   it('chokepoints share the spend by routes, and spend at risk weighs it by the worst score', () => {

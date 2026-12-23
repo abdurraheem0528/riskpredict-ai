@@ -180,3 +180,28 @@ db.close()
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, cwd=str(ROOT), timeout=60,
                           check=False)  # fmt: skip
     assert done.returncode == 0 and done.stdout.strip() == "2", done.stderr[-2000:]
+
+
+EXPORTS = {"executive_brief": ("pdf", "docx", "pptx", "xlsx"), "board_deck": ("pptx", "pdf"),
+           "risk_register": ("xlsx", "csv", "pdf"), "risk_heatmap": ("png", "pdf")}  # fmt: skip
+STARTS = {"pdf": b"%PDF", "png": b"\x89PNG", "docx": b"PK", "pptx": b"PK", "xlsx": b"PK"}
+
+
+def test_export_gives_real_files_and_keeps_nothing(client, owner_db, world):
+    """The Export menu (web/src/app/exportFile.ts): every pair it offers is a real file, also for an executive."""
+    boss = join(client, owner_db, world, "viewer", "executive")
+    for kind, formats in EXPORTS.items():
+        for fmt in formats:
+            r = client.get(f"/v1/agent/export?kind={kind}&format={fmt}&timezone=Asia/Karachi", headers=hdr(boss))
+            assert r.status_code == 200, (kind, fmt, r.text)
+            assert r.content.startswith(STARTS.get(fmt, b"")) and len(r.content) > 200
+            assert f".{fmt}" in r.headers["content-disposition"]
+    assert client.get(URL, headers=hdr(boss)).json()["items"] == []
+    assert owner_db.execute("SELECT count(*) AS n FROM biz.audit_log WHERE action = 'agent.exported'").fetchone()["n"] == 11
+
+
+def test_export_refuses_other_pairs_and_strangers(client, world):
+    assert client.get("/v1/agent/export?kind=board_deck&format=docx", headers=hdr(world)).status_code == 422
+    assert client.get("/v1/agent/export?kind=supplier_email&format=docx", headers=hdr(world)).status_code == 422
+    other = sign_up(client, workspace="Elsewhere")
+    assert client.get("/v1/agent/export?kind=board_deck&format=pdf", headers={**hdr(other), "X-Workspace-Id": world["workspace_id"]}).status_code == 404
