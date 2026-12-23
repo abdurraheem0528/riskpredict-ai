@@ -93,7 +93,9 @@ describe('a channel', () => {
     await channel();
     const theirs = await within(await post(/Here is the deck for Wednesday/)).findByRole('group', { name: 'Document: Board risk update, December' });
     expect(theirs).toHaveTextContent('18 open risks, highest 61 (High)');
-    expect(theirs).toHaveTextContent(/Data from today at|Data from \d/);
+    // the fixture's data is some minutes old, so just after midnight it is yesterday's
+    const made = new Date(Date.now() - 38 * 60_000); // documents[0] in agent-views.ts
+    expect(theirs).toHaveTextContent(`Data from ${made.toDateString() === new Date().toDateString() ? 'today' : 'yesterday'} at`);
     expect(theirs).toHaveTextContent('Waiting for Omar Farooq');
     expect(within(theirs).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     await user().click(within(theirs).getByRole('button', { name: 'Download as PowerPoint' }));
