@@ -145,7 +145,7 @@ export function Overview() {
             delta={<span className="md">{fmtInt(x.exposed)} of {fmtInt(x.suppliers.length)} suppliers exposed</span>} />
           <Metric label="Reputation risk" to="/executive?panel=brief" value={String(x.rep)} unit="of 100" tag={{ level: levelOf(x.rep), word: SEV[levelOf(x.rep)].word }} />
           <Metric label="Compliance" to="/compliance" na={noRules} value={noRules ? 'Not set up' : comp ? `${Math.round(comp.compliance_index)}%` : '–'}
-            unit={noRules ? '' : comp ? `${fmtInt(comp.open_gaps)} open gaps` : compliance.isError ? 'Not available' : 'Loading'}
+            unit={noRules ? '' : comp ? `${fmtInt(comp.open_gaps)} open ${comp.open_gaps === 1 ? 'gap' : 'gaps'}` : compliance.isError ? 'Not available' : 'Loading'}
             delta={noRules ? <span className="md">Add the rules you follow</span> : undefined}
             tag={comp && !noRules ? { level: comp.band === 'green' ? 'low' : comp.band === 'amber' ? 'med' : 'crit', word: comp.band === 'green' ? 'On track' : comp.band === 'amber' ? 'Watch' : 'At risk' } : undefined} />
           <Metric wide label="Where risks sit" to="/executive?panel=brief" value={fmtInt(x.storyCount)} unit={x.storyCount === 1 ? 'risk' : 'risks'}

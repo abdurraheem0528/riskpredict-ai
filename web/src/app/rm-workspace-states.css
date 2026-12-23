@@ -30,6 +30,7 @@
   cursor: pointer; text-decoration: none;
 }
 .rm-state-button.primary { background: #fff; color: #111214; }
+.rm-state-actions a.rm-state-button.primary, .hx .rm-state-actions a.rm-state-button.primary { color:#000 }
 .rm-state-button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .rm-state-dialog .rm-state-button[aria-label] { width: 44px; min-height: 44px; padding: 0; }
 .rm-session-ended { width: min(382px, 100%); display: grid; justify-items: start; gap: 12px; padding: 26px; }

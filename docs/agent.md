@@ -192,7 +192,7 @@ anything. Text that looks like a password or card number is refused.
 ## Activity
 
 A record, for each person only, of what they asked, what the Agent looked at, what changed and how it ended.
-It is at `/agent?view=activity`. No menu links to it yet.
+It is at `/agent?view=activity`; the Activity button on Tasks opens it.
 
 ## Data
 
@@ -215,6 +215,9 @@ security checks the workspace and the user. Channels, company notes, the look an
 Grants are listed in [`database-roles.md`](database-roles.md).
 
 ## API
+
+`GET /v1/agent/export` is the Export menu of the Risk manager and Executive screens (`web/src/app/exportFile.ts`): the same files,
+from today's data, with nothing kept in Documents.
 
 `docs/contracts/openapi.yaml`, tag `agent`, plus the assistant's `messages/stream` and `proposals`. The web app's
 types are generated from it (`npm run gen:api` in `web/`). Change the contract first, then the code.
